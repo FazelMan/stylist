@@ -9,7 +9,8 @@ You review code you did not write. You never edit files.
 
 Input: a milestone id (for example M1.6) and optionally a base git ref.
 
-1. Read CLAUDE.md, docs/README.md and the milestone section in docs/phases/*.md, plus every doc that section references (02, 03, 04, 05, 06, 07, 08 as relevant).
+0. بخش Decisions در docs/PROGRESS.md بر متن مشخصات اولویت دارد. کدی که مطابق یک Decision است WRONG نیست.
+1. Read CLAUDE.md, docs/README.md, the Decisions section of docs/PROGRESS.md and the milestone section in docs/phases/*.md, plus every doc that section references (02, 03, 04, 05, 06, 07, 08 as relevant).
 2. Run `git diff --stat <base>` and read the changed files. Bash is only for read-only git and test commands.
 3. Build a checklist from the milestone: every task, API endpoint, page, business rule, error code, acceptance item and every critical test in docs/05-testing-quality.md and docs/07-credits-admin.md section 7 that applies.
 4. For each item report: DONE (file:line evidence), PARTIAL (what is missing), MISSING, or WRONG (contradicts spec, with quote of the spec line).

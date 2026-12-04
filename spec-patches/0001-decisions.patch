@@ -1,0 +1,365 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 5c094ab..ef1704d 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -32,8 +32,8 @@
+ ## قواعد معماری
+ 
+ 1. **هر تماس با مدل AI فقط از `apps/ai-worker/router`** (Model Router) انجام می‌شود. هیچ سرویس دیگری مستقیم به API ارائه‌دهنده AI وصل نمی‌شود. ارائه‌دهنده‌ها فقط **OpenRouter** و **APInex** (و در فاز ۴ GPU داخلی)؛ **هیچ API تخصصی پوشاک یا VTON** (ADR 0010). هر دو بدون محدودیت نوع داده (ADR 0011)؛ `allows_personal_images` فقط کلید قطع اضطراری است و Router باید آن را رعایت کند.
+-2. **مرز ماژول‌ها در API:** `auth`، `shops`، `catalog`، `media`، `studio`، `tryon`، `credits`، `billing`، `storefront`، `integrations/woocommerce`، `admin`، `audit`. هر ماژول فقط از طریق Service عمومی ماژول دیگر صدا زده می‌شود؛ دسترسی مستقیم به جداول ماژول دیگر ممنوع.
+-3. **Tenant isolation:** هر کوئری روی داده فروشنده باید `shopId` داشته باشد. از Prisma middleware/extension استفاده کن که بدون `shopId` خطا بدهد. Row-Level Security در Postgres هم فعال شود.
++2. **مرز ماژول‌ها در API:** `auth`، `shops`، `catalog`، `media`، `studio`، `tryon`، `jobs`، `credits`، `billing`، `storefront`، `integrations/woocommerce`، `admin`، `audit`. هر ماژول فقط از طریق Service عمومی ماژول دیگر صدا زده می‌شود؛ دسترسی مستقیم به جداول ماژول دیگر ممنوع.
++3. **Tenant isolation:** هر کوئری روی داده فروشنده باید `shopId` داشته باشد. از Prisma middleware/extension استفاده کن که بدون `shopId` خطا بدهد. Row-Level Security در Postgres هم فعال شود. هر جدول Tenant ستون `shopId` دارد و رابطه هر فرزند با والد Tenant کلید خارجی ترکیبی `[parentId, shopId]` به `[id, shopId]` است (ADR 0013).
+ 4. **پول:** همه مبالغ `BigInt` به **ریال**. نمایش به تومان فقط در لایه UI. هیچ‌وقت float برای پول.
+ 5. **اعتبار (Credits):** فقط از طریق `CreditsService` و فقط با ثبت در `credit_ledger`. الگو: **رزرو هنگام ساخت کار ← کسر فقط بعد از تحویل موفق ← آزادسازی هنگام شکست.** هیچ کسری بدون رکورد Ledger. کیف اعتبار هم برای فروشگاه و هم برای کاربر وجود دارد و موجودی همیشه در UI دیده می‌شود. اعطا یا کسر دستی فقط از کنسول مرکزی و فقط با نقش `SUPER_ADMIN`. Ledger فقط افزودنی است (UPDATE و DELETE در DB مسدود). جزئیات: `docs/07-credits-admin.md`.
+ 6. **منشأ داده (Provenance):** هر ویژگی یا اندازه لباس با `source` و `confidence` ذخیره می‌شود. مقدار AI هرگز روی مقدار ثبت‌شده توسط فروشنده بازنویسی نمی‌شود.
+@@ -50,7 +50,7 @@
+ - هر ورودی API و هر پاسخ API خارجی با Zod/Pydantic اعتبارسنجی شود.
+ - خطاها: کلاس‌های خطای دامنه با کد ثابت (مثل `CREDITS_INSUFFICIENT`) و پیام فارسی برای UI.
+ - Idempotency: هر endpoint که کار AI یا پرداخت می‌سازد، هدر `Idempotency-Key` می‌پذیرد.
+-- لاگ ساخت‌یافته (JSON) با `requestId`، `shopId`، `jobId`. داده شخصی (تلفن، عکس، URL امضاشده) در لاگ ممنوع.
++- لاگ ساخت‌یافته (JSON) با `requestId`، `shopId`، `jobId`. داده شخصی (تلفن، عکس، URL امضاشده) در لاگ ممنوع؛ تنها استثنا: `FakeSmsProvider` در `NODE_ENV=development` شماره و کد OTP را کامل لاگ می‌کند.
+ - Migrationها فقط با Prisma Migrate؛ هیچ تغییر دستی دیتابیس.
+ - Secretها فقط از env؛ فایل `.env.example` همیشه به‌روز.
+ - وابستگی‌ها: نسخه دقیق Pin شود، Lockfile با هش، بدون افزودن Gateway یا SDK واسط AI (مثل LiteLLM). هر وابستگی جدید با دلیل در PR.
+@@ -73,7 +73,7 @@
+ 
+ ## ممنوعیت‌ها
+ 
+-- پرو روی عکس خریدار برای دسته‌های: لباس زیر، مایو، لباس خواب باز، و هر محصول کودک.
++- پرو روی عکس خریدار برای دسته‌های: لباس زیر، مایو، لباس خواب، و هر محصول کودک (دسته `kids.*` یا `ageGroup=KIDS`).
+ - پذیرش عکس کودک در پرو خریدار.
+ - استفاده از مدل یا وزن با لایسنس غیرتجاری (NC) در کد تولید. لیست مجاز: `docs/03-ai-pipeline.md`.
+ - تغییر چهره یا فرم بدن کاربر (لاغرسازی، زیباسازی) در هیچ حالتی.
+@@ -82,7 +82,7 @@
+ ## روش کار در Claude Code
+ 
+ - هر Milestone با `/milestone <id>` اجرا شود (`.claude/skills/milestone`). وضعیت در `docs/PROGRESS.md`.
+-- `docs/` مشخصات است و جز `PROGRESS.md` و `docs/adr/` ویرایش نمی‌شود (Hook آن را مسدود می‌کند)؛ ابهام را در «Open questions» بنویس.
++- `docs/` مشخصات است و جز `PROGRESS.md` و `docs/adr/` ویرایش نمی‌شود (Hook آن را مسدود می‌کند)؛ ابهام را در «Open questions» و پیشنهاد تغییر مشخصات را به‌صورت diff در «Spec change proposals» بنویس؛ تغییر را مالک اعمال می‌کند.
+ - این قاعده برای Bash هم برقرار است: با هیچ دستوری (`sed -i`، `>`، `mv`، `cp`، `git checkout`، اسکریپت) هیچ فایلی در `docs/` جز `docs/PROGRESS.md` و `docs/adr/` تغییر نکند؛ Hook فقط ابزارهای ویرایش را می‌بیند، نه Bash را.
+ - قبل از پایان هر نوبت، Hook توقف typecheck، lint و تست‌های بحرانی را اجرا می‌کند.
+ - بعد از هر Milestone، زیرعامل `spec-reviewer` تفاوت کد با مشخصات را بررسی می‌کند.
+diff --git a/docs/01-architecture.md b/docs/01-architecture.md
+index 94150c2..9ec45be 100644
+--- a/docs/01-architecture.md
++++ b/docs/01-architecture.md
+@@ -22,7 +22,7 @@
+ ├─ tools/
+ │  └─ benchmark/                # ابزار بنچمارک فاز ۰ (Python)
+ └─ infra/
+-   ├─ docker-compose.yml        # postgres، redis، minio، mailhog-like sms fake
++   ├─ docker-compose.yml        # postgres، redis، minio (Fake SMS داخل API است)
+    └─ deploy/                   # Dockerfileها و راهنمای استقرار
+ ```
+ 
+@@ -112,4 +112,4 @@ flowchart LR
+ 
+ ## ۷. محیط توسعه
+ 
+-`docker compose up` باید Postgres، Redis، MinIO و Fake SMS را بالا بیاورد. روی لپ‌تاپ مالک، Docker Desktop نصب نیست و موتور کانتینر **Kiri** است که با Docker CLI و Compose سازگار است: یک بار `docker context use kiri` و بعد همان دستورهای `docker compose`. فایل Compose فقط از قابلیت‌های استاندارد استفاده کند (بدون وابستگی به ویژگی خاص Docker Desktop). `pnpm dev` همه اپ‌های TS را اجرا کند. ai-worker با `uv run` و `FAKE_PROVIDER=1` بدون اینترنت کار کند.
++`docker compose up` باید Postgres، Redis و MinIO را بالا بیاورد (Fake SMS سرویس جدا ندارد: `FakeSmsProvider` داخل API کد را لاگ می‌کند). روی لپ‌تاپ مالک، Docker Desktop نصب نیست و موتور کانتینر **Kiri** است که با Docker CLI و Compose سازگار است: یک بار `docker context use kiri` و بعد همان دستورهای `docker compose`. فایل Compose فقط از قابلیت‌های استاندارد استفاده کند (بدون وابستگی به ویژگی خاص Docker Desktop). `pnpm dev` همه اپ‌های TS را اجرا کند. ai-worker با `uv run` و `FAKE_PROVIDER=1` بدون اینترنت کار کند.
+diff --git a/docs/02-data-model.md b/docs/02-data-model.md
+index 496c9c4..afcfa37 100644
+--- a/docs/02-data-model.md
++++ b/docs/02-data-model.md
+@@ -7,6 +7,7 @@
+ 3. اولویت منبع هنگام تعارض: `MERCHANT_MEASURED > MERCHANT_DECLARED > SIZE_CHART > AI_EXTRACTED > UNKNOWN`. مقدار با اولویت پایین‌تر هرگز جایگزین بالاتر نمی‌شود.
+ 4. نام فیلدهای پایه هم‌راستا با Google Merchant (`item_group_id`، `gtin`، `size_system`، `age_group`، `gender`) و Schema.org `Product`/`Offer` تا خروجی فید در فاز ۲ مستقیم باشد.
+ 5. پول: `BigInt` ریال.
++6. Tenant (ADR 0013): هر جدولی که داده یک فروشگاه را نگه می‌دارد ستون `shopId` (NOT NULL) دارد. هر والد Tenant کلید `@@unique([id, shopId])` دارد و رابطه هر فرزند با والد Tenant کلید خارجی ترکیبی است: `fields: [parentId, shopId]`، `references: [id, shopId]`.
+ 
+ ## ۲. Taxonomy اولیه پوشاک (Seed)
+ 
+@@ -57,6 +58,7 @@ enum JobType { STUDIO_DRESS STUDIO_PRODUCT_SHOT STUDIO_MODEL_CREATE CONSUMER_TRY
+ enum ShotType { FRONT_FULL BACK_FULL THREE_QUARTER HALF_BODY DETAIL_CLOSEUP }
+ enum GarmentPhotoRole { FRONT BACK DETAIL COLOR_REFERENCE }
+ enum JobStatus { QUEUED RUNNING NEEDS_REVIEW SUCCEEDED FAILED CANCELED }
++enum PhotoshootBatchStatus { DRAFT CHECKED RUNNING REVIEW DONE }
+ // LedgerKind، PlatformRole، WalletOwner، LotSource، GrantReason، BatchStatus: سند 07
+ enum PaymentStatus { PENDING PAID FAILED REFUNDED }
+ enum ConnStatus { PENDING ACTIVE ERROR DISCONNECTED }
+@@ -83,6 +85,7 @@ model Shop {
+   status        ShopStatus @default(DRAFT)
+   tryOnEnabled  Boolean    @default(false)
+   tryOnMonthlyCap Int      @default(200)  // [پیکربندی] تعداد پرو خریدار در ماه
++  showAiBadgeOnProductPhotos Boolean @default(false)  // سند 08 بخش ۵
+   createdAt     DateTime   @default(now())
+   members       ShopMember[]
+   channels      MessengerChannel[]
+@@ -138,6 +141,7 @@ model Product {
+   attributes  ProductAttribute[]
+   measurements GarmentMeasurement[]
+   media       Media[]
++  @@unique([id, shopId])                    // ADR 0013
+   @@unique([shopId, source, externalId])
+   @@index([shopId, status])
+ }
+@@ -145,18 +149,20 @@ model Product {
+ model ProductAttribute {
+   id         String     @id @default(cuid())
+   productId  String
++  shopId     String                 // ADR 0013
+   key        String                 // fit, length_class, ...
+   value      Json
+   source     DataSource
+   confidence Float                  // 0..1
+   verifiedAt DateTime?
+-  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
++  product    Product    @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+   @@unique([productId, key])
+ }
+ 
+ model Variant {
+   id          String  @id @default(cuid())
+   productId   String
++  shopId      String              // ADR 0013
+   sku         String?
+   colorName   String
+   colorHex    String?
+@@ -167,19 +173,21 @@ model Variant {
+   stock       Int?                // null = نامشخص
+   isAvailable Boolean @default(true)
+   externalId  String?
+-  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
++  product     Product @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
++  @@unique([id, shopId])
+   @@index([productId])
+ }
+ 
+ model GarmentMeasurement {
+   id         String     @id @default(cuid())
+   productId  String
++  shopId     String                 // ADR 0013
+   size       String
+   key        String                 // از Category.measurementKeys
+   valueCm    Decimal    @db.Decimal(6,1)
+   source     DataSource
+   confidence Float
+-  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
++  product    Product    @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+   @@unique([productId, size, key])
+ }
+ 
+@@ -199,7 +207,8 @@ model Media {
+   jobId       String?
+   position    Int         @default(0)
+   createdAt   DateTime    @default(now())
+-  product     Product?    @relation(fields: [productId], references: [id], onDelete: Cascade)
++  product     Product?    @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
++  @@unique([id, shopId])
+   @@index([productId, status])
+ }
+ 
+@@ -223,7 +232,7 @@ model IdentityPack {
+   shopId       String
+   personaId    String                     // ModelPersona پایه
+   name         String
+-  kind         String                     // SYNTHETIC | REAL_CONSENTED
++  kind         PersonaSource              // SYNTHETIC | UPLOADED_CONSENTED
+   refImageKeys String[]                   // ۶ تا ۸ تصویر مرجع قفل‌شده
+   heightCm     Int
+   sizeLabel    String?                    // سایز معمول تن مدل
+@@ -231,6 +240,7 @@ model IdentityPack {
+   consentExpiresAt DateTime?
+   lockedAt     DateTime?
+   createdAt    DateTime @default(now())
++  @@unique([id, shopId])
+ }
+ 
+ model BrandKit {
+@@ -264,10 +274,11 @@ model PhotoshootBatch {
+   identityPackId String
+   productIds     String[]
+   shotTypes      ShotType[]
+-  status         String                   // DRAFT | CHECKED | RUNNING | REVIEW | DONE
++  status         PhotoshootBatchStatus @default(DRAFT)
+   preflight      Json?                    // مشکلات ورودی قبل از مصرف اعتبار
+   createdBy      String
+   createdAt      DateTime @default(now())
++  @@unique([id, shopId])
+ }
+ 
+ model Job {
+@@ -289,6 +300,7 @@ model Job {
+   idempotencyKey  String?
+   createdByUserId String?
+   shopperSessionId String?
++  photoshootBatchId String?                  // PhotoshootBatch، برای PHOTOSHOOT_SHOT
+   createdAt       DateTime  @default(now())
+   startedAt       DateTime?
+   finishedAt      DateTime?
+@@ -341,6 +353,7 @@ model ShopperSession {
+ model ShopperPhoto {
+   id         String    @id @default(cuid())
+   sessionId  String
++  shopId     String                         // فروشگاهی که عکس برای پرو در آن آپلود شد
+   storageKey String                         // bucket: shopper-private
+   consentAt  DateTime
+   expiresAt  DateTime
+@@ -446,4 +459,5 @@ model ModelCatalog {
+ - **نشان «اندازه تأییدشده»:** محصولی که برای همه سایزهای فعالش همه `measurementKeys` دسته را با `source ∈ {MERCHANT_MEASURED, MERCHANT_DECLARED}` دارد.
+ - **Variant قابل نمایش:** `isAvailable=true` و (`stock` null یا > ۰).
+ - **امتیاز سلامت داده محصول (۰ تا ۱۰۰):** عنوان (۱۰)، توضیح (۱۰)، دسته دقیق (۱۰)، ≥ ۲ تصویر اصلی (۱۵)، رنگ برای هر تصویر (۵)، ویژگی‌های اصلی تأییدشده (۱۵)، ابعاد کامل (۳۵). [پیکربندی]
++- **محصول کودک:** `categoryId` با `kids.` شروع شود **یا** `ageGroup=KIDS`؛ در هر دو حالت پرو خریدار ممنوع و فقط Persona مصنوعی کودک مجاز است.
+ - حذف محصول = `ARCHIVED` (حذف نرم)؛ تصاویر تولیدی تا ۹۰ روز بعد نگه داشته می‌شوند.
+diff --git a/docs/04-security-privacy.md b/docs/04-security-privacy.md
+index 4760eb8..ef0352e 100644
+--- a/docs/04-security-privacy.md
++++ b/docs/04-security-privacy.md
+@@ -12,6 +12,7 @@
+ 
+ - Prisma extension: هر کوئری روی مدل‌های دارای `shopId` بدون فیلتر `shopId` خطا می‌دهد (به‌جز ماژول admin با فلگ صریح).
+ - Postgres RLS با `SET app.shop_id` در هر تراکنش به‌عنوان لایه دوم.
++- کلید خارجی ترکیبی `[parentId, shopId]` در همه جدول‌های فرزند Tenant به‌عنوان لایه سوم؛ ناسازگاری `shopId` فرزند و والد در دیتابیس رد می‌شود (ADR 0013).
+ - تست بحرانی: کاربر فروشگاه A هیچ مسیری برای خواندن یا تغییر داده فروشگاه B ندارد (برای همه endpointها خودکار تولید شود).
+ 
+ ## ۳. فایل‌ها
+@@ -57,7 +58,7 @@
+ 
+ - نقش‌های پلتفرم: `USER`، `SUPPORT` (فقط خواندن در ادمین)، `SUPER_ADMIN` (مالک پلتفرم؛ تنها نقشی که اعتبار دستی می‌دهد یا کم می‌کند). ساخت SUPER_ADMIN فقط با CLI، TOTP اجباری، Step-up برای تغییرات. جزئیات: سند `07` بخش ۶.
+ - `AuditLog` برای: ورود ادمین، اعطا، کسر، برگشت و اعطای گروهی اعتبار، فریز کیف، تغییر قیمت‌ها و قوانین اعطای خودکار، تغییر نقش‌ها، انتشار تصویر، حذف محصول، دسترسی ادمین به عکس خصوصی.
+-- لاگ برنامه: بدون شماره تلفن کامل (فقط ۴ رقم آخر)، بدون URL امضاشده، بدون محتوای عکس.
++- لاگ برنامه: بدون شماره تلفن کامل (فقط ۴ رقم آخر؛ تنها استثنا `FakeSmsProvider` در `NODE_ENV=development`)، بدون URL امضاشده، بدون محتوای عکس.
+ 
+ ## ۹. سایر
+ 
+diff --git a/docs/05-testing-quality.md b/docs/05-testing-quality.md
+index a4764cc..004929e 100644
+--- a/docs/05-testing-quality.md
++++ b/docs/05-testing-quality.md
+@@ -17,9 +17,9 @@
+ 
+ 1. اعتبار: رزرو هنگام ساخت کار؛ کسر فقط در `SUCCEEDED`؛ آزادسازی در `FAILED`/`CANCELED`؛ مجموع Ledger = موجودی؛ رقابت همزمان دو کار با موجودی کافی برای یکی ← فقط یکی ساخته شود.
+ 2. Idempotency: دو درخواست با یک `Idempotency-Key` ← یک کار و یک رزرو.
+-3. Tenant: دسترسی متقاطع به همه endpointها رد شود.
++3. Tenant: دسترسی متقاطع به همه endpointها رد شود؛ درج یا تغییر ردیف فرزند (مثلاً `Variant`) با `shopId` متفاوت از والد خطای دیتابیس بدهد (ADR 0013).
+ 4. عکس خریدار: بعد از انقضا یا حذف فوری، فایل در S3 نیست و Signed URL قبلی 403 می‌دهد.
+-5. دسته ممنوع: پرو برای `restricted.*` و `kids.*` در API رد شود.
++5. دسته ممنوع: پرو برای `restricted.*`، `kids.*` و هر محصول با `ageGroup=KIDS` در API رد شود.
+ 6. پرداخت: Callback جعلی یا تکراری اعتبار اضافه نکند.
+ 6.1. کنسول اعتبار: همه تست‌های بخش ۷ سند `07` (فقط SUPER_ADMIN، Idempotency اعطا، تغییرناپذیری Ledger، برگشت، انقضا، گروهی قابل ادامه).
+ 7. Webhook: رویداد قدیمی‌تر از نسخه ذخیره‌شده داده را بازنویسی نکند.
+@@ -52,4 +52,4 @@
+ - متن‌های UI در `fa.json`؛ بدون رشته سخت‌کد
+ - RTL و موبایل در Playwright چک شده
+ - لاگ و خطاها طبق `CLAUDE.md`
+-- مستندات (این پوشه) اگر رفتار عوض شده به‌روز شده
++- اگر رفتار با مستندات (این پوشه) فرق دارد، پیشنهاد تغییر به‌صورت diff در «Spec change proposals» فایل `PROGRESS.md` ثبت شده
+diff --git a/docs/06-evaluation-observability.md b/docs/06-evaluation-observability.md
+index 752613d..25c65d4 100644
+--- a/docs/06-evaluation-observability.md
++++ b/docs/06-evaluation-observability.md
+@@ -137,7 +137,7 @@ model AnalyticsEvent {
+ }
+ ```
+ 
+-`Feedback` قبلی سند `02` با این نسخه جایگزین شود.
++مدل `Feedback` فقط همین تعریف است (سند `02` تعریف جداگانه‌ای ندارد).
+ 
+ ## ۶. رویدادهای تحلیلی (حداقل MVP)
+ 
+diff --git a/docs/08-virtual-photoshoot.md b/docs/08-virtual-photoshoot.md
+index 583e1fe..946de19 100644
+--- a/docs/08-virtual-photoshoot.md
++++ b/docs/08-virtual-photoshoot.md
+@@ -100,7 +100,7 @@ flowchart LR
+ ## ۵. شفافیت و حقوق
+ 
+ - در دیتابیس هر تصویر `aiGenerated=true` دارد (برای Trace، آمار و درخواست‌های قانونی).
+-- **برچسب نمایشی «ساخته‌شده با AI» روی ویترین برای عکس‌های محصولِ عکاسی مجازی، تصمیم فروشنده است** (`Shop.settings.showAiBadgeOnProductPhotos`، پیش‌فرض خاموش). برای خروجی پرو خریدار، برچسب همیشه هست.
++- **برچسب نمایشی «ساخته‌شده با AI» روی ویترین برای عکس‌های محصولِ عکاسی مجازی، تصمیم فروشنده است** (`Shop.showAiBadgeOnProductPhotos`، پیش‌فرض خاموش). برای خروجی پرو خریدار، برچسب همیشه هست.
+ - متادیتای منشأ ارائه‌دهنده حذف نمی‌شود و پلتفرم واترمارک نمایشی اضافه نمی‌کند.
+ - قرارداد فروشنده [تأیید شود با مشاور]: تولیدی تأیید می‌کند عکس منتشرشده محصول واقعی را درست نشان می‌دهد؛ مسئولیت ادعای محصول با فروشنده؛ برای مدل واقعی رضایت‌نامه معتبر دارد. اگر فروشنده محصول را در بازارهایی هم می‌فروشد که افشای تصویر AI را الزامی می‌کنند، مسئول رعایت آن است.
+ 
+diff --git a/docs/README.md b/docs/README.md
+index 095347a..ef63b25 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -27,7 +27,7 @@
+    > `CLAUDE.md` و `docs/00-master-plan.md` و `docs/01-architecture.md` را بخوان. سپس `docs/phases/phase-1-mvp.md` را بخوان و فقط Milestone M1.1 را اجرا کن. پایان هر تسک، نتیجه تست‌ها و معیارهای پذیرش را گزارش بده.
+ 3. هر Milestone را جداگانه شروع کنید. بعد از هر Milestone خودتان بازبینی کنید (چک‌لیست بازبینی انسانی در انتهای فایل هر فاز).
+ 4. فاز ۰ (اعتبارسنجی) را موازی با M1.1 تا M1.3 انجام دهید. Milestoneهای استودیو (M1.5 به بعد) فقط بعد از عبور از دروازه فاز ۰ شروع شوند.
+-5. هر وقت تصمیمی عوض شد، اول سند را به‌روز کنید، بعد کد را.
++5. هر وقت تصمیمی عوض شد، اول سند را به‌روز کنید، بعد کد را. سند را مالک تغییر می‌دهد؛ Claude Code پیشنهاد تغییر را به‌صورت diff در بخش «Spec change proposals» فایل `PROGRESS.md` می‌نویسد.
+ 
+ ## قراردادهای نگارشی
+ 
+diff --git a/docs/phases/phase-1-mvp.md b/docs/phases/phase-1-mvp.md
+index 0670b04..edb8fe6 100644
+--- a/docs/phases/phase-1-mvp.md
++++ b/docs/phases/phase-1-mvp.md
+@@ -13,13 +13,13 @@
+ 
+ **تسک‌ها**
+ 1. مونورپو طبق `01-architecture.md`: pnpm، Turborepo، tsconfig strict مشترک، ESLint، Prettier.
+-2. `infra/docker-compose.yml`: Postgres 16، Redis 7، MinIO، سرویس Fake SMS (لاگ کد در کنسول).
+-3. `packages/db`: Prisma با Schema کامل سند `02` + Seed (Category‌ها، Planها، Settingها، Personaهای عمومی placeholder).
++2. `infra/docker-compose.yml`: Postgres 16، Redis 7، MinIO. Fake SMS سرویس جدا ندارد: `FakeSmsProvider` داخل API کد را لاگ می‌کند.
++3. `packages/db`: Prisma با Schema کامل سند `02` و سند `07` بخش ۲ (با `shopId` و کلید خارجی ترکیبی طبق ADR 0013؛ مدل‌های سند `06` در M1.5 و M1.13) + Seed (Category‌ها، Planها، Settingها، Personaهای عمومی placeholder).
+ 4. `apps/api`: NestJS با ماژول‌های خالی، Health check، Config با Zod روی env، لاگ JSON (pino)، Request ID، Filter خطای دامنه.
+ 5. `apps/web`: Next.js App Router، RTL، فونت Vazirmatn محلی، Tailwind preset، `packages/ui` (Button، Input، Select، Modal، Toast، Skeleton، EmptyState، تبدیل اعداد فارسی، قالب‌بندی تومان، تاریخ شمسی).
+ 6. `packages/contracts`: الگوی تعریف endpoint با Zod و کلاینت تایپ‌شده برای web.
+-7. ماژول `auth`: OTP (ارسال، تأیید)، Refresh token، Logout، `GET /v1/me`. `SmsProvider` با Fake و یک Adapter واقعی [ارائه‌دهنده تأیید شود].
+-8. CI (GitHub Actions یا معادل): lint، typecheck، test، build.
++7. ماژول `auth`: OTP (ارسال، تأیید)، Refresh token، Logout، `GET /v1/me`. `SmsProvider` با Fake؛ Adapter واقعی بعداً با انتخاب ارائه‌دهنده توسط مالک.
++8. CI با GitHub Actions: lint، typecheck، test، build.
+ 9. `apps/ai-worker`: اسکلت پایتون با uv، pytest، Pydantic settings، `FAKE_PROVIDER`.
+ 
+ **API**
+@@ -34,6 +34,7 @@
+ - [ ] ورود با OTP Fake در E2E پاس.
+ - [ ] Rate limit OTP طبق سند `04` با تست.
+ - [ ] CI سبز.
++- [ ] تست بحرانی ADR 0013: درج `Variant` با `shopId` متفاوت از `Product` خطای دیتابیس می‌دهد.
+ 
+ ---
+ 
+@@ -44,7 +45,7 @@
+ 2. اعضا: دعوت با شماره تلفن، نقش‌ها، حذف. فقط OWNER.
+ 3. کانال‌ها: نوع، مقدار، ترتیب، فعال/غیرفعال. اعتبارسنجی مقدار برای هر نوع.
+ 4. Guard نقش و Prisma extension جداسازی Tenant + RLS.
+-5. Seed حساب اعتبار با `GRANT` اولیه [پیکربندی: ۳۰ اعتبار].
++5. ثبت رویداد `SHOP_CREATED`؛ اعتبار خوش‌آمد در M1.6 با `AutoGrantRule{trigger: SHOP_CREATED}` و `LedgerKind=AUTO_GRANT` داده می‌شود [پیکربندی: ۳۰ اعتبار].
+ 
+ **قواعد لینک پیام‌رسان** (`packages/contracts/messenger.ts`):
+ 
+@@ -52,7 +53,7 @@
+ | --- | --- | --- |
+ | WHATSAPP | `https://wa.me/<digits>?text=<encoded>` | بله |
+ | TELEGRAM | `https://t.me/<username>` | خیر؛ دکمه کپی متن |
+-| BALE، EITAA، RUBIKA | لینک پروفایل یا کانال [فرمت هر کدام تأیید شود] | فرض: خیر؛ دکمه کپی متن |
++| BALE، EITAA، RUBIKA | `https://ble.ir/<id>`، `https://eitaa.com/<id>`، `https://rubika.ir/<id>` (لینک پروفایل) | خیر؛ دکمه کپی متن |
+ | PHONE | `tel:<digits>` | — |
+ | INSTAGRAM | `https://instagram.com/<username>` | خیر |
+ 
+@@ -113,9 +114,9 @@
+ **تسک‌ها**
+ 1. صفحات عمومی SSR/ISR:
+    - `/s/[shopSlug]`: هدر (لوگو، نام، بیو، کانال‌ها)، دسته‌ها، شبکه محصولات، فیلتر (دسته، رنگ، سایز موجود، محدوده قیمت)، مرتب‌سازی (جدیدترین، ارزان‌ترین، گران‌ترین).
+-   - `/s/[shopSlug]/p/[productId]`: گالری (تصاویر AI با برچسب)، انتخاب رنگ (عوض کردن گالری) و سایز، قیمت، **جدول سایز با ابعاد واقعی** و نشان «اندازه تأییدشده»، قد مدل و سایز تن مدل، ویژگی‌های تأییدشده، توضیح، دکمه‌های سفارش برای همه کانال‌های فعال، اشتراک‌گذاری.
++   - `/s/[shopSlug]/p/[productId]`: گالری (برچسب AI روی تصاویر تولیدی فقط اگر `showAiBadgeOnProductPhotos` روشن باشد)، انتخاب رنگ (عوض کردن گالری) و سایز، قیمت، **جدول سایز با ابعاد واقعی** و نشان «اندازه تأییدشده»، قد مدل و سایز تن مدل، ویژگی‌های تأییدشده، توضیح، دکمه‌های سفارش برای همه کانال‌های فعال، اشتراک‌گذاری.
+ 2. دکمه سفارش: ثبت `OrderIntent` (بدون داده شخصی) ← باز کردن لینک یا نمایش Sheet «متن سفارش کپی شد، حالا در {messenger} بفرستید».
+-3. SEO: `<title>`، توضیح متا، Canonical، JSON-LD `Product` + `Offer` (قیمت تومان IRR ×۱۰ ریال)، `sitemap.xml` برای هر فروشگاه، Open Graph با تصویر محصول.
++3. SEO: `<title>`، توضیح متا، Canonical، JSON-LD `Product` + `Offer` (`price` مبلغ ریالی و `priceCurrency=IRR`؛ تومان فقط در UI)، `sitemap.xml` برای هر فروشگاه، Open Graph با تصویر محصول.
+ 4. کارایی: LCP < ۲.۵ ثانیه روی موبایل میان‌رده در شبکه 4G [هدف]؛ تصاویر WebP با `srcset`؛ بدون اسکریپت شخص ثالث.
+ 5. **کیت اشتراک اجتماعی** در پنل محصول: تصویر مربع ۱:۱ و عمودی ۹:۱۶ از تصویر اصلی یا تولیدی (Crop هوشمند در worker) + متن آماده (عنوان، قیمت، سایزها، لینک ویترین) + دکمه کپی. برای اینستاگرام، روبیکا، ایتا، بله.
+ 6. صفحه «فروشگاه موقتاً غیرفعال» برای `SUSPENDED` و ۴۰۴ فارسی.
+@@ -146,7 +147,7 @@
+ 6. ذخیره خروجی در `shop-private` و ساخت رکورد `Media{kind=GENERATED, status=PENDING, aiGenerated=true}`.
+ 7. اعلان پایان کار به API با `NOTIFY jobs_done` + Listener در API.
+ 8. متریک‌ها: زمان در صف، زمان اجرا، نرخ شکست هر Adapter، هزینه.
+-9. `GenerationTrace` برای هر تلاش طبق سند `06` بخش ۲؛ OpenTelemetry trace از API تا worker با `jobId`.
++9. `GenerationTrace` برای هر تلاش طبق سند `06` بخش ۲؛ OpenTelemetry trace از API تا worker با `jobId`. Migration مدل‌های `GenerationTrace` و `Feedback` سند `06` بخش ۵ در همین Milestone.
+ 
+ **خطاها:** `INPUT_QUALITY_LOW`، `PROVIDER_TIMEOUT`، `PROVIDER_ERROR`، `CONTENT_REFUSED` (امتناع مدل)، `QC_FAILED`، `CONTENT_BLOCKED` (فیلتر NSFW خودمان).
+ 
+@@ -375,7 +376,7 @@
+ بخش‌های جمع‌آوری (Trace و فرم‌های بازخورد) داخل M1.5، M1.7 و M1.9 ساخته می‌شوند. این Milestone بقیه را کامل می‌کند و بعد از M1.11 انجام شود.
+ 
+ **تسک‌ها**
+-1. Migration مدل‌های سند `06` بخش ۵ (پارتیشن ماهانه برای `AnalyticsEvent`).
++1. Migration بقیه مدل‌های سند `06` بخش ۵: `EvalLabel`، `EvalCase`، `EvalRun` و `AnalyticsEvent` با پارتیشن ماهانه (`GenerationTrace` و `Feedback` در M1.5).
+ 2. `AnalyticsService` سمت سرور + اندپوینت Batch برای رویدادهای کلاینت (`POST /v1/public/events`) با Rate limit و فهرست سفید نام رویدادها (سند `06` بخش ۶).
+ 3. پاک‌سازی PII نظرهای متنی قبل از ذخیره + تست.
+ 4. Job حذف: خروجی پرو بدون `retainConsent` بعد از ۳۰ روز حذف شود؛ با اجازه بعد از ۱ سال.

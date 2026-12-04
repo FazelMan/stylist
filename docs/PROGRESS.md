@@ -62,7 +62,28 @@
 
 پیشنهاد تغییر مشخصات به‌صورت diff (تصمیم Q2). مالک اعمال می‌کند؛ Claude فایل‌های `docs/` را تغییر نمی‌دهد.
 
-- (هنوز پیشنهادی ثبت نشده)
+### SCP-0001 — هم‌راستا کردن مشخصات با بخش Decisions
+
+وضعیت: **پیشنهاد، اعمال‌نشده.** Patch کامل: `spec-patches/0001-decisions.patch` (اعمال: `git apply spec-patches/0001-decisions.patch`). شماره خط‌ها مربوط به متن فعلی، قبل از اعمال Patch است.
+
+- **Q18** — `docs/02-data-model.md:9` (اصل ۶ «Tenant»)، `:141,147,153,159,170-171,176,182,202-203,234,271` (`shopId`، `@@unique([id, shopId])` و رابطه ترکیبی در `Product`، `ProductAttribute`، `Variant`، `GarmentMeasurement`، `Media`، `IdentityPack`، `PhotoshootBatch`)؛ `CLAUDE.md:36`؛ `docs/04-security-privacy.md:14` (لایه سوم)؛ `docs/05-testing-quality.md:20` (تست بحرانی)؛ `docs/phases/phase-1-mvp.md:17,36` (Schema و معیار پذیرش M1.1).
+- **Q2** — `CLAUDE.md:85`، `docs/README.md:30`، `docs/05-testing-quality.md:55`: تغییر مشخصات فقط با مالک؛ پیشنهاد به‌صورت diff در «Spec change proposals».
+- **Q1** — `CLAUDE.md:35`: افزودن `jobs` به فهرست ماژول‌ها.
+- **Q7 و T4** — `docs/phases/phase-1-mvp.md:47`: به‌جای `GRANT` در Seed، رویداد `SHOP_CREATED` و اعتبار خوش‌آمد ۳۰ [پیکربندی] با `AutoGrantRule` و `AUTO_GRANT` در M1.6.
+- **Q10** — `docs/phases/phase-1-mvp.md:116`: برچسب AI در گالری ویترین فقط با `showAiBadgeOnProductPhotos`.
+- **Q11** — `docs/02-data-model.md:85` (ستون `Shop.showAiBadgeOnProductPhotos`)، `docs/08-virtual-photoshoot.md:103` (`Shop.settings.` ← `Shop.`).
+- **Q14** — `docs/06-evaluation-observability.md:140`: حذف ارجاع به «Feedback قبلی سند 02».
+- **Q15** — `docs/phases/phase-1-mvp.md:17,149,378`: Schema اولیه = 02 + 07؛ `GenerationTrace` و `Feedback` در M1.5؛ بقیه مدل‌های 06 در M1.13.
+- **Q16** — `docs/02-data-model.md:59,267,291`: enum `PhotoshootBatchStatus` و فیلد `Job.photoshootBatchId`.
+- **Q17** — `docs/02-data-model.md:226`: `IdentityPack.kind` از نوع `PersonaSource`.
+- **Q21** — `CLAUDE.md:76`: «لباس خواب باز» ← «لباس خواب».
+- **Q22** — `CLAUDE.md:76`، `docs/02-data-model.md:449`، `docs/05-testing-quality.md:22`: محصول کودک = `kids.*` یا `ageGroup=KIDS`.
+- **Q25** — `docs/02-data-model.md:343`: فیلد `ShopperPhoto.shopId`.
+- **Q32** — `docs/phases/phase-1-mvp.md:118`: JSON-LD با `price` ریالی و `priceCurrency=IRR`.
+- **Q33** — `CLAUDE.md:53`، `docs/01-architecture.md:25,115`، `docs/04-security-privacy.md:60`، `docs/phases/phase-1-mvp.md:16`: Fake SMS داخل API، بدون سرویس Compose؛ استثنای لاگ کامل فقط در `NODE_ENV=development`.
+- **T1** — `docs/phases/phase-1-mvp.md:21`: Adapter واقعی SMS بعداً با انتخاب مالک.
+- **T2** — `docs/phases/phase-1-mvp.md:22`: CI با GitHub Actions.
+- **T3** — `docs/phases/phase-1-mvp.md:55`: فرمت لینک بله، ایتا و روبیکا.
 
 ## Open questions (برای مالک محصول)
 
