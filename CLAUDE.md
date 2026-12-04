@@ -32,8 +32,8 @@
 ## قواعد معماری
 
 1. **هر تماس با مدل AI فقط از `apps/ai-worker/router`** (Model Router) انجام می‌شود. هیچ سرویس دیگری مستقیم به API ارائه‌دهنده AI وصل نمی‌شود. ارائه‌دهنده‌ها فقط **OpenRouter** و **APInex** (و در فاز ۴ GPU داخلی)؛ **هیچ API تخصصی پوشاک یا VTON** (ADR 0010). هر دو بدون محدودیت نوع داده (ADR 0011)؛ `allows_personal_images` فقط کلید قطع اضطراری است و Router باید آن را رعایت کند.
-2. **مرز ماژول‌ها در API:** `auth`، `shops`، `catalog`، `media`، `studio`، `tryon`، `credits`، `billing`، `storefront`، `integrations/woocommerce`، `admin`، `audit`. هر ماژول فقط از طریق Service عمومی ماژول دیگر صدا زده می‌شود؛ دسترسی مستقیم به جداول ماژول دیگر ممنوع.
-3. **Tenant isolation:** هر کوئری روی داده فروشنده باید `shopId` داشته باشد. از Prisma middleware/extension استفاده کن که بدون `shopId` خطا بدهد. Row-Level Security در Postgres هم فعال شود.
+2. **مرز ماژول‌ها در API:** `auth`، `shops`، `catalog`، `media`، `studio`، `tryon`، `jobs`، `credits`، `billing`، `storefront`، `integrations/woocommerce`، `admin`، `audit`. هر ماژول فقط از طریق Service عمومی ماژول دیگر صدا زده می‌شود؛ دسترسی مستقیم به جداول ماژول دیگر ممنوع.
+3. **Tenant isolation:** هر کوئری روی داده فروشنده باید `shopId` داشته باشد. از Prisma middleware/extension استفاده کن که بدون `shopId` خطا بدهد. Row-Level Security در Postgres هم فعال شود. هر جدول Tenant ستون `shopId` دارد و رابطه هر فرزند با والد Tenant کلید خارجی ترکیبی `[parentId, shopId]` به `[id, shopId]` است (ADR 0013).
 4. **پول:** همه مبالغ `BigInt` به **ریال**. نمایش به تومان فقط در لایه UI. هیچ‌وقت float برای پول.
 5. **اعتبار (Credits):** فقط از طریق `CreditsService` و فقط با ثبت در `credit_ledger`. الگو: **رزرو هنگام ساخت کار ← کسر فقط بعد از تحویل موفق ← آزادسازی هنگام شکست.** هیچ کسری بدون رکورد Ledger. کیف اعتبار هم برای فروشگاه و هم برای کاربر وجود دارد و موجودی همیشه در UI دیده می‌شود. اعطا یا کسر دستی فقط از کنسول مرکزی و فقط با نقش `SUPER_ADMIN`. Ledger فقط افزودنی است (UPDATE و DELETE در DB مسدود). جزئیات: `docs/07-credits-admin.md`.
 6. **منشأ داده (Provenance):** هر ویژگی یا اندازه لباس با `source` و `confidence` ذخیره می‌شود. مقدار AI هرگز روی مقدار ثبت‌شده توسط فروشنده بازنویسی نمی‌شود.
@@ -50,7 +50,7 @@
 - هر ورودی API و هر پاسخ API خارجی با Zod/Pydantic اعتبارسنجی شود.
 - خطاها: کلاس‌های خطای دامنه با کد ثابت (مثل `CREDITS_INSUFFICIENT`) و پیام فارسی برای UI.
 - Idempotency: هر endpoint که کار AI یا پرداخت می‌سازد، هدر `Idempotency-Key` می‌پذیرد.
-- لاگ ساخت‌یافته (JSON) با `requestId`، `shopId`، `jobId`. داده شخصی (تلفن، عکس، URL امضاشده) در لاگ ممنوع.
+- لاگ ساخت‌یافته (JSON) با `requestId`، `shopId`، `jobId`. داده شخصی (تلفن، عکس، URL امضاشده) در لاگ ممنوع؛ تنها استثنا: `FakeSmsProvider` در `NODE_ENV=development` شماره و کد OTP را کامل لاگ می‌کند.
 - Migrationها فقط با Prisma Migrate؛ هیچ تغییر دستی دیتابیس.
 - Secretها فقط از env؛ فایل `.env.example` همیشه به‌روز.
 - وابستگی‌ها: نسخه دقیق Pin شود، Lockfile با هش، بدون افزودن Gateway یا SDK واسط AI (مثل LiteLLM). هر وابستگی جدید با دلیل در PR.
@@ -73,7 +73,7 @@
 
 ## ممنوعیت‌ها
 
-- پرو روی عکس خریدار برای دسته‌های: لباس زیر، مایو، لباس خواب باز، و هر محصول کودک.
+- پرو روی عکس خریدار برای دسته‌های: لباس زیر، مایو، لباس خواب، و هر محصول کودک (دسته `kids.*` یا `ageGroup=KIDS`).
 - پذیرش عکس کودک در پرو خریدار.
 - استفاده از مدل یا وزن با لایسنس غیرتجاری (NC) در کد تولید. لیست مجاز: `docs/03-ai-pipeline.md`.
 - تغییر چهره یا فرم بدن کاربر (لاغرسازی، زیباسازی) در هیچ حالتی.
@@ -82,7 +82,7 @@
 ## روش کار در Claude Code
 
 - هر Milestone با `/milestone <id>` اجرا شود (`.claude/skills/milestone`). وضعیت در `docs/PROGRESS.md`.
-- `docs/` مشخصات است و جز `PROGRESS.md` و `docs/adr/` ویرایش نمی‌شود (Hook آن را مسدود می‌کند)؛ ابهام را در «Open questions» بنویس.
+- `docs/` مشخصات است و جز `PROGRESS.md` و `docs/adr/` ویرایش نمی‌شود (Hook آن را مسدود می‌کند)؛ ابهام را در «Open questions» و پیشنهاد تغییر مشخصات را به‌صورت diff در «Spec change proposals» بنویس؛ تغییر را مالک اعمال می‌کند.
 - این قاعده برای Bash هم برقرار است: با هیچ دستوری (`sed -i`، `>`، `mv`، `cp`، `git checkout`، اسکریپت) هیچ فایلی در `docs/` جز `docs/PROGRESS.md` و `docs/adr/` تغییر نکند؛ Hook فقط ابزارهای ویرایش را می‌بیند، نه Bash را.
 - قبل از پایان هر نوبت، Hook توقف typecheck، lint و تست‌های بحرانی را اجرا می‌کند.
 - بعد از هر Milestone، زیرعامل `spec-reviewer` تفاوت کد با مشخصات را بررسی می‌کند.

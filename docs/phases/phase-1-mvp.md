@@ -13,13 +13,13 @@
 
 **تسک‌ها**
 1. مونورپو طبق `01-architecture.md`: pnpm، Turborepo، tsconfig strict مشترک، ESLint، Prettier.
-2. `infra/docker-compose.yml`: Postgres 16، Redis 7، MinIO، سرویس Fake SMS (لاگ کد در کنسول).
-3. `packages/db`: Prisma با Schema کامل سند `02` + Seed (Category‌ها، Planها، Settingها، Personaهای عمومی placeholder).
+2. `infra/docker-compose.yml`: Postgres 16، Redis 7، MinIO. Fake SMS سرویس جدا ندارد: `FakeSmsProvider` داخل API کد را لاگ می‌کند.
+3. `packages/db`: Prisma با Schema کامل سند `02` و سند `07` بخش ۲ (با `shopId` و کلید خارجی ترکیبی طبق ADR 0013؛ مدل‌های سند `06` در M1.5 و M1.13) + Seed (Category‌ها، Planها، Settingها، Personaهای عمومی placeholder).
 4. `apps/api`: NestJS با ماژول‌های خالی، Health check، Config با Zod روی env، لاگ JSON (pino)، Request ID، Filter خطای دامنه.
 5. `apps/web`: Next.js App Router، RTL، فونت Vazirmatn محلی، Tailwind preset، `packages/ui` (Button، Input، Select، Modal، Toast، Skeleton، EmptyState، تبدیل اعداد فارسی، قالب‌بندی تومان، تاریخ شمسی).
 6. `packages/contracts`: الگوی تعریف endpoint با Zod و کلاینت تایپ‌شده برای web.
-7. ماژول `auth`: OTP (ارسال، تأیید)، Refresh token، Logout، `GET /v1/me`. `SmsProvider` با Fake و یک Adapter واقعی [ارائه‌دهنده تأیید شود].
-8. CI (GitHub Actions یا معادل): lint، typecheck، test، build.
+7. ماژول `auth`: OTP (ارسال، تأیید)، Refresh token، Logout، `GET /v1/me`. `SmsProvider` با Fake؛ Adapter واقعی بعداً با انتخاب ارائه‌دهنده توسط مالک.
+8. CI با GitHub Actions: lint، typecheck، test، build.
 9. `apps/ai-worker`: اسکلت پایتون با uv، pytest، Pydantic settings، `FAKE_PROVIDER`.
 
 **API**
@@ -34,6 +34,7 @@
 - [ ] ورود با OTP Fake در E2E پاس.
 - [ ] Rate limit OTP طبق سند `04` با تست.
 - [ ] CI سبز.
+- [ ] تست بحرانی ADR 0013: درج `Variant` با `shopId` متفاوت از `Product` خطای دیتابیس می‌دهد.
 
 ---
 
@@ -44,7 +45,7 @@
 2. اعضا: دعوت با شماره تلفن، نقش‌ها، حذف. فقط OWNER.
 3. کانال‌ها: نوع، مقدار، ترتیب، فعال/غیرفعال. اعتبارسنجی مقدار برای هر نوع.
 4. Guard نقش و Prisma extension جداسازی Tenant + RLS.
-5. Seed حساب اعتبار با `GRANT` اولیه [پیکربندی: ۳۰ اعتبار].
+5. ثبت رویداد `SHOP_CREATED`؛ اعتبار خوش‌آمد در M1.6 با `AutoGrantRule{trigger: SHOP_CREATED}` و `LedgerKind=AUTO_GRANT` داده می‌شود [پیکربندی: ۳۰ اعتبار].
 
 **قواعد لینک پیام‌رسان** (`packages/contracts/messenger.ts`):
 
@@ -52,7 +53,7 @@
 | --- | --- | --- |
 | WHATSAPP | `https://wa.me/<digits>?text=<encoded>` | بله |
 | TELEGRAM | `https://t.me/<username>` | خیر؛ دکمه کپی متن |
-| BALE، EITAA، RUBIKA | لینک پروفایل یا کانال [فرمت هر کدام تأیید شود] | فرض: خیر؛ دکمه کپی متن |
+| BALE، EITAA، RUBIKA | `https://ble.ir/<id>`، `https://eitaa.com/<id>`، `https://rubika.ir/<id>` (لینک پروفایل) | خیر؛ دکمه کپی متن |
 | PHONE | `tel:<digits>` | — |
 | INSTAGRAM | `https://instagram.com/<username>` | خیر |
 
@@ -113,9 +114,9 @@
 **تسک‌ها**
 1. صفحات عمومی SSR/ISR:
    - `/s/[shopSlug]`: هدر (لوگو، نام، بیو، کانال‌ها)، دسته‌ها، شبکه محصولات، فیلتر (دسته، رنگ، سایز موجود، محدوده قیمت)، مرتب‌سازی (جدیدترین، ارزان‌ترین، گران‌ترین).
-   - `/s/[shopSlug]/p/[productId]`: گالری (تصاویر AI با برچسب)، انتخاب رنگ (عوض کردن گالری) و سایز، قیمت، **جدول سایز با ابعاد واقعی** و نشان «اندازه تأییدشده»، قد مدل و سایز تن مدل، ویژگی‌های تأییدشده، توضیح، دکمه‌های سفارش برای همه کانال‌های فعال، اشتراک‌گذاری.
+   - `/s/[shopSlug]/p/[productId]`: گالری (برچسب AI روی تصاویر تولیدی فقط اگر `showAiBadgeOnProductPhotos` روشن باشد)، انتخاب رنگ (عوض کردن گالری) و سایز، قیمت، **جدول سایز با ابعاد واقعی** و نشان «اندازه تأییدشده»، قد مدل و سایز تن مدل، ویژگی‌های تأییدشده، توضیح، دکمه‌های سفارش برای همه کانال‌های فعال، اشتراک‌گذاری.
 2. دکمه سفارش: ثبت `OrderIntent` (بدون داده شخصی) ← باز کردن لینک یا نمایش Sheet «متن سفارش کپی شد، حالا در {messenger} بفرستید».
-3. SEO: `<title>`، توضیح متا، Canonical، JSON-LD `Product` + `Offer` (قیمت تومان IRR ×۱۰ ریال)، `sitemap.xml` برای هر فروشگاه، Open Graph با تصویر محصول.
+3. SEO: `<title>`، توضیح متا، Canonical، JSON-LD `Product` + `Offer` (`price` مبلغ ریالی و `priceCurrency=IRR`؛ تومان فقط در UI)، `sitemap.xml` برای هر فروشگاه، Open Graph با تصویر محصول.
 4. کارایی: LCP < ۲.۵ ثانیه روی موبایل میان‌رده در شبکه 4G [هدف]؛ تصاویر WebP با `srcset`؛ بدون اسکریپت شخص ثالث.
 5. **کیت اشتراک اجتماعی** در پنل محصول: تصویر مربع ۱:۱ و عمودی ۹:۱۶ از تصویر اصلی یا تولیدی (Crop هوشمند در worker) + متن آماده (عنوان، قیمت، سایزها، لینک ویترین) + دکمه کپی. برای اینستاگرام، روبیکا، ایتا، بله.
 6. صفحه «فروشگاه موقتاً غیرفعال» برای `SUSPENDED` و ۴۰۴ فارسی.
@@ -146,7 +147,7 @@
 6. ذخیره خروجی در `shop-private` و ساخت رکورد `Media{kind=GENERATED, status=PENDING, aiGenerated=true}`.
 7. اعلان پایان کار به API با `NOTIFY jobs_done` + Listener در API.
 8. متریک‌ها: زمان در صف، زمان اجرا، نرخ شکست هر Adapter، هزینه.
-9. `GenerationTrace` برای هر تلاش طبق سند `06` بخش ۲؛ OpenTelemetry trace از API تا worker با `jobId`.
+9. `GenerationTrace` برای هر تلاش طبق سند `06` بخش ۲؛ OpenTelemetry trace از API تا worker با `jobId`. Migration مدل‌های `GenerationTrace` و `Feedback` سند `06` بخش ۵ در همین Milestone.
 
 **خطاها:** `INPUT_QUALITY_LOW`، `PROVIDER_TIMEOUT`، `PROVIDER_ERROR`، `CONTENT_REFUSED` (امتناع مدل)، `QC_FAILED`، `CONTENT_BLOCKED` (فیلتر NSFW خودمان).
 
@@ -375,7 +376,7 @@
 بخش‌های جمع‌آوری (Trace و فرم‌های بازخورد) داخل M1.5، M1.7 و M1.9 ساخته می‌شوند. این Milestone بقیه را کامل می‌کند و بعد از M1.11 انجام شود.
 
 **تسک‌ها**
-1. Migration مدل‌های سند `06` بخش ۵ (پارتیشن ماهانه برای `AnalyticsEvent`).
+1. Migration بقیه مدل‌های سند `06` بخش ۵: `EvalLabel`، `EvalCase`، `EvalRun` و `AnalyticsEvent` با پارتیشن ماهانه (`GenerationTrace` و `Feedback` در M1.5).
 2. `AnalyticsService` سمت سرور + اندپوینت Batch برای رویدادهای کلاینت (`POST /v1/public/events`) با Rate limit و فهرست سفید نام رویدادها (سند `06` بخش ۶).
 3. پاک‌سازی PII نظرهای متنی قبل از ذخیره + تست.
 4. Job حذف: خروجی پرو بدون `retainConsent` بعد از ۳۰ روز حذف شود؛ با اجازه بعد از ۱ سال.

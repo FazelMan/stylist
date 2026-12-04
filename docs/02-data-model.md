@@ -7,6 +7,7 @@
 3. اولویت منبع هنگام تعارض: `MERCHANT_MEASURED > MERCHANT_DECLARED > SIZE_CHART > AI_EXTRACTED > UNKNOWN`. مقدار با اولویت پایین‌تر هرگز جایگزین بالاتر نمی‌شود.
 4. نام فیلدهای پایه هم‌راستا با Google Merchant (`item_group_id`، `gtin`، `size_system`، `age_group`، `gender`) و Schema.org `Product`/`Offer` تا خروجی فید در فاز ۲ مستقیم باشد.
 5. پول: `BigInt` ریال.
+6. Tenant (ADR 0013): هر جدولی که داده یک فروشگاه را نگه می‌دارد ستون `shopId` (NOT NULL) دارد. هر والد Tenant کلید `@@unique([id, shopId])` دارد و رابطه هر فرزند با والد Tenant کلید خارجی ترکیبی است: `fields: [parentId, shopId]`، `references: [id, shopId]`.
 
 ## ۲. Taxonomy اولیه پوشاک (Seed)
 
@@ -57,6 +58,7 @@ enum JobType { STUDIO_DRESS STUDIO_PRODUCT_SHOT STUDIO_MODEL_CREATE CONSUMER_TRY
 enum ShotType { FRONT_FULL BACK_FULL THREE_QUARTER HALF_BODY DETAIL_CLOSEUP }
 enum GarmentPhotoRole { FRONT BACK DETAIL COLOR_REFERENCE }
 enum JobStatus { QUEUED RUNNING NEEDS_REVIEW SUCCEEDED FAILED CANCELED }
+enum PhotoshootBatchStatus { DRAFT CHECKED RUNNING REVIEW DONE }
 // LedgerKind، PlatformRole، WalletOwner، LotSource، GrantReason، BatchStatus: سند 07
 enum PaymentStatus { PENDING PAID FAILED REFUNDED }
 enum ConnStatus { PENDING ACTIVE ERROR DISCONNECTED }
@@ -83,6 +85,7 @@ model Shop {
   status        ShopStatus @default(DRAFT)
   tryOnEnabled  Boolean    @default(false)
   tryOnMonthlyCap Int      @default(200)  // [پیکربندی] تعداد پرو خریدار در ماه
+  showAiBadgeOnProductPhotos Boolean @default(false)  // سند 08 بخش ۵
   createdAt     DateTime   @default(now())
   members       ShopMember[]
   channels      MessengerChannel[]
@@ -138,6 +141,7 @@ model Product {
   attributes  ProductAttribute[]
   measurements GarmentMeasurement[]
   media       Media[]
+  @@unique([id, shopId])                    // ADR 0013
   @@unique([shopId, source, externalId])
   @@index([shopId, status])
 }
@@ -145,18 +149,20 @@ model Product {
 model ProductAttribute {
   id         String     @id @default(cuid())
   productId  String
+  shopId     String                 // ADR 0013
   key        String                 // fit, length_class, ...
   value      Json
   source     DataSource
   confidence Float                  // 0..1
   verifiedAt DateTime?
-  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
   @@unique([productId, key])
 }
 
 model Variant {
   id          String  @id @default(cuid())
   productId   String
+  shopId      String              // ADR 0013
   sku         String?
   colorName   String
   colorHex    String?
@@ -167,19 +173,21 @@ model Variant {
   stock       Int?                // null = نامشخص
   isAvailable Boolean @default(true)
   externalId  String?
-  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product     Product @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  @@unique([id, shopId])
   @@index([productId])
 }
 
 model GarmentMeasurement {
   id         String     @id @default(cuid())
   productId  String
+  shopId     String                 // ADR 0013
   size       String
   key        String                 // از Category.measurementKeys
   valueCm    Decimal    @db.Decimal(6,1)
   source     DataSource
   confidence Float
-  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
   @@unique([productId, size, key])
 }
 
@@ -199,7 +207,8 @@ model Media {
   jobId       String?
   position    Int         @default(0)
   createdAt   DateTime    @default(now())
-  product     Product?    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product     Product?    @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  @@unique([id, shopId])
   @@index([productId, status])
 }
 
@@ -223,7 +232,7 @@ model IdentityPack {
   shopId       String
   personaId    String                     // ModelPersona پایه
   name         String
-  kind         String                     // SYNTHETIC | REAL_CONSENTED
+  kind         PersonaSource              // SYNTHETIC | UPLOADED_CONSENTED
   refImageKeys String[]                   // ۶ تا ۸ تصویر مرجع قفل‌شده
   heightCm     Int
   sizeLabel    String?                    // سایز معمول تن مدل
@@ -231,6 +240,7 @@ model IdentityPack {
   consentExpiresAt DateTime?
   lockedAt     DateTime?
   createdAt    DateTime @default(now())
+  @@unique([id, shopId])
 }
 
 model BrandKit {
@@ -264,10 +274,11 @@ model PhotoshootBatch {
   identityPackId String
   productIds     String[]
   shotTypes      ShotType[]
-  status         String                   // DRAFT | CHECKED | RUNNING | REVIEW | DONE
+  status         PhotoshootBatchStatus @default(DRAFT)
   preflight      Json?                    // مشکلات ورودی قبل از مصرف اعتبار
   createdBy      String
   createdAt      DateTime @default(now())
+  @@unique([id, shopId])
 }
 
 model Job {
@@ -289,6 +300,7 @@ model Job {
   idempotencyKey  String?
   createdByUserId String?
   shopperSessionId String?
+  photoshootBatchId String?                  // PhotoshootBatch، برای PHOTOSHOOT_SHOT
   createdAt       DateTime  @default(now())
   startedAt       DateTime?
   finishedAt      DateTime?
@@ -341,6 +353,7 @@ model ShopperSession {
 model ShopperPhoto {
   id         String    @id @default(cuid())
   sessionId  String
+  shopId     String                         // فروشگاهی که عکس برای پرو در آن آپلود شد
   storageKey String                         // bucket: shopper-private
   consentAt  DateTime
   expiresAt  DateTime
@@ -446,4 +459,5 @@ model ModelCatalog {
 - **نشان «اندازه تأییدشده»:** محصولی که برای همه سایزهای فعالش همه `measurementKeys` دسته را با `source ∈ {MERCHANT_MEASURED, MERCHANT_DECLARED}` دارد.
 - **Variant قابل نمایش:** `isAvailable=true` و (`stock` null یا > ۰).
 - **امتیاز سلامت داده محصول (۰ تا ۱۰۰):** عنوان (۱۰)، توضیح (۱۰)، دسته دقیق (۱۰)، ≥ ۲ تصویر اصلی (۱۵)، رنگ برای هر تصویر (۵)، ویژگی‌های اصلی تأییدشده (۱۵)، ابعاد کامل (۳۵). [پیکربندی]
+- **محصول کودک:** `categoryId` با `kids.` شروع شود **یا** `ageGroup=KIDS`؛ در هر دو حالت پرو خریدار ممنوع و فقط Persona مصنوعی کودک مجاز است.
 - حذف محصول = `ARCHIVED` (حذف نرم)؛ تصاویر تولیدی تا ۹۰ روز بعد نگه داشته می‌شوند.

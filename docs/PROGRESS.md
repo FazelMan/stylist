@@ -64,7 +64,7 @@
 
 ### SCP-0001 — هم‌راستا کردن مشخصات با بخش Decisions
 
-وضعیت: **پیشنهاد، اعمال‌نشده.** Patch کامل: `spec-patches/0001-decisions.patch` (اعمال: `git apply spec-patches/0001-decisions.patch`). شماره خط‌ها مربوط به متن فعلی، قبل از اعمال Patch است.
+وضعیت: **اعمال‌شده توسط مالک (2026-12-04).** Patch کامل `spec-patches/0001-decisions.patch` بعد از اعمال حذف شد و در Commit `2353ba3` در تاریخچه Git موجود است (`git show 2353ba3:spec-patches/0001-decisions.patch`). شماره خط‌های زیر مربوط به متن قبل از اعمال Patch است.
 
 - **Q18** — `docs/02-data-model.md:9` (اصل ۶ «Tenant»)، `:141,147,153,159,170-171,176,182,202-203,234,271` (`shopId`، `@@unique([id, shopId])` و رابطه ترکیبی در `Product`، `ProductAttribute`، `Variant`، `GarmentMeasurement`، `Media`، `IdentityPack`، `PhotoshootBatch`)؛ `CLAUDE.md:36`؛ `docs/04-security-privacy.md:14` (لایه سوم)؛ `docs/05-testing-quality.md:20` (تست بحرانی)؛ `docs/phases/phase-1-mvp.md:17,36` (Schema و معیار پذیرش M1.1).
 - **Q2** — `CLAUDE.md:85`، `docs/README.md:30`، `docs/05-testing-quality.md:55`: تغییر مشخصات فقط با مالک؛ پیشنهاد به‌صورت diff در «Spec change proposals».
