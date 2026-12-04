@@ -83,6 +83,7 @@
 
 - هر Milestone با `/milestone <id>` اجرا شود (`.claude/skills/milestone`). وضعیت در `docs/PROGRESS.md`.
 - `docs/` مشخصات است و جز `PROGRESS.md` و `docs/adr/` ویرایش نمی‌شود (Hook آن را مسدود می‌کند)؛ ابهام را در «Open questions» بنویس.
+- این قاعده برای Bash هم برقرار است: با هیچ دستوری (`sed -i`، `>`، `mv`، `cp`، `git checkout`، اسکریپت) هیچ فایلی در `docs/` جز `docs/PROGRESS.md` و `docs/adr/` تغییر نکند؛ Hook فقط ابزارهای ویرایش را می‌بیند، نه Bash را.
 - قبل از پایان هر نوبت، Hook توقف typecheck، lint و تست‌های بحرانی را اجرا می‌کند.
 - بعد از هر Milestone، زیرعامل `spec-reviewer` تفاوت کد با مشخصات را بررسی می‌کند.
 

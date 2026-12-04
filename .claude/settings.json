@@ -10,11 +10,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write",
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "bash scripts/claude-hooks/protect-paths.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/scripts/claude-hooks/protect-paths.sh"
           }
         ]
       }
@@ -24,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash scripts/claude-hooks/verify.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/scripts/claude-hooks/verify.sh"
           }
         ]
       }
