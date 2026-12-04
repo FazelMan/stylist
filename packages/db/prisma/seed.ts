@@ -1,0 +1,53 @@
+import 'dotenv/config';
+import { createPrismaClient } from '../src/index';
+import { CATEGORY_SEED, PERSONA_SEED, PLAN_SEED, SETTING_SEED } from '../src/seed-data';
+
+async function main(): Promise<void> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error('DATABASE_URL is not set');
+  const prisma = createPrismaClient(url);
+  try {
+    for (const c of CATEGORY_SEED) {
+      await prisma.category.upsert({ where: { id: c.id }, create: c, update: c });
+    }
+    for (const p of PLAN_SEED) {
+      const data = { ...p, features: p.features as object };
+      await prisma.plan.upsert({ where: { code: p.code }, create: data, update: data });
+    }
+    for (const [key, value] of Object.entries(SETTING_SEED)) {
+      // Never overwrite an existing setting: SUPER_ADMIN may have changed it.
+      await prisma.setting.upsert({
+        where: { key },
+        create: { key, value: value as object },
+        update: {},
+      });
+    }
+    for (const p of PERSONA_SEED) {
+      const data = {
+        name: p.name,
+        gender: p.gender,
+        heightCm: p.heightCm,
+        description: `Placeholder — قد ${p.heightCm}، اندام ${p.bodyFa}`,
+        imageKey: `placeholder/${p.id}.webp`,
+        source: 'SYNTHETIC' as const,
+        shopId: null,
+      };
+      await prisma.modelPersona.upsert({
+        where: { id: p.id },
+        create: { id: p.id, ...data },
+        update: data,
+      });
+    }
+    process.stdout.write(
+      `seed: ${CATEGORY_SEED.length} categories, ${PLAN_SEED.length} plans, ` +
+        `${Object.keys(SETTING_SEED).length} settings, ${PERSONA_SEED.length} personas\n`,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((err: unknown) => {
+  process.stderr.write(`${String(err)}\n`);
+  process.exit(1);
+});

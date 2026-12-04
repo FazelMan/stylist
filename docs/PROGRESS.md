@@ -16,7 +16,7 @@
 ## فاز ۱ — MVP
 | Milestone | وضعیت | یادداشت |
 | --- | --- | --- |
-| M1.1 زیرساخت پایه | TODO | |
+| M1.1 زیرساخت پایه | REVIEW | پیاده‌سازی و همه تست‌ها سبز؛ بند «CI سبز» تا ساخت ریموت GitHub باز است (Q42). گزارش: «M1.1 — گزارش» |
 | M1.2 فروشگاه، اعضا، پیام‌رسان | TODO | |
 | M1.3 کاتالوگ | TODO | |
 | M1.4 ویترین | TODO | |
@@ -31,6 +31,97 @@
 | M1.11 پنل ادمین و کنسول اعتبار | TODO | |
 | M1.13 ارزیابی و Observability | TODO | |
 | M1.12 آماده‌سازی انتشار | TODO | |
+
+## M1.1 — برنامه
+
+مرجع: `docs/phases/phase-1-mvp.md` بخش M1.1، `docs/01-architecture.md`، `docs/02-data-model.md`، `docs/04-security-privacy.md` بخش ۱ و ۸، `docs/05-testing-quality.md`، `docs/07-credits-admin.md` بخش ۲، ADR 0013، بخش Decisions. پیش‌نیاز: ندارد (اولین Milestone).
+
+**ریشه و ابزار**
+- `package.json` (اسکریپت‌های `dev`، `build`، `lint`، `typecheck`، `test`، `test:e2e`)، `pnpm-workspace.yaml`، `turbo.json`، `.nvmrc` (Node 24 LTS)، `packageManager: pnpm@11.5.1`، `.npmrc` (`save-exact=true`)، `.prettierrc`، `.env.example`، `.github/workflows/ci.yml`.
+- `packages/config`: `tsconfig.base.json` (`strict`، `noUncheckedIndexedAccess`)، ESLint flat config (ممنوعیت `any` بدون کامنت، ممنوعیت import عمیق بین ماژول‌های API)، Tailwind preset (RTL، رنگ‌ها، فونت).
+- `infra/docker-compose.yml`: Postgres 16، Redis 7، MinIO + `createbuckets` (`public-media`، `shop-private`، `shopper-private`)؛ فقط قابلیت‌های استاندارد Compose (سازگار با Kiri).
+
+**دیتابیس — `packages/db`**
+- `schema.prisma`: همه مدل‌های سند 02 و سند 07 بخش ۲ با Decisions (Q11، Q16، Q17، Q25) و ADR 0013 (`shopId`، `@@unique([id, shopId])`، رابطه ترکیبی). Migration اول با `prisma migrate dev` (`init`).
+- Seed: Taxonomy سند 02 بخش ۲ (`consumerTryOnAllowed`، `measurementKeys`)، Planها (FREE، STARTER، PRO)، Settingها (هزینه کارها از سند 03 بخش ۷ و 08 بخش ۴، `credits.unitNameFa`، `credits.tryonPayer=SHOP`، سقف‌ها)، ۱۲ Persona عمومی placeholder (بدون تصویر واقعی).
+- Trigger تغییرناپذیری `credit_ledger` و Policyهای RLS: **در این Milestone نه** (M1.6 و M1.2)؛ فقط Schema.
+
+**API — `apps/api` (NestJS)**
+- ماژول‌های خالی: `shops`، `catalog`، `media`، `studio`، `tryon`، `jobs`، `credits`، `billing`، `storefront`، `integrations/woocommerce`، `admin`، `audit`.
+- زیرساخت: Config با Zod روی env (شکست در شروع اگر env نامعتبر)، pino با `requestId` و Redact تلفن (فقط ۴ رقم آخر)، Middleware شناسه درخواست، `DomainError` با کد ثابت + پیام فارسی از `packages/i18n`، Exception filter، `GET /v1/health` (Postgres و Redis).
+- `auth`: `POST /v1/auth/otp/request`، `POST /v1/auth/otp/verify`، `POST /v1/auth/refresh`، `POST /v1/auth/logout`، `GET /v1/me`. OTP ۶ رقمی، ۲ دقیقه، ۵ تلاش، ۳ ارسال در ۱۰ دقیقه برای هر شماره و ۲۰ در ساعت برای هر IP (Redis). Access token ۱۵ دقیقه (JWT)، Refresh در کوکی `HttpOnly; Secure; SameSite=Lax` با چرخش و ابطال (Q38). خطاها: `OTP_RATE_LIMITED`، `OTP_INVALID`، `OTP_EXPIRED`. `SmsProvider` + `FakeSmsProvider` (T1، Q33، Q39).
+
+**وب و پکیج‌های مشترک**
+- `packages/contracts`: تابع `defineEndpoint({method, path, request, response})` با Zod، قراردادهای auth و health، کلاینت تایپ‌شده (fetch) برای web.
+- `packages/i18n`: `fa.json` (رشته‌های UI و پیام خطاها).
+- `packages/ui`: Button، Input، Select، Modal، Toast، Skeleton، EmptyState؛ `toFaDigits`، `formatToman(rial: bigint)`، `formatJalali` (با `Intl` و تقویم persian، بدون وابستگی خارجی).
+- `apps/web`: Next.js App Router، `dir="rtl"`، Vazirmatn از پکیج npm با `next/font/local` (بدون Google Fonts)، صفحه ورود `/login` (شماره ← کد) و یک صفحه محافظت‌شده ساده `/dashboard` که `GET /v1/me` را نشان می‌دهد.
+
+**ai-worker** — `apps/ai-worker`: `pyproject.toml` با uv (Python 3.12، نسخه‌های دقیق)، Pydantic settings (`FAKE_PROVIDER`، `DATABASE_URL`)، ruff، `tests/unit` با pytest؛ بدون Router (M1.5).
+
+**تست‌ها (اول نوشته می‌شوند)**
+- Unit (Vitest): سرویس OTP (انقضا، شمارش تلاش، Rate limit)، سرویس توکن، Config، فرمت‌کننده‌های `packages/ui`، `defineEndpoint`.
+- Integration (Vitest + Testcontainers، Postgres و Redis): جریان کامل auth، Rate limit دقیق طبق سند 04، ابطال Refresh بعد از Logout.
+- **بحرانی** (`packages/test-critical`): ADR 0013 — درج و تغییر `Variant` با `shopId` ناسازگار با `Product` خطای Foreign key می‌دهد (و همین برای `ProductAttribute`، `GarmentMeasurement`، `Media`).
+- E2E (Playwright، عرض ۳۷۵px و دسکتاپ، RTL): ورود با OTP Fake ← `/dashboard`؛ بررسی ارقام فارسی و اینکه هیچ درخواست به دامنه خارجی نمی‌رود.
+- pytest: Settings و `FAKE_PROVIDER`.
+- CI: lint، typecheck، unit، integration، critical، build، E2E با سرویس‌های Postgres و Redis.
+
+**پذیرش و روش بررسی**: (۱) `docker compose up && pnpm dev` روی Clone تمیز با زمان‌سنجی (ماشین مالک، Kiri)؛ (۲) E2E ورود؛ (۳) تست Integration Rate limit؛ (۴) CI سبز — نیاز به ریموت GitHub (Q42)؛ (۵) تست بحرانی ADR 0013.
+
+## M1.1 — گزارش
+
+وضعیت: **REVIEW** (2026-12-05). همه معیارهای پذیرش جز «CI سبز» (Q42) بسته شده‌اند. بعد از اولین اجرای سبز CI روی GitHub به DONE تغییر می‌کند.
+
+### معیارهای پذیرش
+
+| معیار | نتیجه |
+| --- | --- |
+| `docker compose up && pnpm dev` روی ماشین تمیز < ۱۰ دقیقه | ✅ روی کپی تمیز ریپو (Kiri، Cache خالی Next و Turbo): `pnpm install` ۵۱ ثانیه، `pnpm db:up` ۱ ثانیه (Imageها از قبل دانلود شده بودند)، Migration و Seed ۹ ثانیه، `pnpm dev` تا پاسخ `/v1/health` و `/login` ۸ ثانیه. ورود OTP از راه Proxy وب کار کرد. مراحل در `README.md`. |
+| ورود با OTP Fake در E2E | ✅ `apps/web/e2e/login.spec.ts`: ۶ تست (۳۷۵px و دسکتاپ)؛ RTL، ارقام فارسی، فونت Vazirmatn، ماندن نشست بعد از Reload، Logout، خطای فارسی، بدون اسکرول افقی، **هیچ درخواست به میزبان خارجی** (در همه تست‌ها). |
+| Rate limit OTP طبق سند 04 | ✅ Unit (ساعت ساختگی) و Integration روی Redis واقعی: دقیقاً ۳ ارسال در ۱۰ دقیقه برای هر شماره، ۲۰ در ساعت برای هر IP، باز شدن بعد از پنجره، هدر `Retry-After`. |
+| CI سبز | ⏳ `.github/workflows/ci.yml` نوشته شد (Actionها با SHA پین شده‌اند)؛ همان دستورها محلی سبزند. تا ساخت ریموت باز است (Q42). |
+| تست بحرانی ADR 0013 | ✅ `packages/test-critical`: ۳۶ تست روی Postgres واقعی، برای **همه** ۱۲ رابطه ترکیبی (درج سازگار، درج ناسازگار، جابه‌جایی فرزند به فروشگاه دیگر). |
+
+### چه ساخته شد
+
+- **مونورپو:** pnpm 11.5.1، Turborepo، Node 24، TypeScript 6.0.3 (strict و `noUncheckedIndexedAccess`)، ESLint با قاعده مرز ماژول‌ها، Prettier، همه وابستگی‌ها با نسخه دقیق، `pnpm audit` بدون مورد high (یک override امنیتی برای `effect` در `pnpm-workspace.yaml`).
+- **`infra/docker-compose.yml`:** Postgres 16، Redis 7، MinIO با سه Bucket (Q47).
+- **`packages/db`:** Schema کامل سند 02 و 07 با ADR 0013 و `AuthSession` (Q38)؛ سه Migration (`init`، CHECKهای کیف اعتبار، `Restrict` برای مالک اختیاری)؛ Seed: ۳۷ دسته، ۳ Plan، ۱۲ Setting، ۱۲ Persona عمومی.
+- **`packages/contracts`، `packages/i18n`، `packages/ui`:** `defineEndpoint` و کلاینت تایپ‌شده با اعتبارسنجی درخواست و پاسخ؛ `fa.json`؛ هفت کامپوننت و `toFaDigits`، `formatToman(bigint)`، `formatJalali`، `formatPhoneFa`.
+- **`apps/api`:** NestJS با ۱۲ ماژول خالی و ماژول `auth`؛ Config با Zod، لاگ JSON با `requestId` و ماسک شماره، `DomainError` با پیام فارسی، `GET /v1/health`، پنج Endpoint احراز هویت، `FakeSmsProvider` و `GET /v1/dev/sms-outbox` (Q39).
+- **`apps/web`:** Next.js 16، RTL، Vazirmatn محلی، Tailwind 4، `/login` و `/dashboard`، Proxy `/v1/*` به API.
+- **`apps/ai-worker`:** uv و Python 3.12، Settings با Pydantic (`FAKE_PROVIDER` در Production رد می‌شود)، ruff، pytest.
+- **تست‌ها:** Unit (API ۳۲، contracts ۱۸، ui ۴، db ۵، i18n ۲، pytest ۷)، Integration ۱۱، بحرانی ۳۶، E2E ۶.
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر؛ مالک می‌تواند تغییر دهد)
+
+- **کدهای خطای اضافه:** `PHONE_INVALID`، `VALIDATION_FAILED`، `AUTH_REQUIRED`، `AUTH_SESSION_INVALID`، `NOT_FOUND`، `INTERNAL_ERROR` (کنار سه کد OTP مشخصات).
+- **شماره موبایل:** فقط موبایل ایران پذیرفته و به `+989…` تبدیل می‌شود؛ ارقام فارسی و عربی قبول است.
+- **OTP:** پنجره ثابت؛ درخواست ردشده هم شمرده می‌شود. بعد از ۵ تلاش غلط کد باطل می‌شود و تلاش بعدی `OTP_EXPIRED` می‌گیرد. کد یک‌بارمصرف است، حتی با دو درخواست هم‌زمان. در Redis فقط HMAC شماره و کد ذخیره می‌شود.
+- **JWT:** HS256 با `iss` و `aud` ثابت؛ نقش پلتفرم داخل توکن. Access token فقط در حافظه مرورگر نگه داشته می‌شود.
+- **Refresh:** `AuthSession` با `familyId` و `replacedBy` (بیشتر از Q38)؛ Logout کل خانواده را باطل می‌کند. Cookie با Path برابر `/v1/auth`.
+- **`formatToman`:** ریال غیرمضرب ۱۰ به پایین گرد می‌شود.
+- **Rewriteهای Next در زمان Build** ثبت می‌شوند: `API_INTERNAL_URL` باید هنگام `next build` درست باشد (برای Deploy در M1.12 مهم است).
+- **`TRUST_PROXY_HOPS`:** پشت nginx و Proxy وب مقدارش در Production باید ۲ باشد؛ با ۰ در Production API هشدار می‌دهد.
+- **`ModelPersona.shopId` و `CreditAccount`:** `onDelete: Restrict` به‌جای `SetNull` تا Persona خصوصی فروشگاه حذف‌شده عمومی نشود و قید «یک مالک» کیف نشکند.
+- **`packages/ui`** به‌صورت سورس TypeScript مصرف می‌شود (`transpilePackages`) تا مرز `'use client'` هر فایل حفظ شود.
+- **E2E محلی:** CDN مرورگرهای Playwright از ایران ۴۰۳ می‌دهد؛ با `PW_CHROMIUM_EXECUTABLE` از Chromium نصب‌شده استفاده شد. CI نسخه پین‌شده را دانلود می‌کند.
+
+### برای Milestone بعدی (M1.2)
+
+- **Prisma extension تنانت** (CLAUDE.md قاعده ۳: کوئری بدون `shopId` خطا بدهد) هنوز ساخته نشده؛ همراه RLS در M1.2 (Q46).
+- Sessionهای API فعلاً به Shop وابسته نیستند؛ `ShopMember` و نقش‌ها در M1.2.
+
+### چک‌لیست بازبینی انسانی (برای مالک)
+
+- [ ] تست‌های بحرانی را خودم اجرا و خواندم: `pnpm test:critical` (`packages/test-critical/tests/tenant-composite-fk.test.ts`).
+- [ ] منطق احراز هویت را خط‌به‌خط خواندم: `apps/api/src/modules/auth/` (`otp.service.ts`، `session.service.ts`، `auth.controller.ts`). منطق اعتبار و عکس خریدار در این Milestone کدی ندارد (فقط Schema).
+- [ ] جریان ورود را روی گوشی واقعی امتحان کردم (`pnpm dev`، آدرس IP ماشین روی پورت ۳۰۰۰).
+- [ ] هیچ وابستگی خارجی در ویترین و پنل اضافه نشده (E2E این را برای `/login` و `/dashboard` بررسی می‌کند).
+- [ ] مستندات به‌روز است: `README.md`، این بخش، افزوده ۱ ADR 0013، SCP-0002، Q47.
+- [ ] ریپوی GitHub ساخته و اولین اجرای CI سبز شد (Q42).
+- [ ] `.env` را خودم از `.env.example` ساختم (Claude فایل `.env` نمی‌نویسد).
 
 ## Decisions
 
@@ -85,6 +176,41 @@
 - **T2** — `docs/phases/phase-1-mvp.md:22`: CI با GitHub Actions.
 - **T3** — `docs/phases/phase-1-mvp.md:55`: فرمت لینک بله، ایتا و روبیکا.
 
+### SCP-0002 — مدل `AuthSession` برای Refresh token (Q38)
+
+وضعیت: **پیشنهادی، منتظر مالک.** کد M1.1 این مدل را دارد (`packages/db/prisma/schema.prisma`)؛ این diff سند 02 را هم‌راستا می‌کند.
+
+```diff
+--- a/docs/02-data-model.md
++++ b/docs/02-data-model.md
+@@ -72,8 +72,23 @@
+   credit     CreditAccount?
+   createdAt  DateTime @default(now())
+   members    ShopMember[]
++  sessions   AuthSession[]
+ }
+ 
++// نشست Refresh (سند 04 بخش ۱): فقط sha256 توکن ذخیره می‌شود. هر refresh توکن را می‌چرخاند و
++// familyId ثابت می‌ماند؛ استفاده دوباره از توکن باطل‌شده کل خانواده را باطل می‌کند. عمر: ۳۰ روز [پیکربندی].
++model AuthSession {
++  id         String    @id @default(cuid())
++  userId     String
++  familyId   String
++  tokenHash  String    @unique
++  expiresAt  DateTime
++  revokedAt  DateTime?
++  replacedBy String?
++  createdAt  DateTime  @default(now())
++  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
++}
++
+ model Shop {
+   id            String     @id @default(cuid())
+   slug          String     @unique        // [a-z0-9-]{3,40}
+```
+
+و در `docs/04-security-privacy.md:7` بعد از «… `SameSite=Lax`»: «با چرخش در هر refresh، ابطال کل زنجیره در استفاده دوباره، عمر ۳۰ روز [پیکربندی]».
+
 ## Open questions (برای مالک محصول)
 
 بازبینی اولیه مشخصات: 2026-12-04. هر مورد یک «پیش‌فرض پیشنهادی» دارد تا کار متوقف نشود؛ تا پاسخ مالک، همان پیش‌فرض (ساده‌ترین گزینه برگشت‌پذیر) پیاده می‌شود. موارد تصمیم‌گرفته به بخش «Decisions» منتقل شده‌اند؛ موارد باقی‌مانده قبل از هر Milestone مرور می‌شوند.
@@ -115,6 +241,16 @@
 | Q35 | ترتیب متاباکس ووکامرس | `docs/phases/phase-1-mvp.md:8,320` | متاباکس عکاسی مجازی «بلافاصله بعد از M1.7 الف» است، ولی به اتصال ووکامرس (`/wc-auth`، `WooConnection`) که در بقیه M1.10 است نیاز دارد. | حداقل اتصال و احراز هویت افزونه همراه متاباکس ساخته شود؛ همگام‌سازی کامل بعداً. | M1.10 |
 | Q36 | لیست مدل‌های مجاز محلی | `CLAUDE.md:78` ↔ `docs/03-ai-pipeline.md:185-193` | CLAUDE می‌گوید «لیست مجاز: سند 03»، ولی همه ردیف‌های آن `[تأیید شود]` است؛ عملاً هیچ مدل محلی مجاز نیست. | هر مدل فقط بعد از ADR لایسنس (کد + وزن) استفاده شود؛ تا آن موقع Stub. | M1.5 |
 | Q37 | Hook توقف و خطای پایتون | `scripts/claude-hooks/verify.sh` | تابع `run` همیشه کد ۰ برمی‌گرداند و `fail=1` داخل Subshell بود؛ شکست ruff/pytest هیچ‌وقت Hook را رد نمی‌کرد. | — | **حل‌شده** (Commit `9dc30bb`) |
+| Q38 | ذخیره Refresh token | `docs/04-security-privacy.md:7`، `docs/phases/phase-1-mvp.md:21` ↔ `docs/02-data-model.md` | چرخش و ابطال Refresh (Logout) جای ذخیره می‌خواهد ولی Schema مدلی برای نشست ندارد؛ عمر Refresh هم تعیین نشده. | مدل `AuthSession {id, userId, tokenHash (sha256), expiresAt, revokedAt, createdAt}`؛ عمر Refresh ۳۰ روز [پیکربندی]؛ چرخش در هر `refresh` و ابطال همه نشست‌های زنجیره در صورت استفاده دوباره از توکن باطل. بعد از تأیید، SCP-0002 برای سند 02. | M1.1 |
+| Q39 | دریافت کد OTP در E2E | `docs/phases/phase-1-mvp.md:34` | E2E باید کد OTP Fake را بخواند، ولی راهی برایش تعریف نشده. | `FakeSmsProvider` کد را در لاگ و یک صندوق درون‌حافظه می‌نویسد؛ `GET /v1/dev/sms-outbox?phone=` فقط وقتی `NODE_ENV ∈ {development, test}`؛ اگر `SMS_PROVIDER=fake` در Production باشد، API بالا نمی‌آید. | M1.1 |
+| Q40 | زیر‌دسته‌های `kids.*` و `acc.*` | `docs/02-data-model.md:34-35` | Taxonomy فقط الگوی `kids.*` و `acc.*` را دارد؛ Seed به شناسه مشخص نیاز دارد. | `kids.top`، `kids.bottom`، `kids.one_piece`، `kids.outerwear`، `kids.set` (کلیدهای اندازه مثل بزرگسال، پرو ممنوع)؛ `acc.bag`، `acc.shoes`، `acc.hat`، `acc.scarf`، `acc.other`؛ والدها: `top`، `outer`، `bottom`، `one`، `set`، `restricted`، `kids`، `acc`. | M1.1 (Seed) |
+| Q41 | قیمت و اعتبار پلن‌ها | `docs/phases/phase-1-mvp.md:168` | قیمت‌ها «پیکربندی» است ولی مقدار اولیه‌ای ندارد. | Placeholder: FREE (۰ ریال، ۰ اعتبار)، STARTER (۹٬۹۰۰٬۰۰۰ ریال، ۱۰۰ اعتبار، ۵٪ تخفیف)، PRO (۲۹٬۹۰۰٬۰۰۰ ریال، ۴۰۰ اعتبار، ۱۰٪ تخفیف)؛ همه قابل ویرایش و برچسب «موقت» در Seed. | M1.1 (Seed)، M1.6 |
+| Q42 | «CI سبز» بدون ریموت | `docs/phases/phase-1-mvp.md:36` | ریپو ریموت GitHub ندارد؛ Workflow اجرا نمی‌شود. | Workflow نوشته و همان دستورها محلی اجرا می‌شوند؛ این بند تا ساخت ریموت و اولین اجرای سبز «باز» می‌ماند. مالک ریپوی GitHub را بسازد. | M1.1 |
+| Q43 | والد اختیاری یا عمومی در ADR 0013 | `docs/adr/0013-composite-tenant-foreign-keys.md`، `docs/02-data-model.md:206-234` | `IdentityPack.personaId` می‌تواند به `ModelPersona` عمومی (`shopId=null`) اشاره کند؛ کلید ترکیبی آن را رد می‌کند. | رابطه ترکیبی برای والدهای همیشه Tenant (`GarmentPhoto`→`Product`/`Media`، `Media`→`Job`، `Job`→`PhotoshootBatch`، `PhotoshootBatch`→`IdentityPack`، `OrderIntent`→`Product`/`Variant`)؛ `IdentityPack`→`ModelPersona` کلید ساده + بررسی در Service (`persona.shopId` خالی یا برابر). ثبت به‌عنوان افزوده ADR 0013. | M1.1 |
+| Q44 | نسخه Node و Scope پکیج‌ها | — | مشخصات نسخه Node و نام پکیج‌ها را تعیین نکرده. | Node 24 LTS (`.nvmrc`)، Scope `@stylist/*`. | M1.1 |
+| Q45 | Testcontainers روی Kiri | `docs/05-testing-quality.md:9` | Testcontainers احتمالاً docker context را نمی‌خواند. | `DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock` در اسکریپت تست محلی؛ اگر Ryuk روی Kiri کار نکرد، `TESTCONTAINERS_RYUK_DISABLED=true` فقط محلی. | M1.1 |
+| Q46 | زمان Trigger Ledger و RLS | `docs/07-credits-admin.md:80`، `docs/phases/phase-1-mvp.md:46,166` | Schema کامل در M1.1 است، ولی Trigger تغییرناپذیری Ledger در M1.6 و RLS در M1.2 آمده. | M1.1 فقط Schema؛ RLS در M1.2، Trigger Ledger در M1.6 (هر کدام با Migration و تست بحرانی همان Milestone). | M1.1 |
+| Q47 | Image رسمی MinIO | `docs/01-architecture.md` (MinIO در توسعه) | Repoهای `minio/minio` و `minio/mc` دیگر در Docker Hub وجود ندارند. | `pgsty/minio` (Release پین‌شده با Digest) و `pgsty/mc` (Digest)؛ Imageهای جامعه که سورس MinIO را می‌سازند. فقط برای توسعه و CI؛ ذخیره‌ساز Production در P0.6 و M1.12 انتخاب می‌شود. | M1.1 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

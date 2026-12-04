@@ -1,0 +1,862 @@
+// Source of truth: docs/02-data-model.md §3 + docs/07-credits-admin.md §2 + Decisions in docs/PROGRESS.md.
+// Tenant rule (ADR 0013): every table holding a shop's data has shopId; tenant parents have
+// @@unique([id, shopId]) and children reference them with composite foreign keys [parentId, shopId].
+// Models of docs/06 §5 come in M1.5 (GenerationTrace, Feedback) and M1.13 (the rest) — Decision Q15.
+// Ledger immutability trigger: M1.6; RLS policies: M1.2 (Q46).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- enums (docs/02) ----------
+enum ShopRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum ShopStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+}
+
+enum Messenger {
+  WHATSAPP
+  TELEGRAM
+  BALE
+  EITAA
+  RUBIKA
+  PHONE
+  INSTAGRAM
+}
+
+enum Gender {
+  FEMALE
+  MALE
+  UNISEX
+}
+
+enum AgeGroup {
+  ADULT
+  TEEN
+  KIDS
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum ProductSource {
+  NATIVE
+  WOOCOMMERCE
+}
+
+enum GarmentKind {
+  TOP
+  BOTTOM
+  ONE_PIECE
+  OUTERWEAR
+  FULL_SET
+  ACCESSORY
+  OTHER
+}
+
+enum DataSource {
+  MERCHANT_MEASURED
+  MERCHANT_DECLARED
+  SIZE_CHART
+  AI_EXTRACTED
+  USER_FEEDBACK
+  UNKNOWN
+}
+
+enum MediaKind {
+  ORIGINAL
+  GENERATED
+}
+
+enum MediaStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PUBLISHED
+}
+
+enum PersonaSource {
+  SYNTHETIC
+  UPLOADED_CONSENTED
+}
+
+enum JobType {
+  STUDIO_DRESS
+  STUDIO_PRODUCT_SHOT
+  STUDIO_MODEL_CREATE
+  CONSUMER_TRYON
+  ENRICH_ATTRIBUTES
+  PHOTOSHOOT_SHOT
+  IDENTITY_PACK_CREATE
+}
+
+enum ShotType {
+  FRONT_FULL
+  BACK_FULL
+  THREE_QUARTER
+  HALF_BODY
+  DETAIL_CLOSEUP
+}
+
+enum GarmentPhotoRole {
+  FRONT
+  BACK
+  DETAIL
+  COLOR_REFERENCE
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  NEEDS_REVIEW
+  SUCCEEDED
+  FAILED
+  CANCELED
+}
+
+enum PhotoshootBatchStatus {
+  DRAFT
+  CHECKED
+  RUNNING
+  REVIEW
+  DONE
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum ConnStatus {
+  PENDING
+  ACTIVE
+  ERROR
+  DISCONNECTED
+}
+
+// ---------- enums (docs/07 §2) ----------
+enum PlatformRole {
+  USER
+  SUPPORT
+  SUPER_ADMIN
+}
+
+enum WalletOwner {
+  SHOP
+  USER
+}
+
+enum LedgerKind {
+  PURCHASE
+  PLAN_MONTHLY
+  AUTO_GRANT
+  ADMIN_GRANT
+  ADMIN_DEDUCT
+  RESERVE
+  CAPTURE
+  RELEASE
+  EXPIRE
+  REVERSAL
+}
+
+enum LotSource {
+  PURCHASE
+  PLAN_MONTHLY
+  AUTO_GRANT
+  ADMIN_GRANT
+}
+
+enum GrantReason {
+  PROMO
+  COMPENSATION
+  PARTNERSHIP
+  TEST
+  CORRECTION
+  OTHER
+}
+
+enum BatchStatus {
+  DRAFT
+  PREVIEWED
+  RUNNING
+  DONE
+  FAILED
+  REVERSED
+}
+
+// ---------- identity ----------
+model User {
+  id            String         @id @default(cuid())
+  phone         String         @unique // E.164
+  name          String?
+  platformRole  PlatformRole   @default(USER)
+  totpSecretEnc String?
+  createdAt     DateTime       @default(now())
+  credit        CreditAccount?
+  members       ShopMember[]
+  sessions      AuthSession[]
+
+  @@map("users")
+}
+
+// Refresh-token sessions (Q38): only the sha256 of the token is stored; rotation keeps the familyId
+// so reuse of a revoked token revokes the whole family.
+model AuthSession {
+  id         String    @id @default(cuid())
+  userId     String
+  familyId   String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("auth_sessions")
+}
+
+// ---------- shops ----------
+model Shop {
+  id                         String     @id @default(cuid())
+  slug                       String     @unique // [a-z0-9-]{3,40}
+  name                       String
+  logoKey                    String?
+  brandColor                 String? // #RRGGBB
+  bio                        String?
+  city                       String?
+  status                     ShopStatus @default(DRAFT)
+  tryOnEnabled               Boolean    @default(false)
+  tryOnMonthlyCap            Int        @default(200) // [پیکربندی]
+  showAiBadgeOnProductPhotos Boolean    @default(false) // Decision Q11, docs/08 §5
+  createdAt                  DateTime   @default(now())
+
+  members           ShopMember[]
+  channels          MessengerChannel[]
+  products          Product[]
+  variants          Variant[]
+  attributes        ProductAttribute[]
+  measurements      GarmentMeasurement[]
+  media             Media[]
+  personas          ModelPersona[]
+  identityPacks     IdentityPack[]
+  brandKit          BrandKit?
+  garmentPhotos     GarmentPhoto[]
+  photoshootBatches PhotoshootBatch[]
+  jobs              Job[]
+  shopperPhotos     ShopperPhoto[]
+  orderIntents      OrderIntent[]
+  wooConnection     WooConnection?
+  syncRuns          SyncRun[]
+  webhookEvents     WebhookEvent[]
+  credit            CreditAccount?
+
+  @@map("shops")
+}
+
+model ShopMember {
+  shopId String
+  userId String
+  role   ShopRole
+  shop   Shop     @relation(fields: [shopId], references: [id])
+  user   User     @relation(fields: [userId], references: [id])
+
+  @@id([shopId, userId])
+  @@map("shop_members")
+}
+
+model MessengerChannel {
+  id       String    @id @default(cuid())
+  shopId   String
+  type     Messenger
+  value    String // شماره یا شناسه یا URL
+  enabled  Boolean   @default(true)
+  position Int       @default(0)
+  shop     Shop      @relation(fields: [shopId], references: [id])
+
+  @@index([shopId])
+  @@map("messenger_channels")
+}
+
+// ---------- catalog ----------
+model Category {
+  id                   String      @id // e.g. "bottom.trousers"
+  nameFa               String
+  parentId             String?
+  garmentKind          GarmentKind
+  consumerTryOnAllowed Boolean
+  measurementKeys      String[]
+  parent               Category?   @relation("CategoryTree", fields: [parentId], references: [id])
+  children             Category[]  @relation("CategoryTree")
+
+  @@map("categories")
+}
+
+model Product {
+  id             String               @id @default(cuid())
+  shopId         String
+  title          String
+  description    String?
+  categoryId     String
+  gender         Gender
+  ageGroup       AgeGroup             @default(ADULT)
+  status         ProductStatus        @default(DRAFT)
+  source         ProductSource        @default(NATIVE)
+  externalId     String? // id در ووکامرس
+  modelHeightCm  Int?
+  modelWearsSize String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  shop           Shop                 @relation(fields: [shopId], references: [id])
+  variants       Variant[]
+  attributes     ProductAttribute[]
+  measurements   GarmentMeasurement[]
+  media          Media[]
+  garmentPhotos  GarmentPhoto[]
+  orderIntents   OrderIntent[]
+
+  @@unique([id, shopId]) // ADR 0013
+  @@unique([shopId, source, externalId])
+  @@index([shopId, status])
+  @@map("products")
+}
+
+model ProductAttribute {
+  id         String     @id @default(cuid())
+  productId  String
+  shopId     String // ADR 0013
+  key        String // fit, length_class, ...
+  value      Json
+  source     DataSource
+  confidence Float // 0..1
+  verifiedAt DateTime?
+  product    Product    @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop       Shop       @relation(fields: [shopId], references: [id])
+
+  @@unique([productId, key])
+  @@index([shopId])
+  @@map("product_attributes")
+}
+
+model Variant {
+  id            String        @id @default(cuid())
+  productId     String
+  shopId        String // ADR 0013
+  sku           String?
+  colorName     String
+  colorHex      String?
+  size          String // "M"، "38"، "FREE"
+  sizeSystem    String        @default("ALPHA") // ALPHA | EU | IR | FREE
+  priceRial     BigInt
+  compareAtRial BigInt?
+  stock         Int? // null = نامشخص
+  isAvailable   Boolean       @default(true)
+  externalId    String?
+  product       Product       @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop          Shop          @relation(fields: [shopId], references: [id])
+  orderIntents  OrderIntent[]
+
+  @@unique([id, shopId]) // ADR 0013
+  @@index([productId])
+  @@index([shopId])
+  @@map("variants")
+}
+
+model GarmentMeasurement {
+  id         String     @id @default(cuid())
+  productId  String
+  shopId     String // ADR 0013
+  size       String
+  key        String // از Category.measurementKeys
+  valueCm    Decimal    @db.Decimal(6, 1)
+  source     DataSource
+  confidence Float
+  product    Product    @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop       Shop       @relation(fields: [shopId], references: [id])
+
+  @@unique([productId, size, key])
+  @@index([shopId])
+  @@map("garment_measurements")
+}
+
+// ---------- media ----------
+model Media {
+  id            String         @id @default(cuid())
+  shopId        String
+  productId     String?
+  colorName     String?
+  kind          MediaKind
+  status        MediaStatus    @default(PENDING)
+  storageKey    String
+  width         Int
+  height        Int
+  bytes         Int
+  sha256        String
+  aiGenerated   Boolean        @default(false)
+  jobId         String?
+  position      Int            @default(0)
+  createdAt     DateTime       @default(now())
+  shop          Shop           @relation(fields: [shopId], references: [id])
+  product       Product?       @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  job           Job?           @relation(fields: [jobId, shopId], references: [id, shopId], onDelete: Restrict)
+  garmentPhotos GarmentPhoto[]
+
+  @@unique([id, shopId]) // ADR 0013
+  @@index([productId, status])
+  @@index([shopId])
+  @@map("media")
+}
+
+model ModelPersona {
+  id               String         @id @default(cuid())
+  shopId           String? // null = کتابخانه عمومی
+  name             String
+  imageKey         String
+  gender           Gender
+  heightCm         Int?
+  description      String?
+  source           PersonaSource
+  consentKey       String?
+  consentExpiresAt DateTime?
+  createdAt        DateTime       @default(now())
+  // Restrict, not SetNull: a deleted shop's private persona must never fall into the public
+  // library (shopId = null means public).
+  shop             Shop?          @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  identityPacks    IdentityPack[]
+
+  @@index([shopId])
+  @@map("model_personas")
+}
+
+// ---------- virtual photoshoot (docs/08) ----------
+model IdentityPack {
+  id               String            @id @default(cuid())
+  shopId           String
+  // May point to a public persona (shopId = null), so this FK is simple; the service checks
+  // persona.shopId is null or equal to shopId (Q43).
+  personaId        String
+  name             String
+  kind             PersonaSource // Decision Q17
+  refImageKeys     String[] // ۶ تا ۸ تصویر مرجع قفل‌شده
+  heightCm         Int
+  sizeLabel        String?
+  consentKey       String? // اجباری برای UPLOADED_CONSENTED
+  consentExpiresAt DateTime?
+  lockedAt         DateTime?
+  createdAt        DateTime          @default(now())
+  shop             Shop              @relation(fields: [shopId], references: [id])
+  persona          ModelPersona      @relation(fields: [personaId], references: [id])
+  batches          PhotoshootBatch[]
+
+  @@unique([id, shopId]) // ADR 0013
+  @@index([shopId])
+  @@map("identity_packs")
+}
+
+model BrandKit {
+  id            String   @id @default(cuid())
+  shopId        String   @unique
+  styleRefKeys  String[]
+  background    Json // {type: COLOR|SCENE, value}
+  lighting      String // SOFT_STUDIO | DAYLIGHT
+  aspectRatio   String // "4:5" | "2:3" | ...
+  outputWidthPx Int      @default(2000)
+  headroomPct   Int      @default(8)
+  grainLevel    Int      @default(2)
+  shotList      Json // per category: [ShotType + pose]
+  updatedAt     DateTime @updatedAt
+  shop          Shop     @relation(fields: [shopId], references: [id])
+
+  @@map("brand_kits")
+}
+
+model GarmentPhoto {
+  id          String           @id @default(cuid())
+  shopId      String
+  productId   String
+  colorName   String?
+  role        GarmentPhotoRole
+  mediaId     String
+  colorTarget String? // HEX یا Pantone برای COLOR_REFERENCE
+  shop        Shop             @relation(fields: [shopId], references: [id])
+  product     Product          @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  media       Media            @relation(fields: [mediaId, shopId], references: [id, shopId], onDelete: Cascade)
+
+  @@index([productId, role])
+  @@index([shopId])
+  @@map("garment_photos")
+}
+
+model PhotoshootBatch {
+  id             String                @id @default(cuid())
+  shopId         String
+  identityPackId String
+  productIds     String[]
+  shotTypes      ShotType[]
+  status         PhotoshootBatchStatus @default(DRAFT) // Decision Q16
+  preflight      Json?
+  createdBy      String
+  createdAt      DateTime              @default(now())
+  shop           Shop                  @relation(fields: [shopId], references: [id])
+  identityPack   IdentityPack          @relation(fields: [identityPackId, shopId], references: [id, shopId])
+  jobs           Job[]
+
+  @@unique([id, shopId]) // ADR 0013
+  @@index([shopId])
+  @@map("photoshoot_batches")
+}
+
+// ---------- jobs (shared queue with ai-worker; table name "jobs" is a contract) ----------
+model Job {
+  id                String           @id @default(cuid())
+  shopId            String
+  type              JobType
+  status            JobStatus        @default(QUEUED)
+  input             Json // Zod: JobInput[type]
+  provider          String?
+  providerModel     String?
+  providerJobId     String?
+  costCredits       Int
+  attempts          Int              @default(0)
+  maxAttempts       Int              @default(3)
+  lockedUntil       DateTime?
+  qc                Json?
+  outputKeys        String[]
+  errorCode         String?
+  idempotencyKey    String?
+  createdByUserId   String?
+  shopperSessionId  String?
+  photoshootBatchId String? // Decision Q16
+  createdAt         DateTime         @default(now())
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  shop              Shop             @relation(fields: [shopId], references: [id])
+  photoshootBatch   PhotoshootBatch? @relation(fields: [photoshootBatchId, shopId], references: [id, shopId], onDelete: Restrict)
+  media             Media[]
+
+  @@unique([id, shopId]) // ADR 0013
+  @@unique([shopId, idempotencyKey])
+  @@index([status, createdAt])
+  @@map("jobs")
+}
+
+// ---------- credits (docs/07 §2) ----------
+// CHECK constraints (exactly one owner, non-negative balances) live in migration
+// 20261204182200_credit_account_checks. Ledger immutability trigger: M1.6.
+model CreditAccount {
+  id           String         @id @default(cuid())
+  ownerType    WalletOwner
+  shopId       String?        @unique
+  userId       String?        @unique
+  balance      Int            @default(0)
+  reserved     Int            @default(0)
+  frozen       Boolean        @default(false)
+  frozenReason String?
+  lowBalanceAt Int            @default(20)
+  createdAt    DateTime       @default(now())
+  // Restrict: SetNull would break the one-owner CHECK and orphan the ledger history.
+  shop         Shop?          @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  user         User?          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  lots         CreditLot[]
+  ledger       CreditLedger[]
+
+  @@map("credit_accounts")
+}
+
+model CreditLot {
+  id        String        @id @default(cuid())
+  accountId String
+  source    LotSource
+  amount    Int
+  remaining Int
+  expiresAt DateTime?
+  grantId   String?       @unique
+  paymentId String?       @unique
+  createdAt DateTime      @default(now())
+  account   CreditAccount @relation(fields: [accountId], references: [id])
+
+  @@index([accountId, expiresAt])
+  @@map("credit_lots")
+}
+
+model CreditLedger {
+  id             String        @id @default(cuid())
+  accountId      String
+  kind           LedgerKind
+  amount         Int // همیشه مثبت؛ جهت از kind
+  lotAllocations Json?
+  jobId          String?
+  paymentId      String?
+  grantId        String?
+  batchId        String?
+  balanceAfter   Int
+  reservedAfter  Int
+  noteFa         String?
+  actorUserId    String?
+  createdAt      DateTime      @default(now())
+  account        CreditAccount @relation(fields: [accountId], references: [id])
+
+  @@index([accountId, createdAt])
+  @@index([kind, createdAt])
+  @@map("credit_ledger")
+}
+
+model AdminGrant {
+  id             String      @id @default(cuid())
+  accountId      String
+  direction      String // GRANT | DEDUCT
+  amount         Int
+  reasonCode     GrantReason
+  reasonText     String
+  recipientNote  String?
+  expiresAt      DateTime?
+  batchId        String?
+  idempotencyKey String      @unique
+  actorUserId    String
+  reversedAt     DateTime?
+  reversedById   String?
+  createdAt      DateTime    @default(now())
+
+  @@map("admin_grants")
+}
+
+model GrantBatch {
+  id            String      @id @default(cuid())
+  name          String
+  selector      Json
+  amount        Int?
+  expiresAt     DateTime?
+  reasonCode    GrantReason
+  reasonText    String
+  recipientNote String?
+  status        BatchStatus @default(DRAFT)
+  previewCount  Int?
+  previewTotal  Int?
+  doneCount     Int         @default(0)
+  actorUserId   String
+  createdAt     DateTime    @default(now())
+
+  @@map("grant_batches")
+}
+
+model AutoGrantRule {
+  id            String      @id @default(cuid())
+  trigger       String // SHOP_CREATED | USER_SIGNED_UP | SHOP_FIRST_PRODUCT | ...
+  ownerType     WalletOwner
+  amount        Int
+  expiresInDays Int?
+  active        Boolean     @default(true)
+  updatedBy     String
+  updatedAt     DateTime    @updatedAt
+
+  @@map("auto_grant_rules")
+}
+
+// ---------- billing ----------
+model Plan {
+  code             String  @id // FREE, STARTER, PRO
+  nameFa           String
+  priceRialMonthly BigInt
+  monthlyCredits   Int
+  discountPct      Int     @default(0)
+  features         Json
+  active           Boolean @default(true)
+
+  @@map("plans")
+}
+
+model Subscription {
+  id        String   @id @default(cuid())
+  accountId String // کیف فروشگاه یا کاربر
+  planCode  String
+  startsAt  DateTime
+  endsAt    DateTime
+  status    String // ACTIVE | EXPIRED | CANCELED
+
+  @@index([accountId])
+  @@map("subscriptions")
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  accountId  String // کیف فروشگاه یا کاربر
+  amountRial BigInt
+  credits    Int
+  planCode   String?
+  gateway    String
+  authority  String?       @unique
+  refId      String?
+  status     PaymentStatus @default(PENDING)
+  createdAt  DateTime      @default(now())
+  paidAt     DateTime?
+
+  @@index([accountId])
+  @@map("payments")
+}
+
+// ---------- try-on ----------
+model ShopperSession {
+  id        String         @id @default(cuid())
+  createdAt DateTime       @default(now())
+  ipHash    String
+  photos    ShopperPhoto[]
+
+  @@map("shopper_sessions")
+}
+
+model ShopperPhoto {
+  id         String         @id @default(cuid())
+  sessionId  String
+  shopId     String // Decision Q25
+  storageKey String // bucket: shopper-private
+  consentAt  DateTime
+  expiresAt  DateTime
+  deletedAt  DateTime?
+  session    ShopperSession @relation(fields: [sessionId], references: [id])
+  shop       Shop           @relation(fields: [shopId], references: [id])
+
+  @@index([expiresAt])
+  @@index([shopId])
+  @@map("shopper_photos")
+}
+
+// ---------- storefront ----------
+model OrderIntent {
+  id         String    @id @default(cuid())
+  shopId     String
+  productId  String
+  variantId  String?
+  channel    Messenger
+  sessionId  String?
+  afterTryOn Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  shop       Shop      @relation(fields: [shopId], references: [id])
+  product    Product   @relation(fields: [productId, shopId], references: [id, shopId])
+  variant    Variant?  @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
+
+  @@index([shopId, createdAt])
+  @@map("order_intents")
+}
+
+// ---------- woocommerce ----------
+model WooConnection {
+  id                String         @id @default(cuid())
+  shopId            String         @unique
+  siteUrl           String
+  consumerKeyEnc    String
+  consumerSecretEnc String
+  webhookSecretEnc  String
+  status            ConnStatus     @default(PENDING)
+  pluginVersion     String?
+  lastSyncAt        DateTime?
+  lastError         String?
+  shop              Shop           @relation(fields: [shopId], references: [id])
+  syncRuns          SyncRun[]
+  webhookEvents     WebhookEvent[]
+
+  @@unique([id, shopId]) // ADR 0013
+  @@map("woo_connections")
+}
+
+model SyncRun {
+  id           String        @id @default(cuid())
+  connectionId String
+  shopId       String // ADR 0013: shop data carries shopId
+  type         String // FULL | INCREMENTAL
+  status       String // RUNNING | OK | FAILED
+  counts       Json
+  startedAt    DateTime      @default(now())
+  finishedAt   DateTime?
+  connection   WooConnection @relation(fields: [connectionId, shopId], references: [id, shopId])
+  shop         Shop          @relation(fields: [shopId], references: [id])
+
+  @@index([shopId])
+  @@map("sync_runs")
+}
+
+model WebhookEvent {
+  id                 String        @id @default(cuid())
+  connectionId       String
+  shopId             String // ADR 0013
+  deliveryId         String
+  topic              String
+  resourceId         String
+  resourceModifiedAt DateTime?
+  status             String // RECEIVED | PROCESSED | SKIPPED_STALE | FAILED
+  receivedAt         DateTime      @default(now())
+  connection         WooConnection @relation(fields: [connectionId, shopId], references: [id, shopId])
+  shop               Shop          @relation(fields: [shopId], references: [id])
+
+  @@unique([connectionId, deliveryId])
+  @@index([shopId])
+  @@map("webhook_events")
+}
+
+// ---------- admin / audit ----------
+model AbuseReport {
+  id         String   @id @default(cuid())
+  targetType String
+  targetId   String
+  reason     String
+  status     String   @default("OPEN")
+  createdAt  DateTime @default(now())
+
+  @@map("abuse_reports")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  shopId      String?
+  action      String
+  targetType  String
+  targetId    String
+  meta        Json?
+  createdAt   DateTime @default(now())
+
+  @@index([shopId, createdAt])
+  @@map("audit_logs")
+}
+
+model Setting {
+  key   String @id
+  value Json
+
+  @@map("settings")
+}
+
+model ModelCatalog {
+  id              String   @id @default(cuid())
+  provider        String // openrouter | apinex | local_gpu
+  modelId         String
+  outputModality  String // TEXT | IMAGE
+  supportsImageIn Boolean
+  supportsMask    Boolean  @default(false)
+  maxRefImages    Int?
+  params          Json
+  pricing         Json
+  status          String // ACTIVE | DEPRECATED | REMOVED
+  lastSeenAt      DateTime
+
+  @@unique([provider, modelId])
+  @@map("model_catalog")
+}

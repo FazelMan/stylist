@@ -74,3 +74,12 @@
 - **بدون `shopId` در فرزند و RLS با Subquery روی والد:** کند و پیچیده؛ Prisma extension هم نمی‌تواند اجبارش کند.
 - **`shopId` بدون کلید خارجی ترکیبی:** ساده‌تر، ولی ناسازگاری والد و فرزند فقط با تست کد قابل تشخیص است، نه با دیتابیس.
 - **Trigger برای بررسی سازگاری:** همان نتیجه با منطق دست‌نویس بیشتر؛ قید کلید خارجی استاندارد و اعلانی است.
+
+## افزوده ۱ — والد اختیاری یا عمومی، و جدول‌های ووکامرس (M1.1، 2026-12-04)
+
+مرجع: Q43 در `docs/PROGRESS.md`.
+
+1. **والدی که ممکن است عمومی باشد:** `ModelPersona` یا عمومی است (`shopId = null`) یا متعلق به یک فروشگاه. کلید خارجی ترکیبی `[personaId, shopId]` ← `[id, shopId]` Persona عمومی را رد می‌کند، چون `shopId` آن خالی است و با `shopId` فرزند برابر نیست. بنابراین `IdentityPack → ModelPersona` کلید خارجی **ساده** است و قاعده «Persona عمومی یا Persona همان فروشگاه» در Service ماژول `studio` بررسی می‌شود (با تست در همان Milestone).
+2. **والدهای همیشه Tenant:** این رابطه‌ها ترکیبی‌اند: `ProductAttribute`، `Variant`، `GarmentMeasurement` ← `Product`؛ `GarmentPhoto` ← `Product` و `Media`؛ `Media` ← `Product` و `Job`؛ `Job` ← `PhotoshootBatch`؛ `PhotoshootBatch` ← `IdentityPack`؛ `OrderIntent` ← `Product` و `Variant`؛ `SyncRun` و `WebhookEvent` ← `WooConnection`.
+3. **`shopId` در `SyncRun` و `WebhookEvent`:** سند 02 برای این دو جدول `shopId` ندارد (Tenant از راه `WooConnection` معلوم می‌شود). طبق بند ۱ همین ADR، `shopId` به آن‌ها اضافه شد و رابطه با `WooConnection` ترکیبی است.
+4. **کلید اختیاری ترکیبی:** جایی که فرزند باید بعد از حذف والد بماند (`Media.jobId`، `Job.photoshootBatchId`، `OrderIntent.variantId`)، `SetNull` ممکن نیست: روی کلید ترکیبی `shopId` را هم خالی می‌کند که NOT NULL است. برای این رابطه‌ها `onDelete: Restrict` گذاشته شد و جداکردن فرزند پیش از حذف والد صریحاً در Service انجام می‌شود. جایی که فرزند جزء والد است (`Media.productId`) همان `Cascade` می‌ماند.

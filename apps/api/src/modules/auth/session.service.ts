@@ -1,0 +1,98 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { DomainError } from '../../common/domain-error';
+import { ENV, type Env } from '../../config/env';
+import { PrismaService } from '../../infra/prisma.service';
+
+export interface IssuedRefresh {
+  token: string;
+  userId: string;
+  expiresAt: Date;
+}
+
+const DAY_MS = 86_400_000;
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/**
+ * Refresh-token sessions (Q38). Each refresh rotates the token; the family id survives rotation, so
+ * presenting an already-rotated (revoked) token revokes the whole family (theft detection).
+ */
+@Injectable()
+export class SessionService {
+  private readonly logger = new Logger('Sessions');
+
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+  ) {}
+
+  async issue(
+    userId: string,
+    familyId: string = randomUUID(),
+    now = new Date(),
+  ): Promise<IssuedRefresh> {
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(now.getTime() + this.env.REFRESH_TOKEN_TTL_DAYS * DAY_MS);
+    await this.prisma.client.authSession.create({
+      data: { userId, familyId, tokenHash: hashToken(token), expiresAt },
+    });
+    return { token, userId, expiresAt };
+  }
+
+  async rotate(token: string, now = new Date()): Promise<IssuedRefresh> {
+    const db = this.prisma.client;
+    const session = await db.authSession.findUnique({ where: { tokenHash: hashToken(token) } });
+    if (!session) throw new DomainError('AUTH_SESSION_INVALID');
+    if (session.revokedAt !== null) {
+      await this.revokeFamily(session.familyId, now);
+      this.logger.warn({ familyId: session.familyId }, 'refresh token reuse: family revoked');
+      throw new DomainError('AUTH_SESSION_INVALID');
+    }
+    if (session.expiresAt <= now) throw new DomainError('AUTH_SESSION_INVALID');
+
+    const next = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(now.getTime() + this.env.REFRESH_TOKEN_TTL_DAYS * DAY_MS);
+    const rotated = await db.$transaction(async (tx) => {
+      // Conditional update: two concurrent refreshes with the same token cannot both win.
+      const { count } = await tx.authSession.updateMany({
+        where: { id: session.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      if (count !== 1) return null;
+      const created = await tx.authSession.create({
+        data: {
+          userId: session.userId,
+          familyId: session.familyId,
+          tokenHash: hashToken(next),
+          expiresAt,
+        },
+      });
+      await tx.authSession.update({ where: { id: session.id }, data: { replacedBy: created.id } });
+      return created;
+    });
+    if (!rotated) {
+      await this.revokeFamily(session.familyId, now);
+      throw new DomainError('AUTH_SESSION_INVALID');
+    }
+    return { token: next, userId: session.userId, expiresAt };
+  }
+
+  /** Logout: revokes the token's whole family. Unknown tokens are ignored. */
+  async revoke(token: string, now = new Date()): Promise<void> {
+    const session = await this.prisma.client.authSession.findUnique({
+      where: { tokenHash: hashToken(token) },
+      select: { familyId: true },
+    });
+    if (session) await this.revokeFamily(session.familyId, now);
+  }
+
+  private async revokeFamily(familyId: string, now: Date): Promise<void> {
+    await this.prisma.client.authSession.updateMany({
+      where: { familyId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+  }
+}

@@ -1,0 +1,19 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Install scripts: explicit allow/deny list only (supply-chain rule, CLAUDE.md).
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+  esbuild: true
+  '@swc/core': true
+  # Optional native add-ons of ssh2 / docker-modem (Testcontainers); not needed.
+  cpu-features: false
+  ssh2: false
+  protobufjs: false
+
+# Security overrides (pnpm audit). Each line names the advisory it closes.
+overrides:
+  # GHSA-7589-6fvf-x4pw (high, ReDoS) via prisma > @prisma/config; same 3.x major as prisma's pin.
+  effect: 3.22.6

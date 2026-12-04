@@ -1,0 +1,5 @@
+{
+  "extends": "@stylist/config/tsconfig.base.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "dist", "noEmit": true },
+  "include": ["src", "prisma/*.ts", "prisma.config.ts", "tests"]
+}

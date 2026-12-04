@@ -1,0 +1,54 @@
+# Development services only (docs/01-architecture.md §7). Standard Compose features only (Kiri-compatible).
+# Fake SMS is not a service: FakeSmsProvider inside the API logs the code.
+name: stylist
+services:
+  postgres:
+    image: postgres:16.11-alpine
+    environment:
+      POSTGRES_USER: stylist
+      POSTGRES_PASSWORD: stylist
+      POSTGRES_DB: stylist
+    ports: ['5432:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U stylist -d stylist']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7.4-alpine
+    ports: ['6379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  minio:
+    # Official minio/minio images are no longer published on Docker Hub; pgsty/minio is a community
+    # build of the same MinIO source (dev only; PROGRESS.md Q47).
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: stylist
+      MINIO_ROOT_PASSWORD: stylist-dev-secret
+    ports: ['9000:9000', '9001:9001']
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      start_period: 5s
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  createbuckets:
+    image: pgsty/mc@sha256:b532278b7a3747dbab6fe45eebb40a653efa704e6758e24e9d9ec54fc96c1800
+    depends_on:
+      minio: { condition: service_healthy }
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 stylist stylist-dev-secret &&
+      mc mb --ignore-existing local/public-media local/shop-private local/shopper-private &&
+      mc anonymous set download local/public-media"
+    restart: 'no'
+volumes:
+  pgdata: {}
+  miniodata: {}

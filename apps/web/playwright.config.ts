@@ -1,0 +1,68 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { defineConfig, devices } from '@playwright/test';
+
+// Local runs read .env (if the developer created it) and then .env.example; CI sets env directly.
+const root = path.resolve(import.meta.dirname, '../..');
+for (const file of ['.env', '.env.example']) {
+  const p = path.join(root, file);
+  if (existsSync(p)) process.loadEnvFile(p);
+}
+
+const apiEnv = {
+  ...process.env,
+  NODE_ENV: 'test', // keeps the FakeSmsProvider outbox endpoint; no code logging
+  COOKIE_SECURE: 'false',
+  API_PORT: '4100',
+  // E2E checks the login flow, not limits (those have integration tests); repeated local runs from
+  // one IP must not hit the hourly per-IP limit.
+  OTP_SEND_LIMIT_PER_IP: '100000',
+};
+
+export default defineConfig({
+  testDir: './e2e',
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    baseURL: 'http://localhost:3100',
+    trace: 'retain-on-failure',
+    locale: 'fa-IR',
+    // Local only: the Playwright CDN refuses downloads from Iran (403), so a developer may point to
+    // an already-installed Chromium. CI leaves it unset and uses the pinned browser.
+    launchOptions: process.env.PW_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.PW_CHROMIUM_EXECUTABLE }
+      : {},
+  },
+  projects: [
+    {
+      name: 'mobile-375',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 375, height: 812 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+  ],
+  webServer: [
+    {
+      command: 'node ../api/dist/main.js',
+      url: 'http://localhost:4100/v1/health',
+      env: apiEnv,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      // Next.js compiles rewrites at build time, so the E2E build points /v1/* at the E2E API.
+      command: 'pnpm exec next build && pnpm exec next start --port 3100',
+      url: 'http://localhost:3100/login',
+      // Playwright merges this over process.env; NODE_ENV=development (.env.example) breaks next build.
+      env: { NODE_ENV: 'production', API_INTERNAL_URL: 'http://localhost:4100' },
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+  ],
+});

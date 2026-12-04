@@ -1,0 +1,12 @@
+import { type Env, loadEnv } from '../../src/config/env';
+
+export function testEnv(overrides: Record<string, string> = {}): Env {
+  return loadEnv({
+    NODE_ENV: 'test',
+    DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
+    REDIS_URL: 'redis://localhost:6379',
+    JWT_SECRET: 'test-jwt-secret-0123456789abcdef0123456789',
+    OTP_HMAC_SECRET: 'test-otp-secret-0123456789abcdef0123456789',
+    ...overrides,
+  });
+}

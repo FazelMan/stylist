@@ -1,0 +1,28 @@
+{
+  "name": "stylist",
+  "private": true,
+  "packageManager": "pnpm@11.5.1",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:integration": "turbo run test:integration",
+    "test:critical": "pnpm --filter ./packages/test-critical test",
+    "test:e2e": "turbo run test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose -f infra/docker-compose.yml up -d --wait postgres redis minio && docker compose -f infra/docker-compose.yml run --rm createbuckets",
+    "db:migrate": "pnpm --filter ./packages/db migrate:deploy",
+    "db:seed": "pnpm --filter ./packages/db seed"
+  },
+  "devDependencies": {
+    "prettier": "3.10.2",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3"
+  }
+}

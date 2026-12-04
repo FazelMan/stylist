@@ -48,3 +48,6 @@ tools/benchmark/runs/
 # Claude Code personal files
 CLAUDE.local.md
 .claude/settings.local.json
+
+# Generated code (prisma generate runs in build/typecheck)
+**/src/generated/

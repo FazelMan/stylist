@@ -1,0 +1,52 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalEnv": ["NODE_ENV"],
+  "globalPassThroughEnv": [
+    "CI",
+    "DATABASE_URL",
+    "DOCKER_HOST",
+    "PW_CHROMIUM_EXECUTABLE",
+    "REDIS_URL",
+    "TESTCONTAINERS_RYUK_DISABLED"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "src/generated/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
+    "lint": {
+      "dependsOn": ["^build"]
+    },
+    "test": {
+      "dependsOn": ["^build"]
+    },
+    "test:integration": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "API_*",
+        "JWT_SECRET",
+        "OTP_*",
+        "ACCESS_TOKEN_TTL_SECONDS",
+        "REFRESH_TOKEN_TTL_DAYS",
+        "COOKIE_SECURE",
+        "TRUST_PROXY_HOPS",
+        "SMS_PROVIDER",
+        "S3_*",
+        "FAKE_PROVIDER"
+      ]
+    },
+    "test:e2e": {
+      "dependsOn": ["^build", "@stylist/api#build"],
+      "cache": false
+    }
+  }
+}

@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+**/generated/**
+**/dist/**
+.next/
+# Owner-managed spec and agent files: never reformatted by tooling
+docs/
+CLAUDE.md
+.claude/
+# Python has its own formatter (ruff)
+apps/ai-worker/

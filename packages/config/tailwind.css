@@ -1,0 +1,8 @@
+/* Shared Tailwind v4 theme (RTL, Vazirmatn). Import after `@import "tailwindcss";` */
+@theme {
+  --font-sans: var(--font-vazirmatn), system-ui, sans-serif;
+  --color-brand-50: #f5f3ff;
+  --color-brand-500: #6d28d9;
+  --color-brand-600: #5b21b6;
+  --color-brand-700: #4c1d95;
+}

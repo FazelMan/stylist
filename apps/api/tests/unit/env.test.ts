@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { testEnv } from '../helpers/env';
+
+describe('env config', () => {
+  it('applies the docs/04 §1 OTP defaults', () => {
+    const env = testEnv();
+    expect(env).toMatchObject({
+      OTP_TTL_SECONDS: 120,
+      OTP_MAX_ATTEMPTS: 5,
+      OTP_SEND_LIMIT_PER_PHONE: 3,
+      OTP_SEND_WINDOW_PHONE_SECONDS: 600,
+      OTP_SEND_LIMIT_PER_IP: 20,
+      OTP_SEND_WINDOW_IP_SECONDS: 3600,
+      ACCESS_TOKEN_TTL_SECONDS: 900,
+      REFRESH_TOKEN_TTL_DAYS: 30,
+      COOKIE_SECURE: true,
+    });
+  });
+
+  it('refuses the fake SMS provider in production', () => {
+    expect(() => testEnv({ NODE_ENV: 'production', SMS_PROVIDER: 'fake' })).toThrow(/SMS_PROVIDER/);
+  });
+
+  it('refuses short secrets and never prints their values', () => {
+    let message = '';
+    try {
+      testEnv({ JWT_SECRET: 'short-secret' });
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toMatch(/JWT_SECRET/);
+    expect(message).not.toContain('short-secret');
+  });
+
+  it('refuses a missing DATABASE_URL', () => {
+    expect(() => testEnv({ DATABASE_URL: '' })).toThrow(/DATABASE_URL/);
+  });
+});

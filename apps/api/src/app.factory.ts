@@ -1,0 +1,37 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import cookieParser from 'cookie-parser';
+import { Logger } from 'nestjs-pino';
+import { AppModule } from './app.module';
+import { AllExceptionsFilter } from './common/exception.filter';
+import type { Env } from './config/env';
+
+/**
+ * Behind nginx and the Next.js /v1 rewrite, TRUST_PROXY_HOPS=0 makes every request share one IP,
+ * turning the per-IP OTP limit into a platform-wide limit.
+ */
+export function proxyWarning(env: Env): string | null {
+  return env.NODE_ENV === 'production' && env.TRUST_PROXY_HOPS === 0
+    ? 'TRUST_PROXY_HOPS=0 in production: OTP per-IP limits will see the proxy address'
+    : null;
+}
+
+/** Builds the API application (used by main.ts and by integration tests). */
+export async function createApp(env: Env): Promise<NestExpressApplication> {
+  // Nest types its options as a class, but documents and expects a plain object here.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.register(env), {
+    bufferLogs: true,
+  });
+  const logger = app.get(Logger);
+  app.useLogger(logger);
+  const warning = proxyWarning(env);
+  if (warning) logger.warn(warning);
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
+  app.disable('x-powered-by');
+  app.use(cookieParser());
+  app.useGlobalFilters(new AllExceptionsFilter());
+  app.enableShutdownHooks();
+  return app;
+}

@@ -1,0 +1,49 @@
+import { type DynamicModule, Module } from '@nestjs/common';
+import { LoggerModule } from 'nestjs-pino';
+import { pinoParams } from './common/log';
+import { ENV, type Env } from './config/env';
+import { HealthController } from './health/health.controller';
+import { InfraModule } from './infra/infra.module';
+import { AdminModule } from './modules/admin';
+import { AuditModule } from './modules/audit';
+import { AuthModule } from './modules/auth';
+import { BillingModule } from './modules/billing';
+import { CatalogModule } from './modules/catalog';
+import { CreditsModule } from './modules/credits';
+import { WooCommerceModule } from './modules/integrations/woocommerce';
+import { JobsModule } from './modules/jobs';
+import { MediaModule } from './modules/media';
+import { ShopsModule } from './modules/shops';
+import { StorefrontModule } from './modules/storefront';
+import { StudioModule } from './modules/studio';
+import { TryonModule } from './modules/tryon';
+
+@Module({})
+export class AppModule {
+  static register(env: Env): DynamicModule {
+    return {
+      module: AppModule,
+      global: true,
+      imports: [
+        LoggerModule.forRoot(pinoParams(env)),
+        InfraModule,
+        AuthModule.register(env),
+        ShopsModule,
+        CatalogModule,
+        MediaModule,
+        StudioModule,
+        TryonModule,
+        JobsModule,
+        CreditsModule,
+        BillingModule,
+        StorefrontModule,
+        WooCommerceModule,
+        AdminModule,
+        AuditModule,
+      ],
+      controllers: [HealthController],
+      providers: [{ provide: ENV, useValue: env }],
+      exports: [ENV],
+    };
+  }
+}

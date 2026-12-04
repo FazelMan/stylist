@@ -1,0 +1,12 @@
+{
+  "extends": "@stylist/config/tsconfig.react.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "declaration": false,
+    "declarationMap": false
+  },
+  "include": ["src", "tests"]
+}

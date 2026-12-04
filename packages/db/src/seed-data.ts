@@ -1,0 +1,183 @@
+// Seed data: taxonomy (docs/02 §2 + Q40), plans (Q41 placeholders), settings (docs/03 §7, docs/07,
+// docs/08 §4, docs/04 §4), public placeholder personas. Pure data so tests can assert on it.
+
+export type GarmentKindName =
+  'TOP' | 'BOTTOM' | 'ONE_PIECE' | 'OUTERWEAR' | 'FULL_SET' | 'ACCESSORY' | 'OTHER';
+
+export interface CategorySeed {
+  id: string;
+  nameFa: string;
+  parentId: string | null;
+  garmentKind: GarmentKindName;
+  consumerTryOnAllowed: boolean;
+  measurementKeys: string[];
+}
+
+const TOP_KEYS = ['length', 'chest_flat', 'shoulder', 'sleeve_length'];
+const BOTTOM_KEYS = ['waist_flat', 'hip_flat', 'inseam', 'leg_opening_flat', 'rise'];
+const ONE_PIECE_KEYS = ['length', 'chest_flat', 'waist_flat', 'hip_flat'];
+
+function cat(
+  id: string,
+  nameFa: string,
+  parentId: string | null,
+  garmentKind: GarmentKindName,
+  consumerTryOnAllowed: boolean,
+  measurementKeys: string[] = [],
+): CategorySeed {
+  return { id, nameFa, parentId, garmentKind, consumerTryOnAllowed, measurementKeys };
+}
+
+/** Parents come before children, so seeding in order never breaks the parentId foreign key. */
+export const CATEGORY_SEED: readonly CategorySeed[] = [
+  // Parents (Q40)
+  cat('top', 'بالاتنه', null, 'TOP', true),
+  cat('outer', 'رویی', null, 'OUTERWEAR', true),
+  cat('bottom', 'پایین‌تنه', null, 'BOTTOM', true),
+  cat('one', 'یک‌تکه', null, 'ONE_PIECE', true),
+  cat('set', 'ست', null, 'FULL_SET', true),
+  cat('restricted', 'دسته‌های محدود', null, 'OTHER', false),
+  cat('kids', 'کودک', null, 'OTHER', false),
+  cat('acc', 'اکسسوری', null, 'ACCESSORY', false),
+  // docs/02 §2
+  cat('top.tshirt', 'تیشرت', 'top', 'TOP', true, TOP_KEYS),
+  cat('top.shirt', 'پیراهن', 'top', 'TOP', true, TOP_KEYS),
+  cat('top.blouse', 'بلوز', 'top', 'TOP', true, TOP_KEYS),
+  cat('top.crop', 'نیم‌تنه', 'top', 'TOP', true, ['length', 'chest_flat', 'shoulder', 'hem_flat']),
+  cat('top.sweatshirt', 'سویشرت و هودی', 'top', 'TOP', true, TOP_KEYS),
+  cat('top.knit', 'بافت', 'top', 'TOP', true, TOP_KEYS),
+  cat('outer.jacket', 'کت و کاپشن', 'outer', 'OUTERWEAR', true, TOP_KEYS),
+  cat('outer.manteau', 'مانتو', 'outer', 'OUTERWEAR', true, TOP_KEYS),
+  cat('outer.coat', 'پالتو', 'outer', 'OUTERWEAR', true, TOP_KEYS),
+  cat('bottom.trousers', 'شلوار', 'bottom', 'BOTTOM', true, BOTTOM_KEYS),
+  cat('bottom.jeans', 'شلوار جین', 'bottom', 'BOTTOM', true, BOTTOM_KEYS),
+  cat('bottom.skirt', 'دامن', 'bottom', 'BOTTOM', true, [
+    'waist_flat',
+    'hip_flat',
+    'length',
+    'hem_flat',
+  ]),
+  cat('bottom.shorts', 'شلوارک', 'bottom', 'BOTTOM', true, [
+    'waist_flat',
+    'hip_flat',
+    'inseam',
+    'leg_opening_flat',
+  ]),
+  cat('one.dress', 'پیراهن زنانه یک‌تکه', 'one', 'ONE_PIECE', true, ONE_PIECE_KEYS),
+  cat('one.jumpsuit', 'سرهمی', 'one', 'ONE_PIECE', true, [
+    'length',
+    'chest_flat',
+    'waist_flat',
+    'inseam',
+  ]),
+  cat('set.full', 'ست', 'set', 'FULL_SET', true),
+  cat('restricted.underwear', 'لباس زیر', 'restricted', 'OTHER', false),
+  cat('restricted.swimwear', 'مایو', 'restricted', 'OTHER', false),
+  // Decision Q21: all sleepwear, not only revealing sleepwear.
+  cat('restricted.sleepwear', 'لباس خواب', 'restricted', 'OTHER', false),
+  // kids.* (Q40): measurements like adults; consumer try-on never allowed.
+  cat('kids.top', 'بالاتنه کودک', 'kids', 'TOP', false, TOP_KEYS),
+  cat('kids.bottom', 'پایین‌تنه کودک', 'kids', 'BOTTOM', false, BOTTOM_KEYS),
+  cat('kids.one_piece', 'یک‌تکه کودک', 'kids', 'ONE_PIECE', false, ONE_PIECE_KEYS),
+  cat('kids.outerwear', 'رویی کودک', 'kids', 'OUTERWEAR', false, TOP_KEYS),
+  cat('kids.set', 'ست کودک', 'kids', 'FULL_SET', false),
+  // acc.* (Q40): no consumer try-on in MVP.
+  cat('acc.bag', 'کیف', 'acc', 'ACCESSORY', false),
+  cat('acc.shoes', 'کفش', 'acc', 'ACCESSORY', false),
+  cat('acc.hat', 'کلاه', 'acc', 'ACCESSORY', false),
+  cat('acc.scarf', 'شال و روسری', 'acc', 'ACCESSORY', false),
+  cat('acc.other', 'سایر اکسسوری‌ها', 'acc', 'ACCESSORY', false),
+];
+
+export interface PlanSeed {
+  code: 'FREE' | 'STARTER' | 'PRO';
+  nameFa: string;
+  priceRialMonthly: bigint;
+  monthlyCredits: number;
+  discountPct: number;
+  features: Record<string, unknown>;
+}
+
+// Q41: placeholder prices, editable by SUPER_ADMIN; `placeholder: true` marks them as temporary.
+export const PLAN_SEED: readonly PlanSeed[] = [
+  {
+    code: 'FREE',
+    nameFa: 'رایگان',
+    priceRialMonthly: 0n,
+    monthlyCredits: 0,
+    discountPct: 0,
+    features: { placeholder: true },
+  },
+  {
+    code: 'STARTER',
+    nameFa: 'پایه',
+    priceRialMonthly: 9_900_000n,
+    monthlyCredits: 100,
+    discountPct: 5,
+    features: { placeholder: true },
+  },
+  {
+    code: 'PRO',
+    nameFa: 'حرفه‌ای',
+    priceRialMonthly: 29_900_000n,
+    monthlyCredits: 400,
+    discountPct: 10,
+    features: { placeholder: true },
+  },
+];
+
+export const SETTING_SEED: Readonly<Record<string, unknown>> = {
+  // docs/03 §7 and docs/08 §4 (credits per job type)
+  'credits.costs': {
+    STUDIO_DRESS: 7,
+    STUDIO_MODEL_CREATE: 6,
+    STUDIO_PRODUCT_SHOT: 4,
+    CONSUMER_TRYON: 4,
+    ENRICH_ATTRIBUTES: 0,
+    PHOTOSHOOT_SHOT: 10,
+    IDENTITY_PACK_CREATE: 20,
+  },
+  'credits.cacheHitCost': 1,
+  'credits.enrichMonthlyCap': 500,
+  'credits.photoshootFreeRegenerations': 2,
+  // docs/07
+  'credits.unitNameFa': 'اعتبار',
+  'credits.tryonPayer': 'SHOP',
+  'credits.confirmTypingAbove': 1000,
+  'credits.lowBalanceAt': 20,
+  // docs/04 §4
+  'tryon.rateLimit': { perSessionPerDay: 10, perProductPerDay: 3 },
+  'tryon.shopperPhotoRetentionDays': 30,
+  // docs/01 §4 and docs/phases/phase-1-mvp.md M1.7
+  'jobs.maxAttempts': 3,
+  'studio.maxConcurrentJobsPerShop': 3,
+};
+
+export interface PersonaSeed {
+  id: string;
+  name: string;
+  gender: 'FEMALE' | 'MALE';
+  heightCm: number;
+  /** Body shape (docs/phases/phase-1-mvp.md M1.7: personas differ in height and build). */
+  bodyFa: string;
+}
+
+const BODIES = ['لاغر', 'متوسط', 'پُر'] as const;
+
+// Public placeholder personas (shopId = null). Images do not exist yet; imageKey is a placeholder.
+export const PERSONA_SEED: readonly PersonaSeed[] = [
+  ...[158, 163, 167, 170, 174, 178].map((heightCm, i) => ({
+    id: `public-persona-f${i + 1}`,
+    name: `مدل عمومی زن ${i + 1}`,
+    gender: 'FEMALE' as const,
+    heightCm,
+    bodyFa: BODIES[i % 3] ?? 'متوسط',
+  })),
+  ...[168, 173, 177, 181, 185, 190].map((heightCm, i) => ({
+    id: `public-persona-m${i + 1}`,
+    name: `مدل عمومی مرد ${i + 1}`,
+    gender: 'MALE' as const,
+    heightCm,
+    bodyFa: BODIES[i % 3] ?? 'متوسط',
+  })),
+];

@@ -1,0 +1,7 @@
+@import 'tailwindcss';
+@import '@stylist/config/tailwind.css';
+@source '../../../packages/ui/src';
+
+html {
+  font-family: var(--font-sans);
+}
