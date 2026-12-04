@@ -1,0 +1,50 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Node / Next / Turbo
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+build/
+.turbo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Python (ai-worker, tools)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# PHP (wp-plugin)
+apps/wp-plugin/vendor/
+.wp-env/
+
+# Tests
+playwright-report/
+test-results/
+blob-report/
+
+# Secrets — only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# Local data: MinIO/Postgres volumes, benchmark inputs and outputs
+.data/
+tools/benchmark/data/
+tools/benchmark/runs/
+*.log
+
+# Claude Code personal files
+CLAUDE.local.md
+.claude/settings.local.json

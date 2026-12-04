@@ -112,4 +112,4 @@ flowchart LR
 
 ## ۷. محیط توسعه
 
-`docker compose up` باید Postgres، Redis، MinIO و Fake SMS را بالا بیاورد. `pnpm dev` همه اپ‌های TS را اجرا کند. ai-worker با `uv run` و `FAKE_PROVIDER=1` بدون اینترنت کار کند.
+`docker compose up` باید Postgres، Redis، MinIO و Fake SMS را بالا بیاورد. روی لپ‌تاپ مالک، Docker Desktop نصب نیست و موتور کانتینر **Kiri** است که با Docker CLI و Compose سازگار است: یک بار `docker context use kiri` و بعد همان دستورهای `docker compose`. فایل Compose فقط از قابلیت‌های استاندارد استفاده کند (بدون وابستگی به ویژگی خاص Docker Desktop). `pnpm dev` همه اپ‌های TS را اجرا کند. ai-worker با `uv run` و `FAKE_PROVIDER=1` بدون اینترنت کار کند.
