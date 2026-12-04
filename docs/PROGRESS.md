@@ -16,7 +16,7 @@
 ## فاز ۱ — MVP
 | Milestone | وضعیت | یادداشت |
 | --- | --- | --- |
-| M1.1 زیرساخت پایه | REVIEW | پیاده‌سازی و همه تست‌ها سبز؛ بند «CI سبز» تا ساخت ریموت GitHub باز است (Q42). گزارش: «M1.1 — گزارش» |
+| M1.1 زیرساخت پایه | DONE | همه معیارهای پذیرش سبز؛ CI روی GitHub سبز (Run `47408072735`). گزارش: «M1.1 — گزارش» |
 | M1.2 فروشگاه، اعضا، پیام‌رسان | TODO | |
 | M1.3 کاتالوگ | TODO | |
 | M1.4 ویترین | TODO | |
@@ -71,7 +71,7 @@
 
 ## M1.1 — گزارش
 
-وضعیت: **REVIEW** (2026-12-05). همه معیارهای پذیرش جز «CI سبز» (Q42) بسته شده‌اند. بعد از اولین اجرای سبز CI روی GitHub به DONE تغییر می‌کند.
+وضعیت: **DONE** (2026-12-05). همه معیارهای پذیرش بسته شده‌اند؛ اولین اجرای CI روی GitHub سبز شد.
 
 ### معیارهای پذیرش
 
@@ -80,7 +80,7 @@
 | `docker compose up && pnpm dev` روی ماشین تمیز < ۱۰ دقیقه | ✅ روی کپی تمیز ریپو (Kiri، Cache خالی Next و Turbo): `pnpm install` ۵۱ ثانیه، `pnpm db:up` ۱ ثانیه (Imageها از قبل دانلود شده بودند)، Migration و Seed ۹ ثانیه، `pnpm dev` تا پاسخ `/v1/health` و `/login` ۸ ثانیه. ورود OTP از راه Proxy وب کار کرد. مراحل در `README.md`. |
 | ورود با OTP Fake در E2E | ✅ `apps/web/e2e/login.spec.ts`: ۶ تست (۳۷۵px و دسکتاپ)؛ RTL، ارقام فارسی، فونت Vazirmatn، ماندن نشست بعد از Reload، Logout، خطای فارسی، بدون اسکرول افقی، **هیچ درخواست به میزبان خارجی** (در همه تست‌ها). |
 | Rate limit OTP طبق سند 04 | ✅ Unit (ساعت ساختگی) و Integration روی Redis واقعی: دقیقاً ۳ ارسال در ۱۰ دقیقه برای هر شماره، ۲۰ در ساعت برای هر IP، باز شدن بعد از پنجره، هدر `Retry-After`. |
-| CI سبز | ⏳ `.github/workflows/ci.yml` نوشته شد (Actionها با SHA پین شده‌اند)؛ همان دستورها محلی سبزند. تا ساخت ریموت باز است (Q42). |
+| CI سبز | ✅ GitHub Actions، Run [`47408072735`](https://github.com/FazelMan/stylist/actions/runs/47408072735): lint، typecheck، unit، build، Integration، بحرانی و E2E (با Chromium پین‌شده) همه سبز. |
 | تست بحرانی ADR 0013 | ✅ `packages/test-critical`: ۳۶ تست روی Postgres واقعی، برای **همه** ۱۲ رابطه ترکیبی (درج سازگار، درج ناسازگار، جابه‌جایی فرزند به فروشگاه دیگر). |
 
 ### چه ساخته شد
@@ -120,7 +120,7 @@
 - [ ] جریان ورود را روی گوشی واقعی امتحان کردم (`pnpm dev`، آدرس IP ماشین روی پورت ۳۰۰۰).
 - [ ] هیچ وابستگی خارجی در ویترین و پنل اضافه نشده (E2E این را برای `/login` و `/dashboard` بررسی می‌کند).
 - [ ] مستندات به‌روز است: `README.md`، این بخش، افزوده ۱ ADR 0013، SCP-0002، Q47.
-- [ ] ریپوی GitHub ساخته و اولین اجرای CI سبز شد (Q42).
+- [x] ریپوی GitHub ساخته و اولین اجرای CI سبز شد (Q42).
 - [ ] `.env` را خودم از `.env.example` ساختم (Claude فایل `.env` نمی‌نویسد).
 
 ## Decisions
@@ -245,7 +245,7 @@
 | Q39 | دریافت کد OTP در E2E | `docs/phases/phase-1-mvp.md:34` | E2E باید کد OTP Fake را بخواند، ولی راهی برایش تعریف نشده. | `FakeSmsProvider` کد را در لاگ و یک صندوق درون‌حافظه می‌نویسد؛ `GET /v1/dev/sms-outbox?phone=` فقط وقتی `NODE_ENV ∈ {development, test}`؛ اگر `SMS_PROVIDER=fake` در Production باشد، API بالا نمی‌آید. | M1.1 |
 | Q40 | زیر‌دسته‌های `kids.*` و `acc.*` | `docs/02-data-model.md:34-35` | Taxonomy فقط الگوی `kids.*` و `acc.*` را دارد؛ Seed به شناسه مشخص نیاز دارد. | `kids.top`، `kids.bottom`، `kids.one_piece`، `kids.outerwear`، `kids.set` (کلیدهای اندازه مثل بزرگسال، پرو ممنوع)؛ `acc.bag`، `acc.shoes`، `acc.hat`، `acc.scarf`، `acc.other`؛ والدها: `top`، `outer`، `bottom`، `one`، `set`، `restricted`، `kids`، `acc`. | M1.1 (Seed) |
 | Q41 | قیمت و اعتبار پلن‌ها | `docs/phases/phase-1-mvp.md:168` | قیمت‌ها «پیکربندی» است ولی مقدار اولیه‌ای ندارد. | Placeholder: FREE (۰ ریال، ۰ اعتبار)، STARTER (۹٬۹۰۰٬۰۰۰ ریال، ۱۰۰ اعتبار، ۵٪ تخفیف)، PRO (۲۹٬۹۰۰٬۰۰۰ ریال، ۴۰۰ اعتبار، ۱۰٪ تخفیف)؛ همه قابل ویرایش و برچسب «موقت» در Seed. | M1.1 (Seed)، M1.6 |
-| Q42 | «CI سبز» بدون ریموت | `docs/phases/phase-1-mvp.md:36` | ریپو ریموت GitHub ندارد؛ Workflow اجرا نمی‌شود. | Workflow نوشته و همان دستورها محلی اجرا می‌شوند؛ این بند تا ساخت ریموت و اولین اجرای سبز «باز» می‌ماند. مالک ریپوی GitHub را بسازد. | M1.1 |
+| Q42 | «CI سبز» بدون ریموت | `docs/phases/phase-1-mvp.md:36` | ریپو ریموت GitHub ندارد؛ Workflow اجرا نمی‌شود. | Workflow نوشته و همان دستورها محلی اجرا می‌شوند؛ این بند تا ساخت ریموت و اولین اجرای سبز «باز» می‌ماند. مالک ریپوی GitHub را بسازد. | **حل‌شده** (ریپو `FazelMan/stylist`، CI سبز) |
 | Q43 | والد اختیاری یا عمومی در ADR 0013 | `docs/adr/0013-composite-tenant-foreign-keys.md`، `docs/02-data-model.md:206-234` | `IdentityPack.personaId` می‌تواند به `ModelPersona` عمومی (`shopId=null`) اشاره کند؛ کلید ترکیبی آن را رد می‌کند. | رابطه ترکیبی برای والدهای همیشه Tenant (`GarmentPhoto`→`Product`/`Media`، `Media`→`Job`، `Job`→`PhotoshootBatch`، `PhotoshootBatch`→`IdentityPack`، `OrderIntent`→`Product`/`Variant`)؛ `IdentityPack`→`ModelPersona` کلید ساده + بررسی در Service (`persona.shopId` خالی یا برابر). ثبت به‌عنوان افزوده ADR 0013. | M1.1 |
 | Q44 | نسخه Node و Scope پکیج‌ها | — | مشخصات نسخه Node و نام پکیج‌ها را تعیین نکرده. | Node 24 LTS (`.nvmrc`)، Scope `@stylist/*`. | M1.1 |
 | Q45 | Testcontainers روی Kiri | `docs/05-testing-quality.md:9` | Testcontainers احتمالاً docker context را نمی‌خواند. | `DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock` در اسکریپت تست محلی؛ اگر Ryuk روی Kiri کار نکرد، `TESTCONTAINERS_RYUK_DISABLED=true` فقط محلی. | M1.1 |
