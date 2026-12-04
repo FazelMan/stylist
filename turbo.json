@@ -47,6 +47,15 @@
     "test:e2e": {
       "dependsOn": ["^build", "@stylist/api#build"],
       "cache": false
+    },
+    "@stylist/db#lint": {
+      "dependsOn": ["build"]
+    },
+    "@stylist/db#typecheck": {
+      "dependsOn": ["build"]
+    },
+    "@stylist/db#test": {
+      "dependsOn": ["build"]
     }
   }
 }
