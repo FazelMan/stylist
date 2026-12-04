@@ -32,47 +32,64 @@
 | M1.13 ارزیابی و Observability | TODO | |
 | M1.12 آماده‌سازی انتشار | TODO | |
 
+## Decisions
+
+تصمیم‌های مالک محصول روی Open questions. شماره‌ها همان شماره‌های Open questions است. ثبت: 2026-12-04.
+
+| # | تصمیم | اثر روی | منبع اختلاف |
+| --- | --- | --- | --- |
+| Q18 | `shopId` به همه جدول‌های Tenant (از جمله `Variant`، `ProductAttribute`، `GarmentMeasurement`، `GarmentPhoto`، `ShopperPhoto`) اضافه می‌شود. **قید اجباری:** روی `Product`، `Variant` و هر والد Tenant دیگر `@@unique([id, shopId])` گذاشته شود و در همه جدول‌های فرزند کلید خارجی ترکیبی باشد: `fields: [parentId, shopId]`، `references: [id, shopId]`، تا ناسازگاری `shopId` بین والد و فرزند در سطح دیتابیس غیرممکن باشد. **تست اجباری** در `packages/test-critical`: درج `Variant` با `shopId` متفاوت از `Product` باید خطای دیتابیس بدهد. این تست جزو معیار پذیرش M1.1 است و همراه Schema نوشته می‌شود (پیش از M1.1 هنوز Prisma، Postgres و workspace وجود ندارد). جزئیات: `docs/adr/0013-composite-tenant-foreign-keys.md`. | M1.1 (Schema)، M1.3، M1.7، M1.9 | `docs/02-data-model.md:145-184,250-259,341-349` |
+| Q2 | Claude فقط `docs/PROGRESS.md` و `docs/adr/` را تغییر می‌دهد. اگر مشخصات اشتباه یا ناقص بود، پیشنهاد تغییر به‌صورت diff در بخش «Spec change proposals» همین فایل نوشته می‌شود و مالک آن را اعمال می‌کند. | همه | `docs/README.md:30`، `docs/05-testing-quality.md:55` |
+| Q1 | `jobs` ماژول مستقل API است؛ `feedback` و `analytics` در M1.13 به‌عنوان ماژول جدید با ADR اضافه می‌شوند. | M1.1، M1.5، M1.13 | `CLAUDE.md:35` ↔ `docs/01-architecture.md:67` |
+| Q7 | در M1.2 فقط رویداد `SHOP_CREATED` ثبت می‌شود. در M1.6 قانون `AutoGrantRule{trigger: SHOP_CREATED, ownerType: SHOP}` در Seed می‌آید و اعتبار با `LedgerKind=AUTO_GRANT` داده می‌شود. مقدار: T4. | M1.2، M1.6 | `docs/phases/phase-1-mvp.md:47` |
+| Q10 | برچسب AI روی عکس محصول در ویترین **فقط** وقتی نمایش داده می‌شود که `showAiBadgeOnProductPhotos` روشن باشد (پیش‌فرض خاموش). خروجی پرو خریدار همیشه برچسب دارد (CLAUDE.md قاعده ۸). | M1.4، M1.7 | `docs/phases/phase-1-mvp.md:116` |
+| Q11 | ستون Boolean صریح `Shop.showAiBadgeOnProductPhotos @default(false)`، نه فیلد عمومی `settings`. | M1.1 | `docs/08-virtual-photoshoot.md:103` |
+| Q14 | مدل `Feedback` فقط طبق سند 06 بخش ۵ تعریف می‌شود. | M1.5، M1.13 | `docs/06-evaluation-observability.md:140` |
+| Q15 | Schema اولیه M1.1 = سند 02 + سند 07. `GenerationTrace` و `Feedback` در M1.5 Migrate می‌شوند؛ بقیه مدل‌های 06 (`EvalLabel`، `EvalCase`، `EvalRun`، `AnalyticsEvent`) در M1.13. | M1.1، M1.5، M1.13 | `docs/phases/phase-1-mvp.md:17,149,378` |
+| Q16 | `Job.photoshootBatchId String?` و enum جدا `PhotoshootBatchStatus { DRAFT CHECKED RUNNING REVIEW DONE }` به‌جای رشته. | M1.1 (Schema)، M1.7 | `docs/02-data-model.md:261-297` |
+| Q17 | یک enum مشترک `PersonaSource { SYNTHETIC UPLOADED_CONSENTED }` برای `ModelPersona.source` و `IdentityPack.kind`. | M1.1 (Schema)، M1.7 | `docs/02-data-model.md:55,226` |
+| Q21 | همه لباس خواب (`restricted.sleepwear`) برای پرو خریدار ممنوع است، نه فقط «لباس خواب باز». | M1.1 (Seed)، M1.9 | `CLAUDE.md:76` ↔ `docs/02-data-model.md:33` |
+| Q22 | محصول کودک است اگر `categoryId` با `kids.` شروع شود **یا** `ageGroup=KIDS`؛ هر کدام برقرار بود پرو خریدار رد می‌شود و فقط Persona مصنوعی کودک مجاز است. | M1.3، M1.7، M1.9 | `docs/02-data-model.md:34,128` |
+| Q25 | `ShopperPhoto.shopId` اضافه می‌شود (با قید Q18). | M1.1 (Schema)، M1.9 | `docs/02-data-model.md:341-349` |
+| Q32 | در JSON-LD، `price` مبلغ **ریالی** است و `priceCurrency=IRR`. نمایش به تومان فقط در UI. | M1.4 | `docs/phases/phase-1-mvp.md:118` |
+| Q33 | `FakeSmsProvider` داخل API که کد را لاگ می‌کند؛ سرویس جدا در Compose ندارد. شماره تلفن در لاگ فقط با ۴ رقم آخر، به‌جز در `NODE_ENV=development`. | M1.1 | `docs/01-architecture.md:25` ↔ `docs/phases/phase-1-mvp.md:16` |
+| T1 | SMS: فعلاً فقط Interface `SmsProvider` و `FakeSmsProvider`. ارائه‌دهنده واقعی بعداً توسط مالک انتخاب می‌شود. | M1.1 | `docs/phases/phase-1-mvp.md:21` |
+| T2 | CI: GitHub Actions. | M1.1 | `docs/phases/phase-1-mvp.md:22` |
+| T3 | لینک بله، ایتا و روبیکا: لینک پروفایل (`https://ble.ir/<id>`، `https://eitaa.com/<id>`، `https://rubika.ir/<id>`) بدون متن آماده، با دکمه کپی متن سفارش. | M1.2، M1.4 | `docs/phases/phase-1-mvp.md:55` |
+| T4 | اعتبار خوش‌آمد فروشگاه: ۳۰، به‌صورت پیکربندی (مقدار `AutoGrantRule`، قابل تغییر توسط SUPER_ADMIN). | M1.6 | `docs/phases/phase-1-mvp.md:47` |
+
+## Spec change proposals
+
+پیشنهاد تغییر مشخصات به‌صورت diff (تصمیم Q2). مالک اعمال می‌کند؛ Claude فایل‌های `docs/` را تغییر نمی‌دهد.
+
+- (هنوز پیشنهادی ثبت نشده)
+
 ## Open questions (برای مالک محصول)
 
-بازبینی اولیه مشخصات: 2026-12-04. هر مورد یک «پیش‌فرض پیشنهادی» دارد تا کار متوقف نشود؛ تا پاسخ مالک، همان پیش‌فرض (ساده‌ترین گزینه برگشت‌پذیر) پیاده می‌شود.
+بازبینی اولیه مشخصات: 2026-12-04. هر مورد یک «پیش‌فرض پیشنهادی» دارد تا کار متوقف نشود؛ تا پاسخ مالک، همان پیش‌فرض (ساده‌ترین گزینه برگشت‌پذیر) پیاده می‌شود. موارد تصمیم‌گرفته به بخش «Decisions» منتقل شده‌اند؛ موارد باقی‌مانده قبل از هر Milestone مرور می‌شوند.
 
 ### الف) تناقض‌ها و ابهام‌های بین اسناد
 
 | # | موضوع | محل (فایل:خط) | شرح | پیش‌فرض پیشنهادی | Milestone |
 | --- | --- | --- | --- | --- | --- |
-| Q1 | فهرست ماژول‌های API | `CLAUDE.md:35` ↔ `docs/01-architecture.md:67` | `CLAUDE.md` ماژول `jobs` را ندارد، سند 01 دارد. ماژول بازخورد/Analytics سند 06 در هیچ‌کدام نیست. | `jobs` به‌عنوان ماژول مستقل ساخته شود؛ `feedback` و `analytics` در M1.13 به‌عنوان ماژول جدید با ADR. | M1.1 |
-| Q2 | ویرایش مستندات | `docs/README.md:30`، `docs/05-testing-quality.md:55` ↔ `CLAUDE.md:85` و `scripts/claude-hooks/protect-paths.sh` | README و DoD می‌گویند «اول سند را به‌روز کن»؛ CLAUDE.md و Hook ویرایش docs را ممنوع می‌کنند. | Claude فقط PROGRESS و ADR را می‌نویسد؛ تغییر مشخصات با مالک. بند DoD سند 05 برای Claude یعنی «ثبت در Open questions». | همه |
 | Q3 | ابزار Claude Code | `CLAUDE.md:84-87`، `docs/README.md:25-27` | `.claude/settings.json`، `.claude/skills/milestone` و `.claude/agents/spec-reviewer.md` در ریپو نبودند؛ Hookها ثبت نشده بودند و `/milestone` کار نمی‌کرد. | — | **حل‌شده** (Commit `14b4a33`، فایل‌ها توسط مالک اضافه شد) |
 | Q4 | زمان کسر اعتبار در استودیو | `CLAUDE.md:38`، `docs/05-testing-quality.md:18`، `docs/07-credits-admin.md:12` ↔ `docs/phases/phase-1-mvp.md:167` | CLAUDE و 05 «کسر فقط در SUCCEEDED / بعد از تحویل موفق»؛ M1.6 در `NEEDS_REVIEW` هم capture می‌کند. | capture در `NEEDS_REVIEW` استودیو انجام نشود تا فروشنده تأیید کند (یا مهلت N روز بگذرد)؛ با سند 05 سازگار است. | M1.6 |
 | Q5 | تعریف «تحویل موفق» | `CLAUDE.md:38`، `docs/03-ai-pipeline.md:105`، `docs/phases/phase-1-mvp.md:303` | 03 می‌گوید «بعد از QC موفق»؛ M1.9 می‌گوید «تولیدشده اما تحویل‌نشده ← کسر نمی‌شود». معیار تحویل (QC، نوشتن در S3، یا اولین GET موفق کلاینت) تعریف نشده. | تحویل = خروجی QC‌پاس در S3 + اولین دریافت موفق توسط کلاینت (پرو) / `SUCCEEDED` (استودیو). | M1.6، M1.9 |
 | Q6 | فرمول موجودی | `docs/07-credits-admin.md:36` ↔ `docs/07-credits-admin.md:133` | خط 36: `balance` = جمع remaining لات‌ها **منهای رزرو**؛ خط 133: `available = balance - reserved` (رزرو دو بار کم می‌شود). | `balance` = جمع remaining لات‌ها (شامل رزرو)، `available = balance - reserved`. | M1.6 |
-| Q7 | اعتبار اولیه فروشگاه | `docs/phases/phase-1-mvp.md:47` ↔ `CLAUDE.md:38`، `docs/07-credits-admin.md:9,19-22,118` | M1.2 «Seed با `GRANT` ۳۰ اعتبار» می‌خواهد؛ `LedgerKind` چیزی به نام `GRANT` ندارد و اعتبار خودکار فقط از `AutoGrantRule` مجاز است. ماژول credits هم تا M1.6 ساخته نمی‌شود. | در M1.2 فقط رویداد `SHOP_CREATED` ثبت شود؛ در M1.6 `AutoGrantRule{SHOP_CREATED, 30}` در Seed، با `AUTO_GRANT`. | M1.2، M1.6 |
 | Q8 | بازگشت خودکار ۵۰٪ و ساخت دوباره رایگان | `docs/phases/phase-1-mvp.md:252`، `docs/08-virtual-photoshoot.md:96` ↔ `docs/07-credits-admin.md:9,19-22` | برای بازگشت بعد از capture هیچ `LedgerKind` تعریف نشده (`REVERSAL` فقط برای اعطا است) و «فقط قوانین SUPER_ADMIN اعتبار خودکار می‌سازند». | `LedgerKind` جدید `REFUND` با `jobId` (ADR)، فعال/غیرفعال از تنظیمات SUPER_ADMIN؛ ساخت دوباره رایگان = رزرو با مبلغ ۰ و شمارنده در Job. | M1.6، M1.7 |
 | Q9 | پرداخت‌کننده پرو | `docs/phases/phase-1-mvp.md:289` ↔ `docs/07-credits-admin.md:135-141`، `docs/phases/phase-1-mvp.md:172` | M1.9 فقط کیف فروشنده را فرض می‌کند؛ 07 سه سیاست دارد. | پیاده‌سازی هر سه، پیش‌فرض `SHOP`؛ پنهان کردن دکمه فقط در `SHOP`. | M1.9 |
-| Q10 | برچسب AI در ویترین | `docs/phases/phase-1-mvp.md:116` ↔ `CLAUDE.md:41`، `docs/08-virtual-photoshoot.md:103` | M1.4 «تصاویر AI با برچسب»؛ CLAUDE و 08 می‌گویند برچسب عکس محصول تصمیم فروشنده و پیش‌فرض خاموش است. | از `showAiBadgeOnProductPhotos` پیروی شود (پیش‌فرض خاموش). | M1.4، M1.7 |
-| Q11 | محل `showAiBadgeOnProductPhotos` | `docs/08-virtual-photoshoot.md:103` ↔ `docs/02-data-model.md:75-91` | 08 به `Shop.settings` اشاره می‌کند؛ مدل `Shop` فیلد `settings` ندارد. | ستون Boolean صریح `showAiBadgeOnProductPhotos @default(false)` روی `Shop`. | M1.1 |
 | Q12 | نسبت ابعاد خروجی | `docs/03-ai-pipeline.md:104` ↔ `docs/08-virtual-photoshoot.md:32,81`، `docs/02-data-model.md:242-243` | 03: همه خروجی‌ها ۲:۳ حداقل ۱۰۲۴×۱۵۳۶؛ 08 و BrandKit: ۴:۵ و ۲۰۰۰×۲۵۰۰. | ۲:۳ پیش‌فرض ابزارهای ساده؛ عکاسی مجازی از BrandKit پیروی کند. | M1.5، M1.7 |
 | Q13 | آستانه ΔE در عکاسی مجازی | `docs/03-ai-pipeline.md:160` ↔ `docs/08-virtual-photoshoot.md:63,115` | 03: ≤۱۰ پاس؛ 08: هدف ≤۳ (حداکثر ۵) بعد از اصلاح رنگ. معلوم نیست QC سخت کدام است. | QC قبل از اصلاح رنگ با آستانه 03، بعد از اصلاح رنگ سخت ≤۵ و هدف ≤۳. | M1.7 |
-| Q14 | جدول Feedback در سند 02 | `docs/06-evaluation-observability.md:140` ↔ `docs/02-data-model.md:398-399` | 06 می‌گوید «Feedback قبلی سند 02 جایگزین شود»، ولی 02 مدل Feedback ندارد. | فقط تعریف 06 مرجع است. | M1.1 |
-| Q15 | جدول‌های سند 06 در Schema اولیه | `docs/phases/phase-1-mvp.md:17,149,378` | M1.1 «Schema کامل 02» می‌خواهد، M1.5 `GenerationTrace` لازم دارد، ولی Migration مدل‌های 06 در M1.13 است. | `GenerationTrace` و `Feedback` در M1.5 Migrate شوند؛ بقیه 06 در M1.13. | M1.1، M1.5 |
-| Q16 | ارتباط Job و کالکشن | `docs/02-data-model.md:261-297` | `Job` فیلد `batchId` (به `PhotoshootBatch`) ندارد؛ `PhotoshootBatch.status` رشته است و با `BatchStatus` سند 07 هم‌نام مفهومی است. | `Job.photoshootBatchId String?` + enum جدا `PhotoshootBatchStatus`. | M1.7 |
-| Q17 | نام‌گذاری نوع مدل واقعی | `docs/02-data-model.md:55` ↔ `docs/02-data-model.md:226` | `PersonaSource.UPLOADED_CONSENTED` در برابر `IdentityPack.kind = REAL_CONSENTED` (رشته). | یک enum مشترک `PersonaSource` برای هر دو. | M1.7 |
-| Q18 | Tenant در جدول‌های فرزند | `CLAUDE.md:36`، `docs/04-security-privacy.md:13-14` ↔ `docs/02-data-model.md:145-184` | `Variant`، `ProductAttribute`، `GarmentMeasurement` و `ShopperPhoto` ستون `shopId` ندارند؛ RLS و Prisma extension روی آن‌ها کار نمی‌کند. | `shopId` به این جدول‌ها اضافه شود (Denormalize) تا RLS ساده و یکنواخت باشد. | M1.1، M1.3 |
 | Q19 | کیف کاربر و Tenant | `CLAUDE.md:36` ↔ `docs/07-credits-admin.md:31-45` | کیف `USER` و ردیف‌های Ledger آن `shopId` ندارند؛ قاعده «هر کوئری shopId» برای آن تعریف نشده. | جدول‌های credits از Tenant extension مستثنا، با Guard مالکیت (`ownerType` + `userId`/`shopId`) و تست بحرانی جدا. | M1.6 |
 | Q20 | نوشتن مستقیم worker در جدول‌ها | `CLAUDE.md:35` ↔ `docs/phases/phase-1-mvp.md:146`، `docs/01-architecture.md:78` | worker پایتونی رکورد `Media` و `jobs` را مستقیم می‌نویسد، در حالی که مرز ماژول‌ها فقط دسترسی از طریق Service را مجاز می‌داند. | worker فقط `jobs` و `GenerationTrace` را بنویسد؛ ساخت `Media` در Listener API بعد از `NOTIFY jobs_done`. | M1.5 |
-| Q21 | دسته لباس خواب | `CLAUDE.md:76` ↔ `docs/02-data-model.md:33` | CLAUDE «لباس خواب باز»؛ Taxonomy کل `restricted.sleepwear` را ممنوع می‌کند. | سخت‌گیرانه‌تر: همه لباس خواب ممنوع. | M1.1 (Seed) |
-| Q22 | تشخیص محصول کودک | `CLAUDE.md:76` ↔ `docs/02-data-model.md:34,128` | ممنوعیت با دسته `kids.*` است، اما `Product.ageGroup=KIDS` هم مستقل وجود دارد. | پرو رد شود اگر `categoryId` با `kids.` شروع شود **یا** `ageGroup=KIDS`. | M1.3، M1.9 |
 | Q23 | متن رضایت پرو | `docs/04-security-privacy.md:32` ↔ `docs/03-ai-pipeline.md:111` | فهرست متن رضایت در 04 «ارسال به سرویس AI خارج از ایران» را ندارد؛ 03 آن را اجباری می‌داند. | متن رضایت شامل ارسال خارج از کشور هم باشد. | M1.9 |
 | Q24 | آموزش مدل با خروجی پرو | `CLAUDE.md:40`، `docs/00-master-plan.md:14`، `docs/04-security-privacy.md:32` ↔ `docs/phases/phase-4-long-term.md:11` | CLAUDE: عکس خریدار «هرگز برای آموزش مدل»؛ فاز ۴: Fine-tune روی خروجی‌های با رضایت retain. | تا فاز ۴ اجرا نمی‌شود؛ رضایت retain در M1.9 فقط «بهبود کیفیت/ارزیابی» بگوید، نه آموزش. | M1.9 |
-| Q25 | ارتباط عکس خریدار با فروشگاه | `docs/phases/phase-1-mvp.md:288` ↔ `docs/02-data-model.md:341-349` | استفاده مجدد عکس «برای محصولات همان فروشگاه» ولی `ShopperPhoto` شناسه فروشگاه ندارد. | `ShopperPhoto.shopId` اضافه شود. | M1.9 |
 | Q26 | بسته‌های اعتبار | `docs/phases/phase-1-mvp.md:170,181` ↔ `docs/02-data-model.md:302-333` | `packageId` در API هست ولی مدل بسته اعتبار تعریف نشده. | بسته‌ها در `Setting` با کلید `credits.packages` (قیمت ریالی + مقدار) و فقط SUPER_ADMIN ویرایش. | M1.6 |
 | Q27 | تخفیف پلن روی هزینه | `docs/02-data-model.md:307` | `discountPct` چطور روی رزرو و capture اعمال می‌شود و گردکردن چیست؟ | هزینه = `ceil(base × (100-discount)/100)` هنگام رزرو، ثابت تا پایان کار. | M1.6 |
 | Q28 | پیش‌نیاز M1.6 و M1.11 | `docs/phases/phase-1-mvp.md:6` ↔ `docs/README.md:29` | هر دو «M1.5 به بعد» را منوط به دروازه فاز ۰ می‌کنند؛ M1.6 (اعتبار/پرداخت) و M1.11 (ادمین) به کیفیت AI وابسته نیستند. | M1.6 و M1.11 بدون انتظار برای دروازه فاز ۰ شروع شوند؛ فقط M1.7 به بعد منتظر بماند. | M1.6 |
 | Q29 | دروازه فاز ۰ و پایلوت | `docs/phases/phase-0-validation.md:51,55-59`، `docs/00-master-plan.md:29` | P0.7 دروازه خودش (۶۰٪ و ۶۵٪) را دارد ولی در «دروازه خروج فاز ۰» نیست؛ معلوم نیست برای شروع M1.7 الف لازم است یا نه. | P0.7 پیش‌شرط M1.7 الف است، نه کل M1.5. | M1.5، M1.7 |
 | Q30 | حاشیه سود هدف | `docs/08-virtual-photoshoot.md:118` ↔ `docs/00-master-plan.md:30`، `docs/phases/phase-0-validation.md:58` | 08 به «حاشیه هدف سند 00» ارجاع می‌دهد؛ 00 فقط «حاشیه ناخالص مثبت» دارد و فاز ۰ «×۳». | هزینه هر تصویر قبول‌شده × ۳ ≤ قیمت اعتبار معادل (همان فاز ۰). | M1.7 |
 | Q31 | نرخ تأیید فاز ۱ | `docs/00-master-plan.md:30` ↔ `docs/08-virtual-photoshoot.md:113` | دروازه فاز ۱ «≥ ۶۰٪»، پایلوت عکاسی «≥ ۷۰٪». | هر دو معتبرند: ۶۰٪ برای کل استودیو، ۷۰٪ برای عکاسی مجازی. | M1.7 |
-| Q32 | قیمت در JSON-LD | `docs/phases/phase-1-mvp.md:118` | «قیمت تومان IRR ×۱۰ ریال» مبهم است. | `price` = مقدار ریالی و `priceCurrency=IRR`. | M1.4 |
-| Q33 | Fake SMS در docker-compose | `docs/01-architecture.md:25` ↔ `docs/phases/phase-1-mvp.md:16` | 01: سرویس «mailhog-like» با UI؛ فاز ۱: لاگ کد در کنسول. | `FakeSmsProvider` داخل API که کد را لاگ می‌کند (بدون سرویس اضافه)؛ شماره تلفن فقط ۴ رقم آخر در لاگ، به‌جز در `NODE_ENV=development`. | M1.1 |
 | Q34 | `tools/models-sync` در ساختار ریپو | `docs/01-architecture.md:22-23` ↔ `docs/03-ai-pipeline.md:117` | ساختار مونورپو فقط `tools/benchmark` دارد. | `tools/models-sync` کنار آن اضافه شود. | M1.5 |
 | Q35 | ترتیب متاباکس ووکامرس | `docs/phases/phase-1-mvp.md:8,320` | متاباکس عکاسی مجازی «بلافاصله بعد از M1.7 الف» است، ولی به اتصال ووکامرس (`/wc-auth`، `WooConnection`) که در بقیه M1.10 است نیاز دارد. | حداقل اتصال و احراز هویت افزونه همراه متاباکس ساخته شود؛ همگام‌سازی کامل بعداً. | M1.10 |
 | Q36 | لیست مدل‌های مجاز محلی | `CLAUDE.md:78` ↔ `docs/03-ai-pipeline.md:185-193` | CLAUDE می‌گوید «لیست مجاز: سند 03»، ولی همه ردیف‌های آن `[تأیید شود]` است؛ عملاً هیچ مدل محلی مجاز نیست. | هر مدل فقط بعد از ADR لایسنس (کد + وزن) استفاده شود؛ تا آن موقع Stub. | M1.5 |
@@ -82,10 +99,6 @@
 
 | # | Milestone | مورد | محل | پیش‌فرض پیشنهادی تا تصمیم |
 | --- | --- | --- | --- | --- |
-| T1 | M1.1 | ارائه‌دهنده واقعی SMS | `docs/phases/phase-1-mvp.md:21` | فقط `FakeSmsProvider` + Interface؛ Adapter واقعی (مثلاً کاوه‌نگار یا SMS.ir) بعد از انتخاب مالک. |
-| T2 | M1.1 | سرویس CI | `docs/phases/phase-1-mvp.md:22` | GitHub Actions (ریموت ریپو هنوز تعریف نشده). |
-| T3 | M1.2 | فرمت لینک بله، ایتا، روبیکا | `docs/phases/phase-1-mvp.md:55` | `https://ble.ir/<id>`، `https://eitaa.com/<id>`، `https://rubika.ir/<id>`؛ بدون متن در لینک، دکمه کپی. |
-| T4 | M1.2 | مقدار اعتبار خوش‌آمد | `docs/phases/phase-1-mvp.md:47` | ۳۰ (طبق سند، از طریق AutoGrantRule؛ Q7). |
 | T5 | M1.5 | Endpoint تصویر و شناسه مدل‌های APInex | `docs/03-ai-pipeline.md:24,51`، `docs/phases/phase-0-validation.md:44` | مسیرهای APInex فقط متنی (`openai_chat`، `anthropic_messages`) تا تأیید مستندات. |
 | T6 | M1.5 | شناسه مدل‌ها (Seedream، FLUX، Gemini Flash متنی، GPT Vision) | `docs/03-ai-pipeline.md:38,44,61,65` | از `routing.yaml` حذف (Comment) تا `models-sync` و بنچمارک تأیید کند؛ فقط مسیرهای صریح سند. |
 | T7 | M1.5 | لایسنس مدل‌های محلی (Pose، Parsing، جداسازی پس‌زمینه، Embedding، چهره، OCR، NSFW) | `docs/03-ai-pipeline.md:187-193` | هر مدل با ADR لایسنس؛ پیشنهاد اولیه: MediaPipe Pose (Apache-2.0)، Tesseract (Apache-2.0)، SigLIP (Apache-2.0)؛ InsightFace وزن پیش‌آموخته ممنوع تا تأیید. |
