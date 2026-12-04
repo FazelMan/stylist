@@ -1,4 +1,12 @@
-import { ApiError, authEndpoints, createApiClient } from '@stylist/contracts';
+import {
+  ApiError,
+  type CallOptions,
+  type Endpoint,
+  type RequestOf,
+  type ResponseOf,
+  authEndpoints,
+  createApiClient,
+} from '@stylist/contracts';
 import { errorMessage } from '@stylist/i18n';
 
 // The access token lives only in memory; the refresh token is an HttpOnly cookie (docs/04 §1).
@@ -33,4 +41,28 @@ export function refreshSession(): Promise<string> {
       refreshing = null;
     });
   return refreshing;
+}
+
+/** A fresh page load has no access token in memory: get one from the refresh cookie once. */
+export async function ensureSession(): Promise<void> {
+  if (accessToken === null) await refreshSession();
+}
+
+/**
+ * Calls an authenticated endpoint; when the 15-minute access token has expired, refreshes it once
+ * and retries.
+ */
+export async function authedCall<E extends Endpoint>(
+  endpoint: E,
+  body?: RequestOf<E>,
+  options?: CallOptions,
+): Promise<ResponseOf<E>> {
+  await ensureSession();
+  try {
+    return await api.call(endpoint, body, options);
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 401) throw err;
+    await refreshSession();
+    return api.call(endpoint, body, options);
+  }
 }

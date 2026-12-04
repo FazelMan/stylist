@@ -13,7 +13,9 @@ export class ZodBodyPipe<S extends z.ZodType> implements PipeTransform<unknown, 
     if (result.success) return result.data;
     // A schema may name a domain code as its message (e.g. PHONE_INVALID).
     const coded = result.error.issues.find((i) => isErrorCode(i.message));
-    if (coded && isErrorCode(coded.message)) throw new DomainError(coded.message);
+    if (coded && isErrorCode(coded.message)) {
+      throw new DomainError(coded.message, { fields: [coded.path.join('.')] });
+    }
     throw new DomainError('VALIDATION_FAILED', {
       fields: result.error.issues.map((i) => i.path.join('.')),
     });

@@ -5,7 +5,8 @@ import { ENV, type Env } from '../config/env';
 /** The subset of Redis commands the API uses; tests substitute an in-memory implementation. */
 export interface RedisLike {
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, mode: 'EX', seconds: number): Promise<unknown>;
+  /** With 'NX', resolves to null when the key already exists. */
+  set(key: string, value: string, mode: 'EX', seconds: number, nx?: 'NX'): Promise<unknown>;
   del(...keys: string[]): Promise<number>;
   incr(key: string): Promise<number>;
   expire(key: string, seconds: number, mode: 'NX'): Promise<number>;

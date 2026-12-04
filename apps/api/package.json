@@ -4,6 +4,13 @@
   "private": true,
   "type": "commonjs",
   "main": "dist/main.js",
+  "exports": {
+    ".": "./dist/main.js",
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
@@ -14,6 +21,7 @@
     "test:integration": "vitest run --project integration"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1180.0",
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",

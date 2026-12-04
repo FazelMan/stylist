@@ -7,3 +7,10 @@ export * from './generated/prisma/client';
 export function createPrismaClient(databaseUrl: string): PrismaClient {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
 }
+
+// Types that extended clients ($extends) refer to; exported so consumers can name them.
+export type {
+  GlobalOmitConfig,
+  TypeMap,
+  TypeMapCb,
+} from './generated/prisma/internal/prismaNamespace';

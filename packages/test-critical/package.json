@@ -9,9 +9,11 @@
     "lint": "eslint ."
   },
   "devDependencies": {
+    "@stylist/api": "workspace:*",
     "@stylist/config": "workspace:*",
     "@stylist/db": "workspace:*",
     "@testcontainers/postgresql": "12.2.2",
+    "@testcontainers/redis": "12.2.2",
     "@types/node": "24.19.4",
     "eslint": "10.16.0",
     "typescript": "6.0.3",

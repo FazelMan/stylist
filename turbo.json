@@ -41,6 +41,10 @@
         "TRUST_PROXY_HOPS",
         "SMS_PROVIDER",
         "S3_*",
+        "STORAGE_DRIVER",
+        "PUBLIC_MEDIA_BASE_URL",
+        "LOGO_MAX_BYTES",
+        "IDEMPOTENCY_TTL_SECONDS",
         "FAKE_PROVIDER"
       ]
     },

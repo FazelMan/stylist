@@ -1,58 +1,54 @@
 'use client';
-import { type Me, authEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Skeleton, formatJalali, formatPhoneFa } from '@stylist/ui';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { api, refreshSession, setAccessToken } from '../../lib/api';
+import Link from 'next/link';
+import { useDashboard } from '../../lib/dashboard-context';
 
 export default function DashboardPage() {
-  const router = useRouter();
-  const [me, setMe] = useState<Me | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    // A fresh page load has no access token in memory: get one from the refresh cookie.
-    refreshSession()
-      .then(() => api.call(authEndpoints.me))
-      .then((user) => {
-        if (!cancelled) setMe(user);
-      })
-      .catch(() => {
-        if (!cancelled) router.replace('/login');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
-
-  async function logout() {
-    await api.call(authEndpoints.logout).catch(() => undefined);
-    setAccessToken(null);
-    router.replace('/login');
-  }
-
+  const { shop } = useDashboard();
+  if (!shop) return null;
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-4 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('dashboard.title')}</h1>
-        {me ? (
-          <Button variant="secondary" onClick={() => void logout()}>
-            {t('auth.logout')}
-          </Button>
-        ) : null}
-      </header>
-      {me ? (
-        <section className="rounded-xl bg-white p-4 shadow-sm" data-testid="me">
-          <p className="font-medium">{t('dashboard.welcome')}</p>
-          <p className="text-gray-600">
-            {t('dashboard.yourPhone', { phone: formatPhoneFa(me.phone) })}
-          </p>
-          <p className="text-sm text-gray-500">{formatJalali(new Date())}</p>
-        </section>
-      ) : (
-        <Skeleton className="h-24 w-full" />
-      )}
-    </main>
+    <section
+      className="flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm"
+      data-testid="shop-card"
+    >
+      <div className="flex items-center gap-4">
+        <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200">
+          {shop.logoUrl ? (
+            // Self-hosted public image (docs/04 §2).
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={shop.logoUrl} alt={t('shop.logoAlt')} className="size-full object-contain" />
+          ) : (
+            <span
+              className="flex size-full items-center justify-center text-2xl font-bold text-white"
+              style={{ backgroundColor: shop.brandColor ?? '#6B7280' }}
+            >
+              {shop.name.slice(0, 1)}
+            </span>
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm text-gray-500">{t('dashboard.yourShop')}</p>
+          <h1 className="truncate text-xl font-bold">{shop.name}</h1>
+        </div>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        <dt className="text-gray-500">{t('dashboard.storefrontAddress')}</dt>
+        <dd dir="ltr" className="text-end font-mono">
+          /s/{shop.slug}
+        </dd>
+        <dt className="text-gray-500">{t('dashboard.status')}</dt>
+        <dd>{t(`shop.status.${shop.status}`)}</dd>
+        <dt className="text-gray-500">{t('dashboard.yourRole')}</dt>
+        <dd>{t(`roles.${shop.role}`)}</dd>
+      </dl>
+      <div className="flex flex-wrap gap-2 text-sm">
+        <Link className="text-brand-700 underline" href="/dashboard/settings/channels">
+          {t('dashboard.settingsChannels')}
+        </Link>
+        <Link className="text-brand-700 underline" href="/dashboard/settings/members">
+          {t('dashboard.settingsMembers')}
+        </Link>
+      </div>
+    </section>
   );
 }

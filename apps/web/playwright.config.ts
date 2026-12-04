@@ -17,6 +17,8 @@ const apiEnv = {
   // E2E checks the login flow, not limits (those have integration tests); repeated local runs from
   // one IP must not hit the hourly per-IP limit.
   OTP_SEND_LIMIT_PER_IP: '100000',
+  // CI's E2E job has no MinIO; uploads are kept in the API process (env.ts refuses this in production).
+  STORAGE_DRIVER: 'memory',
 };
 
 export default defineConfig({

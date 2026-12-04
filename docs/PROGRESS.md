@@ -17,7 +17,7 @@
 | Milestone | وضعیت | یادداشت |
 | --- | --- | --- |
 | M1.1 زیرساخت پایه | DONE | همه معیارهای پذیرش سبز؛ CI روی GitHub سبز (Run `47408072735`). گزارش: «M1.1 — گزارش» |
-| M1.2 فروشگاه، اعضا، پیام‌رسان | TODO | |
+| M1.2 فروشگاه، اعضا، پیام‌رسان | DONE | همه معیارهای پذیرش سبز؛ spec-reviewer تمیز. گزارش: «M1.2 — گزارش»؛ تصمیم‌ها Q48 تا Q59 |
 | M1.3 کاتالوگ | TODO | |
 | M1.4 ویترین | TODO | |
 | M1.5 صف، ai-worker، Model Router | TODO | بعد از دروازه فاز ۰ |
@@ -124,6 +124,133 @@
 - [ ] مستندات به‌روز است: `README.md`، این بخش، افزوده ۱ ADR 0013، SCP-0002، Q47.
 - [x] ریپوی GitHub ساخته و اولین اجرای CI سبز شد (Q42).
 - [ ] `.env` را خودم از `.env.example` ساختم (Claude فایل `.env` نمی‌نویسد).
+
+## M1.2 — برنامه
+
+مرجع: `docs/phases/phase-1-mvp.md` بخش M1.2، `docs/02-data-model.md` (Shop، ShopMember، MessengerChannel، AuditLog)، `docs/04-security-privacy.md` (نقش‌ها، Tenant، RLS، بخش ۸ ممیزی)، `docs/05-testing-quality.md` بخش ۲ مورد ۳، ADR 0013، Decisions Q7 و T3، Q46. پیش‌نیاز: M1.1 (DONE). سؤال‌های جدید: Q48 تا Q58 (پیش‌فرض هر کدام همان چیزی است که پیاده می‌شود).
+
+**دیتابیس — `packages/db`**
+- Migration تازه `m1_2_rls` (Migrationهای قبلی دست نمی‌خورند):
+  - نقش `stylist_app` (`NOLOGIN`) با دسترسی DML روی جداول.
+  - `ENABLE` + `FORCE ROW LEVEL SECURITY` و Policy `"shopId" = current_setting('app.shop_id', true)` روی جداول Tenant فرزند: `messenger_channels`، `products`، `variants`، `product_attributes`، `garment_measurements`، `media`، `garment_photos`، `identity_packs`، `photoshoot_batches`، `jobs`، `order_intents`، `brand_kits`، `woo_connections`، `sync_runs`، `webhook_events`، `shopper_photos`؛ `model_personas` با `OR "shopId" IS NULL` فقط برای خواندن.
+  - `shops`، `shop_members`، `audit_logs` و `credit_accounts` در این Migration RLS نمی‌گیرند (Q52).
+- `createPrismaClient` بدون تغییر؛ Extension در API ساخته می‌شود.
+
+**API — `apps/api`**
+- `infra/tenant.ts` (Prisma extension، Q52):
+  - `prisma.forShop(shopId, fn)` یک تراکنش باز می‌کند، `SET LOCAL ROLE stylist_app` و `set_config('app.shop_id', …, true)` را می‌زند، و در هر کوئری مدل‌های Tenant `shopId` را در `where`/`data` اجبار می‌کند.
+  - کوئری مستقیم روی مدل Tenant بدون `forShop` خطای `TENANT_SCOPE_MISSING` می‌دهد. استثنا فقط `prisma.unscoped(reason)` برای ماژول‌های admin و سیستم (مثلاً ساخت Shop).
+- `common/shop-role.ts`: دکوراتور `@ShopRole('OWNER' | 'EDITOR' | 'VIEWER')` و `ShopRoleGuard`. Guard عضویت را از `:shopId` می‌خواند. اگر کاربر عضو نباشد، `404 SHOP_NOT_FOUND` برمی‌گردد (نشت وجود فروشگاه دیگر نه).
+- ماژول `shops` (Controller و Service عمومی؛ ماژول‌های دیگر فقط از `index.ts`):
+  - `POST /v1/shops` `{name, slug}` (هدر `Idempotency-Key` اختیاری): Shop با وضعیت `DRAFT`، عضو OWNER و `AuditLog` با `SHOP_CREATED`، همه در یک تراکنش (Q48).
+  - `GET /v1/shops/mine`
+  - `GET /v1/shops/slug-availability?slug=` (افزوده، Q50): `{available, reason?, suggestions[]}`.
+  - `GET/PATCH /v1/shops/:shopId`: نام، slug، رنگ برند، bio، شهر، `showAiBadgeOnProductPhotos`. GET برای VIEWER؛ PATCH فقط OWNER.
+  - `POST/DELETE /v1/shops/:shopId/logo`: آپلود لوگو (Q51).
+  - `GET/POST/DELETE /v1/shops/:shopId/members`: GET برای VIEWER؛ POST و DELETE فقط OWNER (Q53).
+  - `GET/PUT /v1/shops/:shopId/channels`: GET برای VIEWER؛ PUT (جایگزینی کامل) برای OWNER و EDITOR (Q57).
+- ماژول `audit`: `AuditService.record(...)` برای `SHOP_CREATED` و تغییر اعضا و نقش‌ها (سند 04 بخش ۸).
+- ماژول `media`: فقط `MediaService.putPublicObject` برای لوگو. `@aws-sdk/client-s3` پین‌شده اضافه می‌شود، چون M1.3 هم لازمش دارد.
+- خطاهای جدید با پیام فارسی:
+  - `SHOP_NOT_FOUND`، `SHOP_FORBIDDEN`، `SHOP_SLUG_TAKEN`، `SHOP_SLUG_RESERVED`، `SHOP_SLUG_INVALID`
+  - `MEMBER_OWNER_IMMUTABLE`
+  - `CHANNEL_VALUE_INVALID`، `CHANNEL_LIMIT`
+  - `LOGO_INVALID`
+  - `TENANT_SCOPE_MISSING`
+
+**قراردادها — `packages/contracts`**
+- `messenger.ts`:
+  - `normalizeChannelValue(type, input)`: ارقام فارسی و عربی، صفر اول، `+98` و `0098`، URL کامل چسبانده‌شده و `@` اول.
+  - `channelLink(type, value, order?)` طبق جدول فاز و T3.
+  - `buildOrderText({title, color, size, productUrl})` با متن سفارش استاندارد.
+- `shops.ts`: Endpointها با Zod.
+- `slug.ts`: الگوی `[a-z0-9-]{3,40}`، لیست کلمات رزرو (Q49) و `suggestSlug(nameFa)` با نویسه‌گردانی ساده فارسی به لاتین (Q50).
+
+**وب — `apps/web`**
+- `/dashboard`: اگر کاربر فروشگاهی ندارد، به `/dashboard/onboarding` می‌رود. اگر دارد، کارت فروشگاه و لینک تنظیمات را نشان می‌دهد (Q56).
+- `/dashboard/onboarding`، ۳ مرحله:
+  1. نام و slug، با پیشنهاد خودکار و بررسی زنده.
+  2. لوگو و رنگ برند (قابل رد شدن).
+  3. کانال‌ها، با پیش‌نمایش لینک.
+- `/dashboard/settings/shop`، `/dashboard/settings/members`، `/dashboard/settings/channels` (افزودن، حذف، ترتیب با دکمه بالا و پایین، فعال و غیرفعال).
+- همه رشته‌ها در `fa.json` و ارقام فارسی. بدون وابستگی خارجی.
+
+**تست‌ها (اول نوشته می‌شوند)**
+- Unit:
+  - `messenger.ts`: هر نوع، با ورودی‌های `09…`، `9…`، `+98…`، `0098…`، ارقام فارسی، فاصله و خط تیره، URL چسبانده‌شده، `@username` و نام کاربری نامعتبر.
+  - `slug.ts`: الگو، کلمات رزرو، پیشنهاد.
+  - سرویس‌های Shops، Members و Channels، و `ShopRoleGuard`.
+  - Extension تنانت: کوئری بدون `shopId` رد می‌شود.
+- Integration (Testcontainers): جریان کامل endpointها و ماتریس نقش‌ها (OWNER، EDITOR، VIEWER و غیرعضو) برای هر endpoint، به‌علاوه Idempotency در `POST /v1/shops`.
+- **بحرانی** (`packages/test-critical`):
+  - `tenant-endpoints.test.ts`: یک بار API را بالا می‌آورد و برای **همه** routeهای `/v1/shops/:shopId/**` (که از Router خود Nest شمرده می‌شوند، نه از لیست دستی) تأیید می‌کند که عضو فروشگاه A با شناسه B `404` می‌گیرد و هیچ داده‌ای از B تغییر نمی‌کند.
+  - همین فایل تأیید می‌کند هیچ route فروشنده بدون `@ShopRole` نیست.
+  - `tenant-rls.test.ts`: با نقش `stylist_app` و `app.shop_id=A` هیچ ردیفی از B دیده یا نوشته نمی‌شود. بدون `app.shop_id` هیچ ردیفی دیده نمی‌شود.
+  - `test-critical` برای این کار وابستگی `workspace:*` به `@stylist/api` می‌گیرد.
+- E2E (Playwright، ۳۷۵px و دسکتاپ):
+  - ورود و Onboarding کامل تا ساخت فروشگاه، با زمان‌سنجی کمتر از ۳ دقیقه.
+  - ویرایش کانال‌ها و دیدن لینک ساخته‌شده.
+  - دعوت عضو.
+  - ارقام فارسی و نبودن درخواست خارجی.
+
+**پذیرش و روش بررسی:**
+1. E2E Onboarding، با `expect(duration).toBeLessThan(180_000)`.
+2. تست بحرانی Tenant که از روی routeهای واقعی ساخته می‌شود.
+3. تست Unit لینک کانال‌ها.
+4. علاوه بر این‌ها: `pnpm lint && pnpm typecheck && pnpm test`، Integration و CI سبز.
+
+## M1.2 — گزارش
+
+### معیارهای پذیرش
+
+- [x] فروشنده در کمتر از ۳ دقیقه فروشگاه می‌سازد: `apps/web/e2e/onboarding.spec.ts`. Onboarding کامل حدود ۲ ثانیه طول کشید (۳۷۵px و دسکتاپ).
+- [x] تست بحرانی Tenant برای همه endpointهای این Milestone: `packages/test-critical/tests/tenant-endpoints.test.ts`. لیست routeها از خود Nest خوانده می‌شود. route جدیدی که `@ShopRole` نداشته باشد یا در لیست استثنا نباشد تست را می‌شکند. RLS هم در `tenant-rls.test.ts` تست می‌شود.
+- [x] لینک کانال‌ها با ورودی‌های مختلف (صفر اول، `+98`، `0098`، ارقام فارسی و عربی، فاصله، URL چسبانده‌شده، `@`): `packages/contracts/tests/messenger.test.ts`.
+- [x] `pnpm lint && pnpm typecheck && pnpm test` سبز.
+  - Unit: ۶۴ تست API و ۱۲۸ تست contracts.
+  - بحرانی: ۴۸ تست.
+  - Integration: ۲۹ تست.
+  - E2E: ۱۲ تست.
+
+### چه ساخته شد
+
+- **دیتابیس:** Migration `20261205020000_tenant_rls` شامل نقش `stylist_app` و Policy روی ۱۶ جدول فرزند Tenant. `model_personas` Policy جدا برای خواندن و نوشتن دارد (Q52).
+- **API، زیرساخت:**
+  - `infra/tenant.ts` و `PrismaService.forShop()` / `unscoped(reason)`: کلاینت محافظت‌شده.
+  - `IdempotencyService` (Q58).
+  - `@ShopRole` و `ShopRoleGuard`: به غیرعضو ۴۰۴ می‌دهد و به نقش پایین‌تر ۴۰۳.
+- **API، ماژول‌ها:**
+  - `shops`: سه Controller و سه Service.
+  - `audit`: `AuditService`. رویدادها: `SHOP_CREATED`، `SHOP_UPDATED` و `MEMBER_*`، بدون شماره تلفن در `meta`.
+  - `media`: ذخیره لوگو در `public-media` با درایور `s3` یا `memory` (Q51).
+- **قراردادها:** `messenger.ts` (نرمال‌سازی، لینک، متن سفارش)، `slug.ts`، `shops.ts`، و پارامترهای مسیر، query و FormData در کلاینت تایپ‌شده.
+- **وب:**
+  - Layout پنل با هدایت خودکار به Onboarding.
+  - `/dashboard/onboarding` (۳ مرحله)، `/dashboard/settings/{shop,members,channels}`.
+  - کامپوننت‌های `SlugField`، `LogoField` و `ChannelsEditor`.
+  - `authedCall` (تمدید خودکار توکن بعد از ۴۰۱).
+- **تست بحرانی با API واقعی:** `@stylist/api/testing` (`startTestApi`، `listRoutes`) از build کامپایل‌شده API بارگذاری می‌شود.
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر)
+
+- همه پیش‌فرض‌های Q48 تا Q59 همان‌طور که در جدول آمده پیاده شد.
+- RLS فعال است ولی `FORCE` نیست. اتصال مالک (صف کار و ادمین) محدود نمی‌شود. مسیرهای فروشنده در `forShop` با نقش `stylist_app` اجرا می‌شوند.
+- حذف عضو با `DELETE /v1/shops/:shopId/members/:userId`.
+- وابستگی جدید: `@aws-sdk/client-s3@3.1180.0` (پین‌شده). نسخه ۳.۱۱۸۵ کمتر از یک روز از انتشارش گذشته بود و pnpm برایش استثنای `minimumReleaseAge` اضافه می‌کرد؛ به‌جای دور زدن این بررسی، نسخه قدیمی‌تر انتخاب شد.
+- E2E در CI درایور `STORAGE_DRIVER=memory` دارد، چون CI سرویس MinIO ندارد. در توسعه، لوگو در MinIO ذخیره می‌شود؛ این مسیر دستی در مرورگر آزموده شد.
+
+### برای Milestone بعدی (M1.3)
+
+- ماژول `catalog` باید همه دسترسی‌ها به جداول محصول را از `prisma.forShop()` بگیرد و routeهایش زیر `/v1/shops/:shopId/...` با `@ShopRole` باشند. تست بحرانی `tenant-endpoints` routeهای جدید را خودکار پوشش می‌دهد.
+- `MediaService` الان فقط لوگو را ذخیره می‌کند. آپلود تصویر محصول (`shop-private`) در M1.3 اضافه می‌شود.
+
+### چک‌لیست بازبینی انسانی (برای مالک)
+
+- [ ] تست‌های بحرانی را خودم اجرا و خواندم: `pnpm test:critical`، به‌ویژه `tenant-endpoints.test.ts` و `tenant-rls.test.ts`.
+- [ ] منطق دسترسی را خط‌به‌خط خواندم: `apps/api/src/modules/shops/shop-role.ts`، `apps/api/src/infra/tenant.ts`، `apps/api/src/infra/prisma.service.ts` و Migration `tenant_rls`. این Milestone در اعتبار و عکس خریدار کدی ندارد.
+- [ ] ساخت فروشگاه را روی گوشی واقعی امتحان کردم (`pnpm dev`، آدرس IP ماشین روی پورت ۳۰۰۰).
+- [ ] هیچ وابستگی خارجی جدید در ویترین و پنل اضافه نشده؛ E2E درخواست به هر دامنه غیرمحلی را رد می‌کند.
+- [ ] مستندات به‌روز است: همین بخش، Q48 تا Q59، `.env.example` و `README.md`.
 
 ## Decisions
 
@@ -253,6 +380,18 @@
 | Q45 | Testcontainers روی Kiri | `docs/05-testing-quality.md:9` | Testcontainers احتمالاً docker context را نمی‌خواند. | `DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock` در اسکریپت تست محلی؛ اگر Ryuk روی Kiri کار نکرد، `TESTCONTAINERS_RYUK_DISABLED=true` فقط محلی. | M1.1 |
 | Q46 | زمان Trigger Ledger و RLS | `docs/07-credits-admin.md:80`، `docs/phases/phase-1-mvp.md:46,166` | Schema کامل در M1.1 است، ولی Trigger تغییرناپذیری Ledger در M1.6 و RLS در M1.2 آمده. | M1.1 فقط Schema؛ RLS در M1.2، Trigger Ledger در M1.6 (هر کدام با Migration و تست بحرانی همان Milestone). | M1.1 |
 | Q47 | Image رسمی MinIO | `docs/01-architecture.md` (MinIO در توسعه) | Repoهای `minio/minio` و `minio/mc` دیگر در Docker Hub وجود ندارند. | `pgsty/minio` (Release پین‌شده با Digest) و `pgsty/mc` (Digest)؛ Imageهای جامعه که سورس MinIO را می‌سازند. فقط برای توسعه و CI؛ ذخیره‌ساز Production در P0.6 و M1.12 انتخاب می‌شود. | M1.1 |
+| Q48 | محل ثبت رویداد `SHOP_CREATED` | `docs/phases/phase-1-mvp.md:48`، Q7 | مشخص نیست رویداد کجا ذخیره شود. | یک ردیف `AuditLog` (`action=SHOP_CREATED`، `targetType=Shop`) در همان تراکنش ساخت. M1.6 از همین جدول برای `AutoGrantRule` استفاده می‌کند. | M1.2 |
+| Q49 | لیست کلمات رزرو slug | `docs/phases/phase-1-mvp.md:44` | لیستی تعریف نشده. | این لیست در `packages/contracts/slug.ts`: `admin`، `api`، `app`، `assets`، `auth`، `blog`، `dashboard`، `help`، `login`، `logout`، `new`، `p`، `s`، `settings`، `shop`، `shops`، `static`، `stylist`، `support`، `www`، `wp`. | M1.2 |
+| Q50 | پیشنهاد خودکار و بررسی یکتایی slug | `docs/phases/phase-1-mvp.md:44` | برای بررسی زنده، endpoint آن در لیست API فاز نیامده. | نویسه‌گردانی ساده فارسی به لاتین در کلاینت. endpoint افزوده `GET /v1/shops/slug-availability` با ۳ پیشنهاد جایگزین. `POST` هم دوباره بررسی می‌کند. | M1.2 |
+| Q51 | آپلود لوگو قبل از ماژول media (M1.3) | `docs/phases/phase-1-mvp.md:44`، `docs/04-security-privacy.md:22` | Onboarding لوگو می‌خواهد ولی ماژول media در M1.3 است. | آپلود مستقیم از API: PNG، JPEG یا WebP، حداکثر ۲ مگابایت، بررسی Magic bytes، بدون تغییر اندازه. ذخیره در `public-media` با مسیر `shops/<shopId>/logo/<sha256>.<ext>`. آدرس عمومی از `PUBLIC_MEDIA_BASE_URL`. وابستگی جدید `@aws-sdk/client-s3` (پین‌شده). | M1.2 |
+| Q52 | سازوکار RLS با Prisma و نقش دیتابیس | `docs/04-security-privacy.md`، `CLAUDE.md` قاعده ۳، Q46 | کاربر Postgres توسعه (`stylist`) superuser است و RLS (حتی با `FORCE`) را دور می‌زند. `shops` و `shop_members` را باید بر اساس کاربر خواند، نه فروشگاه (`/shops/mine`). | نقش `stylist_app` (`NOLOGIN`) در Migration ساخته می‌شود. کوئری‌های Tenant در تراکنش با `SET LOCAL ROLE stylist_app` و `set_config('app.shop_id', …, true)` اجرا می‌شوند. RLS فقط روی جداول فرزند Tenant است. `shops` و `shop_members` با Guard عضویت و Extension محافظت می‌شوند. `audit_logs` و `credit_accounts` در M1.6 یا M1.11 تصمیم‌گیری می‌شوند. در Production کاربر اتصال API نباید superuser باشد (M1.12). | M1.2 |
+| Q53 | قواعد اعضا | `docs/phases/phase-1-mvp.md:45`، `docs/04-security-privacy.md` | معلوم نیست دعوت شماره‌ای که هنوز ثبت‌نام نکرده چه می‌شود، و قواعد OWNER و تغییر نقش هم مشخص نیست. | (۱) کاربری که با آن شماره وجود ندارد ساخته می‌شود (فقط شماره) و فوراً عضو می‌شود. پیامک دعوت نمی‌رود، چون ارائه‌دهنده واقعی SMS نداریم. (۲) دعوت فقط با نقش EDITOR یا VIEWER. هر فروشگاه یک OWNER دارد که حذف نمی‌شود. (۳) `POST` برای عضوی که از قبل هست نقشش را عوض می‌کند. (۴) هر تغییر در `AuditLog` ثبت می‌شود. | M1.2 |
+| Q54 | اعتبارسنجی مقدار کانال‌ها | `docs/phases/phase-1-mvp.md:46,50-58` | قالب ذخیره و قواعد هر نوع تعریف نشده. | WHATSAPP و PHONE: شماره موبایل یا ثابت ایران، ذخیره به‌صورت ارقام بین‌المللی (`989121234567`). TELEGRAM: `[A-Za-z0-9_]{5,32}`. INSTAGRAM: `[A-Za-z0-9._]{1,30}`. BALE، EITAA و RUBIKA: `[A-Za-z0-9_]{3,32}`. URL کامل یا `@` اول پذیرفته و به شناسه تبدیل می‌شود. | M1.2 |
+| Q55 | سقف و تکرار کانال‌ها | — | مشخص نیست. | حداکثر ۱۰ کانال. جفت (نوع، مقدار) تکراری پذیرفته نمی‌شود. | M1.2 |
+| Q56 | وضعیت فروشگاه بعد از Onboarding و چند فروشگاه برای یک کاربر | `docs/02-data-model.md:79-90` | معلوم نیست Onboarding وضعیت را `ACTIVE` می‌کند یا نه، و آیا یک کاربر چند فروشگاه دارد. | فروشگاه `DRAFT` می‌ماند و انتشار ویترین در M1.4 تصمیم‌گیری می‌شود. ساخت چند فروشگاه آزاد است. پنل فعلاً اولین فروشگاه را باز می‌کند؛ انتخابگر فروشگاه بعداً. | M1.2 |
+| Q57 | چه نقشی کانال‌ها و تنظیمات فروشگاه را تغییر می‌دهد | `docs/04-security-privacy.md` (نقش‌ها) | EDITOR «محصولات، استودیو و انتشار» دارد، و کانال‌ها و تنظیمات صریح نیامده‌اند. | تنظیمات فروشگاه (نام، slug، لوگو، رنگ) و اعضا: فقط OWNER. کانال‌ها: OWNER و EDITOR. همه GETها: هر سه نقش. | M1.2 |
+| Q58 | Idempotency در ساخت فروشگاه | `CLAUDE.md` (Idempotency برای AI و پرداخت) | الزامی نیست، ولی دوبار کلیک دو فروشگاه می‌سازد. | `Idempotency-Key` اختیاری با Redis (۲۴ ساعت). بدون کلید، فقط یکتایی slug جلوی تکرار را می‌گیرد. | M1.2 |
+| Q59 | قالب لینک تماس تلفنی | `docs/phases/phase-1-mvp.md:57` | جدول فاز `tel:<digits>` می‌گوید و پیشوند کشور را مشخص نکرده. | `tel:+<digits>` با کد کشور (مثلاً `tel:+982188776655`)، طبق RFC 3966؛ روی گوشی‌های ایرانی و خارجی کار می‌کند. مقدار ذخیره‌شده همان ارقام بین‌المللی است (Q54). | M1.2 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

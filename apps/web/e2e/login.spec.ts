@@ -1,47 +1,5 @@
-import { type Page, type Request, expect, test as base } from '@playwright/test';
-
-const API = 'http://localhost:4100';
-
-function randomPhone(): { local: string; e164: string } {
-  const rest = String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
-  return { local: `091${rest}`, e164: `+9891${rest}` };
-}
-
-function toFa(s: string): string {
-  return s.replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)] ?? d);
-}
-
-/** Every request must stay on this machine (CLAUDE.md rule 9: no external CDN, font or script). */
-function trackExternal(page: Page): string[] {
-  const external: string[] = [];
-  page.on('request', (req: Request) => {
-    const { hostname, protocol } = new URL(req.url());
-    if (protocol === 'data:' || protocol === 'blob:') return;
-    if (!['localhost', '127.0.0.1'].includes(hostname)) external.push(req.url());
-  });
-  return external;
-}
-
-/** Every test fails if the page made a request to a non-local host. */
-const test = base.extend<{ externalRequests: string[] }>({
-  externalRequests: [
-    async ({ page }, use) => {
-      const external = trackExternal(page);
-      await use(external);
-      expect(external, 'requests to external hosts').toEqual([]);
-    },
-    { auto: true },
-  ],
-});
-
-async function lastCode(page: Page, phone: string): Promise<string> {
-  const res = await page.request.get(`${API}/v1/dev/sms-outbox`, { params: { phone } });
-  expect(res.ok()).toBe(true);
-  const body = (await res.json()) as { messages: { code: string }[] };
-  const code = body.messages[0]?.code;
-  if (!code) throw new Error('no code in outbox');
-  return code;
-}
+import { expect } from '@playwright/test';
+import { lastCode, randomPhone, test, toFa } from './helpers';
 
 test('logs in with an OTP and shows the dashboard in RTL with Persian digits', async ({ page }) => {
   const phone = randomPhone();
@@ -59,7 +17,8 @@ test('logs in with an OTP and shows the dashboard in RTL with Persian digits', a
   await page.getByLabel('کد تأیید').fill(await lastCode(page, phone.e164));
   await page.getByRole('button', { name: 'ورود', exact: true }).click();
 
-  await expect(page).toHaveURL(/\/dashboard$/);
+  // A new seller has no shop yet, so the panel starts with onboarding (M1.2).
+  await expect(page).toHaveURL(/\/dashboard\/onboarding$/);
   const me = page.getByTestId('me');
   await expect(me).toContainText(toFa(phone.local));
   expect(await me.innerText()).not.toMatch(/[0-9]/);

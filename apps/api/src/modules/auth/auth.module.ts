@@ -16,6 +16,8 @@ export class AuthModule {
     const devOutbox = env.NODE_ENV !== 'production';
     return {
       module: AuthModule,
+      // AuthGuard is used by every module's controllers.
+      global: true,
       controllers: devOutbox ? [AuthController, DevSmsController] : [AuthController],
       providers: [
         OtpService,

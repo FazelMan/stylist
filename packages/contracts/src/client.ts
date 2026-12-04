@@ -21,26 +21,64 @@ export interface ApiClientOptions {
   fetch?: typeof fetch;
 }
 
+export interface CallOptions {
+  /** Values for `:name` segments of the endpoint path. */
+  params?: Record<string, string>;
+  query?: Record<string, string>;
+  headers?: Record<string, string>;
+  /** Sent as is (multipart upload) instead of the JSON body. */
+  formData?: FormData;
+}
+
 export interface ApiClient {
-  call<E extends Endpoint>(endpoint: E, body?: RequestOf<E>): Promise<ResponseOf<E>>;
+  call<E extends Endpoint>(
+    endpoint: E,
+    body?: RequestOf<E>,
+    options?: CallOptions,
+  ): Promise<ResponseOf<E>>;
+}
+
+/** Fills `:name` path segments; throws when one is missing (a programming error). */
+export function buildPath(
+  path: string,
+  params: Record<string, string> = {},
+  query?: Record<string, string>,
+): string {
+  const filled = path.replace(/:(\w+)/g, (_, name: string) => {
+    const value = params[name];
+    if (value === undefined) throw new Error(`Missing path parameter: ${name}`);
+    return encodeURIComponent(value);
+  });
+  const qs = query ? new URLSearchParams(query).toString() : '';
+  return qs ? `${filled}?${qs}` : filled;
 }
 
 /** Typed client: validates the request before sending and the response after receiving. */
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const doFetch = options.fetch ?? fetch;
   return {
-    async call<E extends Endpoint>(endpoint: E, body?: RequestOf<E>): Promise<ResponseOf<E>> {
+    async call<E extends Endpoint>(
+      endpoint: E,
+      body?: RequestOf<E>,
+      callOptions: CallOptions = {},
+    ): Promise<ResponseOf<E>> {
       const parsedBody: unknown = endpoint.request.parse(body);
-      const headers: Record<string, string> = { accept: 'application/json' };
+      const headers: Record<string, string> = {
+        accept: 'application/json',
+        ...callOptions.headers,
+      };
       if (parsedBody !== undefined) headers['content-type'] = 'application/json';
       const token = options.getAccessToken?.();
       if (endpoint.auth && token) headers.authorization = `Bearer ${token}`;
 
-      const res = await doFetch(`${options.baseUrl}${endpoint.path}`, {
+      const url = buildPath(endpoint.path, callOptions.params, callOptions.query);
+      const payload =
+        callOptions.formData ?? (parsedBody !== undefined ? JSON.stringify(parsedBody) : undefined);
+      const res = await doFetch(`${options.baseUrl}${url}`, {
         method: endpoint.method,
         headers,
         credentials: 'include',
-        ...(parsedBody !== undefined ? { body: JSON.stringify(parsedBody) } : {}),
+        ...(payload !== undefined ? { body: payload } : {}),
       });
       const text = await res.text();
       const json: unknown = text ? JSON.parse(text) : undefined;

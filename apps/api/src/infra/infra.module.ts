@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { IdempotencyService } from './idempotency.service';
 import { PrismaService } from './prisma.service';
 import { REDIS, RedisService } from './redis.service';
 
@@ -6,9 +7,10 @@ import { REDIS, RedisService } from './redis.service';
 @Module({
   providers: [
     PrismaService,
+    IdempotencyService,
     RedisService,
     { provide: REDIS, useFactory: (r: RedisService) => r.client, inject: [RedisService] },
   ],
-  exports: [PrismaService, RedisService, REDIS],
+  exports: [PrismaService, RedisService, REDIS, IdempotencyService],
 })
 export class InfraModule {}

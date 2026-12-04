@@ -27,6 +27,17 @@ export const envSchema = z
     OTP_SEND_WINDOW_PHONE_SECONDS: positiveInt.default(600),
     OTP_SEND_LIMIT_PER_IP: positiveInt.default(20),
     OTP_SEND_WINDOW_IP_SECONDS: positiveInt.default(3600),
+    /** "memory" keeps files in the process (tests only); refused in production. */
+    STORAGE_DRIVER: z.enum(['s3', 'memory']).default('s3'),
+    S3_ENDPOINT: z.url().default('http://localhost:9000'),
+    S3_REGION: z.string().min(1).default('us-east-1'),
+    S3_ACCESS_KEY: z.string().default(''),
+    S3_SECRET_KEY: z.string().default(''),
+    S3_BUCKET_PUBLIC: z.string().min(3).default('public-media'),
+    /** Base URL browsers use for public-media objects (docs/04 §2: our own CDN, never external). */
+    PUBLIC_MEDIA_BASE_URL: z.url().default('http://localhost:9000/public-media'),
+    LOGO_MAX_BYTES: positiveInt.default(2 * 1024 * 1024),
+    IDEMPOTENCY_TTL_SECONDS: positiveInt.default(86_400),
   })
   .superRefine((env, ctx) => {
     // T1/Q39: the fake SMS provider (which logs codes) must never run in production.
@@ -35,6 +46,20 @@ export const envSchema = z
         code: 'custom',
         path: ['SMS_PROVIDER'],
         message: 'SMS_PROVIDER=fake is not allowed when NODE_ENV=production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.STORAGE_DRIVER === 'memory') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_DRIVER'],
+        message: 'STORAGE_DRIVER=memory is not allowed when NODE_ENV=production',
+      });
+    }
+    if (env.STORAGE_DRIVER === 's3' && (!env.S3_ACCESS_KEY || !env.S3_SECRET_KEY)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['S3_ACCESS_KEY'],
+        message: 'S3_ACCESS_KEY and S3_SECRET_KEY are required when STORAGE_DRIVER=s3',
       });
     }
     if (env.JWT_SECRET === env.OTP_HMAC_SECRET) {
