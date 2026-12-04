@@ -84,14 +84,45 @@ describe('auth flow (Postgres + Redis)', () => {
     expect(bad.body).toMatchObject({ error: { code: 'PHONE_INVALID' } });
   });
 
-  it('refresh rotates the cookie; reusing the old one revokes the family', async () => {
+  it('two simultaneous refreshes with the same cookie both succeed (two tabs)', async () => {
     const { cookie } = await login();
-    const r1 = await http().post('/v1/auth/refresh').set('Cookie', cookiePair(cookie)).expect(200);
-    const rotated = refreshCookie(r1);
-    expect(cookiePair(rotated)).not.toBe(cookiePair(cookie));
-    await http().post('/v1/auth/refresh').set('Cookie', cookiePair(cookie)).expect(401);
-    // Theft detection: the newer token of the same family no longer works either.
-    await http().post('/v1/auth/refresh').set('Cookie', cookiePair(rotated)).expect(401);
+    const [a, b] = await Promise.all([
+      http().post('/v1/auth/refresh').set('Cookie', cookiePair(cookie)),
+      http().post('/v1/auth/refresh').set('Cookie', cookiePair(cookie)),
+    ]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    await http()
+      .post('/v1/auth/refresh')
+      .set('Cookie', cookiePair(refreshCookie(a)))
+      .expect(200);
+    await http()
+      .post('/v1/auth/refresh')
+      .set('Cookie', cookiePair(refreshCookie(b)))
+      .expect(200);
+  });
+
+  it('refresh rotates the cookie; reusing the old one after the grace window revokes the family', async () => {
+    // Grace 0: any reuse of a rotated token counts as theft.
+    const strict = await startApp({ REFRESH_REUSE_GRACE_SECONDS: '0' });
+    try {
+      const h = () => request(strict.app.getHttpServer());
+      await strict.flushRedis();
+      await h().post('/v1/auth/otp/request').send({ phone: PHONE }).expect(204);
+      const login1 = await h()
+        .post('/v1/auth/otp/verify')
+        .send({ phone: PHONE, code: strict.lastCode(PHONE) })
+        .expect(200);
+      const cookie = refreshCookie(login1);
+      const r1 = await h().post('/v1/auth/refresh').set('Cookie', cookiePair(cookie)).expect(200);
+      const rotated = refreshCookie(r1);
+      expect(cookiePair(rotated)).not.toBe(cookiePair(cookie));
+      await new Promise((r) => setTimeout(r, 20));
+      await h().post('/v1/auth/refresh').set('Cookie', cookiePair(cookie)).expect(401);
+      // Theft detection: the newer token of the same family no longer works either.
+      await h().post('/v1/auth/refresh').set('Cookie', cookiePair(rotated)).expect(401);
+    } finally {
+      await strict.app.close();
+    }
   });
 
   it('logout revokes the refresh token and clears the cookie', async () => {

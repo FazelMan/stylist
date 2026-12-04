@@ -81,16 +81,42 @@ describe('SessionService', () => {
     expect(rows[1]?.familyId).toBe(rows[0]?.familyId);
   });
 
-  it('revokes the whole family when a rotated token is reused', async () => {
+  it('tolerates reuse of a just-rotated token within the grace window (two tabs)', async () => {
     const { rows, prisma } = fakePrisma();
     const sessions = new SessionService(testEnv(), prisma);
-    const first = await sessions.issue('u1');
-    const second = await sessions.rotate(first.token);
-    await expect(sessions.rotate(first.token)).rejects.toMatchObject({
-      code: 'AUTH_SESSION_INVALID',
-    });
+    const t0 = new Date('2026-12-04T00:00:00Z');
+    const first = await sessions.issue('u1', undefined, t0);
+    const second = await sessions.rotate(first.token, t0);
+    const third = await sessions.rotate(first.token, new Date(t0.getTime() + 10_000));
+    expect(third.token).not.toBe(second.token);
+    expect(new Set(rows.map((r) => r.familyId)).size).toBe(1);
+    // Both clients keep working.
+    const later = new Date(t0.getTime() + 11_000);
+    await expect(sessions.rotate(second.token, later)).resolves.toBeDefined();
+    await expect(sessions.rotate(third.token, later)).resolves.toBeDefined();
+  });
+
+  it('revokes the whole family when a rotated token is reused after the grace window', async () => {
+    const { rows, prisma } = fakePrisma();
+    const sessions = new SessionService(testEnv(), prisma);
+    const t0 = new Date('2026-12-04T00:00:00Z');
+    const first = await sessions.issue('u1', undefined, t0);
+    const second = await sessions.rotate(first.token, t0);
+    await expect(
+      sessions.rotate(first.token, new Date(t0.getTime() + 10_001)),
+    ).rejects.toMatchObject({ code: 'AUTH_SESSION_INVALID' });
     expect(rows.every((r) => r.revokedAt !== null)).toBe(true);
-    await expect(sessions.rotate(second.token)).rejects.toMatchObject({
+    await expect(
+      sessions.rotate(second.token, new Date(t0.getTime() + 10_002)),
+    ).rejects.toMatchObject({ code: 'AUTH_SESSION_INVALID' });
+  });
+
+  it('never accepts a logged-out token, even within the grace window', async () => {
+    const { prisma } = fakePrisma();
+    const sessions = new SessionService(testEnv(), prisma);
+    const issued = await sessions.issue('u1');
+    await sessions.revoke(issued.token);
+    await expect(sessions.rotate(issued.token)).rejects.toMatchObject({
       code: 'AUTH_SESSION_INVALID',
     });
   });

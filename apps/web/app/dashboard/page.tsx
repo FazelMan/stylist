@@ -4,7 +4,7 @@ import { t } from '@stylist/i18n';
 import { Button, Skeleton, formatJalali, formatPhoneFa } from '@stylist/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { api, setAccessToken } from '../../lib/api';
+import { api, refreshSession, setAccessToken } from '../../lib/api';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -13,12 +13,8 @@ export default function DashboardPage() {
   useEffect(() => {
     let cancelled = false;
     // A fresh page load has no access token in memory: get one from the refresh cookie.
-    api
-      .call(authEndpoints.refresh)
-      .then(({ accessToken }) => {
-        setAccessToken(accessToken);
-        return api.call(authEndpoints.me);
-      })
+    refreshSession()
+      .then(() => api.call(authEndpoints.me))
       .then((user) => {
         if (!cancelled) setMe(user);
       })

@@ -1,6 +1,9 @@
-import 'dotenv/config';
 import path from 'node:path';
+import { config } from 'dotenv';
 import { defineConfig } from 'prisma/config';
+
+// The developer's .env lives at the repo root; values already in the environment (CI) win.
+config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
 
 export default defineConfig({
   schema: path.join('prisma', 'schema.prisma'),

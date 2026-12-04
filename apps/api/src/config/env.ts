@@ -17,6 +17,7 @@ export const envSchema = z
     OTP_HMAC_SECRET: secret,
     ACCESS_TOKEN_TTL_SECONDS: positiveInt.default(900),
     REFRESH_TOKEN_TTL_DAYS: positiveInt.default(30),
+    REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).max(60).default(10),
     COOKIE_SECURE: bool.default(true),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
     SMS_PROVIDER: z.enum(['fake']).default('fake'),

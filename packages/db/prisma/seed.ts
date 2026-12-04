@@ -1,6 +1,10 @@
-import 'dotenv/config';
+import path from 'node:path';
+import { config } from 'dotenv';
 import { createPrismaClient } from '../src/index';
 import { CATEGORY_SEED, PERSONA_SEED, PLAN_SEED, SETTING_SEED } from '../src/seed-data';
+
+// Root .env (development); values already in the environment (CI) win.
+config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
 
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL;

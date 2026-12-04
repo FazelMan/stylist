@@ -47,6 +47,12 @@ export class SessionService {
     const session = await db.authSession.findUnique({ where: { tokenHash: hashToken(token) } });
     if (!session) throw new DomainError('AUTH_SESSION_INVALID');
     if (session.revokedAt !== null) {
+      // A token rotated a moment ago and presented again is a benign race (two tabs, a retried
+      // request), not theft: give that client its own token in the same family. Logged-out tokens
+      // (no replacedBy) and reuse after the grace window revoke the whole family.
+      if (session.replacedBy !== null && this.withinGrace(session.revokedAt, now)) {
+        return this.issue(session.userId, session.familyId, now);
+      }
       await this.revokeFamily(session.familyId, now);
       this.logger.warn({ familyId: session.familyId }, 'refresh token reuse: family revoked');
       throw new DomainError('AUTH_SESSION_INVALID');
@@ -73,10 +79,8 @@ export class SessionService {
       await tx.authSession.update({ where: { id: session.id }, data: { replacedBy: created.id } });
       return created;
     });
-    if (!rotated) {
-      await this.revokeFamily(session.familyId, now);
-      throw new DomainError('AUTH_SESSION_INVALID');
-    }
+    // Lost a race with a concurrent refresh of the same token: same benign case as above.
+    if (!rotated) return this.issue(session.userId, session.familyId, now);
     return { token: next, userId: session.userId, expiresAt };
   }
 
@@ -87,6 +91,10 @@ export class SessionService {
       select: { familyId: true },
     });
     if (session) await this.revokeFamily(session.familyId, now);
+  }
+
+  private withinGrace(revokedAt: Date, now: Date): boolean {
+    return now.getTime() - revokedAt.getTime() <= this.env.REFRESH_REUSE_GRACE_SECONDS * 1000;
   }
 
   private async revokeFamily(familyId: string, now: Date): Promise<void> {
