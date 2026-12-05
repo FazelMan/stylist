@@ -9,8 +9,19 @@ for (const file of ['.env', '.env.example']) {
   if (existsSync(p)) process.loadEnvFile(p);
 }
 
+/**
+ * E2E uses its own Redis database (1), so its rate-limit counters and keys never fill up those of
+ * the local `pnpm dev` API, which shares the same Redis server (database 0).
+ */
+function e2eRedisUrl(): string {
+  const url = new URL(process.env.REDIS_URL ?? 'redis://localhost:6379');
+  url.pathname = '/1';
+  return url.toString();
+}
+
 const apiEnv = {
   ...process.env,
+  REDIS_URL: e2eRedisUrl(),
   NODE_ENV: 'test', // keeps the FakeSmsProvider outbox endpoint; no code logging
   COOKIE_SECURE: 'false',
   API_PORT: '4100',
