@@ -424,6 +424,52 @@ export class JobsService {
     };
   }
 
+  // ---------- console reads (M1.11; platform-wide, guarded by the admin module) ----------
+
+  /** Provider cost in USD (GenerationTrace.providerCost) over a period or for some jobs. */
+  async providerCost(
+    where: { from: Date; to: Date } | { jobIds: string[] },
+  ): Promise<{ usd: string; traces: number }> {
+    if ('jobIds' in where && where.jobIds.length === 0) return { usd: '0', traces: 0 };
+    const agg = await this.prisma
+      .unscoped('console: provider cost across shops (M1.11)')
+      .generationTrace.aggregate({
+        where:
+          'jobIds' in where
+            ? { jobId: { in: where.jobIds } }
+            : { createdAt: { gte: where.from, lt: where.to } },
+        _sum: { providerCost: true },
+        _count: { _all: true },
+      });
+    return { usd: agg._sum.providerCost?.toFixed(4) ?? '0', traces: agg._count._all };
+  }
+
+  /** Type and status of some jobs (console: running jobs of a wallet). */
+  async briefs(
+    jobIds: string[],
+  ): Promise<{ id: string; shopId: string; type: string; status: string; createdAt: Date }[]> {
+    if (jobIds.length === 0) return [];
+    return this.prisma
+      .unscoped('console: jobs reserved by a wallet (ids come from its ledger)')
+      .job.findMany({
+        where: { id: { in: jobIds } },
+        select: { id: true, shopId: true, type: true, status: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+      });
+  }
+
+  /** Shops that created an AI job since `since` (batch filter "active in N days"). */
+  async activeShopIds(since: Date): Promise<string[]> {
+    const rows = await this.prisma
+      .unscoped('console: active shops for a batch grant filter')
+      .job.findMany({
+        where: { createdAt: { gte: since }, type: { not: 'MEDIA_PROCESS' } },
+        select: { shopId: true },
+        distinct: ['shopId'],
+      });
+    return rows.map((r) => r.shopId);
+  }
+
   /** Ids of jobs that reached a final status since `since` (listener catch-up). */
   async finishedSince(since: Date): Promise<string[]> {
     const rows = await this.prisma

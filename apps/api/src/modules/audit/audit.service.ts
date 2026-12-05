@@ -22,7 +22,24 @@ export type AuditAction =
   | 'CREDITS_RECONCILE_MISMATCH'
   | 'ADMIN_ROLE_CHANGED'
   | 'ADMIN_TOTP_ENROLLED'
-  | 'ADMIN_STEP_UP';
+  | 'ADMIN_STEP_UP'
+  // M1.11 console (docs/07 §5–6, docs/04 §8)
+  | 'ADMIN_LOGIN'
+  | 'ADMIN_LOGOUT'
+  | 'SHOP_SUSPENDED'
+  | 'SHOP_UNSUSPENDED'
+  | 'CREDITS_PRICING_CHANGED'
+  | 'CREDITS_AUTO_GRANT_CHANGED'
+  | 'CREDITS_BATCH_CREATED'
+  | 'CREDITS_BATCH_PREVIEWED'
+  | 'CREDITS_BATCH_REVERSED'
+  | 'CREDITS_EXPORTED'
+  | 'PLAN_CHANGED'
+  | 'SETTINGS_CHANGED'
+  | 'JOB_RERUN'
+  | 'REPORT_RESOLVED'
+  | 'MEDIA_REMOVED_BY_ADMIN'
+  | 'EVAL_LABELED';
 
 export interface AuditEntry {
   actorUserId: string | null;
@@ -44,5 +61,21 @@ export class AuditService {
   async record(entry: AuditEntry, tx?: AuditWriter): Promise<void> {
     const db: AuditWriter = tx ?? this.prisma.client;
     await db.auditLog.create({ data: entry });
+  }
+
+  /** `meta` of the newest entry of this action on this target of a shop, or null. */
+  async latestMeta(
+    action: AuditAction,
+    shopId: string,
+    targetId: string,
+    tx?: AuditWriter,
+  ): Promise<Prisma.JsonValue | null> {
+    const db: AuditWriter = tx ?? this.prisma.client;
+    const row = await db.auditLog.findFirst({
+      where: { shopId, action, targetId },
+      orderBy: { createdAt: 'desc' },
+      select: { meta: true },
+    });
+    return row?.meta ?? null;
   }
 }

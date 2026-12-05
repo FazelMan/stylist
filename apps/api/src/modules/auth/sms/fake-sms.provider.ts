@@ -8,6 +8,12 @@ export interface OutboxMessage {
   sentAt: string;
 }
 
+export interface NoticeMessage {
+  phone: string;
+  text: string;
+  sentAt: string;
+}
+
 const OUTBOX_LIMIT = 200;
 
 /**
@@ -18,6 +24,7 @@ const OUTBOX_LIMIT = 200;
 export class FakeSmsProvider implements SmsProvider {
   private readonly logger = new Logger('FakeSms');
   private readonly outbox: OutboxMessage[] = [];
+  private readonly notices: NoticeMessage[] = [];
 
   constructor(@Inject(ENV) private readonly env: Env) {
     if (env.NODE_ENV === 'production') {
@@ -32,6 +39,17 @@ export class FakeSmsProvider implements SmsProvider {
       this.logger.log({ devPhone: phone, devCode: code }, 'fake SMS (development only)');
     }
     return Promise.resolve();
+  }
+
+  sendNotice(phone: string, text: string): Promise<void> {
+    this.notices.push({ phone, text, sentAt: new Date().toISOString() });
+    if (this.notices.length > OUTBOX_LIMIT) this.notices.shift();
+    return Promise.resolve();
+  }
+
+  /** Notices sent to a phone, newest first (tests). */
+  noticesFor(phone: string): NoticeMessage[] {
+    return this.notices.filter((m) => m.phone === phone).reverse();
   }
 
   /** Newest first. */

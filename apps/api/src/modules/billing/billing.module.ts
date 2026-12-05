@@ -4,6 +4,7 @@ import { REDIS, type RedisLike } from '../../infra/redis.service';
 import { AuditModule } from '../audit';
 import { CreditsModule } from '../credits';
 import { JobsModule } from '../jobs';
+import { NotificationsModule } from '../notifications';
 import { ShopsModule } from '../shops';
 import { BillingController, CreditsController } from './billing.controller';
 import { BillingService } from './billing.service';
@@ -17,7 +18,7 @@ import { CreditsScheduler } from './credits.scheduler';
  * the welcome grant), so the wallet routes that need membership live here.
  */
 @Module({
-  imports: [AuditModule, CreditsModule, JobsModule, ShopsModule],
+  imports: [AuditModule, CreditsModule, JobsModule, NotificationsModule, ShopsModule],
   controllers: [CreditsController, BillingController],
   providers: [
     BillingService,

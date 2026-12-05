@@ -13,6 +13,7 @@ import { CreditsModule } from './modules/credits';
 import { WooCommerceModule } from './modules/integrations/woocommerce';
 import { JobsModule } from './modules/jobs';
 import { MediaModule } from './modules/media';
+import { NotificationsModule } from './modules/notifications';
 import { ShopsModule } from './modules/shops';
 import { StorefrontModule } from './modules/storefront';
 import { StudioModule } from './modules/studio';
@@ -39,6 +40,7 @@ export class AppModule {
         StorefrontModule,
         WooCommerceModule,
         AdminModule,
+        NotificationsModule,
         AuditModule,
       ],
       controllers: [HealthController],

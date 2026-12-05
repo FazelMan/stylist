@@ -1,8 +1,9 @@
 """`uv run models-sync`: reads the provider model lists into ModelCatalog (docs/03 §1.5).
 
 Exit codes: 0 ok; 1 a provider list could not be read or a key is missing; 2 a model used by
-routing.yaml is REMOVED, DEPRECATED or unknown (logged as WARN; Decision Q99: the admin-panel
-alert comes in M1.11). No route is ever changed automatically."""
+routing.yaml is REMOVED, DEPRECATED or unknown (logged as WARN and stored in the
+`ai.modelsSync.status` setting; the API alerts SUPER_ADMIN in-app, Decision Q99). No route is ever
+changed automatically."""
 
 import os
 import sys
@@ -50,6 +51,7 @@ def run(
             removed=report.removed,
         )
     problems = routed_model_problems(config, repo)
+    repo.record_check(now(), problems)
     for problem in problems:
         log("models-sync: routed model not active", level="WARN", detail=problem)
     if problems:

@@ -1,4 +1,6 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import type { AdminEnroll, AdminMe } from '@stylist/contracts';
 import { DomainError } from '../../common/domain-error';
 import { ENV, type Env } from '../../config/env';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
@@ -7,6 +9,22 @@ import { UsersService } from '../auth';
 import { base32, decryptSecret, encryptSecret, newTotpSecret, verifyTotp } from './totp';
 
 export type PlatformRoleName = 'USER' | 'SUPPORT' | 'SUPER_ADMIN';
+
+/** IP and User-Agent of an admin request, cut to a sane length for the audit entry. */
+export interface AdminClientMeta {
+  ip?: string | undefined;
+  userAgent?: string | undefined;
+}
+
+function clientAudit(client: AdminClientMeta) {
+  return {
+    ip: client.ip?.slice(0, 64) ?? null,
+    userAgent: client.userAgent?.slice(0, 256) ?? null,
+  };
+}
+
+/** A first-login TOTP secret waits this long for its confirming code (Q139). */
+const PENDING_ENROLL_SECONDS = 600;
 
 /**
  * Admin identity for the credits console (docs/07 §6, Q113): platform role read from the
@@ -26,7 +44,35 @@ export class AdminAuthService {
     return this.users.platformRole(userId);
   }
 
-  /** CLI and tests only: there is no HTTP route that changes a platform role. */
+  /**
+   * Console role change (docs/07 §6, M1.11): only USER and SUPPORT, never SUPER_ADMIN, and a
+   * SUPER_ADMIN's own role cannot be changed here (only by the CLI on the server).
+   */
+  async setRoleFromConsole(
+    userId: string,
+    role: 'USER' | 'SUPPORT',
+    actor: string,
+    client: AdminClientMeta,
+  ): Promise<void> {
+    const current = await this.role(userId);
+    if (current === null) throw new DomainError('NOT_FOUND');
+    if (current === 'SUPER_ADMIN') throw new DomainError('PLATFORM_ROLE_LOCKED');
+    if (current === role) return;
+    await this.users.setPlatformRole(userId, role);
+    await this.audit.record({
+      actorUserId: actor,
+      shopId: null,
+      action: 'ADMIN_ROLE_CHANGED',
+      targetType: 'User',
+      targetId: userId,
+      meta: { before: current, after: role, via: 'console', ...clientAudit(client) },
+    });
+    // A removed role ends the console sessions' use at once (the guard reads the role); a
+    // waiting first-login TOTP secret is dropped too.
+    if (role === 'USER') await this.redis.del(this.pendingKey(userId));
+  }
+
+  /** CLI and tests only: SUPER_ADMIN is never given over HTTP. */
   async setRole(userId: string, role: PlatformRoleName, actor: string | null): Promise<void> {
     await this.users.setPlatformRole(userId, role);
     await this.audit.record({
@@ -53,21 +99,119 @@ export class AdminAuthService {
       targetType: 'User',
       targetId: userId,
     });
-    const issuer = 'Stylist';
-    const uri =
-      `otpauth://totp/${encodeURIComponent(`${issuer}:${label}`)}` +
-      `?secret=${base32(secret)}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
-    return { secret, uri };
+    return { secret, uri: this.otpUri(secret, label) };
+  }
+
+  /**
+   * First-login setup for an admin without TOTP (Q139): a new secret waits in Redis (encrypted)
+   * until the first login code confirms it. Asking again replaces the waiting secret.
+   */
+  async beginEnroll(userId: string, label: string): Promise<AdminEnroll> {
+    if (await this.users.totpSecretEnc(userId)) throw new DomainError('TOTP_ALREADY_ENROLLED');
+    const secret = newTotpSecret();
+    await this.redis.set(
+      this.pendingKey(userId),
+      encryptSecret(secret, this.encKey()),
+      'EX',
+      PENDING_ENROLL_SECONDS,
+    );
+    return { secret: base32(secret), uri: this.otpUri(secret, label) };
+  }
+
+  /** Before the console session: role and whether TOTP is set up. */
+  async status(userId: string): Promise<{ role: PlatformRoleName; enrolled: boolean }> {
+    const role = (await this.role(userId)) ?? 'USER';
+    return { role, enrolled: (await this.users.totpSecretEnc(userId)) !== null };
+  }
+
+  /**
+   * Console login (docs/07 §6): SUPPORT or SUPER_ADMIN, TOTP code (confirms a waiting first-login
+   * secret), then a random session token kept in Redis with an idle timeout. A login is also a
+   * step-up. Returns the raw token (cookie) once; Redis keeps only its hash.
+   */
+  async login(
+    userId: string,
+    code: string,
+    client: AdminClientMeta,
+  ): Promise<{ token: string; me: AdminMe }> {
+    const role = await this.role(userId);
+    if (role !== 'SUPPORT' && role !== 'SUPER_ADMIN') throw new DomainError('PLATFORM_FORBIDDEN');
+    const stored = await this.users.totpSecretEnc(userId);
+    if (stored) {
+      await this.checkCode(userId, decryptSecret(stored, this.encKey()), code);
+    } else {
+      const pending = await this.redis.get(this.pendingKey(userId));
+      if (!pending) throw new DomainError('TOTP_NOT_ENROLLED');
+      await this.checkCode(userId, decryptSecret(pending, this.encKey()), code);
+      await this.users.setTotpSecretEnc(userId, pending);
+      await this.redis.del(this.pendingKey(userId));
+      await this.audit.record({
+        actorUserId: userId,
+        shopId: null,
+        action: 'ADMIN_TOTP_ENROLLED',
+        targetType: 'User',
+        targetId: userId,
+        meta: { selfEnrolled: true },
+      });
+    }
+    const token = randomBytes(32).toString('base64url');
+    await this.redis.set(this.sessionKey(token), userId, 'EX', this.env.ADMIN_SESSION_IDLE_SECONDS);
+    if (role === 'SUPER_ADMIN') {
+      await this.redis.set(this.stepUpKey(userId), '1', 'EX', this.env.ADMIN_STEP_UP_TTL_SECONDS);
+    }
+    await this.audit.record({
+      actorUserId: userId,
+      shopId: null,
+      action: 'ADMIN_LOGIN',
+      targetType: 'User',
+      targetId: userId,
+      meta: { role, ...clientAudit(client) },
+    });
+    return { token, me: await this.me(userId) };
+  }
+
+  /**
+   * True when the token is a live session of this user; each check restarts the idle timeout.
+   * A session of another user (a stolen cookie with someone else's bearer) never passes.
+   */
+  async touchSession(token: string | undefined, userId: string): Promise<boolean> {
+    if (!token) return false;
+    const key = this.sessionKey(token);
+    const owner = await this.redis.get(key);
+    if (owner !== userId) return false;
+    await this.redis.expire(key, this.env.ADMIN_SESSION_IDLE_SECONDS);
+    return true;
+  }
+
+  async logout(token: string | undefined, userId: string, client: AdminClientMeta): Promise<void> {
+    if (token) await this.redis.del(this.sessionKey(token));
+    await this.redis.del(this.stepUpKey(userId));
+    await this.audit.record({
+      actorUserId: userId,
+      shopId: null,
+      action: 'ADMIN_LOGOUT',
+      targetType: 'User',
+      targetId: userId,
+      meta: clientAudit(client),
+    });
+  }
+
+  async me(userId: string): Promise<AdminMe> {
+    const user = await this.users.getById(userId);
+    const ttl = await this.redis.ttl(this.stepUpKey(userId));
+    return {
+      userId: user.id,
+      name: user.name,
+      role: user.platformRole,
+      stepUpUntil: ttl > 0 ? new Date(Date.now() + ttl * 1000).toISOString() : null,
+    };
   }
 
   /** Checks a TOTP code and opens a step-up window. A code works once. */
   async stepUp(userId: string, code: string): Promise<{ validUntil: string }> {
     const stored = await this.users.totpSecretEnc(userId);
     if (!stored) throw new DomainError('TOTP_NOT_ENROLLED');
-    const step = verifyTotp(decryptSecret(stored, this.encKey()), code);
-    if (step === null) throw new DomainError('TOTP_INVALID');
-    const fresh = await this.redis.set(`totp-used:${userId}:${step}`, '1', 'EX', 120, 'NX');
-    if (fresh === null) throw new DomainError('TOTP_INVALID');
+    await this.checkCode(userId, decryptSecret(stored, this.encKey()), code);
     const ttl = this.env.ADMIN_STEP_UP_TTL_SECONDS;
     await this.redis.set(this.stepUpKey(userId), '1', 'EX', ttl);
     await this.audit.record({
@@ -90,6 +234,30 @@ export class AdminAuthService {
     const n = await this.redis.incr(key);
     await this.redis.expire(key, 120, 'NX');
     if (n > this.env.ADMIN_MUTATION_LIMIT_PER_MINUTE) throw new DomainError('RATE_LIMITED');
+  }
+
+  /** A valid code that has not been used before (each 30-second code works once). */
+  private async checkCode(userId: string, secret: Buffer, code: string): Promise<void> {
+    const step = verifyTotp(secret, code);
+    if (step === null) throw new DomainError('TOTP_INVALID');
+    const fresh = await this.redis.set(`totp-used:${userId}:${step}`, '1', 'EX', 120, 'NX');
+    if (fresh === null) throw new DomainError('TOTP_INVALID');
+  }
+
+  private otpUri(secret: Buffer, label: string): string {
+    const issuer = 'Stylist';
+    return (
+      `otpauth://totp/${encodeURIComponent(`${issuer}:${label}`)}` +
+      `?secret=${base32(secret)}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`
+    );
+  }
+
+  private sessionKey(token: string): string {
+    return `admin-session:${createHash('sha256').update(token).digest('hex')}`;
+  }
+
+  private pendingKey(userId: string): string {
+    return `totp-pending:${userId}`;
   }
 
   private stepUpKey(userId: string): string {

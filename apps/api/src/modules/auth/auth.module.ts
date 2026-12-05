@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import type { Env } from '../../config/env';
+import { CreditsModule } from '../credits';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { DevSmsController } from './dev-sms.controller';
@@ -16,6 +17,8 @@ export class AuthModule {
     const devOutbox = env.NODE_ENV !== 'production';
     return {
       module: AuthModule,
+      // Credits: the USER_CREATED welcome grant when a user is created (Q142).
+      imports: [CreditsModule],
       // AuthGuard is used by every module's controllers.
       global: true,
       controllers: devOutbox ? [AuthController, DevSmsController] : [AuthController],
@@ -28,7 +31,7 @@ export class AuthModule {
         FakeSmsProvider,
         { provide: SMS_PROVIDER, useExisting: FakeSmsProvider },
       ],
-      exports: [AuthGuard, TokenService, UsersService],
+      exports: [AuthGuard, TokenService, UsersService, SMS_PROVIDER, FakeSmsProvider],
     };
   }
 }

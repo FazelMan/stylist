@@ -35,9 +35,9 @@ export class MemoryRedis implements RedisLike {
     this.data.set(key, { value: String(value), expiresAt: e?.expiresAt ?? null });
     return Promise.resolve(value);
   }
-  expire(key: string, seconds: number): Promise<number> {
+  expire(key: string, seconds: number, mode?: 'NX'): Promise<number> {
     const e = this.entry(key);
-    if (!e || e.expiresAt !== null) return Promise.resolve(0);
+    if (!e || (mode === 'NX' && e.expiresAt !== null)) return Promise.resolve(0);
     e.expiresAt = this.nowMs + seconds * 1000;
     return Promise.resolve(1);
   }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   Inject,
   Injectable,
@@ -5,12 +6,16 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
+import { t } from '@stylist/i18n';
+import { z } from 'zod';
 import { ENV, type Env } from '../../config/env';
 import { PrismaService } from '../../infra/prisma.service';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
+import { SettingsService } from '../../infra/settings.service';
 import { AuditService } from '../audit';
-import { CreditsService } from '../credits';
+import { CreditsConsoleService, CreditsService } from '../credits';
 import { JobsService } from '../jobs';
+import { NotificationsService } from '../notifications';
 import { BillingService } from './billing.service';
 
 /** Advisory lock keys: one run across API instances (Q119). */
@@ -20,6 +25,20 @@ const RECONCILE_LOCK = 61_002;
 const NOTICE_DAYS = 7;
 /** A finished job's reservation still open after this long was missed by the listener. */
 const STALE_RESERVATION_MS = 15 * 60 * 1000;
+const DAY_MS = 86_400_000;
+
+/** Written by tools/models-sync after each run (Q99). */
+const modelsSyncStatusSchema = z.object({
+  checkedAt: z.string(),
+  problems: z.array(z.string()),
+});
+
+const faNumber = (n: number) => n.toLocaleString('fa-IR');
+const faDate = (d: Date) =>
+  new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+    dateStyle: 'medium',
+    timeZone: 'Asia/Tehran',
+  }).format(d);
 
 /** Hourly lot expiry and nightly reconciliation in the API process (Q118, Q119). */
 @Injectable()
@@ -35,6 +54,9 @@ export class CreditsScheduler implements OnApplicationBootstrap, OnApplicationSh
     @Inject(REDIS) private readonly redis: RedisLike,
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(BillingService) private readonly billing: BillingService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(CreditsConsoleService) private readonly creditsConsole: CreditsConsoleService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -55,7 +77,8 @@ export class CreditsScheduler implements OnApplicationBootstrap, OnApplicationSh
 
   /**
    * Expires due lots, then records one CREDITS_EXPIRING notice per wallet and expiry date for
-   * credit that expires within 7 days (Q118; in-app and SMS notices come in M1.11).
+   * credit that expires within 7 days: AuditLog plus an in-app notification to the wallet's
+   * owner (Q118, M1.11). Also raises the models-sync alert (Q99).
    */
   async expire(now: Date = new Date()): Promise<void> {
     await this.credits.expireLots(now);
@@ -83,12 +106,81 @@ export class CreditsScheduler implements OnApplicationBootstrap, OnApplicationSh
         targetId: soon.accountId,
         meta: { amount: soon.amount, expiresAt: soon.expiresAt.toISOString() },
       });
+      const unit = await this.settings.get('credits.unitNameFa', z.string().min(1), t('credits.unitName'));
+      const input = {
+        kind: 'CREDITS_EXPIRING',
+        titleFa: t('notifications.creditsExpiring', {
+          amount: faNumber(soon.amount),
+          unit,
+          date: faDate(soon.expiresAt),
+        }),
+        bodyFa: '',
+        link: wallet.shopId ? '/dashboard/credits' : '/account/credits',
+      };
+      if (wallet.shopId) await this.notifications.notifyShop(wallet.shopId, input);
+      else if (wallet.userId) await this.notifications.notify([wallet.userId], input);
     }
+    await this.modelsSyncAlert();
   }
 
-  /** Nightly ledger check (docs/07 §1.5); a mismatch is an ERROR log and an AuditLog row. */
+  /** New routed-model problems from the last models-sync run go to every SUPER_ADMIN (Q99). */
+  async modelsSyncAlert(): Promise<void> {
+    const status = await this.settings.get('ai.modelsSync.status', modelsSyncStatusSchema, {
+      checkedAt: '',
+      problems: [],
+    });
+    if (status.problems.length === 0) return;
+    const first = await this.redis.set(
+      // Once per set of problems: a problem that persists across runs is not sent again.
+      `models-sync-alerted:${createHash('sha256').update([...status.problems].sort().join('\n')).digest('hex')}`,
+      '1',
+      'EX',
+      30 * 86_400,
+      'NX',
+    );
+    if (first === null) return;
+    await this.notifications.notifySuperAdmins({
+      kind: 'MODELS_SYNC_ALERT',
+      titleFa: t('notifications.modelsSyncAlert'),
+      bodyFa: status.problems.slice(0, 20).join('\n'),
+      link: '/admin/settings',
+    });
+  }
+
+  /** Grants, deducts and reversals of the last day, to every SUPER_ADMIN (docs/07 §6). */
+  async dailyReport(now: Date = new Date()): Promise<void> {
+    const flow = await this.creditsConsole.flow(new Date(now.getTime() - DAY_MS), now);
+    if (flow.manualGranted + flow.manualDeducted + flow.reversed === 0) return;
+    await this.notifications.notifySuperAdmins({
+      kind: 'CREDITS_DAILY_REPORT',
+      titleFa: t('notifications.dailyReportTitle'),
+      bodyFa: t('notifications.dailyReportBody', {
+        granted: faNumber(flow.manualGranted),
+        deducted: faNumber(flow.manualDeducted),
+        reversed: faNumber(flow.reversed),
+      }),
+      link: '/admin/credits',
+    });
+  }
+
+  /**
+   * Nightly ledger check (docs/07 §1.5): a mismatch is an ERROR log, an AuditLog row and an
+   * in-app alert to every SUPER_ADMIN. The daily grants report goes out on the same tick.
+   */
   async reconcile(): Promise<void> {
+    await this.dailyReport();
     const mismatches = await this.credits.reconcile();
+    if (mismatches.length > 0) {
+      await this.notifications.notifySuperAdmins({
+        kind: 'RECONCILE_MISMATCH',
+        titleFa: t('notifications.reconcileMismatch', { count: faNumber(mismatches.length) }),
+        bodyFa: mismatches
+          .map((m) => m.accountId)
+          .slice(0, 20)
+          .join('\n'),
+        link: '/admin/credits',
+      });
+    }
     for (const m of mismatches) {
       this.logger.error({ accountId: m.accountId }, 'credits reconcile mismatch');
       await this.audit.record({

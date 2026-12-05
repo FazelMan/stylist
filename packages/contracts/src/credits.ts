@@ -223,6 +223,9 @@ export const adminGrantBody = z
     reasonText: reasonTextSchema,
     recipientNote: z.string().trim().max(300).optional(),
     expiresAt: z.iso.datetime().optional(),
+    /** In-app notification to the recipient (shop owners or the user), and optionally an SMS. */
+    notify: z.boolean().optional(),
+    notifySms: z.boolean().optional(),
   })
   .strict()
   .refine((b) => (b.shopId === undefined) !== (b.userId === undefined), {

@@ -9,7 +9,7 @@ export interface RedisLike {
   set(key: string, value: string, mode: 'EX', seconds: number, nx?: 'NX'): Promise<unknown>;
   del(...keys: string[]): Promise<number>;
   incr(key: string): Promise<number>;
-  expire(key: string, seconds: number, mode: 'NX'): Promise<number>;
+  expire(key: string, seconds: number, mode?: 'NX'): Promise<number>;
   ttl(key: string): Promise<number>;
   ping(): Promise<string>;
 }

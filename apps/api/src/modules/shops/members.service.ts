@@ -26,12 +26,26 @@ export class MembersService {
     return member?.role ?? null;
   }
 
+  /** Owners of a shop (shop notifications go to each of them). */
+  async ownerIds(shopId: string): Promise<string[]> {
+    const rows = await this.prisma.client.shopMember.findMany({
+      where: { shopId, role: 'OWNER' },
+      select: { userId: true },
+    });
+    return rows.map((r) => r.userId);
+  }
+
   /** Every shop the user belongs to, with the role (jobs routes, Decision Q87). */
   async rolesOf(userId: string): Promise<Map<string, ShopRoleName>> {
     const rows = await this.prisma
       .unscoped('the caller’s own memberships across shops (jobs routes, Q87)')
       .shopMember.findMany({ where: { userId }, select: { shopId: true, role: true } });
     return new Map(rows.map((r) => [r.shopId, r.role]));
+  }
+
+  /** Memberships of a user across shops (central console user page). */
+  async shopsOf(userId: string): Promise<{ shopId: string; role: ShopRoleName }[]> {
+    return [...(await this.rolesOf(userId))].map(([shopId, role]) => ({ shopId, role }));
   }
 
   async list(shopId: string): Promise<MemberView[]> {

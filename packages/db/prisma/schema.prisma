@@ -214,8 +214,26 @@ model User {
   credit        CreditAccount?
   members       ShopMember[]
   sessions      AuthSession[]
+  notifications Notification[]
 
   @@map("users")
+}
+
+// In-app notifications (M1.11, ADR 0015, Q141): credit grants, expiry notices, admin alerts.
+// Per user, not per shop: a shop notice goes to each of its owners.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      String // CREDITS_GRANTED | CREDITS_DEDUCTED | CREDITS_EXPIRING | ADMIN_DAILY_REPORT | ADMIN_RECONCILE_MISMATCH | ADMIN_MODELS_SYNC
+  titleFa   String
+  bodyFa    String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
 }
 
 // Refresh-token sessions (Q38): only the sha256 of the token is stored; rotation keeps the familyId
@@ -731,7 +749,7 @@ model GrantBatch {
 
 model AutoGrantRule {
   id            String      @id @default(cuid())
-  trigger       String // SHOP_CREATED | USER_SIGNED_UP | SHOP_FIRST_PRODUCT | ...
+  trigger       String // SHOP_CREATED | USER_CREATED (Q142) | ...
   ownerType     WalletOwner
   amount        Int
   expiresInDays Int?

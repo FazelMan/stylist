@@ -62,6 +62,18 @@ export const envSchema = z
     ADMIN_STEP_UP_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(600),
     /** M1.6: admin credit changes per admin per minute (docs/07 §6) [پیکربندی]. */
     ADMIN_MUTATION_LIMIT_PER_MINUTE: positiveInt.default(60),
+    /** M1.11: the console session ends after this much inactivity (docs/07 §6: 30 minutes). */
+    ADMIN_SESSION_IDLE_SECONDS: z.coerce.number().int().min(60).max(7200).default(1800),
+    /** M1.11: comma-separated client IPs allowed on /v1/admin/*; empty = no IP check. */
+    ADMIN_IP_ALLOWLIST: z
+      .string()
+      .default('')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0),
+      ),
     /** M1.6 scheduled jobs (Q119): lot expiry hourly, reconciliation nightly. Off in tests. */
     CREDITS_SCHEDULER: bool.default(true),
     CREDITS_EXPIRE_INTERVAL_MS: positiveInt.default(3_600_000),

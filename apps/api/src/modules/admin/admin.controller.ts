@@ -1,46 +1,78 @@
+import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
 import {
-  Body,
-  Controller,
-  Get,
-  Headers,
-  HttpCode,
-  Inject,
-  Param,
-  Post,
-  Query,
-  Req,
-} from '@nestjs/common';
-import {
-  adminBatchBody,
-  adminFreezeBody,
-  adminGrantBody,
-  adminReverseBody,
+  ADMIN_SESSION_COOKIE,
+  ADMIN_SESSION_COOKIE_PATH,
+  type AdminAuthStatus,
+  type AdminEnroll,
+  type AdminMe,
+  adminLoginBody,
   stepUpBody,
 } from '@stylist/contracts';
-import type { Request } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import type { z } from 'zod';
-import { DomainError } from '../../common/domain-error';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
-import { IdempotencyService } from '../../infra/idempotency.service';
-import { type AccessClaims, CurrentAuth } from '../auth';
-import { type AdminRequestMeta, CreditsService, type WalletOwnerRef } from '../credits';
+import { ENV, type Env } from '../../config/env';
+import { type AccessClaims, CurrentAuth, UsersService } from '../auth';
 import { AdminAuthService } from './admin-auth.service';
-import { AdminChange, AdminRead, SuperAdminOnly } from './admin.guards';
+import { requestMeta } from './admin-http';
+import { AdminPreSession, AdminRead, SuperAdminOnly, adminSessionToken } from './admin.guards';
 
-function requireKey(key: string | undefined): string {
-  if (!key) throw new DomainError('VALIDATION_FAILED', { fields: ['Idempotency-Key'] });
-  return key;
-}
-
-/** IP and User-Agent for the audit entry of an admin change (docs/07 §6). */
-function requestMeta(req: Request): AdminRequestMeta {
-  return { ip: req.ip, userAgent: req.get('user-agent') };
-}
-
-/** TOTP step-up for SUPER_ADMIN (docs/07 §6, Q113). */
+/** Console session (docs/07 §6, Q139) and TOTP step-up for SUPER_ADMIN (Q113). */
 @Controller('v1/admin/auth')
 export class AdminAuthController {
-  constructor(@Inject(AdminAuthService) private readonly admin: AdminAuthService) {}
+  constructor(
+    @Inject(AdminAuthService) private readonly admin: AdminAuthService,
+    @Inject(UsersService) private readonly users: UsersService,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
+
+  @Get('status')
+  @AdminPreSession()
+  status(@CurrentAuth() auth: AccessClaims): Promise<AdminAuthStatus> {
+    return this.admin.status(auth.sub);
+  }
+
+  /** First login only: a new TOTP secret, confirmed by the first login code (Q139). */
+  @Post('enroll')
+  @HttpCode(200)
+  @AdminPreSession()
+  async enroll(@CurrentAuth() auth: AccessClaims): Promise<AdminEnroll> {
+    const user = await this.users.getById(auth.sub);
+    return this.admin.beginEnroll(auth.sub, user.name ?? user.id);
+  }
+
+  @Post('login')
+  @HttpCode(200)
+  @AdminPreSession()
+  async login(
+    @CurrentAuth() auth: AccessClaims,
+    @Body(new ZodBodyPipe(adminLoginBody)) body: z.output<typeof adminLoginBody>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AdminMe> {
+    const { token, me } = await this.admin.login(auth.sub, body.code, requestMeta(req));
+    res.cookie(ADMIN_SESSION_COOKIE, token, this.cookieOptions());
+    return me;
+  }
+
+  @Post('logout')
+  @HttpCode(200)
+  @AdminRead()
+  async logout(
+    @CurrentAuth() auth: AccessClaims,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ ok: true }> {
+    await this.admin.logout(adminSessionToken(req), auth.sub, requestMeta(req));
+    res.clearCookie(ADMIN_SESSION_COOKIE, this.cookieOptions());
+    return { ok: true };
+  }
+
+  @Get('me')
+  @AdminRead()
+  me(@CurrentAuth() auth: AccessClaims): Promise<AdminMe> {
+    return this.admin.me(auth.sub);
+  }
 
   @Post('step-up')
   @HttpCode(200)
@@ -51,133 +83,14 @@ export class AdminAuthController {
   ) {
     return this.admin.stepUp(auth.sub, body.code);
   }
-}
 
-/**
- * Admin credits API (docs/07 §5, Q113; console UI in M1.11). Reads: SUPPORT and SUPER_ADMIN.
- * Changes: SUPER_ADMIN with a fresh step-up; each one is in AuditLog (CreditsService).
- */
-@Controller('v1/admin/credits')
-export class AdminCreditsController {
-  constructor(
-    @Inject(CreditsService) private readonly credits: CreditsService,
-    @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
-  ) {}
-
-  @Get('accounts/:accountId')
-  @AdminRead()
-  async account(@Param('accountId') accountId: string) {
-    const wallet = await this.credits.get(accountId);
+  /** Session cookie: HttpOnly, strict same-site, only sent to /v1/admin; Redis holds the timeout. */
+  private cookieOptions(): CookieOptions {
     return {
-      ...(await this.credits.summary(accountId)),
-      shopId: wallet.shopId,
-      userId: wallet.userId,
+      httpOnly: true,
+      secure: this.env.COOKIE_SECURE,
+      sameSite: 'strict',
+      path: ADMIN_SESSION_COOKIE_PATH,
     };
-  }
-
-  @Get('accounts/:accountId/ledger')
-  @AdminRead()
-  async ledger(@Param('accountId') accountId: string, @Query('cursor') cursor?: string) {
-    await this.credits.get(accountId);
-    return this.credits.ledger(accountId, { cursor });
-  }
-
-  /** Grant or deduct; the Idempotency-Key is required and is also the grant's unique key. */
-  @Post('grants')
-  @AdminChange()
-  async grant(
-    @CurrentAuth() auth: AccessClaims,
-    @Body(new ZodBodyPipe(adminGrantBody)) body: z.output<typeof adminGrantBody>,
-    @Headers('idempotency-key') key: string | undefined,
-    @Req() req: Request,
-  ) {
-    const idem = requireKey(key);
-    const owner: WalletOwnerRef = body.shopId
-      ? { shopId: body.shopId }
-      : { userId: body.userId ?? '' };
-    return this.idempotency.run(`admin.grant:${auth.sub}`, idem, body, () =>
-      this.credits.adminGrant({
-        owner,
-        direction: body.direction,
-        amount: body.amount,
-        reasonCode: body.reasonCode,
-        reasonText: body.reasonText,
-        recipientNote: body.recipientNote,
-        expiresAt: body.expiresAt ? new Date(body.expiresAt) : undefined,
-        idempotencyKey: `admin:${idem}`,
-        actorUserId: auth.sub,
-        requestMeta: requestMeta(req),
-      }),
-    );
-  }
-
-  @Post('grants/:grantId/reverse')
-  @HttpCode(200)
-  @AdminChange()
-  async reverse(
-    @CurrentAuth() auth: AccessClaims,
-    @Param('grantId') grantId: string,
-    @Body(new ZodBodyPipe(adminReverseBody)) body: z.output<typeof adminReverseBody>,
-    @Req() req: Request,
-  ) {
-    return this.credits.reverseGrant(grantId, body.reasonText, auth.sub, requestMeta(req));
-  }
-
-  @Post('accounts/:accountId/freeze')
-  @HttpCode(200)
-  @AdminChange()
-  async freeze(
-    @CurrentAuth() auth: AccessClaims,
-    @Param('accountId') accountId: string,
-    @Body(new ZodBodyPipe(adminFreezeBody)) body: z.output<typeof adminFreezeBody>,
-    @Req() req: Request,
-  ) {
-    return this.credits.freeze(accountId, body.reason, auth.sub, requestMeta(req));
-  }
-
-  @Post('accounts/:accountId/unfreeze')
-  @HttpCode(200)
-  @AdminChange()
-  async unfreeze(
-    @CurrentAuth() auth: AccessClaims,
-    @Param('accountId') accountId: string,
-    @Req() req: Request,
-  ) {
-    return this.credits.unfreeze(accountId, auth.sub, requestMeta(req));
-  }
-
-  @Post('batches')
-  @AdminChange()
-  async createBatch(
-    @CurrentAuth() auth: AccessClaims,
-    @Body(new ZodBodyPipe(adminBatchBody)) body: z.output<typeof adminBatchBody>,
-  ) {
-    return this.credits.createBatch({
-      ...body,
-      expiresAt: body.expiresAt ? new Date(body.expiresAt) : undefined,
-      actorUserId: auth.sub,
-    });
-  }
-
-  @Post('batches/:batchId/preview')
-  @HttpCode(200)
-  @AdminChange()
-  async preview(@Param('batchId') batchId: string) {
-    return this.credits.previewBatch(batchId);
-  }
-
-  /** Runs (or resumes) a previewed batch. */
-  @Post('batches/:batchId/execute')
-  @HttpCode(200)
-  @AdminChange()
-  async execute(
-    @CurrentAuth() auth: AccessClaims,
-    @Param('batchId') batchId: string,
-    @Req() req: Request,
-  ) {
-    return this.credits.executeBatch(batchId, {
-      actorUserId: auth.sub,
-      requestMeta: requestMeta(req),
-    });
   }
 }

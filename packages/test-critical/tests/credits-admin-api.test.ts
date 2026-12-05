@@ -22,8 +22,13 @@ function totp(key: Buffer, at = Date.now()): string {
   return String(code).padStart(6, '0');
 }
 
+/** Console session cookie per bearer token (M1.11: every admin route needs one). */
+const sessions = new Map<string, string>();
+
 async function call(method: string, path: string, token: string, body?: unknown, key?: string) {
   const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+  const cookie = sessions.get(token);
+  if (cookie) headers.cookie = cookie;
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (key) headers['idempotency-key'] = key;
   const res = await fetch(`${api.baseUrl}${path}`, {
@@ -52,6 +57,8 @@ beforeAll(async () => {
   await api.setPlatformRole(support.userId, 'SUPPORT');
   await api.setPlatformRole(superAdmin.userId, 'SUPER_ADMIN');
   secret = await api.enrollTotp(superAdmin.userId);
+  sessions.set(support.token, await api.adminLogin(support.userId));
+  sessions.set(superAdmin.token, await api.adminLogin(superAdmin.userId));
   shopId = (await db.shop.create({ data: { slug: 'admin-api', name: 'admin api' } })).id;
 });
 
@@ -86,6 +93,8 @@ describe('admin credits API', () => {
   });
 
   it('SUPER_ADMIN without a fresh step-up gets 403 STEP_UP_REQUIRED', async () => {
+    // The console login opened a step-up window; it has run out here.
+    await api.dropStepUp(superAdmin.userId);
     const res = await call(
       'POST',
       '/v1/admin/credits/grants',
@@ -199,5 +208,121 @@ describe('admin credits API', () => {
     await api.setPlatformRole(demoted.userId, 'USER');
     const account = await api.credits.accountFor({ shopId });
     expect((await call('GET', `/v1/admin/credits/accounts/${account}`, token)).status).toBe(403);
+  });
+});
+
+describe('M1.11 console rules', () => {
+  const waitBatch = async (id: string) => {
+    for (let i = 0; i < 100; i += 1) {
+      const b = await call('GET', `/v1/admin/credits/batches/${id}`, superAdmin.token);
+      if (b.body.status !== 'RUNNING') return b.body;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error('batch did not finish');
+  };
+
+  it('a grant to a user who has no wallet creates the wallet with the right balance (acceptance 4)', async () => {
+    const fresh = await api.login('+989120000940');
+    expect(await db.creditAccount.findUnique({ where: { userId: fresh.userId } })).toBeNull();
+    const res = await call(
+      'POST',
+      '/v1/admin/credits/grants',
+      superAdmin.token,
+      {
+        userId: fresh.userId,
+        direction: 'GRANT',
+        amount: 40,
+        reasonCode: 'PROMO',
+        reasonText: 'new wallet',
+      },
+      'g-new-wallet',
+    );
+    expect(res.status).toBe(201);
+    const wallet = await db.creditAccount.findUniqueOrThrow({ where: { userId: fresh.userId } });
+    expect({
+      balance: wallet.balance,
+      reserved: wallet.reserved,
+      ownerType: wallet.ownerType,
+    }).toEqual({
+      balance: 40,
+      reserved: 0,
+      ownerType: 'USER',
+    });
+  });
+
+  it('SUPER_ADMIN is never given over HTTP and a SUPER_ADMIN’s role is not changed there', async () => {
+    const target = await api.login('+989120000941');
+    const give = await call('PUT', `/v1/admin/users/${target.userId}/role`, superAdmin.token, {
+      role: 'SUPER_ADMIN',
+    });
+    expect(give.status).toBe(400);
+    const other = await api.login('+989120000942');
+    await api.setPlatformRole(other.userId, 'SUPER_ADMIN');
+    const demote = await call('PUT', `/v1/admin/users/${other.userId}/role`, superAdmin.token, {
+      role: 'USER',
+    });
+    expect(demote.status).toBe(403);
+    expect(demote.body).toMatchObject({ error: { code: 'PLATFORM_ROLE_LOCKED' } });
+    expect((await db.user.findUniqueOrThrow({ where: { id: other.userId } })).platformRole).toBe(
+      'SUPER_ADMIN',
+    );
+    const self = await call('PUT', `/v1/admin/users/${superAdmin.userId}/role`, superAdmin.token, {
+      role: 'SUPPORT',
+    });
+    expect(self.status).toBe(403);
+    const ok = await call('PUT', `/v1/admin/users/${target.userId}/role`, superAdmin.token, {
+      role: 'SUPPORT',
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ platformRole: 'SUPPORT' });
+  });
+
+  it('an interrupted batch resumes in the background runner without a double grant', async () => {
+    const shops = await Promise.all(
+      [1, 2, 3, 4, 5].map(
+        async (i) => (await db.shop.create({ data: { slug: `resume-${i}`, name: `r${i}` } })).id,
+      ),
+    );
+    const created = await call('POST', '/v1/admin/credits/batches', superAdmin.token, {
+      name: 'resume',
+      recipients: shops.map((shopId) => ({ owner: { shopId }, amount: 3 })),
+      reasonCode: 'PROMO',
+      reasonText: 'resume test',
+    });
+    const id = created.body.id as string;
+    await call('POST', `/v1/admin/credits/batches/${id}/preview`, superAdmin.token);
+    await expect(api.credits.executeBatch(id, { failAfter: 2 })).rejects.toThrow();
+    expect((await db.grantBatch.findUniqueOrThrow({ where: { id } })).status).toBe('FAILED');
+    const run = await call('POST', `/v1/admin/credits/batches/${id}/execute`, superAdmin.token);
+    expect(run.status).toBe(202);
+    expect(await waitBatch(id)).toMatchObject({ status: 'DONE', doneCount: 5 });
+    expect(await db.adminGrant.count({ where: { batchId: id } })).toBe(5);
+    expect(await db.creditLedger.count({ where: { batchId: id, kind: 'ADMIN_GRANT' } })).toBe(5);
+    for (const shopId of shops) {
+      expect((await db.creditAccount.findUniqueOrThrow({ where: { shopId } })).balance).toBe(3);
+    }
+  });
+
+  it('a batch reversal returns only what was not used', async () => {
+    const u = await api.login('+989120000943');
+    const created = await call('POST', '/v1/admin/credits/batches', superAdmin.token, {
+      name: 'reverse',
+      recipients: [{ owner: { userId: u.userId }, amount: 10 }],
+      reasonCode: 'PROMO',
+      reasonText: 'reverse test',
+    });
+    const id = created.body.id as string;
+    await call('POST', `/v1/admin/credits/batches/${id}/preview`, superAdmin.token);
+    await call('POST', `/v1/admin/credits/batches/${id}/execute`, superAdmin.token);
+    await waitBatch(id);
+    const account = await api.credits.accountFor({ userId: u.userId });
+    await db.$transaction((tx) => api.credits.reserve(tx as never, account, 6, 'job-reverse-test'));
+    await api.credits.capture('job-reverse-test');
+    const res = await call('POST', `/v1/admin/credits/batches/${id}/reverse`, superAdmin.token, {
+      reasonText: 'mistake',
+    });
+    expect(res.body).toEqual({ grants: 1, reversed: 4, notReturned: 6 });
+    const wallet = await db.creditAccount.findUniqueOrThrow({ where: { id: account } });
+    expect(wallet.balance).toBe(0);
   });
 });

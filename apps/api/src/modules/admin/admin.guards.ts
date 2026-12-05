@@ -8,18 +8,30 @@ import {
   applyDecorators,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { ADMIN_SESSION_COOKIE } from '@stylist/contracts';
 import type { Request } from 'express';
 import { DomainError } from '../../common/domain-error';
+import { ENV, type Env } from '../../config/env';
 import { type AccessClaims, AuthGuard } from '../auth';
 import { AdminAuthService, type PlatformRoleName } from './admin-auth.service';
 
-const ROLE_KEY = 'stylist:platformRole';
+export const PLATFORM_ROLE_KEY = 'stylist:platformRole';
+const ROLE_KEY = PLATFORM_ROLE_KEY;
 const STEP_UP_KEY = 'stylist:stepUp';
+export const ADMIN_PRE_SESSION_KEY = 'stylist:adminPreSession';
+const PRE_SESSION_KEY = ADMIN_PRE_SESSION_KEY;
 const RANK: Record<PlatformRoleName, number> = { USER: 0, SUPPORT: 1, SUPER_ADMIN: 2 };
 
 type AdminRequest = Request & { auth?: AccessClaims };
 
-/** Reads need SUPPORT; changes need SUPER_ADMIN plus a fresh TOTP step-up (docs/07 §6). */
+/** The console session token from its HttpOnly cookie (path /v1/admin). */
+export function adminSessionToken(req: Request): string | undefined {
+  const cookies = req.cookies as Record<string, unknown> | undefined;
+  const value = cookies?.[ADMIN_SESSION_COOKIE];
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/** Reads need SUPPORT and a console session; changes need SUPER_ADMIN plus a fresh step-up. */
 export const AdminRead = () =>
   applyDecorators(SetMetadata(ROLE_KEY, 'SUPPORT'), UseGuards(AuthGuard, PlatformRoleGuard));
 export const AdminChange = () =>
@@ -28,35 +40,59 @@ export const AdminChange = () =>
     SetMetadata(STEP_UP_KEY, true),
     UseGuards(AuthGuard, PlatformRoleGuard),
   );
-/** SUPER_ADMIN without step-up (the step-up route itself). */
+/** SUPER_ADMIN with a console session, without step-up (the step-up route itself). */
 export const SuperAdminOnly = () =>
   applyDecorators(SetMetadata(ROLE_KEY, 'SUPER_ADMIN'), UseGuards(AuthGuard, PlatformRoleGuard));
+/** SUPPORT or above, before the console session exists (status, enroll, login). */
+export const AdminPreSession = () =>
+  applyDecorators(
+    SetMetadata(ROLE_KEY, 'SUPPORT'),
+    SetMetadata(PRE_SESSION_KEY, true),
+    UseGuards(AuthGuard, PlatformRoleGuard),
+  );
 
 /**
- * The role is read from the database on each request, never from the token, so a removed role
- * takes effect at once. Then, for changes: step-up and the per-minute limit.
+ * Every /v1/admin route (docs/07 §6): optional IP allowlist, platform role read from the database
+ * on each request (never from the token, so a removed role takes effect at once), a live console
+ * session of the same user (30-minute idle timeout), then for changes a step-up and the
+ * per-minute limit.
  */
 @Injectable()
 export class PlatformRoleGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(AdminAuthService) private readonly admin: AdminAuthService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const minimum = this.reflector.get<PlatformRoleName | undefined>(
-      ROLE_KEY,
-      context.getHandler(),
-    );
+    const handler = context.getHandler();
+    const minimum = this.reflector.get<PlatformRoleName | undefined>(ROLE_KEY, handler);
     if (!minimum) throw new Error('PlatformRoleGuard used without a role');
     const req = context.switchToHttp().getRequest<AdminRequest>();
+    const allow = this.env.ADMIN_IP_ALLOWLIST;
+    if (allow.length > 0 && !allow.includes(normalizeIp(req.ip))) {
+      throw new DomainError('ADMIN_IP_FORBIDDEN');
+    }
     if (!req.auth) throw new DomainError('AUTH_REQUIRED');
-    const role = await this.admin.role(req.auth.sub);
+    const userId = req.auth.sub;
+    const role = await this.admin.role(userId);
     if (!role || RANK[role] < RANK[minimum]) throw new DomainError('PLATFORM_FORBIDDEN');
-    if (this.reflector.get<boolean | undefined>(STEP_UP_KEY, context.getHandler())) {
-      if (!(await this.admin.hasStepUp(req.auth.sub))) throw new DomainError('STEP_UP_REQUIRED');
-      await this.admin.countMutation(req.auth.sub);
+    if (!this.reflector.get<boolean | undefined>(PRE_SESSION_KEY, handler)) {
+      if (!(await this.admin.touchSession(adminSessionToken(req), userId))) {
+        throw new DomainError('ADMIN_SESSION_REQUIRED');
+      }
+    }
+    if (this.reflector.get<boolean | undefined>(STEP_UP_KEY, handler)) {
+      if (!(await this.admin.hasStepUp(userId))) throw new DomainError('STEP_UP_REQUIRED');
+      await this.admin.countMutation(userId);
     }
     return true;
   }
+}
+
+/** `::ffff:10.0.0.1` (IPv4 seen through an IPv6 socket) compares as `10.0.0.1`. */
+function normalizeIp(ip: string | undefined): string {
+  if (!ip) return '';
+  return ip.startsWith('::ffff:') ? ip.slice('::ffff:'.length) : ip;
 }

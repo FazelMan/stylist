@@ -72,6 +72,17 @@ export class ProductsService {
     });
   }
 
+  /** Number of products per status (central console shop page, M1.11). */
+  async countsByStatus(
+    shopId: string,
+  ): Promise<{ DRAFT: number; ACTIVE: number; ARCHIVED: number }> {
+    const rows = await this.prisma.forShop(shopId, (tx) =>
+      tx.product.groupBy({ by: ['status'], where: { shopId }, _count: { _all: true } }),
+    );
+    const n = (s: string) => rows.find((r) => r.status === s)?._count._all ?? 0;
+    return { DRAFT: n('DRAFT'), ACTIVE: n('ACTIVE'), ARCHIVED: n('ARCHIVED') };
+  }
+
   async get(shopId: string, productId: string): Promise<ProductView> {
     return this.prisma.forShop(shopId, (tx) => this.view(tx, shopId, productId));
   }

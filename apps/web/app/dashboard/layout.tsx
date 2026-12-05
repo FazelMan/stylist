@@ -5,6 +5,7 @@ import { Button, Skeleton, formatPhoneFa } from '@stylist/ui';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { NotificationBell } from '../../components/NotificationBell';
 import { CreditBadge } from '../../components/credits/CreditBadge';
 import { api, authedCall, setAccessToken } from '../../lib/api';
 import { useWallet } from '../../lib/credits';
@@ -105,6 +106,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             {value.shop && pathname !== ONBOARDING ? (
               <CreditBadge wallet={wallet} href="/dashboard/credits" />
             ) : null}
+            <NotificationBell />
             <Button variant="secondary" onClick={() => void logout()}>
               {t('auth.logout')}
             </Button>

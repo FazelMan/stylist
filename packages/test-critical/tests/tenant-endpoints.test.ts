@@ -50,18 +50,10 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/payments/fake/:authority',
   'POST /v1/payments/fake/:authority/complete',
   'GET /v1/credits/stream',
-  // M1.6 central console (Q113): platform-role routes, not shop routes; access is checked by
-  // credits-admin-api.test.ts (USER and SUPPORT get 403 on every change).
-  'POST /v1/admin/auth/step-up',
-  'GET /v1/admin/credits/accounts/:accountId',
-  'GET /v1/admin/credits/accounts/:accountId/ledger',
-  'POST /v1/admin/credits/grants',
-  'POST /v1/admin/credits/grants/:grantId/reverse',
-  'POST /v1/admin/credits/accounts/:accountId/freeze',
-  'POST /v1/admin/credits/accounts/:accountId/unfreeze',
-  'POST /v1/admin/credits/batches',
-  'POST /v1/admin/credits/batches/:batchId/preview',
-  'POST /v1/admin/credits/batches/:batchId/execute',
+  // M1.11 (ADR 0015): the caller's own notifications; a user only reads and marks their own.
+  'GET /v1/me/notifications',
+  'POST /v1/me/notifications/read-all',
+  'POST /v1/me/notifications/:id/read',
 ]);
 
 let api: TestApi;
@@ -241,6 +233,16 @@ describe('Tenant isolation over HTTP (all seller endpoints)', () => {
     expect(routes.length).toBeGreaterThan(NOT_SHOP_SCOPED.size);
     for (const r of routes) {
       const key = `${r.method} ${r.path}`;
+      // Central console (Q113, M1.11): platform-role routes, not shop routes. Each one must carry
+      // a platform role; admin-access.test.ts checks USER, SUPPORT, session and IP on all of them.
+      if (r.path.startsWith('/v1/admin/')) {
+        expect({ key, platformRole: r.platformRole !== null, shopRole: r.shopRole }).toEqual({
+          key,
+          platformRole: true,
+          shopRole: null,
+        });
+        continue;
+      }
       if (NOT_SHOP_SCOPED.has(key)) {
         expect({ key, shopRole: r.shopRole }).toEqual({ key, shopRole: null });
         continue;

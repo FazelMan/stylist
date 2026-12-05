@@ -193,6 +193,7 @@ export interface AutoGrantRuleSeed {
   ownerType: 'SHOP' | 'USER';
   amount: number;
   expiresInDays: number | null;
+  active: boolean;
 }
 
 // Q7 / docs/07 T4: welcome credit for a new shop.
@@ -203,6 +204,16 @@ export const AUTO_GRANT_RULE_SEED: readonly AutoGrantRuleSeed[] = [
     ownerType: 'SHOP',
     amount: 30,
     expiresInDays: null,
+    active: true,
+  },
+  // Q142: welcome credit for a new user; off until SUPER_ADMIN sets an amount and enables it.
+  {
+    id: 'auto-user-created',
+    trigger: 'USER_CREATED',
+    ownerType: 'USER',
+    amount: 0,
+    expiresInDays: null,
+    active: false,
   },
 ];
 

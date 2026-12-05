@@ -29,6 +29,7 @@ ROUTED = {
 
 class MemoryRepo:
     def __init__(self, rows: dict[tuple[str, str], str] | None = None) -> None:
+        self.checks: list[tuple[datetime, list[str]]] = []
         self.rows = dict(rows or {})
         self.entries: dict[tuple[str, str], CatalogEntry] = {}
 
@@ -39,6 +40,9 @@ class MemoryRepo:
         for e in entries:
             self.rows[(e.provider, e.model_id)] = "DEPRECATED" if e.deprecated else "ACTIVE"
             self.entries[(e.provider, e.model_id)] = e
+
+    def record_check(self, checked_at: datetime, problems: list[str]) -> None:
+        self.checks.append((checked_at, problems))
 
     def mark_removed(self, provider: str, model_ids: Iterable[str]) -> None:
         for m in model_ids:
@@ -129,6 +133,8 @@ def test_removed_routed_model_warns_and_exits_2(capsys: pytest.CaptureFixture[st
     with httpx.Client() as client:
         assert run(CONFIG, repo, client, KEYS, lambda: NOW) == EXIT_ROUTED_MODEL
     assert repo.rows[("openrouter", dropped)] == "REMOVED"
+    # The problems are stored for the admin alert (Q99).
+    assert repo.checks and repo.checks[-1][0] == NOW and dropped in repo.checks[-1][1][0]
     warns = [json.loads(line) for line in capsys.readouterr().out.splitlines() if '"WARN"' in line]
     assert warns and all(dropped in w["detail"] and "REMOVED" in w["detail"] for w in warns)
     # Routing is never changed automatically.

@@ -17,6 +17,7 @@ class CatalogRepo(Protocol):
     def statuses(self, provider: str) -> dict[str, str]: ...
     def upsert(self, entries: list[CatalogEntry], seen_at: datetime) -> None: ...
     def mark_removed(self, provider: str, model_ids: Iterable[str]) -> None: ...
+    def record_check(self, checked_at: datetime, problems: list[str]) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -99,6 +100,17 @@ class PgCatalogRepo:
                     }
                     for e in entries
                 ],
+            )
+
+    def record_check(self, checked_at: datetime, problems: list[str]) -> None:
+        """Result of the routed-model check in `settings` (`ai.modelsSync.status`); the API's
+        scheduler turns new problems into an in-app alert for SUPER_ADMIN (Q99, M1.11)."""
+        value = json.dumps({"checkedAt": checked_at.isoformat(), "problems": problems})
+        with self._conn.transaction():
+            self._conn.execute(
+                """INSERT INTO settings (key, value) VALUES ('ai.modelsSync.status', %s::jsonb)
+                   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value""",
+                (value,),
             )
 
     def mark_removed(self, provider: str, model_ids: Iterable[str]) -> None:

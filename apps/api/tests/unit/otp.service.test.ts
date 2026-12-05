@@ -11,6 +11,9 @@ class CapturingSms implements SmsProvider {
     this.sent.push({ phone, code });
     return Promise.resolve();
   }
+  sendNotice(): Promise<void> {
+    return Promise.resolve();
+  }
   last(): string {
     const m = this.sent.at(-1);
     if (!m) throw new Error('no sms');

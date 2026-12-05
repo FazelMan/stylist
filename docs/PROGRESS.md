@@ -28,7 +28,7 @@
 | M1.8 غنی‌سازی ویژگی | TODO | |
 | M1.9 پرو خریدار | TODO | |
 | M1.10 بقیه افزونه ووکامرس | TODO | |
-| M1.11 پنل ادمین و کنسول اعتبار | TODO | |
+| M1.11 پنل ادمین و کنسول اعتبار | IN_PROGRESS | بخش ۱ انجام شد (گزارش: «M1.11 — گزارش بخش ۱»)؛ بخش ۲ (کارها، هزینه، کیفیت، تخلفات، تنظیمات) در جریان |
 | M1.13 ارزیابی و Observability | TODO | |
 | M1.12 آماده‌سازی انتشار | TODO | |
 
@@ -1196,6 +1196,106 @@ Q129 تا Q137 در «Open questions»، بخش الف.
 - [ ] تصمیم‌های Q129 تا Q137 را بررسی کردم، به‌خصوص Q133 (پرو در بازبینی کسر نمی‌شود) و Q134 (سؤال باز).
 - [ ] یک SUPER_ADMIN با CLI ساختم و TOTP را در یک Authenticator ثبت کردم.
 
+## M1.11 — برنامه
+
+مرجع: `docs/phases/phase-1-mvp.md` بخش M1.11، `docs/07-credits-admin.md` بخش ۵ و ۶ (کامل)، `docs/04-security-privacy.md` (نقش‌های پلتفرم، AuditLog)، `docs/06-evaluation-observability.md` بخش ۳ و ۵ (`/admin/review`، `EvalLabel`، `GenerationTrace`)، `docs/01-architecture.md` (ماژول `admin`)، CLAUDE.md قاعده ۲، ۳، ۵، ۸، ۱۱ و ۱۲. پیش‌نیاز: M1.6 (DONE). فایل فاز M1.11 را بعد از M1.10 گذاشته ولی می‌گوید «بعد از M1.6 می‌تواند موازی پیش برود» و Q28 آن را از دروازه فاز ۰ جدا کرده. موارد Q136 (باقی‌مانده M1.6) هم این‌جا بسته می‌شوند.
+
+**پیشنهاد اجرا در دو بخش** (هر بخش یک commit `feat(M1.11)`؛ Q138):
+- **بخش ۱:** امنیت ادمین، کنسول کامل اعتبار، فروشگاه‌ها، کاربران، اعلان درون‌برنامه.
+- **بخش ۲:** کارها، هزینه، کیفیت (`/admin/review`)، تخلفات، تنظیمات.
+
+### ۱. امنیت و نشست ادمین (سند 07 بخش ۶)
+
+- ورود ادمین `/admin/login`: کاربر با OTP عادی وارد است، بعد کد TOTP ← **نشست ادمین** جدا: توکن تصادفی در کوکی HttpOnly با مسیر `/v1/admin`، نگهداری در Redis با انقضای بی‌فعالیتی ۳۰ دقیقه (`ADMIN_SESSION_IDLE_SECONDS`) که با هر درخواست تمدید می‌شود. ورود و خروج در AuditLog (`ADMIN_LOGIN`، `ADMIN_LOGOUT`).
+- همه `/v1/admin/*` (به‌جز `auth/login`) نشست ادمین معتبر + نقش از دیتابیس می‌خواهند. TOTP برای `SUPPORT` هم اجباری می‌شود (بسته شدن یافته ۸ بازبینی M1.6).
+- ورود ادمین خودش Step-up حساب می‌شود؛ تغییرها همچنان Step-up کمتر از ۱۰ دقیقه می‌خواهند (Q130).
+- ثبت TOTP برای `SUPPORT` تازه: Q139.
+- فهرست IP مجاز اختیاری: `ADMIN_IP_ALLOWLIST` (خالی = خاموش) روی `/v1/admin/*`.
+- صفحات `/admin/*` در وب: Layout جدا، بدون نشست ادمین ← `/admin/login`؛ کاربر عادی ← 404 (وجود کنسول فاش نشود). `SUPPORT` دکمه تغییر نمی‌بیند.
+
+### ۲. کنسول مرکزی اعتبار `/admin/credits` (سند 07 بخش ۵.۱ و ۵.۲)
+
+API تازه (زیر `/v1/admin/credits`، خواندن `SUPPORT|SUPER_ADMIN`، تغییر فقط `SUPER_ADMIN` + Step-up):
+- `GET /overview?from&to`: بدهی پلتفرم (جمع موجودی همه کیف‌ها)، اعطای دستی، خرید، مصرف، انقضا (روز، هفته، ماه)، هزینه ارائه‌دهنده به دلار از `GenerationTrace.providerCost` در برابر اعتبار کسرشده، ۲۰ کیف پرمصرف.
+- `GET /accounts?q&ownerType&frozen&lowBalance&cursor`: جستجو با موبایل، نام یا slug فروشگاه، شناسه کاربر. `q` از طریق `ShopsService` و `UsersService` حل می‌شود (قاعده ۲).
+- `GET /accounts/:id/usage` (مصرف به تفکیک نوع کار و روز، هزینه ارائه‌دهنده برای این کیف، کارهای در حال اجرا)، `GET /accounts/:id/grants`.
+- `POST /grants` با `notify` (Q141). گیرنده‌ای که کیف ندارد کیفش ساخته می‌شود (پذیرش ۴).
+- اعطای گروهی: انتخاب با **فیلتر** (همه فروشگاه‌ها، پلن، تاریخ ثبت‌نام، فعال در N روز اخیر، همه کاربران) یا **CSV** (`phone|shopSlug,amount`)؛ پیش‌نمایش با ردیف‌های نامعتبر؛ اجرا در پس‌زمینه (Q140) در دسته‌های ۵۰۰تایی و قابل ادامه؛ `POST /batches/:id/reverse` (فقط مقدار مصرف‌نشده)؛ `GET /batches/:id` و `GET /batches`.
+- `GET/PUT /pricing`: `credits.costs`، `credits.tryonPayer`، `credits.tryonPayer.byShop`، `credits.tryonShopDailyQuota`، `credits.lowBalanceAt`، `credits.confirmTypingAbove`، `credits.unitNameFa`، `credits.packages`. هر تغییر AuditLog با قبل و بعد. تغییر قیمت روی کار رزروشده اثر ندارد (هزینه در Job ذخیره است).
+- `GET/PUT /auto-grants`: فعال یا غیرفعال و ویرایش `AutoGrantRule` (خوش‌آمد فروشگاه، خوش‌آمد کاربر Q142، ماهانه پلن).
+- `GET /export?from&to&kind`: CSV استریم از Ledger (UTF-8 با BOM برای Excel).
+- صفحات وب: نمای کلی، جستجو، صفحه کیف (لات‌ها، Ledger با فیلتر، اعطاها با دکمه برگشت، فریز)، فرم اعطا یا کسر با **پنجره تأیید** (نام گیرنده، موجودی فعلی ← بعدی، تایپ دوباره مقدار بالای `confirmTypingAbove`؛ ارقام فارسی و انگلیسی)، اعطای گروهی با پیش‌نمایش و بارگذاری CSV، قوانین اعطای خودکار، قیمت‌گذاری، خروجی.
+
+### ۳. فروشگاه‌ها و کاربران
+
+- `GET /v1/admin/shops?q&status&cursor`، `GET /v1/admin/shops/:id` (اعضا، محصولات، کیف)، `POST /v1/admin/shops/:id/suspend` و `/unsuspend` با دلیل (`SHOP_SUSPENDED`، `SHOP_UNSUSPENDED`؛ فقط `SUPER_ADMIN`، Q143). از طریق متدهای عمومی `ShopsService`.
+- `GET /v1/admin/users?q&role&cursor`، `GET /v1/admin/users/:id`، `PUT /v1/admin/users/:id/role` `{role: USER|SUPPORT}` (فقط `SUPER_ADMIN`؛ هرگز `SUPER_ADMIN`، و نقش یک `SUPER_ADMIN` با UI عوض نمی‌شود). AuditLog `ADMIN_ROLE_CHANGED`.
+- صفحات `/admin/shops`، `/admin/shops/[id]`، `/admin/users`، `/admin/users/[id]` با لینک مستقیم به کیف.
+
+### ۴. اعلان درون‌برنامه (Q141)
+
+- جدول تازه `Notification` (`userId`، `kind`، `titleFa`، `bodyFa`، `link`، `readAt`، `createdAt`) با ADR 0015 و SCP برای سند 02. ماژول تازه `notifications` با `NotificationsService.notify(...)`.
+- مصرف‌کننده‌ها: اعطا با `notify` (به مالک فروشگاه یا خود کاربر)، اعلان انقضای ۷ روزه (Q118: علاوه بر AuditLog)، اختلاف تطبیق و هشدار `models-sync` به همه `SUPER_ADMIN`ها (Q99، از فایل وضعیت که `models-sync` می‌نویسد)، گزارش روزانه اعطاها و کسرها به `SUPER_ADMIN`.
+- `GET /v1/me/notifications`، `POST /v1/me/notifications/:id/read`؛ زنگ اعلان در هدر پنل و ادمین. پیامک اختیاری: Q141.
+
+### ۵. کارها، هزینه، کیفیت، تخلفات، تنظیمات (بخش ۲)
+
+- **کارها** `/admin/jobs`: صف زنده (SSE یا Polling ۵ ثانیه)، فیلتر وضعیت، نوع و Adapter، جزئیات با Traceها و نتایج QC. **اجرای مجدد** (فقط `SUPER_ADMIN`) = کار تازه با همان ورودی و `costCredits = 0` (پلتفرم می‌پردازد، Q144) با AuditLog `JOB_RERUN`. `GET /v1/admin/jobs`، `GET /v1/admin/jobs/:id`، `POST /v1/admin/jobs/:id/rerun`.
+- **هزینه** `/admin/costs`: هزینه روزانه هر Adapter، هزینه هر تصویر تأییدشده (`PASS`)، نرخ قبول؛ از `GenerationTrace`. فعلاً فقط داده Fake دارد.
+- **کیفیت** `/admin/review`: جدول تازه `EvalLabel` (سند 06 بخش ۵) با `shopId` و FK ترکیبی (ADR 0013). صف کارهای تمام‌شده بدون برچسب این ادمین، فرم شش‌سؤالی (`colorOk`، `shapeOk`، `lengthOk`، `detailsOk`، `faceOk`، `publishable`). Precision و Recall QC: `publishable` انسانی در برابر `finalVerdict` (PASS = مثبت) به تفکیک Adapter و نسخه QC. عکس خریدار در این صف نمی‌آید (قاعده ۷؛ Q145).
+- **تخلفات** `/admin/reports`: `AbuseReport` با ستون‌های تازه (`shopId?`، `reporterUserId?`، `reporterSessionId?`، `details`، `resolvedById`، `resolvedAt`، `action`). اقدام‌ها: حذف تصویر (از طریق `CatalogMediaService.remove`)، تعلیق فروشگاه، رد گزارش؛ همه در AuditLog. ثبت گزارش: Q146.
+- **تنظیمات** `/admin/settings`: هزینه ابزارها (همان `pricing`)، Planها (قیمت، اعتبار ماهانه، تخفیف، `placeholder`)، Feature flagها (کلید تازه `features`: `tryon`، `photoshoot`، `woo`، `storefrontReports`؛ فعلاً فقط ذخیره و خواندن)، کلید قطع اضطراری ارائه‌دهنده (`ai.providers.overrides`، `allows_personal_images` و غیرفعال کردن). **آستانه‌های QC و Routing فقط نمایش** (نسخه و `PROVISIONAL`)؛ تغییرشان طبق قاعده ۱۲ نسخه تازه و `EvalRun` می‌خواهد (M1.13؛ Q92).
+
+### ۶. Migrationها
+
+- `notifications` (تازه)، `eval_labels` (تازه)، ستون‌های تازه `abuse_reports`، `grant_batches.selector` (فیلتر یا CSV؛ Json است، بدون Migration)، `auto_grant_rules.active` اگر نیست.
+- `AuditAction` تازه: `ADMIN_LOGIN`، `ADMIN_LOGOUT`، `SHOP_SUSPENDED`، `SHOP_UNSUSPENDED`، `CREDITS_PRICING_CHANGED`، `CREDITS_AUTO_GRANT_CHANGED`، `CREDITS_BATCH_REVERSED`، `CREDITS_EXPORTED`، `PLAN_CHANGED`، `SETTINGS_CHANGED`، `JOB_RERUN`، `REPORT_RESOLVED`، `MEDIA_REMOVED_BY_ADMIN`، `EVAL_LABELED`.
+
+### ۷. تست‌ها (اول نوشته می‌شوند)
+
+- **بحرانی (`packages/test-critical`):**
+  - `admin-access.test.ts`: همه مسیرهای `/v1/admin/*` (از فهرست Route ها) برای `USER` 403 و بدون نشست ادمین 401 یا 403؛ برای `SUPPORT` همه POST و PUTها 403؛ نشست ادمین بعد از ۳۰ دقیقه بی‌فعالیتی باطل؛ IP خارج از فهرست 403.
+  - `admin-audit.test.ts`: هر مسیر تغییردهنده ادمین دقیقاً یک ردیف AuditLog با `actorUserId` می‌سازد (پذیرش ۱).
+  - کیف تازه: اعطا به کاربری که کیف ندارد ← کیف ساخته و موجودی درست (پذیرش ۴، سمت API).
+  - `SUPER_ADMIN` با UI یا API ساخته نمی‌شود و نقش `SUPER_ADMIN` دیگر عوض نمی‌شود.
+  - اعطای گروهی: اجرای قطع‌شده و ادامه بدون اعطای تکراری با Runner پس‌زمینه؛ برگشت گروهی فقط مقدار مصرف‌نشده.
+  - `/admin/review` هیچ کار `CONSUMER_TRYON` یا عکس خریدار برنمی‌گرداند.
+- **Unit:** محاسبات overview و هزینه، Parser CSV (ارقام فارسی، ردیف نامعتبر)، Precision و Recall، نشست ادمین.
+- **Integration:** export CSV، جستجو، pricing (اثر نداشتن روی کار رزروشده)، اجرای مجدد کار با هزینه صفر.
+- **E2E (Playwright، موبایل ۳۷۵ و دسکتاپ، RTL، ارقام فارسی):** ورود ادمین با TOTP؛ اعطا با پنجره تأیید و تایپ دوباره ← در زمینه دوم مرورگر، هدر فروشنده بدون Reload موجودی تازه را نشان می‌دهد (پذیرش ۴)؛ `SUPPORT` دکمه تغییر نمی‌بیند؛ کاربر عادی روی `/admin` صفحه ۴۰۴ می‌بیند؛ اعطای گروهی CSV با پیش‌نمایش؛ تعلیق فروشگاه ← ویترین پیام تعلیق.
+
+**وابستگی جدید:** هیچ. QR کد TOTP به‌صورت متن `otpauth://` و Secret نمایش داده می‌شود، بدون کتابخانه QR (Q139).
+
+## M1.11 — گزارش بخش ۱
+
+وضعیت بخش ۱: **انجام‌شده** (2026-12-06). برنامه با تأیید مالک اجرا شد. spec-reviewer یک بار روی بخش ۱ اجرا شد: مورد WRONG نداشت. موارد PARTIAL رفع شد: ادامه Batch بعد از Crash با قفل کهنه، زنگ اعلان در `/account/credits`، اعلان models-sync فقط برای مجموعه مشکل تازه، شکست اعلان اعطا را خطا نمی‌کند، نام واحد پیش‌فرض از `fa.json`.
+
+### معیارهای پذیرش (بخشی که در بخش ۱ است)
+
+- [x] همه اقدامات تغییردهنده در AuditLog: `packages/test-critical/tests/admin-audit.test.ts` فهرست مسیرها را از API در حال اجرا می‌خواند؛ مسیر تغییردهنده تازه بدون مورد تست شکست می‌خورد.
+- [x] دسترسی غیرادمین به `/admin` و `/v1/admin/*` رد: `admin-access.test.ts` (همه مسیرها، بدون نشست، نشست مال کاربر دیگر، انقضای بی‌فعالیتی، IP)؛ E2E صفحه ۴۰۴.
+- [x] `SUPPORT` فقط می‌خواند: `admin-access.test.ts` و E2E (دکمه تغییر دیده نمی‌شود).
+- [x] اعطا به هر فروشگاه یا کاربر، حتی بدون کیف، و نمایش فوری در هدر گیرنده: `credits-admin-api.test.ts` (بخش M1.11) و E2E `admin.spec.ts` (زمینه دوم مرورگر، بدون Reload).
+
+نتیجه آخرین اجرا: lint و typecheck تمیز؛ API ۱۳۴ Unit و Integration؛ بحرانی ۱۳۸؛ contracts ۱۷۴؛ ai-worker ۲۳۳؛ models-sync ۱۲؛ E2E `admin.spec.ts` ۱۰ از ۱۰ (موبایل ۳۷۵ و دسکتاپ).
+
+### چه ساخته شد
+
+- **نشست کنسول**: ورود با TOTP (ثبت اولین بار در صفحه ورود، Q139)، کوکی HttpOnly با مسیر `/v1/admin`، انقضای بی‌فعالیتی ۳۰ دقیقه در Redis، فهرست IP اختیاری، نقش از دیتابیس در هر درخواست، Step-up برای تغییر. ورود و خروج در AuditLog.
+- **کنسول اعتبار** (`/admin/credits/*`): نمای کلی و هزینه ارائه‌دهنده، جستجوی کیف، صفحه کیف (لات‌ها، مصرف، اعطاها با برگشت، Ledger با فیلتر، فریز)، اعطا و کسر با پنجره تأیید و تایپ دوباره بالای آستانه، اعطای گروهی با فیلتر یا CSV (ارقام فارسی، ردیف‌های نامعتبر، پیش‌نمایش، اجرای پس‌زمینه قابل ادامه، برگشت گروهی)، قوانین اعطای خودکار (`USER_CREATED` با مقدار ۰، Q142)، قیمت‌گذاری (قیمت بسته به تومان در UI، ریال در دیتابیس)، خروجی CSV دفتر.
+- **فروشگاه‌ها و کاربران**: جستجو، جزئیات، تعلیق و رفع تعلیق (بازگشت به وضعیت قبل)، نقش `SUPPORT`؛ `SUPER_ADMIN` فقط با CLI.
+- **اعلان درون‌برنامه** (ADR 0015): جدول `notifications`، زنگ در هدر پنل، ادمین و `/account/credits`؛ اعلان اعطا و کسر، انقضای نزدیک، گزارش روزانه و اختلاف تطبیق برای ادمین، هشدار models-sync (Q149).
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر)
+
+Q147 تا Q149 در «Open questions»، بخش الف.
+
+### برای بازبینی انسانی
+
+- [ ] با CLI یک `SUPER_ADMIN` ساختم، در `/admin/login` کلید را در Authenticator ثبت کردم و وارد شدم.
+- [ ] یک اعطای بالای ۱۰۰۰ با تایپ دوباره دادم و موجودی را در هدر فروشنده دیدم.
+- [ ] یک CSV با ردیف نامعتبر بارگذاری کردم و پیش‌نمایش را دیدم.
+
 ## Decisions
 
 تصمیم‌های مالک محصول روی Open questions. شماره‌ها همان شماره‌های Open questions است. ثبت: 2026-12-04.
@@ -1448,6 +1548,18 @@ Q129 تا Q137 در «Open questions»، بخش الف.
 | Q135 | رزرو کار تمام‌شده‌ای که Listener ندید | `docs/07-credits-admin.md` بخش ۲ | Catch-up Listener فقط ۲۴ ساعت است. | Job ساعتی: رزروهای بازِ کارهای پایان‌یافته که بیش از ۱۵ دقیقه گذشته‌اند Capture یا Release می‌شوند (همان قاعده Q4 و Q133). اشتراک‌های گذشته `EXPIRED` می‌شوند. | M1.6 |
 | Q136 | بقیه API و امنیت کنسول ادمین | `docs/07-credits-admin.md` بخش ۵.۲ و ۶، Q113 | برنامه M1.6 فقط بخشی را داشت. | به M1.11: `GET /overview`، جستجوی کیف، `usage`، `GET` و `reverse` اعطای گروهی، `GET/PUT /pricing` و `/auto-grants` (تغییر هزینه‌ها، سیاست پرو و استثنای هر فروشگاه)، `GET /export`، انتخاب گروهی با فیلتر یا CSV و اجرای گروهی به‌صورت Job، ورود ادمین با OTP و TOTP اجباری برای SUPPORT هم، تأیید تایپی بالای `credits.confirmTypingAbove`، گزارش روزانه به SUPER_ADMIN و اعلان به گیرنده. | M1.11 |
 | Q137 | جزئیات پرداخت و ورود | `docs/phases/phase-1-mvp.md` M1.6 تسک ۴ | — | Callback با `Status` غیر از `OK` پرداخت را بدون Verify درگاه `FAILED` می‌کند (پولی گرفته نشده). خطای درگاه ← `PAYMENT_GATEWAY_UNAVAILABLE`. ویترین موجودی خریدار را فقط وقتی می‌خواند که نشانه «قبلاً وارد شده» در localStorage باشد (بدون درخواست 401 برای بازدیدکننده). صفحه ورود `?next=` را فقط برای مسیر داخلی همین سایت می‌پذیرد. یادداشت قابل نمایش Ledger برای اعطای ادمین `recipientNote` است؛ `reasonText` فقط در AuditLog. | M1.6 |
+| Q138 | دامنه و ترتیب M1.11 | `docs/phases/phase-1-mvp.md` بخش M1.11 | Milestone بزرگ است و بخش‌هایی (هزینه، کیفیت، تخلفات) هنوز داده واقعی ندارند. | دو بخش با دو commit: (۱) امنیت، کنسول اعتبار، فروشگاه‌ها، کاربران، اعلان؛ (۲) کارها، هزینه، کیفیت، تخلفات، تنظیمات. صفحات هزینه و کیفیت با داده Fake ساخته و تست می‌شوند. | M1.11 |
+| Q139 | ثبت TOTP برای `SUPPORT` | `docs/07-credits-admin.md` بخش ۶ | فقط CLI برای ثبت TOTP هست؛ `SUPPORT` با UI داده می‌شود. | کاربری که نقش ادمین دارد و هنوز TOTP ندارد، در اولین ورود ادمین (بعد از OTP) Secret و URI `otpauth://` را **یک بار** می‌بیند و با یک کد درست تأیید می‌کند. بازنشانی فقط با CLI. بدون کتابخانه QR. | M1.11 |
+| Q140 | «اجرا به‌صورت Job» برای اعطای گروهی | `docs/07-credits-admin.md` بخش ۵.۱ مورد ۵ | جدول `jobs` صف مشترک AI با Worker پایتون است. | Runner پس‌زمینه در پروسه API با `pg_try_advisory_lock` به ازای هر Batch، وضعیت `RUNNING` در `grant_batches`، ادامه خودکار Batchهای `RUNNING` بعد از راه‌اندازی دوباره. بدون نوع کار تازه در `jobs`. | M1.11 |
+| Q141 | اعلان به گیرنده و ادمین | `docs/07-credits-admin.md` بخش ۵.۱ مورد ۴ و ۶، Q118، Q99 | سیستم اعلان وجود ندارد. | جدول و ماژول `Notification` (ADR 0015، SCP برای سند 02)، زنگ در هدر پنل و ادمین. پیامک اختیاری با همان `SmsProvider` (فقط Fake تا انتخاب درگاه پیامک) و فقط وقتی `notify.sms` انتخاب شود؛ متن پیامک بدون مبلغ: «اعتبار تازه به حساب شما اضافه شد» با لینک. | M1.11 |
+| Q142 | اعتبار خوش‌آمد کاربر | `docs/07-credits-admin.md` بخش ۵.۱ مورد ۸ | Trigger `USER_CREATED` در Seed نیست. | قانون `USER_CREATED` با مقدار ۰ و غیرفعال در Seed؛ ادمین فعال می‌کند. اعمال در تراکنش ساخت کاربر (`UsersService.findOrCreateByPhone`). | M1.11 |
+| Q143 | چه کسی فروشگاه را تعلیق می‌کند | `docs/phases/phase-1-mvp.md` M1.11 | نقش مشخص نیست. | فقط `SUPER_ADMIN` با Step-up؛ `SUPPORT` فقط می‌بیند. تعلیق کیف را فریز نمی‌کند. | M1.11 |
+| Q144 | «اجرای مجدد» کار از ادمین | `docs/phases/phase-1-mvp.md` M1.11 | هزینه و مالک کار تازه تعریف نشده. | کار تازه برای همان فروشگاه با همان ورودی، `costCredits = 0` و رزرو صفر (بدون کسر از فروشنده)، `createdByUserId` = ادمین، کلید Idempotency `rerun:<jobId>:<n>`. پرو خریدار (`CONSUMER_TRYON`) اجرای مجدد ندارد (عکس خریدار، قاعده ۷). | M1.11 |
+| Q145 | دسترسی ادمین به خروجی‌ها در `/admin/review` | قاعده ۷، `docs/04-security-privacy.md:60` | — | فقط خروجی استودیو و عکاسی مجازی؛ تصاویر خصوصی با Signed URL ۱۰ دقیقه‌ای؛ هر مشاهده تصویر خصوصی در AuditLog (`ADMIN_PRIVATE_MEDIA_VIEWED`). | M1.11 |
+| Q146 | ثبت گزارش تخلف | `docs/06-evaluation-observability.md` بخش ۳ | API ثبت گزارش تعریف نشده. | `POST /v1/reports` عمومی (`targetType`: `PRODUCT` یا `MEDIA` یا `SHOP`، دلیل کددار، توضیح حداکثر ۵۰۰ نویسه با پاک‌سازی تلفن و ایمیل) با Rate limit به ازای IP، و لینک «گزارش تخلف» در صفحه محصول ویترین. گزارش از پرو در M1.9. | M1.11، M1.9 |
+| Q147 | قفل Runner اعطای گروهی | Q140 | Q140 `pg_try_advisory_lock` گفته بود؛ قفل Advisory به یک اتصال بسته است و Prisma اتصال‌ها را بین Queryها جابه‌جا می‌کند. | قفل Redis `batch-run:<batchId>` با `SET NX EX 120` که بعد از هر دسته ۵۰۰تایی تمدید می‌شود؛ بقیه Q140 بدون تغییر (وضعیت `RUNNING`، ادامه بعد از راه‌اندازی، بدون نوع کار در `jobs`). اعطای تکراری را همچنان کلید یکتای Ledger هر گیرنده مانع می‌شود. | M1.11 |
+| Q148 | ثبت برگشت گروهی در AuditLog | `docs/07-credits-admin.md` بخش ۶ | — | برای هر اعطای برگشت‌خورده یک `CREDITS_GRANT_REVERSED` (مثل برگشت تکی) و یک `CREDITS_BATCH_REVERSED` برای خود Batch با جمع‌ها. | M1.11 |
+| Q149 | منبع هشدار models-sync | Q99 | ابزار `tools/models-sync` به API Route ندارد. | ابزار نتیجه هر بررسی را در Setting `ai.modelsSync.status` (`checkedAt`، `problems`) می‌نویسد؛ زمان‌بند API برای هر `checkedAt` تازه با مشکل، یک بار به همه `SUPER_ADMIN`ها اعلان می‌دهد. | M1.11 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

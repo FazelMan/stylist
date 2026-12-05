@@ -12,6 +12,18 @@ export type GrantReasonCode =
 type LotSourceName = 'PURCHASE' | 'PLAN_MONTHLY' | 'AUTO_GRANT' | 'ADMIN_GRANT';
 
 /** Where an admin change came from, for the audit entry (docs/07 §6). */
+export type LedgerKindName =
+  | 'PURCHASE'
+  | 'PLAN_MONTHLY'
+  | 'AUTO_GRANT'
+  | 'ADMIN_GRANT'
+  | 'ADMIN_DEDUCT'
+  | 'RESERVE'
+  | 'CAPTURE'
+  | 'RELEASE'
+  | 'EXPIRE'
+  | 'REVERSAL';
+
 export interface AdminRequestMeta {
   ip?: string | undefined;
   userAgent?: string | undefined;
@@ -39,6 +51,9 @@ export interface BatchRecipient {
 export interface CreateBatch {
   name: string;
   recipients: BatchRecipient[];
+  /** How the recipients were chosen (console display; M1.11). */
+  source?:
+    { kind: 'LIST' | 'FILTER' | 'CSV'; filter?: unknown; invalidRows?: unknown[] } | undefined;
   reasonCode: GrantReasonCode;
   reasonText: string;
   recipientNote?: string | undefined;
@@ -108,7 +123,7 @@ const batchSelectorSchema = {
 };
 
 /** IP and User-Agent of an admin change, trimmed (docs/07 §6: audit "IP، User-Agent"). */
-function auditRequest(meta: AdminRequestMeta): Record<string, string> {
+export function auditRequest(meta: AdminRequestMeta): Record<string, string> {
   return {
     ...(meta.ip ? { ip: meta.ip.slice(0, 64) } : {}),
     ...(meta.userAgent ? { userAgent: meta.userAgent.slice(0, 300) } : {}),
@@ -468,7 +483,11 @@ export class CreditsService {
         'CREDITS_GRANT_REVERSED',
         grantId,
         { reversed, notReturned, reasonText },
-        { before, after: { balance: acc.balance, reserved: acc.reserved }, request: requestMeta },
+        {
+          before,
+          after: { balance: acc.balance - reversed, reserved: acc.reserved },
+          request: requestMeta,
+        },
       );
       return { reversed, notReturned };
     });
@@ -536,7 +555,10 @@ export class CreditsService {
     const batch = await this.prisma.client.grantBatch.create({
       data: {
         name: req.name,
-        selector: { recipients },
+        selector: {
+          recipients,
+          source: (req.source ?? { kind: 'LIST' }) as Prisma.InputJsonValue,
+        },
         reasonCode: req.reasonCode,
         reasonText: req.reasonText,
         recipientNote: req.recipientNote ?? null,
@@ -582,7 +604,13 @@ export class CreditsService {
    */
   async executeBatch(
     batchId: string,
-    opts: { failAfter?: number; requestMeta?: AdminRequestMeta; actorUserId?: string } = {},
+    opts: {
+      failAfter?: number;
+      requestMeta?: AdminRequestMeta;
+      actorUserId?: string;
+      /** Called after each chunk (the background runner renews its lock). */
+      onChunk?: () => Promise<void>;
+    } = {},
   ): Promise<{ status: 'DONE'; doneCount: number; skipped: number }> {
     const batch = await this.prisma.client.grantBatch.findUnique({ where: { id: batchId } });
     if (!batch) throw new DomainError('BATCH_NOT_FOUND');
@@ -625,6 +653,7 @@ export class CreditsService {
           processed += 1;
         }
         await this.updateBatchCount(batchId);
+        await opts.onChunk?.();
       }
     } catch (err) {
       await this.updateBatchCount(batchId, 'FAILED');
@@ -795,10 +824,17 @@ export class CreditsService {
   }
 
   /** Ledger rows, newest first, cursor = last row id of the previous page. */
-  async ledger(accountId: string, opts: { cursor?: string | undefined; limit?: number } = {}) {
+  async ledger(
+    accountId: string,
+    opts: {
+      cursor?: string | undefined;
+      limit?: number;
+      kinds?: LedgerKindName[] | undefined;
+    } = {},
+  ) {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100);
     const rows = await this.raw('wallet ledger page').creditLedger.findMany({
-      where: { accountId },
+      where: { accountId, ...(opts.kinds?.length ? { kind: { in: opts.kinds } } : {}) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
       ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),

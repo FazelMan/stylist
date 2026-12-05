@@ -87,6 +87,16 @@ export class BillingService implements OnModuleInit {
     return best;
   }
 
+  /** Wallets with an active subscription to this plan now (console batch filter). */
+  async accountIdsOnPlan(planCode: string, at: Date = new Date()): Promise<string[]> {
+    const rows = await this.prisma.client.subscription.findMany({
+      where: { planCode, status: 'ACTIVE', startsAt: { lte: at }, endsAt: { gt: at } },
+      select: { accountId: true },
+      distinct: ['accountId'],
+    });
+    return rows.map((r) => r.accountId);
+  }
+
   async packages() {
     return this.settings.get('credits.packages', packagesSchema, []);
   }

@@ -1,0 +1,120 @@
+'use client';
+import { type AdminEnroll, adminAuthEndpoints } from '@stylist/contracts';
+import { t } from '@stylist/i18n';
+import { Button, Input } from '@stylist/ui';
+import { useRouter } from 'next/navigation';
+import { type SubmitEvent, useState } from 'react';
+import { authedCall, messageOf } from '../../../lib/api';
+import { toLatinDigits } from '../../../lib/admin';
+import { useAdminStatus } from '../../../lib/admin-status';
+
+function nextPath(): string {
+  const next = new URLSearchParams(window.location.search).get('next');
+  return next?.startsWith('/admin') && !next.startsWith('/admin/login') ? next : '/admin/credits';
+}
+
+/** Console login with TOTP (docs/07 §6); first login sets TOTP up (Q139). */
+export default function AdminLoginPage() {
+  const router = useRouter();
+  const { status } = useAdminStatus();
+  const [enroll, setEnroll] = useState<AdminEnroll | null>(null);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  async function startEnroll() {
+    setBusy(true);
+    setError(null);
+    try {
+      setEnroll(await authedCall(adminAuthEndpoints.enroll));
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await authedCall(adminAuthEndpoints.login, { code: toLatinDigits(code.trim()) });
+      router.replace(nextPath());
+    } catch (err) {
+      setError(messageOf(err));
+      setBusy(false);
+    }
+  }
+
+  async function copy(text: string, what: string) {
+    await navigator.clipboard.writeText(text).catch(() => undefined);
+    setCopied(what);
+  }
+
+  const needsEnroll = !status.enrolled && enroll === null;
+  return (
+    <main className="flex flex-col gap-4 rounded-xl bg-white p-6 shadow-sm">
+      <h1 className="text-xl font-bold">{t('admin.login.title')}</h1>
+      {needsEnroll ? (
+        <>
+          <h2 className="font-bold">{t('admin.login.enrollTitle')}</h2>
+          <p className="text-sm text-gray-600">{t('admin.login.enrollIntro')}</p>
+          <Button onClick={() => void startEnroll()} loading={busy} data-testid="enroll-start">
+            {t('admin.login.enrollStart')}
+          </Button>
+          {error ? (
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
+          {enroll ? (
+            <div className="flex flex-col gap-2 rounded-lg bg-gray-50 p-3 text-sm">
+              <p className="text-gray-700">{t('admin.login.enrollIntro')}</p>
+              <p className="font-medium">{t('admin.login.secret')}</p>
+              <div className="flex items-center gap-2">
+                <code dir="ltr" className="break-all font-mono" data-testid="totp-secret">
+                  {enroll.secret.replace(/(.{4})/g, '$1 ').trim()}
+                </code>
+                <Button variant="ghost" onClick={() => void copy(enroll.secret, 'secret')}>
+                  {copied === 'secret' ? t('admin.login.copied') : t('admin.login.copy')}
+                </Button>
+              </div>
+              <p className="font-medium">{t('admin.login.uri')}</p>
+              <div className="flex items-center gap-2">
+                <code dir="ltr" className="break-all font-mono text-xs">
+                  {enroll.uri}
+                </code>
+                <Button variant="ghost" onClick={() => void copy(enroll.uri, 'uri')}>
+                  {copied === 'uri' ? t('admin.login.copied') : t('admin.login.copy')}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-600">{t('admin.login.intro')}</p>
+          )}
+          <Input
+            label={t('admin.login.code')}
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value);
+            }}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            dir="ltr"
+            maxLength={6}
+            error={error ?? undefined}
+            data-testid="totp-code"
+          />
+          <Button type="submit" loading={busy}>
+            {t('admin.login.submit')}
+          </Button>
+        </form>
+      )}
+    </main>
+  );
+}

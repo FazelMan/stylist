@@ -40,6 +40,30 @@ const SHOP_SELECT = {
   showAiBadgeOnProductPhotos: true,
 } as const;
 
+const ADMIN_SHOP_SELECT = {
+  id: true,
+  slug: true,
+  name: true,
+  city: true,
+  status: true,
+  tryOnEnabled: true,
+  createdAt: true,
+} as const;
+
+export interface AdminShopRow {
+  id: string;
+  slug: string;
+  name: string;
+  city: string | null;
+  status: 'DRAFT' | 'ACTIVE' | 'SUSPENDED';
+  tryOnEnabled: boolean;
+  createdAt: string;
+}
+
+function adminShopRow(s: Omit<AdminShopRow, 'createdAt'> & { createdAt: Date }): AdminShopRow {
+  return { ...s, createdAt: s.createdAt.toISOString() };
+}
+
 function isSlugConflict(err: unknown): boolean {
   return (
     err instanceof Prisma.PrismaClientKnownRequestError &&
@@ -116,6 +140,138 @@ export class ShopsService {
       select: { id: true },
     });
     return new Set(rows.map((r) => r.id));
+  }
+
+  // ---------- central console (M1.11; guarded by the admin module) ----------
+
+  /** Shops by name, slug or id, newest first; cursor = last id. */
+  async adminSearch(q: {
+    q?: string | undefined;
+    status?: 'DRAFT' | 'ACTIVE' | 'SUSPENDED' | undefined;
+    cursor?: string | undefined;
+    limit?: number | undefined;
+  }): Promise<{ items: AdminShopRow[]; nextCursor: string | null }> {
+    const limit = Math.min(Math.max(q.limit ?? 50, 1), 100);
+    const text = q.q?.trim();
+    const rows = await this.prisma.client.shop.findMany({
+      where: {
+        ...(q.status ? { status: q.status } : {}),
+        ...(text
+          ? {
+              OR: [
+                { id: text },
+                { slug: { contains: text.toLowerCase() } },
+                { name: { contains: text, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      },
+      select: ADMIN_SHOP_SELECT,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    });
+    const page = rows.slice(0, limit);
+    return {
+      items: page.map(adminShopRow),
+      nextCursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async adminGet(shopId: string): Promise<AdminShopRow> {
+    const shop = await this.prisma.client.shop.findUnique({
+      where: { id: shopId },
+      select: ADMIN_SHOP_SELECT,
+    });
+    if (!shop) throw new DomainError('SHOP_NOT_FOUND');
+    return adminShopRow(shop);
+  }
+
+  /** Name and slug of these shops. */
+  async namesOf(ids: string[]): Promise<Map<string, { name: string; slug: string }>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.client.shop.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true, slug: true },
+    });
+    return new Map(rows.map((r) => [r.id, { name: r.name, slug: r.slug }]));
+  }
+
+  /** Shop id of each slug that exists (CSV batch rows). */
+  async idsBySlugs(slugs: string[]): Promise<Map<string, string>> {
+    if (slugs.length === 0) return new Map();
+    const rows = await this.prisma.client.shop.findMany({
+      where: { slug: { in: slugs } },
+      select: { id: true, slug: true },
+    });
+    return new Map(rows.map((r) => [r.slug, r.id]));
+  }
+
+  /** Shops for a batch grant filter (not suspended). */
+  async idsForBatch(f: { createdFrom?: Date; createdTo?: Date }): Promise<string[]> {
+    const rows = await this.prisma.client.shop.findMany({
+      where: {
+        status: { not: 'SUSPENDED' },
+        ...(f.createdFrom || f.createdTo
+          ? {
+              createdAt: {
+                ...(f.createdFrom ? { gte: f.createdFrom } : {}),
+                ...(f.createdTo ? { lt: f.createdTo } : {}),
+              },
+            }
+          : {}),
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Suspends or reinstates a shop (Q143, SUPER_ADMIN only). The storefront shows the suspension
+   * notice at once. Reinstating restores the status the shop had before (kept in the audit
+   * entry), so a shop that was live goes live again.
+   */
+  async setSuspended(
+    shopId: string,
+    suspended: boolean,
+    reason: string,
+    actorUserId: string,
+    request: Record<string, string>,
+  ): Promise<AdminShopRow> {
+    const shop = await this.prisma.forShop(shopId, async (tx) => {
+      await tx.$queryRaw`SELECT id FROM shops WHERE id = ${shopId} FOR UPDATE`;
+      const current = await tx.shop.findUnique({
+        where: { id: shopId },
+        select: ADMIN_SHOP_SELECT,
+      });
+      if (!current) throw new DomainError('SHOP_NOT_FOUND');
+      if ((current.status === 'SUSPENDED') === suspended) return current;
+      let target: 'DRAFT' | 'ACTIVE' | 'SUSPENDED' = 'SUSPENDED';
+      if (!suspended) {
+        const last = await this.audit.latestMeta('SHOP_SUSPENDED', shopId, shopId, tx);
+        const before = (last as { before?: unknown } | null)?.before;
+        target = before === 'ACTIVE' ? 'ACTIVE' : 'DRAFT';
+      }
+      const updated = await tx.shop.update({
+        where: { id: shopId },
+        data: { status: target },
+        select: ADMIN_SHOP_SELECT,
+      });
+      await this.audit.record(
+        {
+          actorUserId,
+          shopId,
+          action: suspended ? 'SHOP_SUSPENDED' : 'SHOP_UNSUSPENDED',
+          targetType: 'Shop',
+          targetId: shopId,
+          meta: { before: current.status, after: target, reason, request },
+        },
+        tx,
+      );
+      return updated;
+    });
+    return adminShopRow(shop);
   }
 
   /** Public data of a shop for the storefront (M1.4); null when no shop has this slug. */

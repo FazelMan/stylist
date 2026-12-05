@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '@stylist/db';
 import type { z } from 'zod';
 import { PrismaService, type TenantTx } from './prisma.service';
 
@@ -35,6 +36,22 @@ export class SettingsService {
     }
     const parsed = schema.safeParse(raw);
     return parsed.success ? parsed.data : fallback;
+  }
+
+  /** Raw stored value (console editing), or undefined. */
+  async raw(key: string, tx?: TenantTx): Promise<unknown> {
+    const row = await (tx ?? this.prisma.client).setting.findUnique({ where: { key } });
+    return row?.value;
+  }
+
+  /** Stores a value (SUPER_ADMIN console; the caller validates and audits) and drops the cache. */
+  async set(key: string, value: Prisma.InputJsonValue, tx?: TenantTx): Promise<void> {
+    await (tx ?? this.prisma.client).setting.upsert({
+      where: { key },
+      create: { key, value },
+      update: { value },
+    });
+    this.invalidate(key);
   }
 
   /** Drops cached values (after an admin edit, and in tests that change settings). */

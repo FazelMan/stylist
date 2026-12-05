@@ -3,14 +3,22 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { RequestMethod } from '@nestjs/common';
+import { ADMIN_SESSION_COOKIE } from '@stylist/contracts';
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createApp } from './app.factory';
 import { loadEnv } from './config/env';
 import { PrismaService, type TenantTx } from './infra/prisma.service';
+import { REDIS, type RedisLike } from './infra/redis.service';
 import { SettingsService } from './infra/settings.service';
-import { AdminAuthService, type PlatformRoleName } from './modules/admin';
+import { totp } from './modules/admin/totp';
+import {
+  ADMIN_PRE_SESSION_KEY,
+  AdminAuthService,
+  PLATFORM_ROLE_KEY,
+  type PlatformRoleName,
+} from './modules/admin';
 import { TokenService, UsersService } from './modules/auth';
 import { ProvenanceService } from './modules/catalog';
 import { CreditsService } from './modules/credits';
@@ -25,6 +33,10 @@ export interface RouteInfo {
   shopRole: string | null;
   /** true when ShopRoleGuard is among the route's guards. */
   shopRoleGuard: boolean;
+  /** Minimum platform role of an admin route (PlatformRoleGuard), or null. */
+  platformRole: string | null;
+  /** true for the admin routes that work before the console session (status, enroll, login). */
+  adminPreSession: boolean;
 }
 
 export interface TestApi {
@@ -47,6 +59,17 @@ export interface TestApi {
   setPlatformRole(userId: string, role: PlatformRoleName): Promise<void>;
   /** Enrolls TOTP for a user and returns the raw secret (as the CLI prints it once). */
   enrollTotp(userId: string): Promise<Buffer>;
+  /**
+   * Console login with a TOTP code (enrolls first when needed); returns the `Cookie` header value
+   * of the admin session. The code is freed again so a test may reuse the same 30-second code.
+   */
+  adminLogin(userId: string): Promise<string>;
+  /** A TOTP code for an enrolled user that has not been used yet (HTTP login, step-up). */
+  totpCode(userId: string): Promise<string>;
+  /** Ends a step-up window (a login opens one for SUPER_ADMIN). */
+  dropStepUp(userId: string): Promise<void>;
+  /** The app's Redis (tests that age a session). */
+  redis: RedisLike;
   /** The app's settings (tests that change a setting drop the cache). */
   settings: SettingsService;
   /** Runs the finished-job handlers for one job, as the jobs_done listener would. */
@@ -82,11 +105,14 @@ export function listRoutes(app: NestExpressApplication): RouteInfo[] {
         const method = RequestMethod[Reflect.getMetadata(METHOD_METADATA, handler) as number];
         const guards = (Reflect.getMetadata(GUARDS_METADATA, handler) ?? []) as unknown[];
         const shopRole: unknown = Reflect.getMetadata(SHOP_ROLE_KEY, handler);
+        const platformRole: unknown = Reflect.getMetadata(PLATFORM_ROLE_KEY, handler);
         routes.push({
           method: method ?? 'UNKNOWN',
           path: joinPath(base, path),
           shopRole: typeof shopRole === 'string' ? shopRole : null,
           shopRoleGuard: guards.includes(ShopRoleGuard),
+          platformRole: typeof platformRole === 'string' ? platformRole : null,
+          adminPreSession: Reflect.getMetadata(ADMIN_PRE_SESSION_KEY, handler) === true,
         });
       }
     }
@@ -97,6 +123,8 @@ export function listRoutes(app: NestExpressApplication): RouteInfo[] {
 export async function startTestApi(options: {
   databaseUrl: string;
   redisUrl: string;
+  /** Extra environment (e.g. ADMIN_IP_ALLOWLIST). */
+  env?: Record<string, string>;
 }): Promise<TestApi> {
   const env = loadEnv({
     NODE_ENV: 'test',
@@ -108,10 +136,23 @@ export async function startTestApi(options: {
     STORAGE_DRIVER: 'memory',
     TOTP_ENC_KEY: 'critical-totp-key-0123456789abcdef0123456',
     CREDITS_SCHEDULER: 'false',
+    ...options.env,
   });
   const app = await createApp(env);
   await app.listen(0, '127.0.0.1');
   const baseUrl = (await app.getUrl()).replace('[::1]', '127.0.0.1');
+  const admin = app.get(AdminAuthService);
+  const redis = app.get<RedisLike>(REDIS);
+  const secrets = new Map<string, Buffer>();
+  const enrollTotp = async (userId: string) => {
+    const { secret } = await admin.enroll(userId, userId);
+    secrets.set(userId, secret);
+    return secret;
+  };
+  const freeCodes = async (userId: string) => {
+    const step = Math.floor(Date.now() / 30_000);
+    await redis.del(...[-1, 0, 1].map((d) => `totp-used:${userId}:${step + d}`));
+  };
   return {
     baseUrl,
     login: async (phone) => {
@@ -139,7 +180,23 @@ export async function startTestApi(options: {
       });
     },
     setPlatformRole: (userId, role) => app.get(AdminAuthService).setRole(userId, role, null),
-    enrollTotp: async (userId) => (await app.get(AdminAuthService).enroll(userId, userId)).secret,
+    enrollTotp,
+    adminLogin: async (userId) => {
+      const secret = secrets.get(userId) ?? (await enrollTotp(userId));
+      await freeCodes(userId);
+      const { token } = await admin.login(userId, totp(secret), {});
+      await freeCodes(userId);
+      return `${ADMIN_SESSION_COOKIE}=${token}`;
+    },
+    totpCode: async (userId) => {
+      const secret = secrets.get(userId) ?? (await enrollTotp(userId));
+      await freeCodes(userId);
+      return totp(secret);
+    },
+    dropStepUp: async (userId) => {
+      await redis.del(`stepup:${userId}`);
+    },
+    redis,
     settings: app.get(SettingsService),
     jobFinished: (jobId) => app.get(JobsDoneListener).handle(jobId),
     cancelJob: (shopId, jobId) => app.get(JobsService).cancel(shopId, jobId),

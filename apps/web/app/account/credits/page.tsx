@@ -4,6 +4,7 @@ import { t } from '@stylist/i18n';
 import { Skeleton } from '@stylist/ui';
 import { useRouter } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { NotificationBell } from '../../../components/NotificationBell';
 import { BuySection } from '../../../components/credits/BuySection';
 import { PaymentResult } from '../../../components/credits/PaymentResult';
 import { WalletView } from '../../../components/credits/WalletView';
@@ -33,7 +34,10 @@ export default function AccountCreditsPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 p-4 sm:p-6">
-      <h1 className="text-xl font-bold">{t('credits.myTitle')}</h1>
+      <header className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">{t('credits.myTitle')}</h1>
+        {signedIn ? <NotificationBell /> : null}
+      </header>
       <Suspense fallback={null}>
         <PaymentResult />
       </Suspense>
