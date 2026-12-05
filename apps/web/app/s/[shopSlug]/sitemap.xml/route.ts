@@ -1,6 +1,12 @@
 import { getSitemap, productPath, siteUrl } from '../../../../lib/storefront';
 
-export const revalidate = 3600;
+/**
+ * Next treats a `sitemap.xml` folder as a static metadata route and prerenders it at build time
+ * with a "-" placeholder slug, which needs a running API. Rendering on request avoids that; the
+ * API response stays cached by the fetch in lib/storefront (`next.revalidate`, Decision Q81) and
+ * the response by the Cache-Control header below (one hour).
+ */
+export const dynamic = 'force-dynamic';
 
 const escape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
