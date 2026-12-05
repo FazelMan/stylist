@@ -16,6 +16,23 @@ ST_SERVICES=(api worker web)
 
 st_init_dirs() { mkdir -p "$ST_RUN_DIR" "$ST_LOG_DIR"; }
 
+# A shell that lazy-loads nvm has `node` and `pnpm` only as zsh functions, which these bash scripts
+# don't see. Without pnpm on PATH, load nvm and use the repo's .nvmrc (or nvm's default).
+st_ensure_node() {
+  command -v pnpm >/dev/null 2>&1 && return 0
+  local nvm_sh="${NVM_DIR:-$HOME/.nvm}/nvm.sh"
+  if [ -s "$nvm_sh" ]; then
+    set +eu
+    # shellcheck disable=SC1090
+    . "$nvm_sh" --no-use
+    local version
+    version="$(cat "$ST_REPO_ROOT/.nvmrc" 2>/dev/null || true)"
+    nvm use --silent "${version:-default}" >/dev/null 2>&1 || nvm use --silent default >/dev/null 2>&1
+    set -eu
+  fi
+  command -v pnpm >/dev/null 2>&1 || st_die "pnpm not found (install Node via nvm, then: corepack enable pnpm)"
+}
+
 st_log() { echo "==> [st] $*" >&2; }
 st_die() {
   echo "st: $*" >&2
@@ -97,3 +114,5 @@ st_wait_port() {
   done
   return 1
 }
+
+st_ensure_node

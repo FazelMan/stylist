@@ -85,6 +85,41 @@ build_libs() {
     --filter='@stylist/api^...' --filter='@stylist/web^...')
 }
 
+# Final table, like `varzeshkar run all`: what runs where, pids and logs.
+print_summary() {
+  local scope="$1" name pid lf
+  local web="http://localhost:$ST_WEB_PORT" api="http://localhost:$ST_API_PORT"
+  echo
+  echo "✅ st run $scope — everything is running in the background."
+  echo
+  if [[ "$scope" == all ]]; then
+    printf "  %-12s %s\n" "Postgres" "localhost:5432  (db: stylist)"
+    printf "  %-12s %s\n" "Redis" "localhost:6379"
+    printf "  %-12s %s\n" "MinIO" "http://localhost:9000  (console: http://localhost:9001)"
+    echo
+  fi
+  for name in api worker web; do
+    pid="$(tr -d ' \n' <"$(st_pid_file "$name")" 2>/dev/null || echo "?")"
+    lf="$(st_log_file "$name")"
+    case "$name" in
+      api) printf "  %-12s %s  (pid %s)\n" "API" "$api/v1/health" "$pid" ;;
+      worker) printf "  %-12s %s  (pid %s)\n" "AI worker" "queue poller, no port" "$pid" ;;
+      web) printf "  %-12s %s  (pid %s)\n" "Web" "$web" "$pid" ;;
+    esac
+    printf "  %-12s log: %s\n" "" "$lf"
+  done
+  echo
+  printf "  %-12s %s\n" "Login" "$web/login"
+  printf "  %-12s %s\n" "Panel" "$web/dashboard"
+  printf "  %-12s %s\n" "Storefront" "$web/s/<shop-slug>"
+  printf "  %-12s %s\n" "Wallet" "$web/account/credits"
+  printf "  %-12s %s\n" "Admin" "$web/admin"
+  echo
+  echo "  tail logs:  st logs -f <api|worker|web>"
+  echo "  stop:       st stop $scope"
+  echo
+}
+
 API_CMD=(pnpm --filter @stylist/api dev)
 WORKER_CMD=(pnpm --filter @stylist/ai-worker dev)
 WEB_CMD=(pnpm --filter @stylist/web dev)
@@ -114,8 +149,7 @@ case "$TARGET" in
     st_log "waiting for the API and web…"
     st_wait_port "$ST_API_PORT" 90 || st_log "API not listening yet — st logs api"
     st_wait_port "$ST_WEB_PORT" 90 || st_log "web not listening yet — st logs web"
-    st_log "web → http://localhost:$ST_WEB_PORT   API → http://localhost:$ST_API_PORT/v1/health"
-    st_log "stop: st stop $TARGET   logs: st logs -f api|worker|web"
+    print_summary "$TARGET"
     ;;
   *) usage ;;
 esac
