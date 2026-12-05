@@ -45,6 +45,12 @@ const toNumber = (d: { toString(): string }): number => Number(d.toString());
 const isShown = (m: MediaRow) => m.status === 'APPROVED' || m.status === 'PUBLISHED';
 
 /** Products, variants, measurements and attributes of one shop (docs phase-1 M1.3). */
+// The catalog and storefront modules import each other (Decision Q68). Decorator metadata would
+// read the class as soon as this file loads, before the other module has finished loading (it
+// crashes under tsx), so the parameter is typed through an alias and the class itself is read only
+// lazily, inside forwardRef.
+type OrderIntents = InstanceType<typeof OrderIntentsService>;
+
 @Injectable()
 export class ProductsService {
   constructor(
@@ -53,9 +59,9 @@ export class ProductsService {
     @Inject(CatalogSettingsService) private readonly settings: CatalogSettingsService,
     @Inject(ProvenanceService) private readonly provenance: ProvenanceService,
     @Inject(ProductMediaService) private readonly media: ProductMediaService,
-    // forwardRef: the catalog and storefront modules import each other (Decision Q68).
+    // See the note above the class.
     @Inject(forwardRef(() => OrderIntentsService))
-    private readonly orderIntents: OrderIntentsService,
+    private readonly orderIntents: OrderIntents,
   ) {}
 
   async create(shopId: string, input: CreateProductInput): Promise<ProductView> {

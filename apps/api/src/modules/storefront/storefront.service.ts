@@ -24,6 +24,12 @@ type LiveShop = NonNullable<Awaited<ReturnType<ShopsService['findBySlug']>>>;
  * Public storefront (phase-1 M1.4, docs/01 module `storefront`). A shop is found by slug, then
  * every read runs in that shop's tenant transaction. DRAFT shops are not public (Decision Q72).
  */
+// The catalog and storefront modules import each other (Decision Q68). Decorator metadata would
+// read the class as soon as this file loads, before the other module has finished loading (it
+// crashes under tsx), so the parameter is typed through an alias and the class itself is read only
+// lazily, inside forwardRef.
+type PublicCatalog = InstanceType<typeof PublicCatalogService>;
+
 @Injectable()
 export class StorefrontService {
   constructor(
@@ -32,9 +38,8 @@ export class StorefrontService {
     @Inject(REDIS) private readonly redis: RedisLike,
     @Inject(ShopsService) private readonly shops: ShopsService,
     @Inject(ChannelsService) private readonly channels: ChannelsService,
-    // forwardRef: the catalog and storefront modules import each other (Decision Q68), so the
-    // class may still be undefined while this file is first evaluated.
-    @Inject(forwardRef(() => PublicCatalogService)) private readonly catalog: PublicCatalogService,
+    // See the note above the class.
+    @Inject(forwardRef(() => PublicCatalogService)) private readonly catalog: PublicCatalog,
     @Inject(OrderIntentsService) private readonly orderIntents: OrderIntentsService,
   ) {}
 
