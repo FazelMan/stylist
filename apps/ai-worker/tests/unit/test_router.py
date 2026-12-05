@@ -345,3 +345,38 @@ def test_run_route_has_no_fallback(tmp_path: Path) -> None:
     route = Route(**OR1)  # type: ignore[arg-type]
     attempt = router.run_route(route, REQ)
     assert attempt.error is ErrorKind.TIMEOUT and fake.calls == ["openrouter:or/one"]
+
+
+def test_run_route_respects_the_personal_images_switch(tmp_path: Path) -> None:
+    providers = yaml.safe_load(yaml.safe_dump(PROVIDERS))
+    providers["providers"]["openrouter"]["allows_personal_images"] = False
+    router, fake, _ = make(tmp_path, {})
+    (tmp_path / "providers.yaml").write_text(yaml.safe_dump(providers))
+    config = load_router_config(tmp_path)
+    router = build_router(config, fake=True, fake_adapter=fake)
+    route = Route(**OR1)  # type: ignore[arg-type]
+    blocked = router.run_route(route, REQ, personal_images=True)
+    assert blocked.error is ErrorKind.PROVIDER_ERROR
+    assert blocked.error_detail == "PERSONAL_IMAGES_BLOCKED" and fake.calls == []
+    # Without a personal image the same route is called.
+    assert router.run_route(route, REQ).ok and fake.calls == ["openrouter:or/one"]
+
+
+def test_fake_output_depends_on_the_seed() -> None:
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 96), (20, 40, 160)).save(buf, "PNG")
+    garment = RefImage(buf.getvalue(), "image/png", "GARMENT")
+    route = Route(**OR1)  # type: ignore[arg-type]
+    fake = FakeAdapter()
+
+    def out(seed: int | None) -> bytes:
+        req = GenerationRequest(prompt="p", images=(garment,), seed=seed)
+        return fake.run(req, route).images[0]
+
+    assert out(1) == out(1)
+    assert out(1) != out(2)
+    assert out(None) == out(None)

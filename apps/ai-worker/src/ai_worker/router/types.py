@@ -72,6 +72,8 @@ class GenerationRequest:
     user_ref: str | None = None
     # Constant part of the prompt that providers may cache (AnthropicMessagesAdapter).
     cacheable_prefix: str | None = None
+    # Sent as `seed` where the protocol has one; set only by tools/benchmark (Decision Q109).
+    seed: int | None = None
 
 
 @dataclass(frozen=True)

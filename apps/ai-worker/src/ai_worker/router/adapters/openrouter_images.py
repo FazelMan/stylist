@@ -50,6 +50,8 @@ class OpenRouterImagesAdapter(HttpAdapter):
             body["mask"] = data_url(req.mask, "image/png")
         if req.user_ref:
             body["user"] = req.user_ref
+        if req.seed is not None:
+            body["seed"] = req.seed
         data, elapsed = self._post("/images", body, route, self._headers())
         parsed = parse(_ImagesResponse, data)
         if not parsed.data:

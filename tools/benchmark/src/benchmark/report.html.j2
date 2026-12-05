@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>گزارش بنچمارک {{ meta.capability }}</title>
+<style>
+body { font-family: Vazirmatn, Tahoma, "Segoe UI", sans-serif; margin: 1.5rem; color: #1b1b1b; }
+table { border-collapse: collapse; margin: 1rem 0; font-size: .85rem; }
+th, td { border: 1px solid #ccc; padding: .3rem .5rem; vertical-align: top; text-align: start; }
+th { background: #f2f2f2; }
+.ltr { direction: ltr; unicode-bidi: isolate; }
+.research { background: #fff3cd; }
+.badge { display: inline-block; padding: 0 .4rem; border-radius: .3rem; font-size: .75rem; }
+.PASS { background: #d4edda; } .BORDERLINE { background: #fff3cd; } .FAIL { background: #f8d7da; }
+.err { background: #e2e3e5; }
+figure { margin: 0; display: inline-block; text-align: center; }
+figure img { max-width: 160px; max-height: 240px; display: block; }
+figcaption { font-size: .7rem; }
+</style>
+</head>
+<body>
+<h1>گزارش بنچمارک</h1>
+<p>قابلیت: <span class="ltr">{{ meta.capability }}</span> ·
+تعداد ورودی: {{ meta.cases }} · Seed: {{ meta.seeds }} ·
+Provider: {{ "Fake (بدون فراخوانی واقعی)" if meta.fake else "واقعی" }}<br>
+Router: <span class="ltr">{{ meta.router_version }}</span> ·
+QC: <span class="ltr">{{ meta.qc_version }}</span> ·
+زمان اجرا: <span class="ltr">{{ meta.started }}</span></p>
+<p>«قبول» یعنی حکم QC برابر PASS (تصمیم Q108). نرخ قبول نهایی دروازه فاز ۰ با ارزیابی انسانی است.</p>
+
+<h2>خلاصه به تفکیک مسیر</h2>
+<table>
+<tr><th>مسیر</th><th>ردیف</th><th>فراخوانی موفق</th><th>قبول</th><th>مرزی</th><th>رد QC</th>
+<th>خطاها</th><th>امتناع روی عکس شخص</th><th>میانگین زمان (ms)</th><th>هزینه</th></tr>
+{% for s in summary %}
+<tr{% if s.research %} class="research"{% endif %}>
+<td><span class="ltr">{{ s.label }}</span>{% if s.research %}<br><b>{{ research_label }}</b>{% endif %}</td>
+<td>{{ s.rows }}</td><td>{{ s.ok }}</td><td>{{ s.accepted }}</td><td>{{ s.borderline }}</td>
+<td>{{ s.qc_fail }}</td>
+<td>{% for k, v in s.errors.items() %}<span class="ltr">{{ k }}</span>: {{ v }}<br>{% endfor %}</td>
+<td>{{ s.refused_on_person }}</td><td>{{ s.mean_run_ms }}</td><td class="ltr">{{ s.cost }}</td></tr>
+{% endfor %}
+</table>
+
+{% if tags %}
+<h2>نرخ قبول به تفکیک برچسب (موارد دشوار)</h2>
+<table>
+<tr><th>برچسب</th>{% for r in tag_routes %}<th class="ltr">{{ r }}</th>{% endfor %}</tr>
+{% for t in tags %}
+<tr><td class="ltr">{{ t }}</td>{% for r in tag_routes %}<td>{{ tag_cells[(t, r)] }}</td>{% endfor %}</tr>
+{% endfor %}
+</table>
+{% endif %}
+
+<h2>تصاویر کنار هم</h2>
+<table>
+<tr><th>ورودی</th><th>مرجع‌ها</th>{% for r in routes %}<th class="ltr">{{ r }}</th>{% endfor %}</tr>
+{% for case in cases %}
+<tr><td><span class="ltr">{{ case.id }}</span><br>{% for t in case.tags %}<span class="badge err ltr">{{ t }}</span> {% endfor %}</td>
+<td>{% for src in case.inputs %}<figure><img src="{{ src }}" alt="ورودی" loading="lazy"></figure>{% endfor %}</td>
+{% for r in routes %}<td>
+{% for row in case.cells.get(r, []) %}
+<figure>
+{% if row.output %}<img src="{{ row.output }}" alt="خروجی" loading="lazy">{% endif %}
+<figcaption>Seed {{ row.seed }} ·
+{% if row.status == "OK" %}<span class="badge {{ row.qc_verdict }}">{{ row.qc_verdict }}</span>
+{% else %}<span class="badge err ltr">{{ row.status }}</span>{% endif %}
+· {{ row.run_ms }}ms{% if row.cost is not none %} · <span class="ltr">{{ row.cost }} {{ row.cost_unit }}</span>{% endif %}
+{% if row.research %}<br>{{ research_label }}{% endif %}
+</figcaption>
+</figure>
+{% endfor %}
+</td>{% endfor %}
+</tr>
+{% endfor %}
+</table>
+
+<h2>جزئیات QC</h2>
+<table>
+<tr><th>ورودی</th><th>مسیر</th><th>Seed</th><th>وضعیت</th>{% for c in check_names %}<th class="ltr">{{ c }}</th>{% endfor %}</tr>
+{% for row in rows %}
+<tr><td class="ltr">{{ row.case_id }}</td><td class="ltr">{{ row.route_label }}</td><td>{{ row.seed }}</td>
+<td class="ltr">{{ row.status }}{% if row.qc_verdict %} / {{ row.qc_verdict }}{% endif %}</td>
+{% for c in check_names %}{% set v = row.checks.get(c) %}
+<td>{% if v %}<span class="badge {{ v[0] }}">{{ v[0] }}</span>{% if v[1] is not none %} <span class="ltr">{{ v[1] }}</span>{% endif %}{% endif %}</td>
+{% endfor %}</tr>
+{% endfor %}
+</table>
+</body>
+</html>

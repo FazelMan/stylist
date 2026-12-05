@@ -5,7 +5,7 @@
 ## فاز ۰ (موازی با M1.1 تا M1.4)
 | کار | وضعیت | یادداشت |
 | --- | --- | --- |
-| P0.1 ابزار بنچمارک | TODO | Milestone بعد از M1.5، روی همان Router (ADR 0014)؛ بعد M1.6 |
+| P0.1 ابزار بنچمارک | DONE | روی همان Router (ADR 0014)، فقط با Fake و respx تست شده. گزارش: «P0.1 — گزارش»؛ تصمیم‌ها Q107 تا Q112. بعدی: M1.6 |
 | P0.2 مجموعه طلایی | TODO | کار انسانی |
 | P0.3 اجرای بنچمارک | TODO | نیاز به کلید OpenRouter و APInex |
 | P0.4 کالیبراسیون QC | TODO | |
@@ -935,6 +935,116 @@
 - [ ] پیش از هر استفاده واقعی: کلیدهای Provider، ADR لایسنس مدل‌های محلی (Q36، T7) و عبور از P0.3 و P0.6 (M1.7 الف).
 - [ ] `uv run models-sync` را یک بار با کلیدهای واقعی اجرا کردم (اختیاری؛ فقط خواندن فهرست مدل‌ها).
 
+## P0.1 — برنامه
+
+مرجع: `docs/phases/phase-0-validation.md` بخش P0.1، `docs/05-testing-quality.md` بخش ۳ و ۴، `docs/03-ai-pipeline.md` بخش ۱، ۳، ۴ و ۵ (ممنوعیت CatVTON در تولید)، ADR 0010، 0011 و 0014. پیش‌نیاز: M1.5 (DONE). ترتیب طبق ADR 0014: M1.5، P0.1، M1.6. P0.1 فقط ابزار است. اجرای واقعی روی مجموعه طلایی (P0.3) کلید Provider و P0.2 لازم دارد و جزو این Milestone نیست.
+
+**معیار پذیرش (از فایل فاز):** اجرای کامل روی ۲۰ نمونه بدون خطا؛ گزارش قابل باز شدن آفلاین.
+
+**۱. ساختار `tools/benchmark`** (پروژه uv مثل `tools/models-sync`، با وابستگی مسیری به `stylist-ai-worker`):
+- `pyproject.toml`، `uv.lock`، `.python-version`، `package.json` (اسکریپت `lint` و `test` برای turbo). وابستگی مستقیم جدید ندارد؛ `jinja2` (گزارش HTML) و `pydantic` همان نسخه Pin‌شده ai-worker.
+- `src/benchmark/manifest.py`: Schema پایدانتیک هر خط `manifest.jsonl`: `id`، `capability` (پیش‌فرض از CLI)، `refs` (`path` نسبی به فایل manifest، `role` با همان ترتیب ثابت سند 03 بخش ۳.۱)، `structured` (همان فیلدهای `AiJobInput`)، `details`، `tags` (مثل `WIDE_LEG`، `CROP_ON_MALE`، `BLACK`)، `measurements` (اختیاری، فرم سند 02)، `expected` (اختیاری). خطای Schema با شماره خط.
+- `src/benchmark/runner.py`: برای هر ورودی × مسیر × Seed: پیش‌پردازش ai-worker ← `Router.run_route` ← `QualityControl.evaluate` ← ذخیره خروجی با `normalise` (منشأ C2PA حفظ می‌شود). یک ردیف نتیجه برای هر ترکیب، حتی وقتی خطا یا `INPUT_QUALITY_LOW` باشد (اجرا متوقف نمی‌شود).
+- `src/benchmark/report.py`: `results.csv` و `report.html`.
+- `src/benchmark/research/`: Adapterهای پژوهشی (سند 03 بخش ۵).
+- `src/benchmark/__main__.py`: CLI.
+
+**۲. استفاده از همان کد ai-worker (نه کپی).** دو تغییر کوچک در ai-worker، هر دو با تست:
+- ساخت درخواست و ورودی QC از `handle_ai_job` به تابع خالص `ai_worker/ai/request.py` منتقل می‌شود (`prompt_variables`، `build_request`، `qc_input`). Worker و بنچمارک هر دو همان را صدا می‌زنند. رفتار Worker تغییر نمی‌کند و تست‌های موجود این را نگه می‌دارند.
+- `Router.run_route(..., personal_images=...)`: کلید قطع `allows_personal_images` در `run_route` هم رعایت شود (الان فقط `run` آن را بررسی می‌کند). مجموعه طلایی عکس افراد واقعی دارد، پس بنچمارک هم نباید این کلید را دور بزند (قاعده ۱ CLAUDE.md).
+- فیلد اختیاری `seed` در `GenerationRequest`: Adapter `openrouter_images` و `openai_chat` آن را به‌صورت `seed` می‌فرستند، `FakeAdapter` خروجی را با آن قطعی تغییر می‌دهد. Worker آن را پر نمی‌کند، پس رفتار تولید عوض نمی‌شود (Q109).
+
+**۳. CLI** (سند 05 بخش ۴):
+```
+uv run benchmark run --manifest golden/manifest.jsonl --capability garment_on_model \
+  --routes all --seeds 3 --out runs/<name> [--prompt-dir <dir>] [--research] [--limit N]
+uv run benchmark make-sample --out samples/synthetic --count 20
+```
+- `--routes all` = مسیرهای همان قابلیت در `routing.yaml`. یا فهرست `provider:model` (مثلاً `openrouter:google/gemini-3.1-flash-image`). Protocol و گزینه‌ها از `routing.yaml` اگر همان مسیر آنجا باشد، وگرنه از `providers.yaml` (اولین Protocol تصویری برای قابلیت تصویری، `openai_chat` برای متنی).
+- `--prompt-dir`: پوشه پرامپت جایگزین با همان ساختار `config/prompts` (برای «پرامپت ساده و مقید» P0.3). نسخه پرامپت در نتایج ثبت می‌شود.
+- پیش‌فرض اجرا Fake است (`FAKE_PROVIDER=1`، مثل Worker). اجرای واقعی با `FAKE_PROVIDER=0` و کلیدها از env.
+- `make-sample`: ۲۰ ورودی مصنوعی (تصاویر ساخته‌شده با کد، بدون عکس واقعی) و `manifest.jsonl`، برای امتحان آفلاین ابزار و تست پذیرش. در Git ذخیره نمی‌شود.
+- کد خروج: ۰ اجرای کامل (خطای Provider یا رد QC جزو نتیجه است، نه خطای اجرا)، ۱ خطای manifest یا پیکربندی، ۲ مسیر پژوهشی بدون `--research`.
+
+**۴. خروجی:**
+- `results.csv`: `case_id`، `tags`، `capability`، `route` (`provider:protocol:model`)، `adapter`، `research`، `seed`، `prompt_version`، `router_config_version`، `qc_config_version`، `status` (`OK`، `PROVIDER_ERROR`، `TIMEOUT`، `CONTENT_REFUSED`، `MALFORMED_OUTPUT`، `RATE_LIMITED`، `INPUT_QUALITY_LOW`، `PERSONAL_IMAGES_BLOCKED`، ...)، `run_ms`، `provider_ms`، `cost`، `cost_unit`، `qc_verdict`، `accepted`، برای هر بررسی QC ستون `qc_<check>_verdict` و `qc_<check>_score`، `output`.
+- `report.html`: یک فایل بدون هیچ اسکریپت، فونت یا CSS خارجی (CSS داخل فایل). خلاصه نرخ قبول، هزینه و زمان به تفکیک مسیر و به تفکیک tag (موارد دشوار)، نرخ `CONTENT_REFUSED` هر مسیر جدا برای ورودی‌های دارای عکس شخص (P0.3)، و جدول تصاویر کنار هم (ورودی‌ها و خروجی هر مسیر و Seed) با مسیر نسبی به `images/` در همان پوشه. پوشه خروجی قابل انتقال است و بدون اینترنت باز می‌شود.
+- پوشه‌های `tools/benchmark/golden/`، `runs/` و `samples/` در `.gitignore` (عکس افراد واقعی هرگز در Git نیست، سند 05 بخش ۳). لاگ‌ها فقط شناسه ورودی، مسیر و کد خطا دارند، بدون مسیر فایل یا داده شخصی.
+
+**۵. Adapterهای پژوهشی (`--research`):**
+- مسیرهایی با Provider `research` (مثلاً `research:catvton`). بدون `--research`، اجرا با کد ۲ رد می‌شود.
+- کد آن‌ها فقط در `tools/benchmark/src/benchmark/research/` است. وزن مدل در ریپو نیست و هیچ وابستگی ML (torch و مانند آن) اضافه نمی‌شود: Adapter `catvton` به یک سرور HTTP محلی که پژوهشگر جدا اجرا می‌کند (`BENCH_RESEARCH_CATVTON_URL`) درخواست می‌فرستد. بدون این متغیر، نتیجه `PROVIDER_ERROR` با توضیح «پیکربندی نشده».
+- نتایج پژوهشی در CSV با `research=true` و در گزارش با برچسب «پژوهشی، غیرتجاری، ممنوع در تولید».
+
+**۶. تست‌ها (اول نوشته می‌شوند):**
+- پذیرش: `make-sample --count 20` و بعد `run --routes all --seeds 1` با Fake: ۲۰ ورودی بدون خطای اجرا، CSV با همه ستون‌ها، `report.html` بدون هیچ ارجاع `http://` یا `https://` یا `//` در `src`، `href` و `url()`، همه تصاویر ارجاع‌شده در پوشه موجود.
+- Manifest: خط خراب، مسیر فایل ناموجود، ترتیب نقش اشتباه ← خطا با شماره خط.
+- مسیرها: `all`، فهرست صریح، مسیر ناشناخته، مسیر پژوهشی بدون `--research` (کد ۲).
+- همان کد: Runner از `ai_worker.router.Router`، `ai_worker.qc.QualityControl`، `ai_worker.prompts.Prompts` و `ai_worker.ai.request` استفاده می‌کند (تست با Monkeypatch روی همان اشیاء). تستی که ثابت می‌کند `apps/ai-worker/src` هیچ ارجاعی به `research` یا CatVTON ندارد.
+- کلید قطع: ورودی دارای عکس شخص و Provider با `allows_personal_images=false` ← `PERSONAL_IMAGES_BLOCKED` بدون فراخوانی (تست ai-worker برای `run_route` و تست بنچمارک).
+- Adapter واقعی: یک اجرا با `FAKE_PROVIDER=0` و respx روی OpenRouter (Seed و هزینه گزارش‌شده در CSV). هیچ تستی به اینترنت وصل نمی‌شود.
+- Seed: Seedهای مختلف در Fake خروجی متفاوت، Seed یکسان خروجی یکسان.
+- خطاها: Timeout، امتناع، 5xx و خروجی خراب در Fake ← ردیف با همان `status`، اجرا ادامه پیدا می‌کند.
+
+**۷. CI:** گام `pip-audit` برای `tools/benchmark` مثل `models-sync`. turbo از `package.json` آن `lint` و `test` را اجرا می‌کند.
+
+**خارج از این Milestone:** حالت «دو گذر» (P0.3)، ثبت `EvalRun` در دیتابیس (M1.13)، رابط ارزیابی انسانی `/admin/review` (P0.4 و M1.11)، اجرای واقعی و انتخاب مسیر (P0.3).
+
+## P0.1 — گزارش
+
+وضعیت: **DONE** (2026-12-05). ابزار فقط با `FAKE_PROVIDER=1` و respx اجرا و تست شده است و هیچ فراخوانی واقعی انجام نشده. اجرای واقعی روی مجموعه طلایی کار P0.3 است و به P0.2 (مجموعه طلایی) و کلیدهای OpenRouter و APInex نیاز دارد. Milestone بعدی طبق ADR 0014: M1.6.
+
+### معیارهای پذیرش
+
+- [x] **اجرای کامل روی ۲۰ نمونه بدون خطا:** `tools/benchmark/tests/test_acceptance.py`. `make-sample` بیست ورودی مصنوعی می‌سازد (تصویر با کد، بدون عکس واقعی). `run --routes all --seeds 1` با کد ۰ تمام می‌شود: ۲۰ × تعداد مسیرها ردیف، همه با `status=OK`، و همه فایل‌های خروجی موجود.
+- [x] **گزارش قابل باز شدن آفلاین:** همان تست. `report.html` نه `<script>` دارد نه `<link>`، و هیچ `http(s)://`، `//` یا `@import` در آن نیست. همه `src`ها مسیر نسبی به فایل‌های موجود در پوشه اجرا هستند. با Chromium بدون شبکه هم باز شد و درست نمایش داده شد.
+- [x] **خروجی `results.csv`:** ورودی (`case_id`، `input_sha256`، `tags`)، Adapter، مسیر، Seed، زمان (`run_ms`، `provider_ms`)، هزینه (`cost`، `cost_unit`)، حکم و امتیاز هر بررسی QC، `qc_verdict`، `accepted`، نسخه پرامپت، Router و QC، و مسیر خروجی.
+- [x] **Adapterهای پژوهشی فقط با `--research` و هرگز در ai-worker:** بدون فلگ کد خروج ۲ (`test_exit_codes`). `test_isolation.py` ثابت می‌کند کد و پیکربندی ai-worker هیچ ارجاعی به CatVTON یا research ندارد و ai-worker به بنچمارک وابسته نیست.
+- [x] **همان کد، نه کپی (ADR 0014):** `test_uses_the_worker_code` نشان می‌دهد Runner همان `build_request_for` و `Router.run_route` ai-worker را صدا می‌زند.
+- [x] **همه بررسی‌ها سبز:**
+  - `pnpm lint && pnpm typecheck && pnpm test` و `pnpm format:check`.
+  - pytest: ۲۳۳ تست Worker، ۳۹ تست بنچمارک و ۱۲ تست `models-sync`.
+  - Unit: ۱۱۵ تست API و ۱۷۴ تست contracts.
+  - Integration: ۸۳ تست و بحرانی: ۷۲ تست، هر دو با Worker بازنویسی‌شده.
+  - `pip-audit` برای `tools/benchmark`: بدون آسیب‌پذیری.
+  - E2E اجرا نشد، چون UI تغییر نکرده است.
+- spec-reviewer دور اول هیچ مورد WRONG یا MISSING نداشت و سه مورد PARTIAL گزارش کرد. هر سه رفع شد: Adapter پژوهشی فقط به سرور محلی وصل می‌شود (Q112)، ستون `input_sha256` اضافه شد، و تست خلاصه گزارش و خطاهای 5xx و خروجی خراب اضافه شد. دور دوم تمیز بود.
+
+### چه ساخته شد
+
+- **`tools/benchmark`** (پروژه uv با وابستگی مسیری به `stylist-ai-worker`، بدون وابستگی مستقیم جدید):
+  - `manifest.py`: Schema هر خط `manifest.jsonl`، مسیرهای نسبی که نباید از پوشه manifest بیرون بروند، ترتیب ثابت نقش‌ها، شناسه یکتا، و خطا با شماره خط.
+  - `routes.py`: `--routes all` یا `provider:model`. گزینه‌های مسیر از `routing.yaml` و در غیر این صورت Protocol از `providers.yaml`. مسیر `research:<name>` فقط با `--research`.
+  - `runner.py`: پیش‌پردازش، درخواست، `Router.run_route` و QC از ai-worker. خروجی با `normalise` ذخیره می‌شود و منشأ C2PA حفظ می‌شود. هر خطا یا `INPUT_QUALITY_LOW` یک ردیف است و اجرا ادامه پیدا می‌کند.
+  - `report.py` و `report.html.j2`: CSV و HTML فارسی RTL. خلاصه به تفکیک مسیر (قبول، مرزی، رد QC، خطاها، نرخ امتناع روی عکس شخص، زمان و هزینه)، نرخ قبول به تفکیک برچسب، تصاویر کنار هم و جزئیات QC.
+  - `research/`: کلاینت HTTP برای سرور محلی پژوهشگر (`BENCH_RESEARCH_CATVTON_URL`)، با برچسب «پژوهشی، غیرتجاری، ممنوع در تولید».
+  - `sample.py`: `make-sample` برای امتحان آفلاین ابزار.
+  - `.gitignore` برای `golden/`، `runs/` و `samples/`، و گام `pip-audit` در CI.
+- **ai-worker:**
+  - `ai/request.py`: ساخت درخواست و ورودی QC، منتقل‌شده از `handle_ai_job`. رفتار Worker تغییر نکرده است.
+  - `Router.run_route(..., personal_images=...)` کلید قطع را رعایت می‌کند (Q111).
+  - فیلد اختیاری `seed` در `GenerationRequest` (Q109).
+  - `Prompts(prompts_dir=...)` برای `--prompt-dir`.
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر)
+
+- Q107 تا Q112 در «Open questions».
+- **ترتیب بررسی در Worker:** ai-worker حالا اول همه تصاویر را از Storage می‌خواند و بعد پیش‌پردازش می‌کند. اگر یک تصویر بی‌کیفیت باشد و تصویر دیگری گم شده باشد، کد خطا `JOB_INPUT_INVALID` است، نه `INPUT_QUALITY_LOW`. در هر دو حالت هیچ فراخوانی انجام نمی‌شود.
+- **ورودی دارای عکس شخص:** هر ورودی با نقش `PERSON` در بنچمارک «عکس شخصی» حساب می‌شود و کلید قطع روی آن اعمال می‌شود. این از قاعده Worker (فقط `CONSUMER_TRYON`، Q94) سخت‌گیرانه‌تر است.
+
+### برای Milestone بعدی
+
+- **P0.3:** اجرای واقعی با `FAKE_PROVIDER=0`، کلیدها در env و `--seeds 3`. پرامپت ساده و مقید با `--prompt-dir`. حالت «دو گذر» هنوز ساخته نشده و در P0.3 اضافه می‌شود.
+- **M1.6:** طبق ADR 0014، Milestone بعدی.
+- **مشکل Build وب در sitemap** (یادداشت M1.5) در commit `382a782` رفع شد.
+
+### چک‌لیست بازبینی انسانی (برای مالک)
+
+- [ ] `uv run benchmark make-sample --out samples/synthetic` و بعد `uv run benchmark run --manifest samples/synthetic/manifest.jsonl --routes all --seeds 2 --out runs/try` را در `tools/benchmark` اجرا کردم و `runs/try/report.html` را بدون اینترنت باز کردم.
+- [ ] ستون‌های `results.csv` برای تحلیل P0.3 و P0.4 کافی است.
+- [ ] تصمیم‌های Q107 تا Q112 را بررسی کردم، به‌خصوص «قبول = فقط PASS» (Q108) و Adapter پژوهشی فقط به سرور محلی (Q112).
+- [ ] قبل از P0.3: مجموعه طلایی (P0.2) با رضایت‌نامه‌ها در `tools/benchmark/golden/` (خارج از Git)، و کلیدهای OpenRouter و APInex.
+
 ## Decisions
 
 تصمیم‌های مالک محصول روی Open questions. شماره‌ها همان شماره‌های Open questions است. ثبت: 2026-12-04.
@@ -1156,6 +1266,12 @@
 | Q104 | حکم FAIL در بررسی نرم | `docs/03-ai-pipeline.md` بخش ۴ | جدول تصمیم برای FAIL در بررسی نرم ساکت است. | مثل BORDERLINE: استودیو `NEEDS_REVIEW`، پرو `SUCCEEDED` با برچسب [PROVISIONAL]. | M1.5 |
 | Q105 | سیاست Fallback فراتر از سند 03 | `docs/03-ai-pipeline.md` بخش ۱.۲ | سند `MALFORMED_OUTPUT` و تلاش دوباره روی همان مسیر برای 429 را ندارد. | `MALFORMED_OUTPUT` در `fallback_policy.on`؛ 429 با `Retry-After` حداکثر ۵ ثانیه یک بار روی همان مسیر، وگرنه Fallback [PROVISIONAL، `routing.yaml`]. | M1.5 |
 | Q106 | `models-sync` برای مدل ناشناخته | Q99 | مدلی از `routing.yaml` که هیچ‌وقت در فهرست Provider دیده نشده. | مثل `REMOVED`: `WARN` و کد خروج ۲ (شناسه اشتباه هم باید دیده شود). | M1.5 |
+| Q107 | مسیر خروجی بنچمارک و محل مجموعه طلایی | `docs/05-testing-quality.md` بخش ۳ | `golden/` خارج از Git است ولی محل نتایج اجرا مشخص نیست. | `tools/benchmark/golden/` و `runs/` و `samples/` در `.gitignore`؛ پوشه خروجی با `--out`. | P0.1 |
+| Q108 | تعریف «قبول» در `results.csv` | `docs/phases/phase-0-validation.md` (P0.1) | QC سه حکم دارد (PASS، BORDERLINE، FAIL). | `accepted=true` فقط برای حکم PASS. BORDERLINE جدا شمرده می‌شود (در استودیو `NEEDS_REVIEW`). نرخ قبول نهایی دروازه فاز ۰ با ارزیابی انسانی P0.4 است. | P0.1، P0.4 |
+| Q109 | Seed | `docs/05-testing-quality.md` بخش ۴ (`--seeds 3`) | `GenerationRequest` فیلد Seed ندارد و همه مدل‌ها Seed را رعایت نمی‌کنند. | فیلد اختیاری `seed` در `GenerationRequest`؛ Adapterهای OpenRouter آن را می‌فرستند. Worker آن را پر نمی‌کند (رفتار تولید ثابت). در بنچمارک Seed فقط برچسب تکرار است اگر مدل آن را نادیده بگیرد. | P0.1 |
+| Q110 | Adapterهای پژوهشی بدون وزن در ریپو | `docs/03-ai-pipeline.md` بخش ۵، فایل فاز P0.1 | اجرای CatVTON به torch و وزن غیرتجاری نیاز دارد. | Adapter فقط کلاینت HTTP برای سرور محلی پژوهشگر (`BENCH_RESEARCH_CATVTON_URL`)؛ هیچ وزن یا وابستگی ML در ریپو. | P0.1 |
+| Q111 | کلید قطع در `run_route` | ADR 0011، قاعده ۱ CLAUDE.md | `run_route` (برای بنچمارک) کلید `allows_personal_images` را بررسی نمی‌کرد. | `run_route` هم آن را رعایت می‌کند؛ مسیر مسدود ← `PERSONAL_IMAGES_BLOCKED` بدون فراخوانی. | P0.1 |
+| Q112 | مقصد عکس افراد در Adapter پژوهشی | `docs/03-ai-pipeline.md` بخش ۵، Q110 | Adapter پژوهشی از Router نمی‌گذرد و کلید `allows_personal_images` برای آن معنا ندارد، ولی عکس افراد واقعی مجموعه طلایی را می‌فرستد. | فقط آدرس Loopback (`localhost`، `127.0.0.1`، `::1`) پذیرفته می‌شود. آدرس دیگر ← `PROVIDER_ERROR` بدون ارسال. عکس از دستگاه پژوهشگر بیرون نمی‌رود. | P0.1 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

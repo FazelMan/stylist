@@ -20,8 +20,11 @@ def model_family(model: str) -> str:
 
 
 class Prompts:
-    def __init__(self, config_dir: Path = DEFAULT_CONFIG_DIR) -> None:
-        self._dir = config_dir / "prompts"
+    def __init__(
+        self, config_dir: Path = DEFAULT_CONFIG_DIR, prompts_dir: Path | None = None
+    ) -> None:
+        # prompts_dir: another folder shaped like config/prompts (tools/benchmark --prompt-dir).
+        self._dir = prompts_dir or config_dir / "prompts"
         # Plain-text prompts for model APIs, never HTML: autoescape would corrupt them.
         self._env = jinja2.Environment(
             loader=jinja2.FileSystemLoader(self._dir),

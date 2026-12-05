@@ -91,6 +91,8 @@ class OpenAIChatAdapter(HttpAdapter):
             }
         if req.user_ref:
             body["user"] = req.user_ref
+        if req.seed is not None:
+            body["seed"] = req.seed
 
         data, elapsed = self._post("/chat/completions", body, route, self._headers())
         parsed = parse(_ChatResponse, data)

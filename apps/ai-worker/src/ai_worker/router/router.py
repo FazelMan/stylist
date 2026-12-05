@@ -223,8 +223,19 @@ class Router:
             outcome.attempts[-1].fallback_reason = None
         return outcome
 
-    def run_route(self, route: Route, req: RequestFor, evaluate: Evaluate | None = None) -> Attempt:
-        """One route, no fallback, no experiment split (tools/benchmark)."""
+    def run_route(
+        self,
+        route: Route,
+        req: RequestFor,
+        evaluate: Evaluate | None = None,
+        *,
+        personal_images: bool = False,
+    ) -> Attempt:
+        """One route, no fallback, no experiment split (tools/benchmark). The emergency switch
+        applies here too: a blocked route is not called (Decision Q111)."""
+        reason = self._blocked(route, personal_images)
+        if reason == SKIP_PERSONAL_IMAGES:
+            return Attempt(1, route, "none", error=ErrorKind.PROVIDER_ERROR, error_detail=reason)
         return self._attempt(1, route, req, evaluate)
 
 

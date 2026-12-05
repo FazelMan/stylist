@@ -3,6 +3,7 @@ timeout, 5xx, rate limit, content refusal, malformed output and other 4xx, for e
 for both providers of OpenAIChatAdapter. No test reaches the network."""
 
 import base64
+import dataclasses
 import json
 from collections.abc import Callable
 from decimal import Decimal
@@ -426,3 +427,20 @@ def test_no_shop_or_user_identifier_is_sent(case: Case, client: httpx.Client) ->
     for forbidden in ("shopId", "shop_id", "userId", "phone"):
         assert forbidden not in raw
     assert USER_REF in raw
+
+
+# ---------- seed (tools/benchmark, Decision Q109) ----------
+
+
+@pytest.mark.parametrize("index", [0, 1], ids=["images", "chat"])
+def test_seed_is_sent_only_when_set(index: int, client: httpx.Client) -> None:
+    case = CASES[index]
+    seeded = dataclasses.replace(case.req, seed=42)
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        case.make(client).run(seeded, case.route)
+        with_seed, _ = _sent(mock)
+        case.make(client).run(case.req, case.route)
+        without, _ = _sent(mock)
+    assert with_seed["seed"] == 42
+    assert "seed" not in without

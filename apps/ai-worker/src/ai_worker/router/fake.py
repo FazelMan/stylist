@@ -2,7 +2,7 @@
 
 Behaviour per route comes from a script (Decision Q93): a mapping "provider:model" (or "*") to
 one of ok, timeout, 5xx, rate_limited, refused, malformed, slow:<ms>. Default: ok. The output
-image is deterministic: the garment reference centred on a 1024x1536 canvas."""
+image is deterministic: the garment reference centred on a 1024x1536 canvas (per seed)."""
 
 import io
 import json
@@ -42,7 +42,9 @@ def _garment_crop(image: Image.Image) -> Image.Image:
 def fake_image(req: GenerationRequest) -> bytes:
     """A stand-in for a dressed photo: the garment (else the first reference) cut from its
     background and stretched over the torso area of a grey 2:3 canvas, as PNG."""
-    canvas = Image.new("RGB", CANVAS, _BACKGROUND)
+    # A seed (tools/benchmark) shifts the background a little, so repeats differ like real ones.
+    shift = 0 if req.seed is None else 1 + req.seed % 23
+    canvas = Image.new("RGB", CANVAS, tuple(c - shift for c in _BACKGROUND))
     ref = next(
         (r for r in req.images if r.role == "GARMENT"), req.images[0] if req.images else None
     )

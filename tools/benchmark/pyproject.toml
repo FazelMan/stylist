@@ -1,0 +1,46 @@
+[project]
+name = "stylist-benchmark"
+version = "0.0.0"
+description = "Phase 0 benchmark (docs/05 §4): runs the ai-worker Router and QC over manifest.jsonl."
+requires-python = ">=3.12,<3.13"
+# The same Router, adapters, prompts, preprocessing and QC as the worker (ADR 0014). Jinja2,
+# Pillow, httpx and Pydantic come pinned through it.
+dependencies = ["stylist-ai-worker"]
+
+[project.scripts]
+benchmark = "benchmark.__main__:entry"
+
+[tool.uv.sources]
+stylist-ai-worker = { path = "../../apps/ai-worker", editable = true }
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0",
+  "respx==0.23.1",
+  "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/benchmark"]
+
+[tool.uv]
+required-version = ">=0.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]

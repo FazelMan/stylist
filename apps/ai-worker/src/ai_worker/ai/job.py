@@ -4,36 +4,29 @@ GenerationTrace per attempt + final status, in one fenced transaction (docs/01 �
 The worker writes only `jobs` and `generation_traces` (Decision Q20). The API listener of
 `jobs_done` creates the Media rows from `job.qc.outputs`."""
 
-import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
 from ai_worker import metrics
+from ai_worker.ai.request import AiJobInput, build_request_for, prepare_refs, qc_input
 from ai_worker.log import log
 from ai_worker.output import normalise
-from ai_worker.preprocess import (
-    InputQualityLow,
-    PreparedImage,
-    prepare_garment_image,
-    prepare_person_image,
-)
+from ai_worker.preprocess import InputQualityLow
 from ai_worker.prompts import Prompts
-from ai_worker.qc import Evaluation, QcInput, QualityControl
+from ai_worker.qc import Evaluation, QualityControl
 from ai_worker.queue import Job
 from ai_worker.router import (
     Attempt,
     ErrorKind,
-    GenerationRequest,
-    RefImage,
-    Route,
     Router,
     RouterOutcome,
     job_key_hash,
 )
+from ai_worker.router.types import RefRole
 from ai_worker.storage import Storage
 
 # docs/02 JobType → docs/03 capability.
@@ -47,37 +40,6 @@ CAPABILITIES = {
 }
 # The shopper's own photo goes out only with this type (Decision Q94).
 PERSONAL_IMAGE_TYPES = frozenset({"CONSUMER_TRYON"})
-ROLE_WORDS = {
-    "PERSON": "person",
-    "PERSONA": "model",
-    "GARMENT": "garment",
-    "DETAIL": "garment detail close-up",
-}
-
-
-class _Ref(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
-    media_id: str = Field(alias="mediaId", min_length=1, max_length=64)
-    role: Literal["PERSON", "PERSONA", "GARMENT", "DETAIL"]
-
-
-class _Structured(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
-    category: str
-    length_class: str | None = Field(default=None, alias="lengthClass")
-    fit: str | None = None
-    leg_shape: str | None = Field(default=None, alias="legShape")
-    length_cm: float | None = Field(default=None, alias="lengthCm")
-    model_height_cm: int | None = Field(default=None, alias="modelHeightCm")
-
-
-class AiJobInput(BaseModel):
-    """Same shape as aiJobInputSchema in @stylist/contracts."""
-
-    model_config = ConfigDict(extra="forbid")
-    refs: list[_Ref] = Field(min_length=1, max_length=6)
-    structured: _Structured
-    details: str | None = Field(default=None, max_length=500)
 
 
 @dataclass(frozen=True)
@@ -167,54 +129,32 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
         return _fail(job, deps, "JOB_INPUT_INVALID", {})
 
     rows = deps.repo.load_refs(job.shop_id, [r.media_id for r in spec.refs])
-    prepared: list[tuple[_Ref, PreparedImage, str]] = []
+    raws: list[tuple[RefRole, bytes]] = []
+    for ref in spec.refs:
+        row = rows.get(ref.media_id)
+        raw = deps.storage.get(row.storage_key) if row else None
+        if raw is None:
+            return _fail(job, deps, "JOB_INPUT_INVALID", {"input": {"missing": ref.media_id}})
+        raws.append((ref.role, raw))
     try:
-        for ref in spec.refs:
-            row = rows.get(ref.media_id)
-            raw = deps.storage.get(row.storage_key) if row else None
-            if raw is None:
-                return _fail(job, deps, "JOB_INPUT_INVALID", {"input": {"missing": ref.media_id}})
-            prepare = (
-                prepare_person_image if ref.role in ("PERSON", "PERSONA") else prepare_garment_image
-            )
-            image = prepare(raw, deps.qc.config.input)
-            prepared.append((ref, image, hashlib.sha256(raw).hexdigest()))
+        prepared = prepare_refs(raws, deps.qc.config.input)
     except InputQualityLow as low:
         # No provider call, no credit (docs/03 §2).
         return _fail(job, deps, low.code, {"input": {"reason": low.reason}})
 
     router = deps.router_for()
     mode: Literal["studio", "tryon"] = "tryon" if job.type in PERSONAL_IMAGE_TYPES else "studio"
-    garment = next((p.image for r, p, _ in prepared if r.role == "GARMENT"), None)
-    person = next((p.image for r, p, _ in prepared if r.role in ("PERSON", "PERSONA")), None)
     structured = spec.structured.model_dump(by_alias=True)
-    qc_in = QcInput(
-        garment=garment,
-        person=person if mode == "tryon" else None,
-        structured=structured,
-        mode=mode,
-    )
-    images = tuple(RefImage(p.data, p.mime, r.role) for r, p, _ in prepared)
-    roles = [ROLE_WORDS[r.role] for r, _, _ in prepared]
+    qc_in = qc_input(prepared, spec.structured, mode)
     prompt_versions: dict[str, str] = {}
-
-    def request_for(route: Route) -> GenerationRequest:
-        text, version = deps.prompts.render(
-            capability,
-            route.model,
-            {
-                "roles": roles,
-                "category": spec.structured.category,
-                "length_class": spec.structured.length_class,
-                "fit": spec.structured.fit,
-                "leg_shape": spec.structured.leg_shape,
-                "length_cm": spec.structured.length_cm,
-                "model_height_cm": spec.structured.model_height_cm,
-                "details": spec.details,
-            },
-        )
-        prompt_versions[route.key] = version
-        return GenerationRequest(prompt=text, images=images, user_ref=job_key_hash(job.id))
+    request_for = build_request_for(
+        capability,
+        deps.prompts,
+        prepared,
+        spec,
+        user_ref=job_key_hash(job.id),
+        versions=prompt_versions,
+    )
 
     outcome = router.run(
         capability,
@@ -278,7 +218,7 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
         "routerConfigVersion": outcome.config_version,
         "promptVersion": prompt_versions.get(final.route.key) if final else None,
         "qcConfigVersion": deps.qc.version,
-        "input": {"warnings": sorted({w for _, p, _ in prepared for w in p.warnings})},
+        "input": {"warnings": sorted({w for r in prepared for w in r.prepared.warnings})},
         "checks": final_ev.as_json() if final_ev else [],
         "label": final_ev.decision.label if final_ev and outcome.succeeded else None,
         "attempts": [
@@ -301,7 +241,7 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
         "routerConfigVersion": outcome.config_version,
         "qcConfigVersion": deps.qc.version,
         "workerVersion": deps.worker_version,
-        "inputHashes": [h for _, _, h in prepared],
+        "inputHashes": [r.sha256 for r in prepared],
         "structuredInput": {
             "capability": capability,
             "structured": structured,
