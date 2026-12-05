@@ -9,11 +9,11 @@ import type { Env } from './config/env';
 
 /**
  * Behind nginx and the Next.js /v1 rewrite, TRUST_PROXY_HOPS=0 makes every request share one IP,
- * turning the per-IP OTP limit into a platform-wide limit.
+ * turning the per-IP OTP and order-intent limits into platform-wide limits.
  */
 export function proxyWarning(env: Env): string | null {
   return env.NODE_ENV === 'production' && env.TRUST_PROXY_HOPS === 0
-    ? 'TRUST_PROXY_HOPS=0 in production: OTP per-IP limits will see the proxy address'
+    ? 'TRUST_PROXY_HOPS=0 in production: OTP and order-intent per-IP limits will see the proxy address'
     : null;
 }
 

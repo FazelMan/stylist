@@ -27,6 +27,9 @@ export const envSchema = z
     OTP_SEND_WINDOW_PHONE_SECONDS: positiveInt.default(600),
     OTP_SEND_LIMIT_PER_IP: positiveInt.default(20),
     OTP_SEND_WINDOW_IP_SECONDS: positiveInt.default(3600),
+    /** Order-button clicks per IP per window (M1.4; the IP itself is never stored). */
+    ORDER_INTENT_LIMIT_PER_IP: positiveInt.default(30),
+    ORDER_INTENT_WINDOW_SECONDS: positiveInt.default(60),
     /** "memory" keeps files in the process (tests only); refused in production. */
     STORAGE_DRIVER: z.enum(['s3', 'memory']).default('s3'),
     S3_ENDPOINT: z.url().default('http://localhost:9000'),

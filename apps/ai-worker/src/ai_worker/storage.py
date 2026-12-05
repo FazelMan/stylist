@@ -13,11 +13,17 @@ class Storage(Protocol):
     def get(self, key: str) -> bytes | None: ...
     def put(self, key: str, data: bytes, content_type: str) -> None: ...
     def delete(self, keys: list[str]) -> None: ...
+    def put_public(self, key: str, data: bytes, content_type: str) -> None:
+        """Writes to public-media (published product images only, docs/04 §3)."""
+        ...
+
+    def delete_public(self, keys: list[str]) -> None: ...
 
 
 class S3Storage:
     def __init__(self, settings: Settings) -> None:
         self._bucket = settings.s3_bucket_private
+        self._public_bucket = settings.s3_bucket_public
         self._s3 = boto3.client(
             "s3",
             endpoint_url=settings.s3_endpoint,
@@ -38,6 +44,22 @@ class S3Storage:
 
     def put(self, key: str, data: bytes, content_type: str) -> None:
         self._s3.put_object(Bucket=self._bucket, Key=key, Body=data, ContentType=content_type)
+
+    def put_public(self, key: str, data: bytes, content_type: str) -> None:
+        self._s3.put_object(
+            Bucket=self._public_bucket,
+            Key=key,
+            Body=data,
+            ContentType=content_type,
+            CacheControl="public, max-age=31536000, immutable",
+        )
+
+    def delete_public(self, keys: list[str]) -> None:
+        if keys:
+            self._s3.delete_objects(
+                Bucket=self._public_bucket,
+                Delete={"Objects": [{"Key": k} for k in keys], "Quiet": True},
+            )
 
     def delete(self, keys: list[str]) -> None:
         if keys:

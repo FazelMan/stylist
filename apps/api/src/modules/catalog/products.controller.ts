@@ -20,6 +20,7 @@ import {
   type CsvImportResult,
   type ProductView,
   type ResponseOf,
+  type SocialKit,
   catalogEndpoints,
   productListQuery,
 } from '@stylist/contracts';
@@ -28,6 +29,7 @@ import { DomainError } from '../../common/domain-error';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { IdempotencyService } from '../../infra/idempotency.service';
 import { CurrentShop, type ShopAccess, ShopRole } from '../shops';
+import { CatalogMediaService } from './catalog-media.service';
 import { CsvImportService } from './csv-import.service';
 import { ProductsService } from './products.service';
 
@@ -41,6 +43,7 @@ export class ProductsController {
   constructor(
     @Inject(ProductsService) private readonly products: ProductsService,
     @Inject(CsvImportService) private readonly csv: CsvImportService,
+    @Inject(CatalogMediaService) private readonly media: CatalogMediaService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -75,6 +78,15 @@ export class ProductsController {
   ): Promise<CsvImportResult> {
     if (!file) throw new DomainError('CSV_INVALID');
     return this.csv.import(access.shopId, file.buffer);
+  }
+
+  @Get(':productId/social-kit')
+  @ShopRole('VIEWER')
+  socialKit(
+    @CurrentShop() access: ShopAccess,
+    @Param('productId') productId: string,
+  ): Promise<SocialKit> {
+    return this.media.socialKit(access.shopId, productId);
   }
 
   @Get(':productId')

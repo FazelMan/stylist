@@ -17,6 +17,8 @@ const apiEnv = {
   // E2E checks the login flow, not limits (those have integration tests); repeated local runs from
   // one IP must not hit the hourly per-IP limit.
   OTP_SEND_LIMIT_PER_IP: '100000',
+  // Every browser click reaches the API through the Next proxy, from one address.
+  ORDER_INTENT_LIMIT_PER_IP: '100000',
   // Product images go browser → signed PUT → MinIO → ai-worker, so E2E needs real S3 storage
   // (MinIO in docker compose locally, a service container in CI).
   STORAGE_DRIVER: 's3',
@@ -80,7 +82,12 @@ export default defineConfig({
       command: 'pnpm exec next build && pnpm exec next start --port 3100',
       url: 'http://localhost:3100/login',
       // Playwright merges this over process.env; NODE_ENV=development (.env.example) breaks next build.
-      env: { NODE_ENV: 'production', API_INTERNAL_URL: 'http://localhost:4100' },
+      env: {
+        NODE_ENV: 'production',
+        API_INTERNAL_URL: 'http://localhost:4100',
+        // Canonical URLs, Open Graph and the sitemap (Decision Q82).
+        PUBLIC_SITE_URL: 'http://localhost:3100',
+      },
       reuseExistingServer: false,
       timeout: 180_000,
     },

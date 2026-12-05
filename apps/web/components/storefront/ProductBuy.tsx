@@ -1,0 +1,324 @@
+'use client';
+import {
+  type PublicChannel,
+  type PublicProduct,
+  buildOrderText,
+  channelLink,
+  storefrontEndpoints,
+  supportsPrefilledText,
+} from '@stylist/contracts';
+import { t } from '@stylist/i18n';
+import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
+import { useMemo, useState } from 'react';
+
+/** Records the click (task 2). keepalive: the request survives the page opening the messenger. */
+function recordIntent(body: {
+  shopSlug: string;
+  productId: string;
+  variantId: string | null;
+  channel: PublicChannel['type'];
+}): void {
+  const payload = storefrontEndpoints.orderIntent.request.parse(body);
+  void fetch(storefrontEndpoints.orderIntent.path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Gallery (changes with the chosen color), color and size choice, price and the order buttons for
+ * every active channel (tasks 1 and 2). WhatsApp opens with the order text; the other messengers
+ * get the text copied and a sheet that opens the chat (T3).
+ */
+export function ProductBuy({
+  slug,
+  product,
+  channels,
+  url,
+}: {
+  slug: string;
+  product: PublicProduct;
+  channels: PublicChannel[];
+  url: string;
+}) {
+  const toast = useToast();
+  const firstColor =
+    product.variants.find((v) => v.available)?.colorName ?? product.colors[0] ?? null;
+  const [color, setColor] = useState<string | null>(firstColor);
+  const [size, setSize] = useState<string | null>(
+    product.sizes.length === 1 ? (product.sizes[0] ?? null) : null,
+  );
+  const [shown, setShown] = useState(0);
+  const [sheet, setSheet] = useState<{ channel: PublicChannel; copied: boolean } | null>(null);
+
+  const images = useMemo(() => {
+    const own = product.images.filter((i) => i.colorName === color);
+    const shared = product.images.filter((i) => i.colorName === null);
+    const list = [...own, ...shared];
+    return list.length > 0 ? list : product.images;
+  }, [product.images, color]);
+  const main = images[Math.min(shown, images.length - 1)];
+
+  const variant = product.variants.find((v) => v.colorName === color && v.size === size) ?? null;
+  const sizeAvailable = (s: string) =>
+    product.variants.some((v) => v.colorName === color && v.size === s && v.available);
+  const price = variant
+    ? formatToman(BigInt(variant.priceRial))
+    : product.minPriceRial === product.maxPriceRial
+      ? formatToman(BigInt(product.minPriceRial))
+      : t('storefront.priceFrom', { price: formatToman(BigInt(product.minPriceRial)) });
+  const orderText = buildOrderText({ title: product.title, color, size, productUrl: url });
+  const label = (c: PublicChannel) =>
+    c.type === 'PHONE'
+      ? t('storefront.orderPhone')
+      : t('storefront.order', { messenger: t(`channels.types.${c.type}`) });
+
+  async function order(c: PublicChannel) {
+    recordIntent({
+      shopSlug: slug,
+      productId: product.id,
+      variantId: variant?.id ?? null,
+      channel: c.type,
+    });
+    setSheet({ channel: c, copied: await copy(orderText) });
+  }
+
+  async function share() {
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: product.title, url });
+        return;
+      } catch {
+        // cancelled or unavailable: fall back to copying
+      }
+    }
+    if (await copy(url)) toast.show(t('storefront.linkCopied'), 'success');
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section aria-label={t('storefront.gallery')} className="flex flex-col gap-2">
+        <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-gray-100">
+          {main ? (
+            // eslint-disable-next-line @next/next/no-img-element -- WebP srcset from public-media
+            <img
+              key={main.id}
+              src={main.w1200}
+              srcSet={`${main.w400} 400w, ${main.w1200} 1200w`}
+              sizes="(min-width: 768px) 50vw, 100vw"
+              alt={t('storefront.imageAlt', { title: product.title, n: toFaDigits(shown + 1) })}
+              width={main.width}
+              height={main.height}
+              fetchPriority="high"
+              className="size-full object-cover"
+              data-testid="gallery-main"
+            />
+          ) : null}
+          {main && product.showAiBadge && main.aiGenerated ? (
+            <span
+              className="absolute bottom-2 start-2 rounded-full bg-black/70 px-2.5 py-1 text-xs text-white"
+              data-testid="ai-badge"
+            >
+              {t('storefront.aiBadge')}
+            </span>
+          ) : null}
+        </div>
+        {images.length > 1 ? (
+          <ul className="flex gap-2 overflow-x-auto" data-testid="gallery-thumbs">
+            {images.map((img, i) => (
+              <li key={img.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShown(i);
+                  }}
+                  aria-label={t('storefront.imageAlt', {
+                    title: product.title,
+                    n: toFaDigits(i + 1),
+                  })}
+                  aria-current={i === shown ? 'true' : undefined}
+                  className={cn(
+                    'block size-16 overflow-hidden rounded-lg border-2',
+                    i === shown ? 'border-gray-900' : 'border-transparent',
+                  )}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- thumbnail from public-media */}
+                  <img
+                    src={img.w400}
+                    alt=""
+                    width={64}
+                    height={64}
+                    loading="lazy"
+                    className="size-full object-cover"
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <div className="flex flex-col gap-1">
+        <h1 className="text-xl font-bold" data-testid="product-title">
+          {product.title}
+        </h1>
+        <p className="text-lg font-bold" data-testid="product-price">
+          {price}
+        </p>
+      </div>
+
+      {product.colors.length > 0 ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium">{t('storefront.chooseColor')}</legend>
+          <div className="flex flex-wrap gap-2">
+            {product.colors.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={c === color}
+                onClick={() => {
+                  setColor(c);
+                  setShown(0);
+                }}
+                className={cn(
+                  'min-h-11 rounded-lg border px-3 text-sm',
+                  c === color
+                    ? 'border-gray-900 bg-gray-900 text-white'
+                    : 'border-gray-300 bg-white',
+                )}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">{t('storefront.chooseSize')}</legend>
+        <div className="flex flex-wrap gap-2">
+          {product.sizes.map((s) => {
+            const ok = sizeAvailable(s);
+            return (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={s === size}
+                disabled={!ok}
+                onClick={() => {
+                  setSize(s);
+                }}
+                aria-label={
+                  ok ? toFaDigits(s) : `${toFaDigits(s)} (${t('storefront.unavailable')})`
+                }
+                className={cn(
+                  'min-h-11 min-w-11 rounded-lg border px-3 text-sm',
+                  s === size
+                    ? 'border-gray-900 bg-gray-900 text-white'
+                    : 'border-gray-300 bg-white',
+                  !ok && 'cursor-not-allowed text-gray-500 line-through',
+                )}
+              >
+                {toFaDigits(s)}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <section aria-label={t('storefront.orderTitle')} className="flex flex-col gap-2">
+        {channels.length === 0 ? (
+          <p className="text-sm text-gray-600">{t('storefront.noChannels')}</p>
+        ) : (
+          channels.map((c) =>
+            supportsPrefilledText(c.type) || c.type === 'PHONE' ? (
+              <a
+                key={`${c.type}:${c.value}`}
+                href={channelLink(c.type, c.value, orderText)}
+                rel="noopener"
+                target={c.type === 'PHONE' ? undefined : '_blank'}
+                onClick={() => {
+                  recordIntent({
+                    shopSlug: slug,
+                    productId: product.id,
+                    variantId: variant?.id ?? null,
+                    channel: c.type,
+                  });
+                }}
+                className="inline-flex h-12 items-center justify-center rounded-lg bg-gray-900 px-4 text-sm font-medium text-white hover:bg-gray-800"
+                data-testid={`order-${c.type}`}
+              >
+                {label(c)}
+              </a>
+            ) : (
+              <Button
+                key={`${c.type}:${c.value}`}
+                variant="secondary"
+                className="h-12"
+                onClick={() => void order(c)}
+                data-testid={`order-${c.type}`}
+              >
+                {label(c)}
+              </Button>
+            ),
+          )
+        )}
+        <Button variant="ghost" onClick={() => void share()} data-testid="share">
+          {t('storefront.share')}
+        </Button>
+      </section>
+
+      <Modal
+        open={sheet !== null}
+        title={sheet?.copied ? t('storefront.copiedTitle') : t('storefront.orderTitle')}
+        closeLabel={t('storefront.close')}
+        onClose={() => {
+          setSheet(null);
+        }}
+      >
+        {sheet ? (
+          <div className="flex flex-col gap-3" data-testid="order-sheet">
+            <p>
+              {sheet.copied
+                ? t('storefront.copiedBody', {
+                    messenger: t(`channels.types.${sheet.channel.type}`),
+                  })
+                : t('storefront.copyFailed')}
+            </p>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">{t('storefront.orderText')}</span>
+              <textarea
+                readOnly
+                value={orderText}
+                rows={3}
+                className="rounded-lg border border-gray-300 p-2 text-sm"
+                data-testid="order-text"
+              />
+            </label>
+            <a
+              href={sheet.channel.link}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex h-12 items-center justify-center rounded-lg bg-gray-900 px-4 text-sm font-medium text-white"
+            >
+              {t('storefront.openMessenger', {
+                messenger: t(`channels.types.${sheet.channel.type}`),
+              })}
+            </a>
+          </div>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}

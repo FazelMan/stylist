@@ -24,6 +24,7 @@ export function drainWorker(databaseUrl: string, s3Endpoint: string): Promise<st
           S3_ACCESS_KEY: S3_TEST_USER,
           S3_SECRET_KEY: S3_TEST_PASSWORD,
           S3_BUCKET_PRIVATE: 'shop-private',
+          S3_BUCKET_PUBLIC: 'public-media',
         },
         timeout: 120_000,
       },

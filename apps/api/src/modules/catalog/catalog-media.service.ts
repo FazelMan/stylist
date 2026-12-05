@@ -1,5 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { MEDIA_MAX_BYTES, type MediaView, patchMediaBody, uploadUrlBody } from '@stylist/contracts';
+import {
+  MEDIA_MAX_BYTES,
+  type MediaView,
+  type SocialKit,
+  patchMediaBody,
+  uploadUrlBody,
+} from '@stylist/contracts';
 import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
@@ -65,31 +71,60 @@ export class CatalogMediaService {
     mediaId: string,
     input: z.output<typeof patchMediaBody>,
   ): Promise<MediaView> {
-    return this.prisma.forShop(shopId, async (tx) => {
-      const row = await this.mustFind(tx, shopId, mediaId);
-      const productId = input.productId === undefined ? row.productId : input.productId;
-      // Locks the product row: concurrent uploads to one product get distinct, ordered positions.
-      if (input.productId) await this.products.lockForUpdate(tx, shopId, input.productId);
-      // A color must name one of the target product's variants; moving resets an unknown color.
-      let colorName = input.colorName === undefined ? row.colorName : input.colorName;
-      if (colorName !== null) {
-        const colors = productId
-          ? await this.products.colorNames(tx, shopId, productId)
-          : new Set();
-        if (!colors.has(colorName)) {
-          if (input.colorName !== undefined) throw new DomainError('MEDIA_COLOR_UNKNOWN');
-          colorName = null;
+    let unpublished: string[] = [];
+    const view = await this.media.withPublishRollback(shopId, (onWritten) =>
+      this.prisma.forShop(shopId, async (tx) => {
+        const row = await this.mustFind(tx, shopId, mediaId);
+        const productId = input.productId === undefined ? row.productId : input.productId;
+        // Locks the target product row: positions stay ordered and its status cannot change under us.
+        const target = productId ? await this.products.lockForUpdate(tx, shopId, productId) : null;
+        // A color must name one of the target product's variants; moving resets an unknown color.
+        let colorName = input.colorName === undefined ? row.colorName : input.colorName;
+        if (colorName !== null) {
+          const colors = productId
+            ? await this.products.colorNames(tx, shopId, productId)
+            : new Set();
+          if (!colors.has(colorName)) {
+            if (input.colorName !== undefined) throw new DomainError('MEDIA_COLOR_UNKNOWN');
+            colorName = null;
+          }
         }
-      }
-      const updated = await this.media.update(tx, shopId, mediaId, {
-        position: input.position,
-        colorName,
-        productId,
-      });
-      if (row.productId && row.productId !== productId) {
-        await this.keepReady(tx, shopId, row.productId);
-      }
-      return this.one(tx, shopId, updated);
+        const updated = await this.media.update(tx, shopId, mediaId, {
+          position: input.position,
+          colorName,
+          productId,
+        });
+        // Decision Q73: published exactly while it belongs to an ACTIVE product.
+        if (target?.status === 'ACTIVE') {
+          await this.media.publish(tx, shopId, [updated], onWritten);
+        } else {
+          unpublished = await this.media.unpublish(tx, shopId, [updated]);
+        }
+        if (row.productId && row.productId !== productId) {
+          await this.keepReady(tx, shopId, row.productId);
+        }
+        return this.one(tx, shopId, (await this.media.find(tx, shopId, mediaId)) ?? updated);
+      }),
+    );
+    await this.media.deletePublicFiles(shopId, unpublished);
+    return view;
+  }
+
+  /** Social kit (M1.4 task 5): the worker's 1:1 and 9:16 crops of each processed image. */
+  async socialKit(shopId: string, productId: string): Promise<SocialKit> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      await this.products.mustFind(tx, shopId, productId);
+      const rows = (await this.media.listForProducts(tx, shopId, [productId])).filter(
+        (m) => m.status === 'APPROVED' || m.status === 'PUBLISHED',
+      );
+      const images = await Promise.all(
+        rows.map(async (r) => {
+          const urls = await this.media.socialUrls(r);
+          return urls ? { mediaId: r.id, colorName: r.colorName, ...urls } : null;
+        }),
+      );
+      // Images processed before M1.4 have no crops yet; they are left out, never shown broken.
+      return { images: images.filter((i) => i !== null) };
     });
   }
 

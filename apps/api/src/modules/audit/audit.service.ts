@@ -4,7 +4,13 @@ import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 
 /** Actions recorded in audit_logs (docs/04 §8; Decision Q48 for SHOP_CREATED). */
 export type AuditAction =
-  'SHOP_CREATED' | 'SHOP_UPDATED' | 'MEMBER_ADDED' | 'MEMBER_ROLE_CHANGED' | 'MEMBER_REMOVED';
+  | 'SHOP_CREATED'
+  | 'SHOP_UPDATED'
+  | 'SHOP_PUBLISHED'
+  | 'SHOP_UNPUBLISHED'
+  | 'MEMBER_ADDED'
+  | 'MEMBER_ROLE_CHANGED'
+  | 'MEMBER_REMOVED';
 
 export interface AuditEntry {
   actorUserId: string | null;

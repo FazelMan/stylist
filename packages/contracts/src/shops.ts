@@ -165,6 +165,21 @@ export const shopEndpoints = {
     response: shopSchema,
     auth: true,
   }),
+  /** Decision Q72: DRAFT → ACTIVE (needs an enabled channel); OWNER only. */
+  publish: defineEndpoint({
+    method: 'POST',
+    path: `${shopPath}/publish`,
+    request: noBody,
+    response: shopSchema,
+    auth: true,
+  }),
+  unpublish: defineEndpoint({
+    method: 'POST',
+    path: `${shopPath}/unpublish`,
+    request: noBody,
+    response: shopSchema,
+    auth: true,
+  }),
   deleteLogo: defineEndpoint({
     method: 'DELETE',
     path: `${shopPath}/logo`,

@@ -27,6 +27,13 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/shops/slug-availability',
   // Decision Q70: the Taxonomy is public, not shop data.
   'GET /v1/categories',
+  // M1.4 public storefront: no login, a shop is chosen by its public slug and only its ACTIVE
+  // products are returned. Isolation between shops is checked by storefront-isolation.test.ts.
+  'GET /v1/public/shops/:slug',
+  'GET /v1/public/shops/:slug/products',
+  'GET /v1/public/shops/:slug/products/:productId',
+  'GET /v1/public/shops/:slug/sitemap',
+  'POST /v1/public/order-intents',
 ]);
 
 let api: TestApi;
@@ -211,7 +218,7 @@ describe('Tenant isolation over HTTP (all seller endpoints)', () => {
     }
   });
 
-  it('covers at least the M1.2 and M1.3 seller endpoints', () => {
+  it('covers at least the M1.2, M1.3 and M1.4 seller endpoints', () => {
     const keys = api.routes().map((r) => `${r.method} ${r.path}`);
     for (const expected of [
       'GET /v1/shops/:shopId',
@@ -237,6 +244,9 @@ describe('Tenant isolation over HTTP (all seller endpoints)', () => {
       'GET /v1/shops/:shopId/media/:mediaId',
       'PATCH /v1/shops/:shopId/media/:mediaId',
       'DELETE /v1/shops/:shopId/media/:mediaId',
+      'POST /v1/shops/:shopId/publish',
+      'POST /v1/shops/:shopId/unpublish',
+      'GET /v1/shops/:shopId/products/:productId/social-kit',
     ]) {
       expect(keys).toContain(expected);
     }

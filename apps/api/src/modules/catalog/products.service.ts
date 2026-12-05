@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import {
   type CategoryView,
   type ProductListItem,
@@ -21,6 +21,7 @@ import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { type MediaRow, ProductMediaService } from '../media';
+// Direct file import: the storefront and catalog modules import each other (forwardRef).
 import { OrderIntentsService } from '../storefront';
 import { CatalogSettingsService } from './catalog-settings.service';
 import { CategoriesService } from './categories.service';
@@ -52,7 +53,9 @@ export class ProductsService {
     @Inject(CatalogSettingsService) private readonly settings: CatalogSettingsService,
     @Inject(ProvenanceService) private readonly provenance: ProvenanceService,
     @Inject(ProductMediaService) private readonly media: ProductMediaService,
-    @Inject(OrderIntentsService) private readonly orderIntents: OrderIntentsService,
+    // forwardRef: the catalog and storefront modules import each other (Decision Q68).
+    @Inject(forwardRef(() => OrderIntentsService))
+    private readonly orderIntents: OrderIntentsService,
   ) {}
 
   async create(shopId: string, input: CreateProductInput): Promise<ProductView> {
@@ -69,14 +72,27 @@ export class ProductsService {
 
   async update(shopId: string, productId: string, input: UpdateProductInput): Promise<ProductView> {
     if (input.categoryId !== undefined) await this.categories.get(input.categoryId);
-    return this.prisma.forShop(shopId, async (tx) => {
-      const current = await this.mustFind(tx, shopId, productId);
-      if (input.status === 'ACTIVE' && current.status !== 'ACTIVE') {
-        await this.assertReady(tx, shopId, productId);
-      }
-      await tx.product.update({ where: { id_shopId: { id: productId, shopId } }, data: input });
-      return this.view(tx, shopId, productId);
-    });
+    let unpublished: string[] = [];
+    const view = await this.media.withPublishRollback(shopId, (onWritten) =>
+      this.prisma.forShop(shopId, async (tx) => {
+        // Row lock: the worker reads the status under FOR SHARE when it approves an image, so an
+        // image is never left unpublished on an ACTIVE product (Decision Q73).
+        const current = await this.lockForUpdate(tx, shopId, productId);
+        const next = input.status ?? current.status;
+        if (next === 'ACTIVE' && current.status !== 'ACTIVE') {
+          await this.assertReady(tx, shopId, productId);
+        }
+        await tx.product.update({ where: { id_shopId: { id: productId, shopId } }, data: input });
+        if (next !== current.status) {
+          const rows = await this.media.listForProducts(tx, shopId, [productId]);
+          if (next === 'ACTIVE') await this.media.publish(tx, shopId, rows, onWritten);
+          else unpublished = await this.media.unpublish(tx, shopId, rows);
+        }
+        return this.view(tx, shopId, productId);
+      }),
+    );
+    await this.media.deletePublicFiles(shopId, unpublished);
+    return view;
   }
 
   /** Soft delete (docs/02 §4): the product becomes ARCHIVED. */

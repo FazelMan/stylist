@@ -19,7 +19,7 @@
 | M1.1 زیرساخت پایه | DONE | همه معیارهای پذیرش سبز؛ CI روی GitHub سبز (Run `47408072735`). گزارش: «M1.1 — گزارش» |
 | M1.2 فروشگاه، اعضا، پیام‌رسان | DONE | همه معیارهای پذیرش سبز؛ spec-reviewer تمیز. گزارش: «M1.2 — گزارش»؛ تصمیم‌ها Q48 تا Q59 |
 | M1.3 کاتالوگ | DONE | گزارش: «M1.3 — گزارش»؛ تصمیم‌ها Q60 تا Q71؛ SCP-0003 (منتظر اعمال مالک) |
-| M1.4 ویترین | TODO | |
+| M1.4 ویترین | DONE | گزارش: «M1.4 — گزارش»؛ تصمیم‌ها Q72 تا Q82 |
 | M1.5 صف، ai-worker، Model Router | TODO | بعد از دروازه فاز ۰ |
 | M1.6 اعتبار و صورتحساب | TODO | سند 07 |
 | M1.7 الف عکاسی مجازی | TODO | **اولویت اول AI**، سند 08 |
@@ -417,6 +417,219 @@
 - [ ] یک CSV واقعی از Excel (با ارقام فارسی) وارد کردم و گزارش خطا قابل فهم بود.
 - [ ] مستندات به‌روز است: همین بخش، Q60 تا Q71، SCP-0003 و `.env.example`.
 
+## M1.4 — برنامه
+
+مرجع:
+- `docs/phases/phase-1-mvp.md` بخش M1.4.
+- `docs/01-architecture.md`: ماژول `storefront` و ADRهای 0007 و 0009.
+- `docs/02-data-model.md`: Shop، MessengerChannel، Product، Variant، Media، OrderIntent و بخش ۴.
+- `docs/04-security-privacy.md` بخش ۳: Bucket `public-media`.
+- `docs/08-virtual-photoshoot.md` بخش ۵: برچسب AI.
+- Decisions Q10، Q32، Q56، Q62، Q63، Q70 و T3.
+
+پیش‌نیاز: M1.3 (DONE). سؤال‌های جدید Q72 تا Q82 هستند و پیش‌فرض هر کدام همان چیزی است که پیاده می‌شود. این Milestone تغییر مشخصات (SCP) ندارد.
+
+**دیتابیس — `packages/db`**
+- Migration `storefront_indexes`، فقط ایندکس:
+  - `products(shopId, status, createdAt)`.
+  - `variants(productId, isAvailable)`.
+- Schema جدیدی لازم نیست: `ShopStatus`، `MediaStatus.PUBLISHED` و `OrderIntent` از M1.1 آماده‌اند.
+
+**API — `apps/api`**
+- ماژول `storefront`: routeهای عمومی بدون احراز هویت، با `Cache-Control: public, max-age=60, stale-while-revalidate=300`.
+  - `GET /v1/public/shops/:slug`: نام، لوگو، بیو، شهر، رنگ برند، کانال‌های فعال، دسته‌هایی که محصول فعال دارند و وضعیت.
+    - فروشگاه `DRAFT` ← ۴۰۴.
+    - فروشگاه `SUSPENDED` ← `{status: 'SUSPENDED'}` بدون محصول.
+  - `GET /v1/public/shops/:slug/products?cursor&category&color&size&min&max&sort`:
+    - فقط محصولات `ACTIVE` که Variant موجود دارند.
+    - قیمت هر کارت = کمترین قیمت Variantهای موجود (Q76).
+    - مرتب‌سازی `newest`، `price_asc` و `price_desc` با Cursor پایدار `(کلید، id)`.
+    - فیلتر قیمت به ریال. فیلتر دسته شامل زیردسته‌ها هم می‌شود.
+  - `GET /v1/public/shops/:slug/products/:id`:
+    - گالری از تصاویر منتشرشده (URL عمومی ۴۰۰ و ۱۲۰۰ برای `srcset`) با `colorName` و `aiGenerated`. `showAiBadge` از `Shop.showAiBadgeOnProductPhotos` می‌آید (Q10).
+    - Variantها، جدول سایز (فقط کلیدهای دسته)، `sizeVerified` با `isSizeVerified`، قد مدل و سایز تن مدل، توضیح.
+    - ویژگی‌های تأییدشده: فقط منبع `MERCHANT_*` (Q77).
+  - `POST /v1/public/order-intents` `{shopSlug, productId, variantId?, channel, afterTryOn}`:
+    - کانال باید فعال باشد و Variant باید مال همان محصول باشد.
+    - بدون داده شخصی و `sessionId=null` (Q78).
+    - Rate limit با Redis: ۳۰ درخواست در دقیقه برای هر IP. خود IP ذخیره نمی‌شود و فقط هش آن کلید Redis است.
+    - پاسخ: `{id}`. لینک و متن سفارش را کلاینت با `channelLink` و `buildOrderText` همان contracts می‌سازد.
+  - همه کوئری‌ها: اول فروشگاه از روی slug پیدا می‌شود، بعد همه چیز داخل `prisma.forShop(shop.id)`.
+  - این routeها به لیست استثنای `tenant-endpoints` (routeهای عمومی) اضافه می‌شوند. یک تست جدا هم بررسی می‌کند که محصول یا تصویر فروشگاه دیگر هرگز با slug این فروشگاه برنمی‌گردد.
+- **انتشار ویترین (Q72):**
+  - `POST /v1/shops/:shopId/publish` و `POST /v1/shops/:shopId/unpublish`، فقط برای `OWNER`.
+  - انتشار یعنی `DRAFT ↔ ACTIVE` و دست کم یک کانال فعال لازم دارد (`SHOP_NO_CHANNEL`).
+  - `SUSPENDED` را فقط ادمین (M1.11) تغییر می‌دهد (`SHOP_SUSPENDED`).
+- **انتشار تصاویر (Q62، Q73):** `MediaPublisher` در ماژول `media`.
+  - وقتی محصول `ACTIVE` می‌شود، نسخه‌های WebP ۴۰۰ و ۱۲۰۰ تصاویر `APPROVED` با S3 CopyObject از `shop-private` به `public-media` کپی و `PUBLISHED` می‌شوند. اصل فایل منتشر نمی‌شود.
+  - خروج محصول از `ACTIVE`، حذف تصویر، یا انتقالش به محصول غیرفعال ← کپی عمومی پاک می‌شود و وضعیت به `APPROVED` برمی‌گردد.
+  - کلید عمومی: `shops/<shopId>/p/<mediaId>/w{400,1200}.webp`.
+  - `assertReady` و نمایش پنل، `PUBLISHED` را هم «تأییدشده» حساب می‌کنند.
+- **کیت اشتراک:** `GET /v1/shops/:shopId/products/:id/social-kit`. Signed URL ده‌دقیقه‌ای تصویر مربع و عمودی هر تصویر، به‌علاوه متن آماده (Q75).
+
+**ai-worker — `apps/ai-worker`**
+- پردازش `MEDIA_PROCESS` دو نسخه دیگر هم می‌سازد، در `shop-private`:
+  - `square.jpg`: 1080×1080.
+  - `story.jpg`: 1080×1920.
+  - Crop هوشمند بدون مدل AI: پنجره‌ای انتخاب می‌شود که بیشترین انرژی لبه را دارد (تمرکز روی لباس، نه پس‌زمینه یکدست). اگر نسبت تصویر اجازه نداد، حاشیه با رنگ غالب لبه‌ها پر می‌شود (Q74).
+- اگر محصول تصویر در لحظه تأیید `ACTIVE` باشد، worker همان‌جا نسخه‌های ۴۰۰ و ۱۲۰۰ را در `public-media` هم می‌نویسد و وضعیت را `PUBLISHED` می‌کند (Q73). تنظیم جدید: `S3_BUCKET_PUBLIC`.
+
+**قراردادها — `packages/contracts`**
+- `storefront.ts`:
+  - Zod پاسخ‌های عمومی و بدنه `order-intent`.
+  - `productJsonLd()`: JSON-LD `Product` و `Offer`/`AggregateOffer`، با `price` ریالی و `priceCurrency=IRR` (Q32).
+  - `socialText()`.
+  - برچسب مرتب‌سازی‌ها.
+- `shops.ts`: endpointهای publish و unpublish.
+
+**وب — `apps/web`**، صفحه‌های Server Component با ISR (`revalidate: 60`) و fetch سمت سرور از `API_INTERNAL_URL`:
+- `/s/[shopSlug]`:
+  - هدر: لوگو، نام، بیو و دکمه کانال‌ها.
+  - چیپ دسته‌ها و شبکه محصولات دوستونه در موبایل.
+  - Sheet فیلتر (دسته، رنگ، سایز، محدوده قیمت به تومان) و مرتب‌سازی. وضعیت در Query string است، پس لینک قابل اشتراک است.
+  - دکمه «بیشتر» با Cursor.
+- `/s/[shopSlug]/p/[productId]`:
+  - گالری با `srcset` و انتخاب رنگ که گالری را عوض می‌کند.
+  - انتخاب سایز، قیمت به تومان، جدول سایز با نشان «اندازه تأییدشده»، قد مدل، ویژگی‌ها و توضیح.
+  - دکمه سفارش برای همه کانال‌های فعال:
+    - اول `OrderIntent` ثبت می‌شود.
+    - واتس‌اپ با متن آماده باز می‌شود.
+    - کانال‌های دیگر: متن کپی می‌شود و Sheet «متن سفارش کپی شد، حالا در {messenger} بفرستید» با دکمه باز کردن.
+  - اشتراک‌گذاری: Web Share API، و اگر نبود، کپی لینک.
+- SEO:
+  - `generateMetadata` برای عنوان، توضیح، Canonical و Open Graph با تصویر ۱۲۰۰.
+  - JSON-LD در `<script type="application/ld+json">`.
+  - `/s/[shopSlug]/sitemap.xml` (Route Handler).
+  - `robots.txt` به sitemap فروشگاه‌ها ارجاع نمی‌دهد، چون sitemap هر فروشگاه جداست.
+  - env جدید وب: `PUBLIC_SITE_URL`.
+- صفحه «فروشگاه موقتاً غیرفعال» برای `SUSPENDED`، و `not-found.tsx` فارسی، هم سراسری و هم برای `/s`.
+- کارایی:
+  - بدون Client JS سنگین. فقط گالری، انتخابگر و دکمه سفارش Client Component هستند.
+  - `<img>` با `srcset`/`sizes` و `fetchpriority=high` روی تصویر اول، و `loading=lazy` روی بقیه.
+  - فونت محلی با `display: swap`.
+  - هیچ اسکریپت، فونت یا تصویر از دامنه دیگر.
+- پنل:
+  - کارت «ویترین» در تنظیمات: انتشار و توقف، لینک ویترین و کپی.
+  - تب «اشتراک» در صفحه محصول (کیت اشتراک): پیش‌نمایش ۱:۱ و ۹:۱۶، دانلود، متن آماده با دکمه کپی برای اینستاگرام، روبیکا، ایتا و بله.
+
+**تست‌ها (اول نوشته می‌شوند)**
+- Unit:
+  - contracts: JSON-LD (با Zod مطابق الزام‌های Product و Offer در Schema.org و Google: `name`، `image`، `offers.price` رشته عددی، `priceCurrency=IRR`، `availability` با URL schema.org)، `socialText`، ساخت Query فیلتر.
+  - API: StorefrontService، OrderIntentsService (کانال غیرفعال، Variant محصول دیگر، Rate limit)، MediaPublisher، publish و unpublish فروشگاه.
+- pytest:
+  - Crop هوشمند: تصویر با لباس کنار قاب ← Crop آن را نگه می‌دارد؛ ابعاد خروجی دقیق.
+  - انتشار worker برای محصول `ACTIVE`.
+- Integration (Testcontainers):
+  - API عمومی: DRAFT ← ۴۰۴، SUSPENDED، فیلترها، سه مرتب‌سازی با Cursor، کمترین قیمت.
+  - چرخه انتشار تصویر: ACTIVE ← فایل در `public-media`؛ ARCHIVED ← حذف.
+  - OrderIntent.
+  - هدر Cache-Control.
+- **بحرانی** (`packages/test-critical`):
+  - `tenant-endpoints`: routeهای `public/*` در لیست استثنا با دلیل.
+  - تست جدید `storefront-isolation.test.ts`: هیچ endpoint عمومی محصول، تصویر، Variant یا کانال فروشگاه دیگر، یا محصول DRAFT و ARCHIVED را برنمی‌گرداند. OrderIntent با `productId` فروشگاه دیگر رد می‌شود.
+  - تست «بدون داده شخصی در OrderIntent»: ستونی جز ستون‌های Schema نوشته نمی‌شود، IP ذخیره نمی‌شود و `sessionId` خالی است.
+- E2E (Playwright، ۳۷۵px و دسکتاپ):
+  - فروشنده محصول می‌سازد و فعال می‌کند و ویترین را منتشر می‌کند.
+  - خریدار صفحه فروشگاه، فیلتر رنگ و سایز، مرتب‌سازی و صفحه محصول را می‌بیند.
+  - **همه درخواست‌های شبکه فقط به میزبان‌های خودمان می‌روند** (پذیرش ۱).
+  - JSON-LD صفحه parse و اعتبارسنجی می‌شود (پذیرش ۲).
+  - دکمه واتس‌اپ لینک `wa.me` با متن درست دارد؛ تلگرام، بله، ایتا و روبیکا متن را در کلیپ‌بورد می‌گذارند و Sheet نشان داده می‌شود (پذیرش ۳).
+  - `sitemap.xml`، صفحه SUSPENDED و ۴۰۴ فارسی.
+  - کیت اشتراک در پنل.
+- Lighthouse (پذیرش ۴):
+  - اسکریپت `apps/web/scripts/lighthouse.mjs` با وابستگی پین‌شده `lighthouse`.
+  - روی Build تولیدی، Preset موبایل، صفحه محصول E2E.
+  - شرط: Performance ≥ ۸۵ و Accessibility ≥ ۹۰، میانه ۳ اجرا.
+  - در کار e2e در CI اجرا می‌شود (Q79).
+
+**پذیرش و روش بررسی:**
+1. E2E بررسی شبکه.
+2. Unit JSON-LD به‌علاوه بررسی E2E، و بررسی دستی مالک در validator.schema.org (چک‌لیست).
+3. E2E سفارش.
+4. اسکریپت Lighthouse در CI.
+5. `pnpm lint && pnpm typecheck && pnpm test`، Integration، بحرانی و CI سبز.
+
+## M1.4 — گزارش
+
+### معیارهای پذیرش
+
+- [x] **ویترین بدون درخواست به دامنه خارجی:** fixture خودکار `externalRequests` در `apps/web/e2e/helpers.ts` هر درخواست به میزبانی جز میزبان‌های خودمان را در همه تست‌های `storefront.spec.ts` خطا می‌کند (۳۷۵px و دسکتاپ).
+- [x] **JSON-LD:** Unit در `packages/contracts/tests/storefront.test.ts` با Zod مطابق الزام‌های Schema.org و Google. E2E هم اسکریپت صفحه را parse و بررسی می‌کند. بررسی دستی validator.schema.org در چک‌لیست مالک است.
+- [x] **سفارش:** E2E بررسی می‌کند که واتس‌اپ لینک `wa.me` با متن درست دارد و تلگرام و بله متن را در کلیپ‌بورد می‌گذارند و Sheet نشان می‌دهند. هر کلیک یک `OrderIntent` بدون داده شخصی می‌سازد (تست بحرانی).
+- [x] **Lighthouse موبایل:** `apps/web/e2e/lighthouse.spec.ts`، روی Build تولیدی، میانه ۳ اجرا (Q79). اجرای محلی: Performance بین ۰٫۹۹ و ۱ و Accessibility برابر ۱. شرط شکست: کمتر از ۰٫۸۵ یا ۰٫۹۰.
+- [x] **همه بررسی‌ها سبز:**
+  - `pnpm lint && pnpm typecheck && pnpm test`.
+  - Unit: ۱۷۴ تست contracts و ۹۹ تست API.
+  - pytest: ۲۵ تست.
+  - Integration: ۶۷ تست.
+  - بحرانی: ۵۹ تست.
+  - E2E: ۲۵ تست (Lighthouse فقط در پروژه موبایل اجرا می‌شود).
+- spec-reviewer در دور دوم «تمیز» گزارش داد. شش مورد PARTIAL دور اول رفع شد؛ فهرستشان پایین‌تر آمده است.
+
+### چه ساخته شد
+
+- **دیتابیس:** Migration `20261205120000_storefront_indexes`، فقط ایندکس:
+  - `products(shopId, status, createdAt)`.
+  - `variants(productId, isAvailable)`.
+- **قراردادها:**
+  - `storefront.ts`: Zod نماهای عمومی، Query فیلتر (ارقام فارسی را هم می‌پذیرد) و بدنه `order-intent`.
+  - توابع `productJsonLd()`، `jsonLdScript()` و `socialText()`.
+  - `shops.ts`: endpointهای publish و unpublish.
+- **API:**
+  - `PublicCatalogService` در ماژول `catalog`: فیلتر، سه مرتب‌سازی با Cursor پایدار، کمترین قیمت موجود، نمای محصول، sitemap و `assertOrderable`.
+  - ماژول `storefront`: Controller با `Cache-Control` و `StorefrontService`، با Rate limit سفارش برای هر IP و کلید Redis از HMAC آدرس.
+  - `ShopsService.setPublished` همراه با Audit.
+  - انتشار تصویر در `ProductMediaService`: `publish`، `unpublish`، `withPublishRollback` و `socialUrls`.
+  - کیت اشتراک: `GET /v1/shops/:shopId/products/:productId/social-kit`.
+- **ai-worker:**
+  - `smart_crop` (انرژی لبه، و حاشیه با رنگ لبه وقتی Crop بیش از حد می‌بُرد).
+  - فایل‌های `square.jpg` و `story.jpg`.
+  - انتشار هم‌زمان برای محصول `ACTIVE` با قفل `FOR SHARE`، و پاک کردن نسخه عمومی اگر تراکنش برگردد.
+- **وب:**
+  - `/s/[shopSlug]` و `/s/[shopSlug]/p/[productId]`، هر دو ISR با ۶۰ ثانیه.
+  - `/s/[shopSlug]/sitemap.xml`.
+  - `not-found.tsx` فارسی، هم سراسری و هم برای `/s`.
+  - کارت «ویترین» در تنظیمات فروشگاه، و تب «اشتراک» در صفحه محصول.
+- **تست بحرانی:**
+  - `storefront-isolation.test.ts`.
+  - routeهای `public/*` به لیست استثنای `tenant-endpoints` اضافه شدند.
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر)
+
+- همه پیش‌فرض‌های Q72 تا Q82 همان‌طور که در جدول آمده پیاده شد. تفاوت‌ها با برنامه:
+  - **Route عمومی اضافه:** `GET /v1/public/shops/:slug/sitemap` (فقط id و `updatedAt` محصولات `ACTIVE`)، برای ساختن `sitemap.xml` در وب.
+  - **انتشار تصویر:** به‌جای کلاس جدای `MediaPublisher` و S3 CopyObject، در `ProductMediaService` با خواندن و نوشتن انجام می‌شود. درایور حافظه و S3 یک مسیر دارند و دو Bucket می‌توانند روی دو سرور جدا باشند.
+  - **فایل عمومی یتیم:** اگر تراکنشی که منتشر کرده برگردد (در API یا worker)، فایل‌هایی که نوشته شده‌اند همان‌جا پاک می‌شوند.
+  - **Lighthouse:** به‌جای `scripts/lighthouse.mjs`، به‌صورت تست Playwright (`e2e/lighthouse.spec.ts`) نوشته شد. همان Build و همان سرورهای E2E را به کار می‌گیرد، بی‌آنکه CI قدم تازه‌ای لازم داشته باشد.
+  - **JSON-LD:**
+    - `offerCount` در `AggregateOffer` تعداد همه Variantهاست، پس صفر نمی‌شود.
+    - اگر تصویر منتشرشده‌ای نباشد، کلید `image` حذف می‌شود و هیچ‌وقت آرایه خالی نیست.
+  - **کیت اشتراک برای تصاویر پیش از M1.4:** چون Crop ندارند، در کیت نمی‌آیند و تصویر خراب نشان داده نمی‌شود. Job بازپردازش لازم نشد، چون داده واقعی پیش از M1.4 وجود ندارد.
+  - **متن اشتراک و متن سفارش** (`socialText` و `buildOrderText`) مثل M1.2 در contracts می‌مانند. API و وب هر دو آن را لازم دارند و contracts به i18n وابسته نیست. اگر قالب این متن‌ها قرار است قابل ترجمه شود، باید به i18n منتقل شوند.
+  - **Rate limit سفارش** روی IP واقعی خریدار است، پس در production باید `TRUST_PROXY_HOPS=2` باشد (nginx و Next). هشدار شروع API و `.env.example` این را می‌گویند.
+- **وابستگی‌های جدید (پین‌شده):**
+  - وب، dev: `lighthouse@13.7.0` (پذیرش ۴).
+  - وب، dev: `@stylist/db` از workspace، برای تست E2E فروشگاه `SUSPENDED` و برچسب AI.
+- **env جدید:**
+  - `PUBLIC_SITE_URL` (Q82).
+  - `ORDER_INTENT_LIMIT_PER_IP` و `ORDER_INTENT_WINDOW_SECONDS`.
+
+### برای Milestone بعدی
+
+- **M1.6 (استودیو):** خروجی تولیدی باید `aiGenerated=true` داشته باشد و از `ProductMediaService.publish` بگذرد تا برچسب و انتشار خودکار درست کار کنند.
+- **M1.9:** `OrderIntent.sessionId` را پر می‌کند (Q78).
+- **M1.13:** رویدادهای تحلیلی ویترین را اضافه می‌کند (Q80).
+
+### چک‌لیست بازبینی انسانی (برای مالک)
+
+- [ ] یک محصول را با `pnpm dev` فعال و ویترین را منتشر کردم و صفحه فروشگاه و محصول را روی گوشی (آدرس IP ماشین روی پورت ۳۰۰۰) دیدم.
+- [ ] JSON-LD یک صفحه محصول را در validator.schema.org (یا Rich Results Test گوگل) بدون خطا دیدم.
+- [ ] Lighthouse موبایل را یک بار دستی در Chrome DevTools روی صفحه محصول اجرا کردم.
+- [ ] لینک واتس‌اپ را روی گوشی باز کردم و متن سفارش درست بود. برای تلگرام و بله، چسباندن متن کپی‌شده کار کرد.
+- [ ] تصاویر مربع و عمودی کیت اشتراک را دانلود کردم و Crop لباس را نبرید.
+- [ ] تست‌های بحرانی را خواندم: `storefront-isolation.test.ts` و بخش `public/*` در `tenant-endpoints.test.ts`.
+- [ ] مقدار `TRUST_PROXY_HOPS` و `PUBLIC_SITE_URL` برای استقرار را تعیین کردم.
+
 ## Decisions
 
 تصمیم‌های مالک محصول روی Open questions. شماره‌ها همان شماره‌های Open questions است. ثبت: 2026-12-04.
@@ -578,6 +791,17 @@
 | Q69 | قالب CSV | `docs/phases/phase-1-mvp.md` (M1.3 تسک ۷) | ستون‌ها نام برده شده‌اند ولی قالب دقیق، واحد قیمت و گروه‌بندی سطرها نه. | هر سطر یک Variant است. ستون‌ها: `product_ref` (اختیاری؛ سطرهای با یک `product_ref`، یا در نبودش با یک عنوان، یک محصول می‌شوند)، `title`، `category`، `gender`، `color`، `size`، `price_toman`، `stock`، `description`، و `m_<key>` برای هر کلید اندازه. UTF-8 با BOM (برای Excel)، ارقام فارسی پذیرفته می‌شوند. یک سطر خراب کل محصول خودش را رد می‌کند؛ محصولات دیگر وارد می‌شوند. گزارش: شماره سطر، ستون، پیام فارسی. حداکثر ۵۰۰۰ سطر و ۵ مگابایت. پردازش همزمان در API در تراکنش‌های جدا برای هر محصول. محصولات وارده `DRAFT` (بدون تصویر). | M1.3 |
 | Q70 | `GET /v1/categories` | `docs/phases/phase-1-mvp.md` (M1.3 API) | مشخص نیست ورود لازم است یا نه. | عمومی و بدون ورود (ویترین M1.4 هم لازمش دارد). در لیست استثنای تست بحرانی `tenant-endpoints` ثبت می‌شود. | M1.3 |
 | Q71 | نقش‌های مجاز در کاتالوگ | `docs/04-security-privacy.md` (نقش‌ها) | EDITOR «محصولات و انتشار» را دارد. | خواندن: هر سه نقش. نوشتن محصول و Variant و ابعاد و ویژگی و تصویر و CSV: OWNER و EDITOR. | M1.3 |
+| Q72 | انتشار ویترین | `docs/02-data-model.md` (`ShopStatus`)، Q56 | مشخص نیست چه کسی و چطور فروشگاه را `ACTIVE` می‌کند و ویترین `DRAFT` چه نشان می‌دهد. | دکمه «انتشار ویترین» برای OWNER (`POST .../publish` و `.../unpublish`)، با شرط داشتن دست کم یک کانال فعال. ویترین `DRAFT` ← ۴۰۴. `SUSPENDED` فقط از ادمین، با صفحه «موقتاً غیرفعال». | M1.4 |
+| Q73 | زمان کپی تصویر به `public-media` | `docs/04-security-privacy.md:22` | «تصاویر منتشرشده» تعریف نشده است. | تصویر منتشرشده = تصویر `APPROVED` محصول `ACTIVE`. کپی نسخه‌های WebP ۴۰۰ و ۱۲۰۰ (نه اصل فایل) هنگام فعال شدن محصول؛ worker هم برای تصویر تازه محصول فعال همین کار را می‌کند. خروج از `ACTIVE` یا حذف تصویر ← کپی عمومی پاک می‌شود. | M1.4 |
+| Q74 | Crop هوشمند کیت اشتراک | `docs/phases/phase-1-mvp.md` (M1.4 تسک ۵) | روش و اندازه مشخص نیست. | بدون مدل AI: پنجره با بیشترین انرژی لبه. 1080×1080 و 1080×1920 JPEG، ساخته‌شده هنگام پردازش هر تصویر در `shop-private`. اگر نسبت تصویر اجازه نداد، حاشیه با رنگ غالب لبه‌ها پر می‌شود. | M1.4 |
+| Q75 | متن آماده کیت اشتراک | همان | قالب متن برای هر پیام‌رسان مشخص نیست. | یک قالب: عنوان، «قیمت: X تومان» (کمترین قیمت، با «از» اگر قیمت‌ها فرق دارند)، «سایزها: …» و لینک ویترین. برای اینستاگرام، چون لینک داخل کپشن کلیک‌پذیر نیست، به‌جای لینک «لینک خرید در بیو». | M1.4 |
+| Q76 | قیمت کارت محصول و فیلتر قیمت | همان (فیلتر محدوده قیمت) | محصول چند قیمت دارد. | قیمت کارت = کمترین قیمت Variantهای موجود، با «از» اگر قیمت‌ها فرق دارند. فیلتر و مرتب‌سازی قیمت روی همین عدد. فیلتر سایز و رنگ فقط Variant موجود (`isAvailable` و `stock` نه صفر) را حساب می‌کند. | M1.4 |
+| Q77 | «ویژگی‌های تأییدشده» در ویترین | `docs/03-ai-pipeline.md:199` | مشخص نیست ویژگی AI با confidence بالا نمایش داده شود یا نه. | فقط ویژگی با منبع `MERCHANT_*`. ویژگی AI تا تأیید فروشنده نمایش داده نمی‌شود (M1.8 ممکن است تغییرش دهد). | M1.4، M1.8 |
+| Q78 | `sessionId` در OrderIntent | `docs/02-data-model.md` (OrderIntent) | نشست خریدار هنوز وجود ندارد. | در M1.4 `null`. هیچ کوکی‌ای برای خریدار ساخته نمی‌شود. M1.9 که نشست پرو را می‌سازد آن را پر می‌کند. | M1.4، M1.9 |
+| Q79 | شرایط اندازه‌گیری Lighthouse | `docs/phases/phase-1-mvp.md` (M1.4 پذیرش) | ماشین و شبکه اندازه‌گیری مشخص نیست. | Lighthouse با Preset موبایل (Throttling شبیه‌سازی‌شده 4G) روی Build تولیدی در CI، میانه ۳ اجرا. LCP < ۲.۵ ثانیه [هدف] گزارش می‌شود ولی شرط شکست نیست. | M1.4 |
+| Q80 | رویدادهای تحلیلی ویترین | `docs/06-evaluation-observability.md:148` | `storefront.product_view` و مشابه‌ها. | جدول `AnalyticsEvent` در M1.13 می‌آید؛ در M1.4 فقط `OrderIntent` ثبت می‌شود. | M1.4، M1.13 |
+| Q81 | Cache و تازگی ویترین | `docs/phases/phase-1-mvp.md` (API Cache-able) | مدت Cache تعریف نشده. | API عمومی `max-age=60, stale-while-revalidate=300`؛ صفحه‌ها ISR با `revalidate: 60`. تغییر فروشنده حداکثر حدود یک دقیقه بعد دیده می‌شود. | M1.4 |
+| Q82 | آدرس پایه سایت برای Canonical و sitemap | ADR 0009 | دامنه نهایی مشخص نیست. | env `PUBLIC_SITE_URL` در وب (پیش‌فرض توسعه `http://localhost:3000`)، در `.env.example`. | M1.4 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

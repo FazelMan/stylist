@@ -338,6 +338,7 @@ model Product {
   @@unique([id, shopId]) // ADR 0013
   @@unique([shopId, source, externalId])
   @@index([shopId, status])
+  @@index([shopId, status, createdAt]) // storefront list (M1.4)
   @@map("products")
 }
 
@@ -378,6 +379,7 @@ model Variant {
 
   @@unique([id, shopId]) // ADR 0013
   @@index([productId])
+  @@index([productId, isAvailable]) // storefront facets and prices (M1.4)
   @@index([shopId])
   @@map("variants")
 }

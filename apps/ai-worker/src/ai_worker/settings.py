@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     s3_access_key: str = Field(default="", alias="S3_ACCESS_KEY")
     s3_secret_key: str = Field(default="", alias="S3_SECRET_KEY")
     s3_bucket_private: str = Field(default="shop-private", alias="S3_BUCKET_PRIVATE")
+    # Published images of ACTIVE products (Decision Q73).
+    s3_bucket_public: str = Field(default="public-media", alias="S3_BUCKET_PUBLIC")
     # Seconds between polls of an empty queue.
     poll_interval: float = Field(default=1.0, gt=0, alias="WORKER_POLL_INTERVAL")
 

@@ -47,6 +47,10 @@ export class MemoryRedis implements RedisLike {
     if (e.expiresAt === null) return Promise.resolve(-1);
     return Promise.resolve(Math.ceil((e.expiresAt - this.nowMs) / 1000));
   }
+  /** Live keys, for assertions on key names. */
+  keys(): string[] {
+    return [...this.data.keys()].filter((k) => this.entry(k));
+  }
   ping(): Promise<string> {
     return Promise.resolve('PONG');
   }

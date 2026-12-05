@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MediaModule } from '../media';
 import { ShopsModule } from '../shops';
 import { StorefrontModule } from '../storefront';
@@ -11,10 +11,12 @@ import { MediaController } from './media.controller';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
 import { ProvenanceService } from './provenance.service';
+import { PublicCatalogService } from './public-catalog.service';
 
 /** Catalog (docs phase-1 M1.3): products, variants, measurements, attributes, images, CSV. */
 @Module({
-  imports: [ShopsModule, MediaModule, StorefrontModule],
+  // forwardRef: storefront reads the public catalog; catalog asks storefront about order intents.
+  imports: [ShopsModule, MediaModule, forwardRef(() => StorefrontModule)],
   controllers: [CategoriesController, ProductsController, MediaController],
   providers: [
     CategoriesService,
@@ -23,7 +25,8 @@ import { ProvenanceService } from './provenance.service';
     ProductsService,
     CatalogMediaService,
     CsvImportService,
+    PublicCatalogService,
   ],
-  exports: [CategoriesService, ProductsService, ProvenanceService],
+  exports: [CategoriesService, ProductsService, ProvenanceService, PublicCatalogService],
 })
 export class CatalogModule {}

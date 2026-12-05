@@ -81,6 +81,20 @@ export class ShopsController {
     return this.shops.update(access, body);
   }
 
+  @Post(':shopId/publish')
+  @HttpCode(200)
+  @ShopRole('OWNER')
+  async publish(@CurrentShop() access: ShopAccess): Promise<ShopView> {
+    return this.shops.setPublished(access, true);
+  }
+
+  @Post(':shopId/unpublish')
+  @HttpCode(200)
+  @ShopRole('OWNER')
+  async unpublish(@CurrentShop() access: ShopAccess): Promise<ShopView> {
+    return this.shops.setPublished(access, false);
+  }
+
   @Post(':shopId/logo')
   @HttpCode(200)
   @ShopRole('OWNER')

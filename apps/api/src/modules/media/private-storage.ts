@@ -24,6 +24,8 @@ export interface PrivateStorage {
   presignGet(key: string, ttlSeconds: number): Promise<string>;
   /** Size of a stored object, or null when it does not exist. */
   size(key: string): Promise<number | null>;
+  /** Bytes of a stored object, or null when it does not exist. */
+  read(key: string): Promise<Buffer | null>;
   /** Deletes every object under `prefix` (one media item). */
   deletePrefix(prefix: string): Promise<void>;
 }
@@ -91,6 +93,16 @@ export class S3PrivateStorage implements PrivateStorage {
     }
   }
 
+  async read(key: string): Promise<Buffer | null> {
+    try {
+      const res = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : null;
+    } catch (err) {
+      if (isNotFound(err) || (err as { name?: string }).name === 'NoSuchKey') return null;
+      throw err;
+    }
+  }
+
   async deletePrefix(prefix: string): Promise<void> {
     const list = await this.s3.send(
       new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix }),
@@ -120,6 +132,10 @@ export class MemoryPrivateStorage implements PrivateStorage {
 
   size(key: string): Promise<number | null> {
     return Promise.resolve(this.objects.get(key)?.length ?? null);
+  }
+
+  read(key: string): Promise<Buffer | null> {
+    return Promise.resolve(this.objects.get(key) ?? null);
   }
 
   deletePrefix(prefix: string): Promise<void> {

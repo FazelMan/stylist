@@ -1,0 +1,125 @@
+import { createHmac } from 'node:crypto';
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
+import {
+  type PublicProduct,
+  type PublicShop,
+  type ResponseOf,
+  type StorefrontProductsQuery,
+  type orderIntentBody,
+  type storefrontEndpoints,
+} from '@stylist/contracts';
+import type { z } from 'zod';
+import { DomainError } from '../../common/domain-error';
+import { ENV, type Env } from '../../config/env';
+import { PrismaService } from '../../infra/prisma.service';
+import { REDIS, type RedisLike } from '../../infra/redis.service';
+// Direct file import: the storefront and catalog modules import each other (forwardRef).
+import { PublicCatalogService } from '../catalog';
+import { ChannelsService, ShopsService } from '../shops';
+import { OrderIntentsService } from './order-intents.service';
+
+type LiveShop = NonNullable<Awaited<ReturnType<ShopsService['findBySlug']>>>;
+
+/**
+ * Public storefront (phase-1 M1.4, docs/01 module `storefront`). A shop is found by slug, then
+ * every read runs in that shop's tenant transaction. DRAFT shops are not public (Decision Q72).
+ */
+@Injectable()
+export class StorefrontService {
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(REDIS) private readonly redis: RedisLike,
+    @Inject(ShopsService) private readonly shops: ShopsService,
+    @Inject(ChannelsService) private readonly channels: ChannelsService,
+    // forwardRef: the catalog and storefront modules import each other (Decision Q68), so the
+    // class may still be undefined while this file is first evaluated.
+    @Inject(forwardRef(() => PublicCatalogService)) private readonly catalog: PublicCatalogService,
+    @Inject(OrderIntentsService) private readonly orderIntents: OrderIntentsService,
+  ) {}
+
+  /** ACTIVE or SUSPENDED shop; anything else is SHOP_NOT_FOUND. */
+  private async visible(slug: string): Promise<LiveShop> {
+    const shop = await this.shops.findBySlug(slug.toLowerCase());
+    if (!shop || shop.status === 'DRAFT') throw new DomainError('SHOP_NOT_FOUND');
+    return shop;
+  }
+
+  /** ACTIVE shop only: a suspended shop shows no products and takes no orders. */
+  private async active(slug: string): Promise<LiveShop> {
+    const shop = await this.visible(slug);
+    if (shop.status !== 'ACTIVE') throw new DomainError('SHOP_NOT_FOUND');
+    return shop;
+  }
+
+  async shop(slug: string): Promise<PublicShop> {
+    const shop = await this.visible(slug);
+    const base = {
+      slug: shop.slug,
+      name: shop.name,
+      logoUrl: shop.logoUrl,
+      brandColor: shop.brandColor,
+      bio: shop.bio,
+      city: shop.city,
+    };
+    if (shop.status === 'SUSPENDED') {
+      return { ...base, status: 'SUSPENDED', channels: [], categories: [], colors: [], sizes: [] };
+    }
+    const channels = (await this.channels.list(shop.id))
+      .filter((c) => c.enabled)
+      .map((c) => ({ type: c.type, value: c.value, link: c.link }));
+    const facets = await this.prisma.forShop(shop.id, (tx) => this.catalog.facets(tx, shop.id));
+    return { ...base, status: 'ACTIVE', channels, ...facets };
+  }
+
+  async products(
+    slug: string,
+    query: StorefrontProductsQuery,
+  ): Promise<ResponseOf<typeof storefrontEndpoints.products>> {
+    const shop = await this.active(slug);
+    return this.prisma.forShop(shop.id, (tx) => this.catalog.list(tx, shop.id, query));
+  }
+
+  async product(slug: string, productId: string): Promise<PublicProduct> {
+    const shop = await this.active(slug);
+    return this.prisma.forShop(shop.id, (tx) =>
+      this.catalog.get(tx, shop.id, productId, shop.showAiBadgeOnProductPhotos),
+    );
+  }
+
+  async sitemap(slug: string): Promise<ResponseOf<typeof storefrontEndpoints.sitemap>> {
+    const shop = await this.active(slug);
+    return {
+      products: await this.prisma.forShop(shop.id, (tx) => this.catalog.sitemap(tx, shop.id)),
+    };
+  }
+
+  /**
+   * Records an order-button click (task 2). No personal data: the IP is used only for a rate
+   * limit, as an HMAC in the Redis key, and is never stored (Decision Q78).
+   */
+  async orderIntent(input: z.output<typeof orderIntentBody>, ip: string): Promise<{ id: string }> {
+    await this.rateLimit(ip);
+    const shop = await this.active(input.shopSlug);
+    const channels = await this.channels.list(shop.id);
+    if (!channels.some((c) => c.enabled && c.type === input.channel)) {
+      throw new DomainError('ORDER_CHANNEL_UNAVAILABLE');
+    }
+    return this.prisma.forShop(shop.id, async (tx) => {
+      await this.catalog.assertOrderable(tx, shop.id, input.productId, input.variantId);
+      return this.orderIntents.create(tx, shop.id, input);
+    });
+  }
+
+  private async rateLimit(ip: string): Promise<void> {
+    const id = createHmac('sha256', this.env.OTP_HMAC_SECRET).update(`ip:${ip}`).digest('hex');
+    const key = `order-intent:ip:${id}`;
+    const window = this.env.ORDER_INTENT_WINDOW_SECONDS;
+    const count = await this.redis.incr(key);
+    await this.redis.expire(key, window, 'NX');
+    if (count > this.env.ORDER_INTENT_LIMIT_PER_IP) {
+      const ttl = await this.redis.ttl(key);
+      throw new DomainError('RATE_LIMITED', { retryAfterSeconds: ttl > 0 ? ttl : window });
+    }
+  }
+}

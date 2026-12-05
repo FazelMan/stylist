@@ -1,0 +1,318 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  type PublicImage,
+  type PublicProduct,
+  type PublicProductCard,
+  type StorefrontProductsQuery,
+  isMerchantSource,
+  isSizeVerified,
+  sortSizes,
+} from '@stylist/contracts';
+import { Prisma } from '@stylist/db';
+import { DomainError } from '../../common/domain-error';
+import type { TenantTx } from '../../infra/prisma.service';
+import { type MediaRow, ProductMediaService } from '../media';
+import { CategoriesService } from './categories.service';
+
+/** A variant a shopper can order: switched on and not known to be out of stock (Decision Q76). */
+const AVAILABLE_SQL = Prisma.sql`v."isAvailable" AND (v.stock IS NULL OR v.stock > 0)`;
+const isAvailable = (v: { isAvailable: boolean; stock: number | null }) =>
+  v.isAvailable && (v.stock === null || v.stock > 0);
+
+interface Cursor {
+  /** Sort key: ISO date (newest) or rial digits (price sorts). */
+  k: string;
+  id: string;
+}
+
+const encodeCursor = (c: Cursor) => Buffer.from(JSON.stringify(c)).toString('base64url');
+
+function decodeCursor(raw: string | undefined): Cursor | null {
+  if (!raw) return null;
+  try {
+    const c = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as Partial<Cursor>;
+    if (typeof c.k === 'string' && typeof c.id === 'string') return { k: c.k, id: c.id };
+  } catch {
+    // fall through
+  }
+  throw new DomainError('VALIDATION_FAILED', { fields: ['cursor'] });
+}
+
+interface ListRow {
+  id: string;
+  title: string;
+  createdAt: Date;
+  minPrice: bigint;
+  maxPrice: bigint;
+}
+
+/**
+ * Read-only public view of the catalog for the storefront (phase-1 M1.4): ACTIVE products only,
+ * published images only (public-media URLs, never signed private URLs). Every query runs in the
+ * caller's `forShop` transaction and names the shop.
+ */
+@Injectable()
+export class PublicCatalogService {
+  constructor(
+    @Inject(CategoriesService) private readonly categories: CategoriesService,
+    @Inject(ProductMediaService) private readonly media: ProductMediaService,
+  ) {}
+
+  private image(row: MediaRow): PublicImage {
+    return {
+      id: row.id,
+      colorName: row.colorName,
+      aiGenerated: row.aiGenerated,
+      width: row.width,
+      height: row.height,
+      ...this.media.publicUrls(row),
+    };
+  }
+
+  private async publishedImages(
+    tx: TenantTx,
+    shopId: string,
+    productIds: string[],
+  ): Promise<Map<string, PublicImage[]>> {
+    const rows = (await this.media.listForProducts(tx, shopId, productIds)).filter(
+      (m) => m.status === 'PUBLISHED',
+    );
+    const out = new Map<string, PublicImage[]>();
+    for (const r of rows) {
+      if (!r.productId) continue;
+      const list = out.get(r.productId) ?? [];
+      list.push(this.image(r));
+      out.set(r.productId, list);
+    }
+    return out;
+  }
+
+  /** Filter facets: categories, colors and sizes that an orderable ACTIVE product has. */
+  async facets(
+    tx: TenantTx,
+    shopId: string,
+  ): Promise<{ categories: { id: string; nameFa: string }[]; colors: string[]; sizes: string[] }> {
+    const rows = await tx.variant.findMany({
+      where: {
+        shopId,
+        isAvailable: true,
+        OR: [{ stock: null }, { stock: { gt: 0 } }],
+        product: { shopId, status: 'ACTIVE' },
+      },
+      select: { colorName: true, size: true, product: { select: { categoryId: true } } },
+    });
+    const all = await this.categories.all();
+    const used = new Set(rows.map((r) => r.product.categoryId));
+    return {
+      categories: all
+        .filter((c) => used.has(c.id))
+        .map((c) => ({ id: c.id, nameFa: c.nameFa }))
+        .sort((a, b) => a.nameFa.localeCompare(b.nameFa, 'fa')),
+      colors: [...new Set(rows.map((r) => r.colorName))].sort((a, b) => a.localeCompare(b, 'fa')),
+      sizes: sortSizes([...new Set(rows.map((r) => r.size))]),
+    };
+  }
+
+  async list(
+    tx: TenantTx,
+    shopId: string,
+    query: StorefrontProductsQuery,
+  ): Promise<{ items: PublicProductCard[]; nextCursor: string | null }> {
+    const cursor = decodeCursor(query.cursor);
+    const variantFilter = [Prisma.sql`v."shopId" = ${shopId}`, AVAILABLE_SQL];
+    if (query.color) variantFilter.push(Prisma.sql`v."colorName" = ${query.color}`);
+    if (query.size) variantFilter.push(Prisma.sql`v.size = ${query.size}`);
+
+    const where = [Prisma.sql`p."shopId" = ${shopId}`, Prisma.sql`p.status = 'ACTIVE'`];
+    if (query.category) {
+      where.push(
+        Prisma.sql`(p."categoryId" = ${query.category} OR p."categoryId" LIKE ${`${query.category}.%`})`,
+      );
+    }
+    if (query.color || query.size) {
+      where.push(Prisma.sql`EXISTS (SELECT 1 FROM variants v
+        WHERE v."productId" = p.id AND ${Prisma.join(variantFilter, ' AND ')})`);
+    }
+    if (query.min) where.push(Prisma.sql`a.min_price >= ${BigInt(query.min)}`);
+    if (query.max) where.push(Prisma.sql`a.min_price <= ${BigInt(query.max)}`);
+
+    let order: Prisma.Sql;
+    if (query.sort === 'newest') {
+      order = Prisma.sql`p."createdAt" DESC, p.id DESC`;
+      if (cursor) {
+        where.push(Prisma.sql`(p."createdAt", p.id) < (${new Date(cursor.k)}, ${cursor.id})`);
+      }
+    } else {
+      const asc = query.sort === 'price_asc';
+      order = asc ? Prisma.sql`a.min_price ASC, p.id ASC` : Prisma.sql`a.min_price DESC, p.id DESC`;
+      if (cursor) {
+        if (!/^\d+$/.test(cursor.k)) {
+          throw new DomainError('VALIDATION_FAILED', { fields: ['cursor'] });
+        }
+        const key = BigInt(cursor.k);
+        where.push(
+          asc
+            ? Prisma.sql`(a.min_price, p.id) > (${key}, ${cursor.id})`
+            : Prisma.sql`(a.min_price, p.id) < (${key}, ${cursor.id})`,
+        );
+      }
+    }
+
+    const rows = await tx.$queryRaw<ListRow[]>`
+      WITH a AS (
+        SELECT v."productId" AS id, MIN(v."priceRial") AS min_price, MAX(v."priceRial") AS max_price
+        FROM variants v
+        WHERE v."shopId" = ${shopId} AND ${AVAILABLE_SQL}
+        GROUP BY v."productId"
+      )
+      SELECT p.id, p.title, p."createdAt", a.min_price AS "minPrice", a.max_price AS "maxPrice"
+      FROM products p JOIN a ON a.id = p.id
+      WHERE ${Prisma.join(where, ' AND ')}
+      ORDER BY ${order}
+      LIMIT ${query.limit + 1}`;
+
+    const page = rows.slice(0, query.limit);
+    const ids = page.map((r) => r.id);
+    const [images, variants] = await Promise.all([
+      this.publishedImages(tx, shopId, ids),
+      tx.variant.findMany({
+        where: { shopId, productId: { in: ids } },
+        select: { productId: true, colorName: true, isAvailable: true, stock: true },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+    const items = page.map((r) => {
+      const colors = [
+        ...new Set(
+          variants.filter((v) => v.productId === r.id && isAvailable(v)).map((v) => v.colorName),
+        ),
+      ];
+      const own = images.get(r.id) ?? [];
+      return {
+        id: r.id,
+        title: r.title,
+        minPriceRial: r.minPrice.toString(),
+        priceVaries: r.minPrice !== r.maxPrice,
+        // With a color filter the card shows that color's image when there is one.
+        image:
+          (query.color ? own.find((i) => i.colorName === query.color) : undefined) ??
+          own[0] ??
+          null,
+        colors,
+      };
+    });
+    const last = page.at(-1);
+    const more = rows.length > query.limit && last;
+    return {
+      items,
+      nextCursor: more
+        ? encodeCursor({
+            id: last.id,
+            k: query.sort === 'newest' ? last.createdAt.toISOString() : last.minPrice.toString(),
+          })
+        : null,
+    };
+  }
+
+  /** One ACTIVE product, or PRODUCT_NOT_FOUND (drafts and archived products are not public). */
+  async get(
+    tx: TenantTx,
+    shopId: string,
+    productId: string,
+    showAiBadge: boolean,
+  ): Promise<PublicProduct> {
+    const p = await tx.product.findFirst({
+      where: { id: productId, shopId, status: 'ACTIVE' },
+      include: {
+        variants: { where: { shopId }, orderBy: { id: 'asc' } },
+        measurements: { where: { shopId } },
+        attributes: { where: { shopId } },
+      },
+    });
+    if (!p) throw new DomainError('PRODUCT_NOT_FOUND');
+    const category = await this.categories.find(p.categoryId);
+    const images = (await this.publishedImages(tx, shopId, [p.id])).get(p.id) ?? [];
+    const variants = p.variants.map((v) => ({
+      id: v.id,
+      colorName: v.colorName,
+      colorHex: v.colorHex,
+      size: v.size,
+      priceRial: v.priceRial.toString(),
+      compareAtRial: v.compareAtRial?.toString() ?? null,
+      available: isAvailable(v),
+    }));
+    const available = p.variants.filter(isAvailable);
+    const priced = available.length > 0 ? available : p.variants;
+    const prices = priced.map((v) => v.priceRial);
+    const min = prices.reduce((a, b) => (b < a ? b : a), prices[0] ?? 0n);
+    const max = prices.reduce((a, b) => (b > a ? b : a), prices[0] ?? 0n);
+    const keys = category?.measurementKeys ?? [];
+    const sizes = sortSizes([...new Set(p.variants.map((v) => v.size))]);
+    const measurements = p.measurements
+      .filter((m) => keys.includes(m.key) && sizes.includes(m.size))
+      .map((m) => ({
+        size: m.size,
+        key: m.key,
+        valueCm: Number(m.valueCm.toString()),
+        source: m.source,
+      }));
+    const activeSizes = sortSizes([...new Set(available.map((v) => v.size))]);
+    return {
+      id: p.id,
+      title: p.title,
+      description: p.description,
+      categoryId: p.categoryId,
+      categoryName: category?.nameFa ?? p.categoryId,
+      gender: p.gender,
+      modelHeightCm: p.modelHeightCm,
+      modelWearsSize: p.modelWearsSize,
+      showAiBadge,
+      images,
+      variants,
+      colors: [...new Set(p.variants.map((v) => v.colorName))],
+      sizes,
+      minPriceRial: min.toString(),
+      maxPriceRial: max.toString(),
+      measurementKeys: keys,
+      measurements,
+      sizeVerified: isSizeVerified(keys, activeSizes, measurements),
+      attributes: p.attributes
+        .filter((a) => isMerchantSource(a.source))
+        .sort((a, b) => a.key.localeCompare(b.key))
+        .map((a) => ({ key: a.key, value: a.value })),
+      updatedAt: p.updatedAt.toISOString(),
+    };
+  }
+
+  /** The ids of public products for the sitemap. */
+  async sitemap(tx: TenantTx, shopId: string): Promise<{ id: string; updatedAt: string }[]> {
+    const rows = await tx.product.findMany({
+      where: { shopId, status: 'ACTIVE' },
+      select: { id: true, updatedAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: 5000,
+    });
+    return rows.map((r) => ({ id: r.id, updatedAt: r.updatedAt.toISOString() }));
+  }
+
+  /** Checks an order button click refers to an ACTIVE product of this shop (and its variant). */
+  async assertOrderable(
+    tx: TenantTx,
+    shopId: string,
+    productId: string,
+    variantId: string | null,
+  ): Promise<void> {
+    const p = await tx.product.findFirst({
+      where: { id: productId, shopId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (!p) throw new DomainError('PRODUCT_NOT_FOUND');
+    if (variantId) {
+      const v = await tx.variant.findFirst({
+        where: { id: variantId, shopId, productId },
+        select: { id: true },
+      });
+      if (!v) throw new DomainError('VALIDATION_FAILED', { fields: ['variantId'] });
+    }
+  }
+}

@@ -10,6 +10,7 @@ import { ProvenanceService } from '../../src/modules/catalog/provenance.service'
 import { JobsService } from '../../src/modules/jobs/jobs.service';
 import { MemoryPrivateStorage } from '../../src/modules/media/private-storage';
 import { ProductMediaService } from '../../src/modules/media/product-media.service';
+import { MemoryPublicStorage } from '../../src/modules/media/storage';
 import { testEnv } from '../helpers/env';
 
 type Row = Record<string, unknown> & { id: string };
@@ -76,6 +77,11 @@ function table(rows: Row[] = []) {
       if (!r) throw new Error('not found');
       Object.assign(r, data);
       return Promise.resolve(pick(r, select));
+    },
+    updateMany: ({ where, data }: { where: Where; data: Record<string, unknown> }) => {
+      const hit = rows.filter((r) => matches(r, where));
+      for (const r of hit) Object.assign(r, data);
+      return Promise.resolve({ count: hit.length });
     },
     delete: ({ where }: { where: Where }) => {
       const i = rows.findIndex((x) => matches(x, where));
@@ -309,12 +315,14 @@ describe('JobsService', () => {
 describe('ProductMediaService', () => {
   const make = (ttl = '120') => {
     const storage = new MemoryPrivateStorage();
+    const publicStorage = new MemoryPublicStorage();
     const service = new ProductMediaService(
-      testEnv({ SIGNED_URL_TTL_SECONDS: ttl }),
+      testEnv({ SIGNED_URL_TTL_SECONDS: ttl, PUBLIC_MEDIA_BASE_URL: 'https://cdn.example.ir/pm/' }),
       storage,
+      publicStorage,
       new JobsService(),
     );
-    return { storage, service };
+    return { storage, publicStorage, service };
   };
 
   it('creates PENDING rows at the next position under a random shop-private key', async () => {
@@ -362,13 +370,118 @@ describe('ProductMediaService', () => {
     expect(views[2]).toMatchObject({ urls: null, processing: true, errorCode: null });
   });
 
-  it('deletes every stored file of an item', async () => {
-    const { storage, service } = make();
+  it('deletes every stored file of an item, its published copy included', async () => {
+    const { storage, publicStorage, service } = make();
     storage.objects.set('shops/s1/media/m1/original.jpg', Buffer.from('x'));
     storage.objects.set('shops/s1/media/m1/w400.webp', Buffer.from('x'));
     storage.objects.set('shops/s1/media/m2/w400.webp', Buffer.from('x'));
+    await publicStorage.put('shops/s1/p/m1/w400.webp', Buffer.from('x'), 'image/webp');
+    await publicStorage.put('shops/s1/p/m2/w400.webp', Buffer.from('x'), 'image/webp');
     await service.deleteFiles('s1', 'm1');
     expect([...storage.objects.keys()]).toEqual(['shops/s1/media/m2/w400.webp']);
+    expect([...publicStorage.objects.keys()]).toEqual(['shops/s1/p/m2/w400.webp']);
+  });
+
+  describe('publication (Decision Q73)', () => {
+    const row = (id: string, status: string, kind = 'ORIGINAL') => ({
+      id,
+      shopId: 's1',
+      productId: 'p1',
+      kind,
+      status,
+      storageKey: `shops/s1/media/${id}/original.jpg`,
+      colorName: null,
+      position: 0,
+      width: 1200,
+      height: 1600,
+      bytes: 1,
+      jobId: null,
+      aiGenerated: false,
+    });
+    const setup = () => {
+      const ctx = make();
+      const tx = fakeTx();
+      tx.media.rows.push(row('m1', 'APPROVED'), row('m2', 'PENDING'), row('m3', 'REJECTED'));
+      for (const id of ['m1', 'm2']) {
+        ctx.storage.objects.set(`shops/s1/media/${id}/original.jpg`, Buffer.from('orig'));
+        ctx.storage.objects.set(`shops/s1/media/${id}/w400.webp`, Buffer.from(`${id}-400`));
+        ctx.storage.objects.set(`shops/s1/media/${id}/w1200.webp`, Buffer.from(`${id}-1200`));
+      }
+      return { ...ctx, tx };
+    };
+
+    it('publish copies only the WebP versions of approved images and marks them PUBLISHED', async () => {
+      const { service, publicStorage, tx } = setup();
+      await service.publish(asTx(tx), 's1', tx.media.rows as never);
+      expect([...publicStorage.objects.keys()].sort()).toEqual([
+        'shops/s1/p/m1/w1200.webp',
+        'shops/s1/p/m1/w400.webp',
+      ]);
+      expect(publicStorage.objects.get('shops/s1/p/m1/w400.webp')).toMatchObject({
+        contentType: 'image/webp',
+        body: Buffer.from('m1-400'),
+      });
+      expect(tx.media.rows.map((r) => r.status)).toEqual(['PUBLISHED', 'PENDING', 'REJECTED']);
+    });
+
+    it('publish fails loudly (and writes no row) when a version is missing', async () => {
+      const { service, storage, tx } = setup();
+      storage.objects.delete('shops/s1/media/m1/w1200.webp');
+      await expect(service.publish(asTx(tx), 's1', tx.media.rows as never)).rejects.toThrow(
+        /w1200/,
+      );
+      expect(tx.media.rows[0]?.status).toBe('APPROVED');
+    });
+
+    it('unpublish returns the ids to clean up after commit and leaves files until then', async () => {
+      const { service, publicStorage, tx } = setup();
+      await service.publish(asTx(tx), 's1', tx.media.rows as never);
+      const ids = await service.unpublish(asTx(tx), 's1', tx.media.rows as never);
+      expect(ids).toEqual(['m1']);
+      expect(tx.media.rows[0]?.status).toBe('APPROVED');
+      expect(publicStorage.objects.size).toBe(2);
+      await service.deletePublicFiles('s1', ids);
+      expect(publicStorage.objects.size).toBe(0);
+    });
+
+    it('a rolled-back publication deletes the public files it wrote (no orphans)', async () => {
+      const { service, publicStorage, tx } = setup();
+      await expect(
+        service.withPublishRollback('s1', async (onWritten) => {
+          await service.publish(asTx(tx), 's1', tx.media.rows as never, onWritten);
+          expect(publicStorage.objects.size).toBe(2);
+          throw new Error('transaction failed');
+        }),
+      ).rejects.toThrow('transaction failed');
+      expect(publicStorage.objects.size).toBe(0);
+      // A committed one keeps them. (The fake tx does not roll back; restore the row as the DB would.)
+      if (tx.media.rows[0]) tx.media.rows[0].status = 'APPROVED';
+      await service.withPublishRollback('s1', (onWritten) =>
+        service.publish(asTx(tx), 's1', tx.media.rows as never, onWritten),
+      );
+      expect(publicStorage.objects.size).toBe(2);
+    });
+
+    it('social URLs are null for an image without crops (processed before M1.4)', async () => {
+      const { service, storage, tx } = setup();
+      const m1 = tx.media.rows[0] as never;
+      await expect(service.socialUrls(m1)).resolves.toBeNull();
+      storage.objects.set('shops/s1/media/m1/square.jpg', Buffer.from('sq'));
+      await expect(service.socialUrls(m1)).resolves.toBeNull();
+      storage.objects.set('shops/s1/media/m1/story.jpg', Buffer.from('st'));
+      await expect(service.socialUrls(m1)).resolves.toMatchObject({
+        square: expect.stringContaining('square.jpg') as unknown,
+        story: expect.stringContaining('story.jpg') as unknown,
+      });
+    });
+
+    it('public URLs live on PUBLIC_MEDIA_BASE_URL, never a signed URL', () => {
+      const { service } = make();
+      expect(service.publicUrls({ shopId: 's1', id: 'm1' })).toEqual({
+        w400: 'https://cdn.example.ir/pm/shops/s1/p/m1/w400.webp',
+        w1200: 'https://cdn.example.ir/pm/shops/s1/p/m1/w1200.webp',
+      });
+    });
   });
 });
 

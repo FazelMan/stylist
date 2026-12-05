@@ -77,3 +77,54 @@ def test_only_jpeg_png_webp_are_accepted() -> None:
 
 def test_files_over_15_mb_are_rejected() -> None:
     assert rejected(b"\xff\xd8\xff" + b"\x00" * MAX_BYTES) == "IMAGE_TOO_LARGE"
+
+
+def _garment_on_white(size: tuple[int, int], box: tuple[int, int, int, int]) -> Image.Image:
+    """A plain white studio background with a patterned dark "garment" in `box`."""
+    image = Image.new("RGB", size, (250, 250, 250))
+    garment = Image.new("RGB", (box[2] - box[0], box[3] - box[1]), (30, 40, 90))
+    for y in range(0, garment.height, 12):
+        garment.paste((200, 60, 60), (0, y, garment.width, y + 4))
+    image.paste(garment, box[:2])
+    return image
+
+
+def test_social_crops_have_exact_sizes() -> None:
+    from ai_worker.media.processing import SOCIAL_SIZES
+
+    buf = io.BytesIO()
+    _garment_on_white((1000, 1300), (300, 200, 700, 1100)).save(buf, "JPEG")
+    processed = process_image(buf.getvalue())
+    for name, size in SOCIAL_SIZES.items():
+        out = Image.open(io.BytesIO(processed.social[name].data))
+        assert out.format == "JPEG"
+        assert out.size == size
+
+
+def test_smart_crop_keeps_an_off_center_garment() -> None:
+    from ai_worker.media.processing import smart_crop
+
+    # Garment on the right third of a landscape photo; a center crop would cut it.
+    image = _garment_on_white((1600, 1000), (1150, 150, 1450, 900))
+    square = smart_crop(image, (1000, 1000))
+    # The garment's stripes are in the crop: its right part is far from plain white.
+    right = square.crop((550, 300, 850, 700)).convert("L")
+    assert min(right.get_flattened_data()) < 100
+    # A center crop (x 300..1300) would have contained only part of it; the chosen window holds
+    # the whole garment: both of its edges are inside, with background on both sides.
+    left_edge = square.crop((0, 500, 20, 520)).convert("L")
+    assert min(left_edge.get_flattened_data()) > 200
+
+
+def test_smart_crop_pads_instead_of_cutting_when_aspect_is_far_off() -> None:
+    from ai_worker.media.processing import smart_crop
+
+    image = _garment_on_white((1600, 1000), (200, 100, 1400, 900))
+    story = smart_crop(image, (1080, 1920))
+    assert story.size == (1080, 1920)
+    # Padding uses the studio background color at top and bottom.
+    top = story.crop((0, 0, 1080, 100)).convert("L")
+    assert min(top.get_flattened_data()) > 240
+    # The whole garment width is kept: stripes reach near both sides of the fitted image.
+    middle = story.crop((60, 900, 1020, 1000)).convert("L")
+    assert min(middle.get_flattened_data()) < 100

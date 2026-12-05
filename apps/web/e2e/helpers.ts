@@ -1,4 +1,10 @@
-import { type Page, type Request, expect, test as base } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type Page,
+  type Request,
+  expect,
+  test as base,
+} from '@playwright/test';
 
 export const API = 'http://localhost:4100';
 
@@ -35,7 +41,11 @@ export const test = base.extend<{ externalRequests: string[] }>({
 });
 
 export async function lastCode(page: Page, phone: string): Promise<string> {
-  const res = await page.request.get(`${API}/v1/dev/sms-outbox`, { params: { phone } });
+  return lastCodeFor(page.request, phone);
+}
+
+export async function lastCodeFor(request: APIRequestContext, phone: string): Promise<string> {
+  const res = await request.get(`${API}/v1/dev/sms-outbox`, { params: { phone } });
   expect(res.ok()).toBe(true);
   const body = (await res.json()) as { messages: { code: string }[] };
   const code = body.messages[0]?.code;

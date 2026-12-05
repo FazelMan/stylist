@@ -5,6 +5,7 @@ import { ENV, type Env } from '../../config/env';
 import type { TenantTx } from '../../infra/prisma.service';
 import { JobsService } from '../jobs';
 import { PRIVATE_STORAGE, type PrivateStorage } from './private-storage';
+import { PUBLIC_STORAGE, type PublicStorage } from './storage';
 
 export interface MediaRow {
   id: string;
@@ -19,6 +20,7 @@ export interface MediaRow {
   height: number;
   bytes: number;
   jobId: string | null;
+  aiGenerated: boolean;
 }
 
 const SELECT = {
@@ -34,11 +36,17 @@ const SELECT = {
   height: true,
   bytes: true,
   jobId: true,
+  aiGenerated: true,
 } as const;
 
 /** Random path per item, no personal data in it (docs/04 §3); the worker writes next to it. */
 export const mediaPrefix = (shopId: string, mediaId: string): string =>
   `shops/${shopId}/media/${mediaId}/`;
+
+/** Published copies in public-media (Decision Q73); only the WebP versions, never the original. */
+export const publicMediaPrefix = (shopId: string, mediaId: string): string =>
+  `shops/${shopId}/p/${mediaId}/`;
+const PUBLIC_VERSIONS = ['w400.webp', 'w1200.webp'] as const;
 
 /**
  * Uploaded product images in shop-private (Decisions Q61–Q63). The catalog module decides which
@@ -49,6 +57,7 @@ export class ProductMediaService {
   constructor(
     @Inject(ENV) private readonly env: Env,
     @Inject(PRIVATE_STORAGE) private readonly storage: PrivateStorage,
+    @Inject(PUBLIC_STORAGE) private readonly publicStorage: PublicStorage,
     @Inject(JobsService) private readonly jobs: JobsService,
   ) {}
 
@@ -140,9 +149,100 @@ export class ProductMediaService {
     await tx.media.delete({ where: { id_shopId: { id: mediaId, shopId } } });
   }
 
-  /** Deletes the stored files of a removed item (after its row is gone). */
-  deleteFiles(shopId: string, mediaId: string): Promise<void> {
-    return this.storage.deletePrefix(mediaPrefix(shopId, mediaId));
+  /** Deletes the stored files of a removed item (after its row is gone), published copy included. */
+  async deleteFiles(shopId: string, mediaId: string): Promise<void> {
+    await this.storage.deletePrefix(mediaPrefix(shopId, mediaId));
+    await this.publicStorage.deletePrefix(publicMediaPrefix(shopId, mediaId));
+  }
+
+  /**
+   * Decision Q73: an approved image of an ACTIVE product is published. Copies the WebP versions to
+   * public-media, then marks the rows PUBLISHED (in `tx`). `onWritten` reports each image whose files are
+   * written, for `withPublishRollback`.
+   */
+  async publish(
+    tx: TenantTx,
+    shopId: string,
+    rows: MediaRow[],
+    onWritten: (mediaId: string) => void = () => undefined,
+  ): Promise<void> {
+    const ready = rows.filter((r) => r.kind === 'ORIGINAL' && r.status === 'APPROVED');
+    if (ready.length === 0) return;
+    for (const r of ready) {
+      onWritten(r.id);
+      for (const version of PUBLIC_VERSIONS) {
+        const body = await this.storage.read(`${mediaPrefix(shopId, r.id)}${version}`);
+        if (!body) throw new Error(`media ${r.id}: ${version} is missing`);
+        await this.publicStorage.put(
+          `${publicMediaPrefix(shopId, r.id)}${version}`,
+          body,
+          'image/webp',
+        );
+      }
+    }
+    await tx.media.updateMany({
+      where: { shopId, id: { in: ready.map((r) => r.id) }, status: 'APPROVED' },
+      data: { status: 'PUBLISHED' },
+    });
+  }
+
+  /**
+   * Takes published rows back to APPROVED (in `tx`) and returns their ids; the caller deletes the
+   * public copies with `deletePublicFiles` once the transaction has committed.
+   */
+  async unpublish(tx: TenantTx, shopId: string, rows: MediaRow[]): Promise<string[]> {
+    const ids = rows.filter((r) => r.status === 'PUBLISHED').map((r) => r.id);
+    if (ids.length === 0) return [];
+    await tx.media.updateMany({
+      where: { shopId, id: { in: ids }, status: 'PUBLISHED' },
+      data: { status: 'APPROVED' },
+    });
+    return ids;
+  }
+
+  async deletePublicFiles(shopId: string, mediaIds: readonly string[]): Promise<void> {
+    for (const id of mediaIds) await this.publicStorage.deletePrefix(publicMediaPrefix(shopId, id));
+  }
+
+  /**
+   * Runs `fn` (which wraps a transaction); if it throws, deletes the public files `publish` wrote
+   * during it, so a rolled-back publication leaves no orphan in public-media (docs/04 §3).
+   */
+  async withPublishRollback<T>(
+    shopId: string,
+    fn: (onWritten: (mediaId: string) => void) => Promise<T>,
+  ): Promise<T> {
+    const written: string[] = [];
+    try {
+      return await fn((id) => written.push(id));
+    } catch (err) {
+      await this.deletePublicFiles(shopId, written).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  /** Browser URLs of a published image (our own host, cacheable; docs/04 §3). */
+  publicUrls(row: Pick<MediaRow, 'shopId' | 'id'>): { w400: string; w1200: string } {
+    const base = `${this.env.PUBLIC_MEDIA_BASE_URL.replace(/\/$/, '')}/${publicMediaPrefix(row.shopId, row.id)}`;
+    return { w400: `${base}w400.webp`, w1200: `${base}w1200.webp` };
+  }
+
+  /**
+   * Signed URLs (10 minutes) of the social-kit crops made by the worker (Decision Q74); null when
+   * the crops do not exist (an image processed before M1.4), so the panel never shows a broken one.
+   */
+  async socialUrls(row: MediaRow): Promise<{ square: string; story: string } | null> {
+    const prefix = mediaPrefix(row.shopId, row.id);
+    const ttl = this.env.SIGNED_URL_TTL_SECONDS;
+    const [square, story] = await Promise.all([
+      this.storage.size(`${prefix}square.jpg`),
+      this.storage.size(`${prefix}story.jpg`),
+    ]);
+    if (square === null || story === null) return null;
+    return {
+      square: await this.storage.presignGet(`${prefix}square.jpg`, ttl),
+      story: await this.storage.presignGet(`${prefix}story.jpg`, ttl),
+    };
   }
 
   /** Thumbnail (400px) signed URL of a processed image. */

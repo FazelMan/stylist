@@ -5,13 +5,18 @@ import hashlib
 import io
 from dataclasses import dataclass
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 
 MAX_BYTES = 15 * 1024 * 1024
 MIN_SHORT_SIDE = 512
 # Far above any product photo; refuses decompression bombs before decoding.
 MAX_PIXELS = 60_000_000
 DERIVATIVE_WIDTHS = (400, 1200)
+# Social kit (phase-1 M1.4 task 5, Decision Q74): name → output size.
+SOCIAL_SIZES = {"square": (1080, 1080), "story": (1080, 1920)}
+# Below this share of the image kept, a crop would cut the garment: pad instead.
+MIN_CROP_SHARE = 0.6
+_ENERGY_SIDE = 256
 
 _FORMATS = {
     "JPEG": ("jpg", "image/jpeg"),
@@ -44,6 +49,7 @@ class ProcessedImage:
     original: bytes
     sha256: str
     derivatives: dict[int, Derivative]
+    social: dict[str, Derivative]
 
 
 def _open(data: bytes) -> Image.Image:
@@ -112,6 +118,8 @@ def process_image(data: bytes) -> ProcessedImage:
         copy.save(out, "WEBP", quality=85, method=4, **extra)
         derivatives[target] = Derivative(copy.width, copy.height, out.getvalue())
 
+    social = {name: _social(source, size) for name, size in SOCIAL_SIZES.items()}
+
     return ProcessedImage(
         extension=extension,
         content_type=content_type,
@@ -120,4 +128,85 @@ def process_image(data: bytes) -> ProcessedImage:
         original=original,
         sha256=hashlib.sha256(original).hexdigest(),
         derivatives=derivatives,
+        social=social,
     )
+
+
+def _edge_profile(image: Image.Image, axis: str) -> list[float]:
+    """Edge energy per column (axis="x") or row (axis="y") of a small grayscale copy: a plain
+    background has none, the garment's seams, folds and print have a lot."""
+    small = image.convert("L")
+    small.thumbnail((_ENERGY_SIDE, _ENERGY_SIDE))
+    edges = small.filter(ImageFilter.FIND_EDGES)
+    w, h = edges.size
+    px = list(edges.get_flattened_data())
+    if axis == "x":
+        return [float(sum(px[y * w + x] for y in range(h))) for x in range(w)]
+    return [float(sum(px[y * w : (y + 1) * w])) for y in range(h)]
+
+
+def _best_offset(profile: list[float], window: int) -> int:
+    """Start of the `window`-long run with the most energy (ties: the most central one)."""
+    n = len(profile)
+    window = max(1, min(window, n))
+    run = sum(profile[:window])
+    best, best_at = run, 0
+    center = (n - window) / 2
+    for start in range(1, n - window + 1):
+        run += profile[start + window - 1] - profile[start - 1]
+        if run > best or (run == best and abs(start - center) < abs(best_at - center)):
+            best, best_at = run, start
+    return best_at
+
+
+def _border_color(image: Image.Image) -> tuple[int, int, int]:
+    """Average color of the outer ring, used to pad (usually the studio background)."""
+    rgb = image.convert("RGB")
+    w, h = rgb.size
+    ring = max(1, min(w, h) // 50)
+    boxes = [(0, 0, w, ring), (0, h - ring, w, h), (0, 0, ring, h), (w - ring, 0, w, h)]
+    means = [ImageStat.Stat(rgb.crop(b)).mean for b in boxes]
+    return tuple(round(sum(m[i] for m in means) / len(means)) for i in range(3))  # type: ignore[return-value]
+
+
+def smart_crop(image: Image.Image, size: tuple[int, int]) -> Image.Image:
+    """Fits `image` to `size` without AI (Decision Q74): crops along the long axis to the window
+    with the most edge energy; if that would keep less than MIN_CROP_SHARE, pads with the border
+    color instead so the garment is never cut."""
+    tw, th = size
+    w, h = image.size
+    target = tw / th
+    rgb = image.convert("RGB") if image.mode != "RGB" else image
+    if abs(w / h - target) < 1e-3:
+        return rgb.resize(size, Image.Resampling.LANCZOS)
+    if w / h > target:
+        crop_w = round(h * target)
+        if crop_w / w >= MIN_CROP_SHARE:
+            profile = _edge_profile(rgb, "x")
+            scale = len(profile) / w
+            x = round(_best_offset(profile, round(crop_w * scale)) / scale)
+            x = min(max(0, x), w - crop_w)
+            return rgb.crop((x, 0, x + crop_w, h)).resize(size, Image.Resampling.LANCZOS)
+    else:
+        crop_h = round(w / target)
+        if crop_h / h >= MIN_CROP_SHARE:
+            profile = _edge_profile(rgb, "y")
+            scale = len(profile) / h
+            y = round(_best_offset(profile, round(crop_h * scale)) / scale)
+            y = min(max(0, y), h - crop_h)
+            return rgb.crop((0, y, w, y + crop_h)).resize(size, Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", size, _border_color(rgb))
+    fitted = ImageOps.contain(rgb, size, Image.Resampling.LANCZOS)
+    canvas.paste(fitted, ((tw - fitted.width) // 2, (th - fitted.height) // 2))
+    return canvas
+
+
+def _social(image: Image.Image, size: tuple[int, int]) -> Derivative:
+    if image.mode == "RGBA":
+        flat = Image.new("RGB", image.size, (255, 255, 255))
+        flat.paste(image, mask=image.getchannel("A"))
+        image = flat
+    out = smart_crop(image, size)
+    buf = io.BytesIO()
+    out.save(buf, "JPEG", quality=88, optimize=True)
+    return Derivative(out.width, out.height, buf.getvalue())

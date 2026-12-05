@@ -101,6 +101,14 @@ export class ShopsService {
       .map(({ role, shop }) => this.view(shop, role));
   }
 
+  /** Public data of a shop for the storefront (M1.4); null when no shop has this slug. */
+  async findBySlug(slug: string): Promise<Omit<ShopView, 'role'> | null> {
+    const shop = await this.prisma.client.shop.findUnique({ where: { slug }, select: SHOP_SELECT });
+    if (!shop) return null;
+    const { logoKey, ...rest } = shop;
+    return { ...rest, logoUrl: this.media.publicUrl(logoKey) };
+  }
+
   async get(access: ShopAccess): Promise<ShopView> {
     const shop = await this.prisma.client.shop.findUnique({
       where: { id: access.shopId },
@@ -161,6 +169,46 @@ export class ShopsService {
       ...(available ? {} : { reason: problem ?? 'SHOP_SLUG_TAKEN' }),
       suggestions,
     };
+  }
+
+  /**
+   * Decision Q72: the storefront goes live (DRAFT → ACTIVE) only with an enabled order channel.
+   * SUSPENDED is set and lifted by the platform admin only.
+   */
+  async setPublished(access: ShopAccess, published: boolean): Promise<ShopView> {
+    const shop = await this.prisma.forShop(access.shopId, async (tx) => {
+      await tx.$queryRaw`SELECT id FROM shops WHERE id = ${access.shopId} FOR UPDATE`;
+      const current = await tx.shop.findUniqueOrThrow({
+        where: { id: access.shopId },
+        select: SHOP_SELECT,
+      });
+      if (current.status === 'SUSPENDED') throw new DomainError('SHOP_SUSPENDED');
+      const target = published ? 'ACTIVE' : 'DRAFT';
+      if (current.status === target) return current;
+      if (published) {
+        const channels = await tx.messengerChannel.count({
+          where: { shopId: access.shopId, enabled: true },
+        });
+        if (channels === 0) throw new DomainError('SHOP_NO_CHANNEL');
+      }
+      const updated = await tx.shop.update({
+        where: { id: access.shopId },
+        data: { status: target },
+        select: SHOP_SELECT,
+      });
+      await this.audit.record(
+        {
+          actorUserId: access.userId,
+          shopId: access.shopId,
+          action: published ? 'SHOP_PUBLISHED' : 'SHOP_UNPUBLISHED',
+          targetType: 'Shop',
+          targetId: access.shopId,
+        },
+        tx,
+      );
+      return updated;
+    });
+    return this.view(shop, access.role);
   }
 
   async setLogo(access: ShopAccess, bytes: Buffer): Promise<ShopView> {
