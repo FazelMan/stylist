@@ -1,0 +1,49 @@
+# Model Router routing (docs/03 §1.2).
+#
+# status: PROVISIONAL (ADR 0014). Route order and options are NOT benchmarked yet (phase 0, P0.3
+# and P0.6). With NODE_ENV=production the worker refuses to start while this is PROVISIONAL.
+# Only a benchmark + EvalRun may change it to APPROVED (CLAUDE.md rule 12).
+#
+# Model ids marked [تأیید شود] in docs/03 are commented out until tools/models-sync and the
+# benchmark confirm them (T5, T6).
+version: routing-2026-12-05.1
+status: PROVISIONAL
+capabilities:
+  garment_on_model:      # STUDIO_DRESS
+    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image, timeout_s: 120}
+    - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, timeout_s: 180, use_markup_mask: true}
+    # - {provider: openrouter, protocol: openrouter_images, model: <seedream-latest>, timeout_s: 120}   # [تأیید شود]
+  consumer_tryon:        # CONSUMER_TRYON; routes of providers with allows_personal_images=false are skipped
+    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image, timeout_s: 120}
+    - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, timeout_s: 180, use_markup_mask: true}
+  model_create:          # STUDIO_MODEL_CREATE
+    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image}
+    # - {provider: openrouter, protocol: openrouter_images, model: <flux-latest>}                      # [تأیید شود]
+  product_shot:          # STUDIO_PRODUCT_SHOT; the local route is skipped until a licensed model exists (Q36)
+    - {provider: local, model: background_removal_onnx}
+    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image}
+  photoshoot_shot:       # PHOTOSHOOT_SHOT (docs/08)
+    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image, candidates: 3, timeout_s: 150}
+    - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, candidates: 2, use_markup_mask: true, timeout_s: 200}
+    # - {provider: apinex, protocol: images, model: <from-docs>}                                         # [تأیید شود] T5
+  photoshoot_detail_fix:
+    - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, use_markup_mask: true}
+  identity_pack_create:  # IDENTITY_PACK_CREATE
+    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image}
+  realism_vlm_judge:
+    - {provider: openrouter, protocol: openai_chat, model: anthropic/claude-sonnet-5.5}
+    - {provider: apinex, protocol: anthropic_messages, model: claude-sonnet-5.5}
+  attribute_extraction:  # ENRICH_ATTRIBUTES (M1.8)
+    - {provider: openrouter, protocol: openai_chat, model: anthropic/claude-sonnet-5.5, response_format: json_schema}
+    # - {provider: openrouter, protocol: openai_chat, model: google/gemini-<flash-latest>}             # [تأیید شود]
+    - {provider: apinex, protocol: anthropic_messages, model: claude-sonnet-5.5}
+  qc_vlm_judge:          # one soft QC signal, never the only judge
+    - {provider: openrouter, protocol: openai_chat, model: anthropic/claude-sonnet-5.5}
+    # - {provider: openrouter, protocol: openai_chat, model: openai/<gpt-latest-vision>}               # [تأیید شود]
+fallback_policy:
+  # Quoted: YAML 1.1 reads a bare on as true. docs/03 §1.2 plus MALFORMED_OUTPUT (a broken response is retried elsewhere; PROGRESS.md M1.5 plan).
+  "on": [TIMEOUT, PROVIDER_5XX, RATE_LIMITED, CONTENT_REFUSED, QC_HARD_FAIL, MALFORMED_OUTPUT]
+  max_total_attempts: 3
+  rate_limit_max_wait_s: 5
+experiments:
+  garment_on_model: {split: {route_0: 0.8, route_1: 0.2}, until: null}

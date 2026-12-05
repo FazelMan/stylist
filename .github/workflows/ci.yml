@@ -37,6 +37,11 @@ jobs:
         run: |
           uv export --frozen --format requirements-txt --no-emit-project > "$RUNNER_TEMP/requirements.txt"
           uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements.txt" --disable-pip
+      - name: pip-audit (models-sync)
+        working-directory: tools/models-sync
+        run: |
+          uv export --frozen --format requirements-txt --no-emit-project --no-emit-package stylist-ai-worker > "$RUNNER_TEMP/requirements-sync.txt"
+          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements-sync.txt" --disable-pip
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck

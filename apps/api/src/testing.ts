@@ -10,6 +10,8 @@ import { loadEnv } from './config/env';
 import { PrismaService, type TenantTx } from './infra/prisma.service';
 import { TokenService, UsersService } from './modules/auth';
 import { ProvenanceService } from './modules/catalog';
+import { CreditsService } from './modules/credits';
+import { type CreateAiJob, JobsService } from './modules/jobs';
 import { SHOP_ROLE_KEY, ShopRoleGuard } from './modules/shops';
 
 export interface RouteInfo {
@@ -32,6 +34,10 @@ export interface TestApi {
     shopId: string,
     fn: (provenance: ProvenanceService, tx: TenantTx) => Promise<T>,
   ): Promise<T>;
+  /** JobsService.createAiJob in a shop transaction (no public endpoint until M1.7, Q86). */
+  createAiJob(shopId: string, req: CreateAiJob): Promise<{ id: string; created: boolean }>;
+  /** The app's CreditsService instance (to spy on reservations). */
+  credits: CreditsService;
   close(): Promise<void>;
 }
 
@@ -99,6 +105,11 @@ export async function startTestApi(options: {
     routes: () => listRoutes(app),
     withProvenance: (shopId, fn) =>
       app.get(PrismaService).forShop(shopId, (tx) => fn(app.get(ProvenanceService), tx)),
+    createAiJob: (shopId, req) =>
+      app
+        .get(PrismaService)
+        .forShop(shopId, (tx) => app.get(JobsService).createAiJob(tx, shopId, req)),
+    credits: app.get(CreditsService),
     close: () => app.close(),
   };
 }

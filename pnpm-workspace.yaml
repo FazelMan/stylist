@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - tools/*
 
 # Install scripts: explicit allow/deny list only (supply-chain rule, CLAUDE.md).
 allowBuilds:

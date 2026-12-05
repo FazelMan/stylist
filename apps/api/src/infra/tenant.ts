@@ -19,6 +19,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'GarmentPhoto',
   'PhotoshootBatch',
   'Job',
+  'GenerationTrace',
+  'Feedback',
   'CreditAccount',
   'ShopperPhoto',
   'OrderIntent',

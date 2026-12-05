@@ -47,6 +47,17 @@ export const envSchema = z
     PUBLIC_MEDIA_BASE_URL: z.url().default('http://localhost:9000/public-media'),
     LOGO_MAX_BYTES: positiveInt.default(2 * 1024 * 1024),
     IDEMPOTENCY_TTL_SECONDS: positiveInt.default(86_400),
+    /** M1.5: LISTEN jobs_done (Media for finished AI jobs, SSE). Off only in unit tests. */
+    JOBS_LISTENER: bool.default(true),
+    /** M1.5 SSE: fallback poll and heartbeat intervals (docs/01 §4: poll every 2 s). */
+    JOBS_SSE_POLL_MS: positiveInt.default(2000),
+    JOBS_SSE_HEARTBEAT_MS: positiveInt.default(15_000),
+    /** OpenTelemetry export (Decision Q90): unset = no export. */
+    // Empty (`OTEL_EXPORTER_OTLP_ENDPOINT=` in .env.example) means tracing export is off (Q90).
+    OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.url().optional(),
+    ),
   })
   .superRefine((env, ctx) => {
     // T1/Q39: the fake SMS provider (which logs codes) must never run in production.

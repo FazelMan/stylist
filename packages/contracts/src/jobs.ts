@@ -1,0 +1,144 @@
+import { z } from 'zod';
+import { defineEndpoint, noBody } from './endpoint';
+
+// ---------- job types and statuses (docs/02, Job) ----------
+
+/** AI job types (docs/02 JobType without MEDIA_PROCESS, which is not an AI job: Decision Q60). */
+export const AI_JOB_TYPES = [
+  'STUDIO_DRESS',
+  'STUDIO_PRODUCT_SHOT',
+  'STUDIO_MODEL_CREATE',
+  'CONSUMER_TRYON',
+  'ENRICH_ATTRIBUTES',
+  'PHOTOSHOOT_SHOT',
+  'IDENTITY_PACK_CREATE',
+] as const;
+export const aiJobTypeSchema = z.enum(AI_JOB_TYPES);
+export type AiJobType = z.infer<typeof aiJobTypeSchema>;
+
+export const JOB_STATUSES = [
+  'QUEUED',
+  'RUNNING',
+  'NEEDS_REVIEW',
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELED',
+] as const;
+export const jobStatusSchema = z.enum(JOB_STATUSES);
+export type JobStatus = z.infer<typeof jobStatusSchema>;
+export const FINAL_JOB_STATUSES: readonly JobStatus[] = [
+  'NEEDS_REVIEW',
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELED',
+];
+
+/**
+ * errorCode values a job can finish with (M1.5 errors + WORKER_LOST, Decision Q95, and
+ * JOB_INPUT_INVALID for a reference image that no longer exists). Persian
+ * messages live in fa.json `jobErrors`.
+ */
+export const JOB_ERROR_CODES = [
+  'INPUT_QUALITY_LOW',
+  'PROVIDER_TIMEOUT',
+  'PROVIDER_ERROR',
+  'CONTENT_REFUSED',
+  'QC_FAILED',
+  'CONTENT_BLOCKED',
+  'WORKER_LOST',
+  'JOB_INPUT_INVALID',
+] as const;
+export const jobErrorCodeSchema = z.enum(JOB_ERROR_CODES);
+export type JobErrorCode = z.infer<typeof jobErrorCodeSchema>;
+
+// ---------- AI job input (shared by every AI job type; M1.7 and M1.9 extend it) ----------
+
+/**
+ * Role of a reference image. Order in `refs` is fixed (docs/03 §3.1): the person or persona
+ * first, then the garment, then detail close-ups.
+ */
+export const refRoleSchema = z.enum(['PERSON', 'PERSONA', 'GARMENT', 'DETAIL']);
+export type RefRole = z.infer<typeof refRoleSchema>;
+const REF_ORDER: Record<RefRole, number> = { PERSON: 0, PERSONA: 0, GARMENT: 1, DETAIL: 2 };
+
+export const structuredInputSchema = z.object({
+  category: z.string().trim().min(1).max(60),
+  lengthClass: z.string().trim().max(40).nullable().default(null),
+  fit: z.string().trim().max(40).nullable().default(null),
+  legShape: z.string().trim().max(40).nullable().default(null),
+  lengthCm: z.number().positive().max(300).nullable().default(null),
+  modelHeightCm: z.number().int().min(50).max(230).nullable().default(null),
+});
+
+export const aiJobInputSchema = z
+  .object({
+    refs: z
+      .array(z.object({ mediaId: z.string().min(1).max(64), role: refRoleSchema }))
+      .min(1)
+      .max(6),
+    structured: structuredInputSchema,
+    /** «جزئیات مهم» typed by the seller (docs/06 §2). */
+    details: z.string().trim().max(500).nullable().default(null),
+  })
+  .refine(
+    (input) =>
+      input.refs.every((ref, i) => {
+        const prev = input.refs[i - 1];
+        return prev === undefined || REF_ORDER[prev.role] <= REF_ORDER[ref.role];
+      }),
+    { error: 'refs must be ordered person/persona, garment, detail', path: ['refs'] },
+  );
+export type AiJobInput = z.infer<typeof aiJobInputSchema>;
+
+// ---------- API ----------
+
+export const qcCheckSummarySchema = z.object({
+  check: z.string(),
+  verdict: z.enum(['PASS', 'BORDERLINE', 'FAIL', 'SKIPPED']),
+});
+
+export const jobViewSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  status: jobStatusSchema,
+  errorCode: z.string().nullable(),
+  /** Persian message for errorCode (null when there is no error). */
+  errorMessage: z.string().nullable(),
+  costCredits: z.number().int(),
+  attempts: z.number().int(),
+  outputMediaIds: z.array(z.string()),
+  /** Verdict of each QC check, without internal thresholds. */
+  qc: z.array(qcCheckSummarySchema),
+  createdAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+});
+export type JobView = z.infer<typeof jobViewSchema>;
+
+/** One server-sent event of GET /v1/jobs/:id/events (`event: status`, data = JSON). */
+export const jobEventSchema = jobViewSchema;
+
+export const jobsApi = {
+  get: defineEndpoint({
+    method: 'GET',
+    path: '/v1/jobs/:jobId',
+    request: noBody,
+    response: jobViewSchema,
+    auth: true,
+  }),
+  /** text/event-stream; read with fetch (Authorization header), not EventSource (Q91). */
+  events: defineEndpoint({
+    method: 'GET',
+    path: '/v1/jobs/:jobId/events',
+    request: noBody,
+    response: jobEventSchema,
+    auth: true,
+  }),
+  /** Only QUEUED jobs; otherwise 409 JOB_NOT_CANCELABLE. Accepts Idempotency-Key. */
+  cancel: defineEndpoint({
+    method: 'POST',
+    path: '/v1/jobs/:jobId/cancel',
+    request: noBody,
+    response: jobViewSchema,
+    auth: true,
+  }),
+} as const;

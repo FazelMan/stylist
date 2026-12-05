@@ -1,0 +1,347 @@
+"""Model Router: fallback (acceptance 3), emergency switch (acceptance 4, router level),
+experiments, overrides and run_route (tools/benchmark)."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+import yaml
+
+from ai_worker.router import (
+    ConfigError,
+    ErrorKind,
+    FakeAdapter,
+    GenerationRequest,
+    RefImage,
+    Route,
+    build_router,
+    load_router_config,
+)
+from ai_worker.router.adapters.local_onnx import LocalOnnxAdapter
+from ai_worker.router.types import GenerationResult
+
+PROVIDERS = {
+    "providers": {
+        "openrouter": {
+            "base_url": "https://openrouter.test/v1",
+            "api_key_env": "OPENROUTER_API_KEY",
+            "protocols": ["openai_chat", "openrouter_images"],
+            "allows_personal_images": True,
+        },
+        "apinex": {
+            "base_url": "https://apinex.test/v1",
+            "api_key_env": "APINEX_API_KEY",
+            "protocols": ["openai_chat", "anthropic_messages"],
+            "allows_personal_images": True,
+        },
+    }
+}
+OR1 = {"provider": "openrouter", "protocol": "openrouter_images", "model": "or/one"}
+OR2 = {"provider": "openrouter", "protocol": "openrouter_images", "model": "or/two"}
+AX = {"provider": "apinex", "protocol": "openai_chat", "model": "ax/one"}
+ROUTING = {
+    "version": "test-1",
+    "status": "PROVISIONAL",
+    "capabilities": {
+        "garment_on_model": [OR1, OR2, AX],
+        "consumer_tryon": [OR1, AX],
+        "only_openrouter": [OR1, OR2],
+        "product_shot": [{"provider": "local", "model": "background_removal_onnx"}, OR1],
+    },
+    "fallback_policy": {
+        "on": [
+            "TIMEOUT",
+            "PROVIDER_5XX",
+            "RATE_LIMITED",
+            "CONTENT_REFUSED",
+            "QC_HARD_FAIL",
+            "MALFORMED_OUTPUT",
+        ],
+        "max_total_attempts": 3,
+        "rate_limit_max_wait_s": 5,
+    },
+    "experiments": {},
+}
+REQ = GenerationRequest(prompt="p", images=(RefImage(b"", "image/png", "GARMENT"),), output="text")
+
+
+def write_config(tmp: Path, routing: dict[str, object] | None = None) -> Path:
+    (tmp / "providers.yaml").write_text(yaml.safe_dump(PROVIDERS))
+    (tmp / "routing.yaml").write_text(yaml.safe_dump(routing or ROUTING))
+    return tmp
+
+
+def make(tmp: Path, script: dict[str, str], **override: object):  # type: ignore[no-untyped-def]
+    config = load_router_config(write_config(tmp), **override)  # type: ignore[arg-type]
+    fake = FakeAdapter(script)
+    sleeps: list[float] = []
+    router = build_router(config, fake=True, fake_adapter=fake, sleep=sleeps.append)
+    return router, fake, sleeps
+
+
+@pytest.mark.parametrize("failure", ["timeout", "refused", "5xx", "malformed"])
+def test_falls_back_to_second_route(tmp_path: Path, failure: str) -> None:
+    router, fake, _ = make(tmp_path, {"openrouter:or/one": failure})
+    out = router.run("garment_on_model", REQ, personal_images=False, job_key="j1")
+    assert out.succeeded
+    assert [a.route.model for a in out.attempts] == ["or/one", "or/two"]
+    first = out.attempts[0]
+    expected = {
+        "timeout": ErrorKind.TIMEOUT,
+        "refused": ErrorKind.CONTENT_REFUSED,
+        "5xx": ErrorKind.PROVIDER_5XX,
+        "malformed": ErrorKind.MALFORMED_OUTPUT,
+    }[failure]
+    assert first.error is expected and first.fallback_reason == expected.value
+    assert out.attempts[1].fallback_reason is None
+    assert fake.calls == ["openrouter:or/one", "openrouter:or/two"]
+
+
+def test_timeout_then_refusal_reaches_third_route(tmp_path: Path) -> None:
+    router, _, _ = make(tmp_path, {"openrouter:or/one": "timeout", "openrouter:or/two": "refused"})
+    out = router.run("garment_on_model", REQ, personal_images=False, job_key="j1")
+    assert out.succeeded and out.final is not None and out.final.route.provider == "apinex"
+    assert [a.fallback_reason for a in out.attempts] == ["TIMEOUT", "CONTENT_REFUSED", None]
+
+
+def test_no_fallback_on_provider_error(tmp_path: Path) -> None:
+    # A plain 4xx (PROVIDER_ERROR) is not in fallback_policy.on.
+    class Broken:
+        name = "broken"
+
+        def run(self, req: GenerationRequest, route: Route) -> GenerationResult:
+            from ai_worker.router.types import AdapterError
+
+            raise AdapterError(ErrorKind.PROVIDER_ERROR, "400")
+
+    config = load_router_config(write_config(tmp_path))
+    from ai_worker.router.router import Router
+
+    out = Router(config, lambda route: Broken()).run(
+        "garment_on_model", REQ, personal_images=False, job_key="j"
+    )
+    assert not out.succeeded and out.error is ErrorKind.PROVIDER_ERROR
+    assert len(out.attempts) == 1
+
+
+def test_max_total_attempts(tmp_path: Path) -> None:
+    routing = {
+        **ROUTING,
+        "fallback_policy": {**ROUTING["fallback_policy"], "max_total_attempts": 2},
+    }  # type: ignore[dict-item]
+    config = load_router_config(write_config(tmp_path, routing))
+    fake = FakeAdapter({"*": "timeout"})
+    router = build_router(config, fake=True, fake_adapter=fake)
+    out = router.run("garment_on_model", REQ, personal_images=False, job_key="j")
+    assert len(out.attempts) == 2 and out.error is ErrorKind.TIMEOUT
+    assert out.final is not None and out.final.fallback_reason is None
+
+
+def test_rate_limit_retries_same_route_once_when_short(tmp_path: Path) -> None:
+    from ai_worker.router.types import AdapterError
+
+    config = load_router_config(write_config(tmp_path))
+    seen: list[str] = []
+
+    class Limited:
+        name = "limited"
+
+        def run(self, req: GenerationRequest, route: Route) -> GenerationResult:
+            seen.append(route.key)
+            if len(seen) == 1:
+                raise AdapterError(ErrorKind.RATE_LIMITED, "429", retry_after=2)
+            return GenerationResult(text="ok")
+
+    sleeps: list[float] = []
+    from ai_worker.router.router import Router
+
+    out = Router(config, lambda r: Limited(), sleep=sleeps.append).run(
+        "garment_on_model", REQ, personal_images=False, job_key="j"
+    )
+    assert out.succeeded and seen == ["openrouter:or/one", "openrouter:or/one"]
+    assert sleeps == [2]
+
+
+def test_long_retry_after_falls_back(tmp_path: Path) -> None:
+    router, fake, sleeps = make(tmp_path, {"openrouter:or/one": "rate_limited"})  # retry_after 60
+    out = router.run("garment_on_model", REQ, personal_images=False, job_key="j")
+    assert out.succeeded and sleeps == []
+    assert fake.calls == ["openrouter:or/one", "openrouter:or/two"]
+
+
+def test_qc_hard_fail_falls_back(tmp_path: Path) -> None:
+    router, _fake, _ = make(tmp_path, {})
+
+    @dataclass
+    class Verdict:
+        hard_fail: bool
+
+    def evaluate(result: GenerationResult, route: Route) -> Verdict:
+        return Verdict(hard_fail=route.model == "or/one")
+
+    out = router.run("garment_on_model", REQ, personal_images=False, job_key="j", evaluate=evaluate)
+    assert out.succeeded
+    assert out.attempts[0].error is ErrorKind.QC_HARD_FAIL
+    assert out.attempts[0].fallback_reason == "QC_HARD_FAIL"
+
+
+# ---------- emergency switch (ADR 0011) ----------
+
+
+def test_kill_switch_skips_provider_for_personal_images(tmp_path: Path) -> None:
+    router, fake, _ = make(
+        tmp_path,
+        {"*": "timeout", "apinex:ax/one": "timeout"},
+        providers_override={"openrouter": {"allows_personal_images": False}},
+    )
+    out = router.run("consumer_tryon", REQ, personal_images=True, job_key="j")
+    assert not any(call.startswith("openrouter:") for call in fake.calls)
+    assert fake.calls == ["apinex:ax/one"]
+    assert [r.provider for r, why in out.skipped if why == "PERSONAL_IMAGES_BLOCKED"] == [
+        "openrouter"
+    ]
+
+
+def test_kill_switch_with_no_route_left_makes_no_call(tmp_path: Path) -> None:
+    router, fake, _ = make(
+        tmp_path, {}, providers_override={"openrouter": {"allows_personal_images": False}}
+    )
+    out = router.run("only_openrouter", REQ, personal_images=True, job_key="j")
+    assert fake.calls == []
+    assert not out.succeeded and out.error is ErrorKind.PROVIDER_ERROR and out.attempts == []
+
+
+def test_kill_switch_does_not_affect_studio_images(tmp_path: Path) -> None:
+    router, fake, _ = make(
+        tmp_path, {}, providers_override={"openrouter": {"allows_personal_images": False}}
+    )
+    out = router.run("garment_on_model", REQ, personal_images=False, job_key="j")
+    assert out.succeeded and fake.calls == ["openrouter:or/one"]
+
+
+def test_local_route_without_licensed_model_is_skipped(tmp_path: Path) -> None:
+    router, fake, _ = make(tmp_path, {})
+    out = router.run("product_shot", REQ, personal_images=False, job_key="j")
+    assert out.succeeded and fake.calls == ["openrouter:or/one"]
+    assert out.skipped[0][1] == "MODEL_NOT_LICENSED"
+
+
+def test_local_route_with_model_is_used(tmp_path: Path) -> None:
+    config = load_router_config(write_config(tmp_path))
+    local = LocalOnnxAdapter({"background_removal_onnx": lambda req: GenerationResult(text="cut")})
+    router = build_router(config, fake=True, fake_adapter=FakeAdapter(), local=local)
+    out = router.run("product_shot", REQ, personal_images=False, job_key="j")
+    assert out.final is not None and out.final.result is not None
+    assert out.final.result.text == "cut"
+
+
+# ---------- experiments ----------
+
+
+def test_experiment_split_is_deterministic(tmp_path: Path) -> None:
+    routing = {
+        **ROUTING,
+        "experiments": {"garment_on_model": {"split": {"route_0": 0.5, "route_1": 0.5}}},
+    }
+    config = load_router_config(write_config(tmp_path, routing))
+    router = build_router(config, fake=True, fake_adapter=FakeAdapter())
+    arms = {}
+    for i in range(200):
+        out = router.run("garment_on_model", REQ, personal_images=False, job_key=f"job-{i}")
+        again = router.run("garment_on_model", REQ, personal_images=False, job_key=f"job-{i}")
+        assert out.experiment_key == again.experiment_key
+        assert out.final is not None
+        arms[out.experiment_key] = out.final.route.model
+    assert arms == {"garment_on_model:route_0": "or/one", "garment_on_model:route_1": "or/two"}
+
+
+def test_expired_experiment_is_ignored(tmp_path: Path) -> None:
+    routing = {
+        **ROUTING,
+        "experiments": {
+            "garment_on_model": {"split": {"route_1": 1.0}, "until": "2020-01-01T00:00:00Z"}
+        },
+    }
+    config = load_router_config(write_config(tmp_path, routing))
+    router = build_router(
+        config,
+        fake=True,
+        fake_adapter=FakeAdapter(),
+        clock=lambda: datetime(2026, 12, 5, tzinfo=UTC),
+    )
+    out = router.run("garment_on_model", REQ, personal_images=False, job_key="j")
+    assert out.experiment_key is None and out.final is not None
+    assert out.final.route.model == "or/one"
+
+
+# ---------- config ----------
+
+
+def test_routing_override_replaces_route_list_and_is_provisional(tmp_path: Path) -> None:
+    base = load_router_config(write_config(tmp_path))
+    over = load_router_config(
+        write_config(tmp_path),
+        routing_override={"capabilities": {"garment_on_model": [AX]}, "status": "APPROVED"},
+    )
+    assert [r.model for r in over.routing.capabilities["garment_on_model"]] == ["ax/one"]
+    assert over.routing.status == "APPROVED"
+    assert over.version != base.version
+    implicit = load_router_config(
+        write_config(tmp_path), routing_override={"capabilities": {"garment_on_model": [AX]}}
+    )
+    assert implicit.routing.status == "PROVISIONAL"
+
+
+def test_config_version_is_stable(tmp_path: Path) -> None:
+    a = load_router_config(write_config(tmp_path))
+    b = load_router_config(write_config(tmp_path))
+    assert a.version == b.version and a.version.startswith("test-1+")
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"capabilities": {"x": [{"provider": "nope", "protocol": "openai_chat", "model": "m"}]}},
+        {
+            "capabilities": {
+                "x": [{"provider": "apinex", "protocol": "openrouter_images", "model": "m"}]
+            }
+        },
+        {"status": "MAYBE"},
+        {"experiments": {"garment_on_model": {"split": {"route_0": 0.4}}}},
+    ],
+)
+def test_invalid_config_is_rejected(tmp_path: Path, bad: dict[str, object]) -> None:
+    with pytest.raises(ConfigError) as err:
+        load_router_config(write_config(tmp_path, {**ROUTING, **bad}))
+    assert err.value.code == "CONFIG_INVALID"
+
+
+def test_unknown_provider_override_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError):
+        load_router_config(write_config(tmp_path), providers_override={"x": {}})
+
+
+def test_shipped_config_loads_and_is_provisional() -> None:
+    config = load_router_config()
+    assert config.routing.status == "PROVISIONAL"
+    assert set(config.providers) == {"openrouter", "apinex"}
+    assert "garment_on_model" in config.routing.capabilities
+
+
+def test_real_adapters_need_a_key(tmp_path: Path) -> None:
+    config = load_router_config(write_config(tmp_path))
+    router = build_router(config, fake=False, api_keys={"APINEX_API_KEY": "k"})
+    out = router.run("only_openrouter", REQ, personal_images=False, job_key="j")
+    assert out.attempts == [] and {why for _, why in out.skipped} == {"MODEL_NOT_LICENSED"}
+
+
+# ---------- run_route (tools/benchmark) ----------
+
+
+def test_run_route_has_no_fallback(tmp_path: Path) -> None:
+    router, fake, _ = make(tmp_path, {"openrouter:or/one": "timeout"})
+    route = Route(**OR1)  # type: ignore[arg-type]
+    attempt = router.run_route(route, REQ)
+    assert attempt.error is ErrorKind.TIMEOUT and fake.calls == ["openrouter:or/one"]

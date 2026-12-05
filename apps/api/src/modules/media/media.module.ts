@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ENV, type Env } from '../../config/env';
 import { JobsModule } from '../jobs';
+import { GeneratedMediaService } from './generated-media.service';
 import { MediaService } from './media.service';
 import { MemoryPrivateStorage, PRIVATE_STORAGE, S3PrivateStorage } from './private-storage';
 import { ProductMediaService } from './product-media.service';
@@ -12,6 +13,7 @@ import { MemoryPublicStorage, PUBLIC_STORAGE, S3PublicStorage } from './storage'
   providers: [
     MediaService,
     ProductMediaService,
+    GeneratedMediaService,
     {
       provide: PUBLIC_STORAGE,
       inject: [ENV],
@@ -25,6 +27,6 @@ import { MemoryPublicStorage, PUBLIC_STORAGE, S3PublicStorage } from './storage'
         env.STORAGE_DRIVER === 'memory' ? new MemoryPrivateStorage() : new S3PrivateStorage(env),
     },
   ],
-  exports: [MediaService, ProductMediaService],
+  exports: [MediaService, ProductMediaService, GeneratedMediaService],
 })
 export class MediaModule {}

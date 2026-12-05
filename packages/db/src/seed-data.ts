@@ -150,6 +150,9 @@ export const SETTING_SEED: Readonly<Record<string, unknown>> = {
   'tryon.shopperPhotoRetentionDays': 30,
   // docs/01 §4 and docs/phases/phase-1-mvp.md M1.7
   'jobs.maxAttempts': 3,
+  // M1.5 / Decision Q92: admin overrides of apps/ai-worker/config/{providers,routing}.yaml
+  'ai.providers.overrides': {},
+  'ai.routing.overrides': {},
   'studio.maxConcurrentJobsPerShop': 3,
   // Decision Q64: plausible flat measurement range per key, in cm [پیکربندی]
   'catalog.measurementRanges': {

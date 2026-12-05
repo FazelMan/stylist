@@ -1,0 +1,18 @@
+# Model Router providers (docs/03 §1.1). API keys come from the environment only.
+# Only OpenRouter and APInex (ADR 0010); no garment-specific or VTON API.
+providers:
+  openrouter:
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    protocols: [openai_chat, openrouter_images]
+    # Emergency switch (ADR 0011). Admin override: settings key ai.providers.overrides.
+    allows_personal_images: true
+    extra_headers:
+      HTTP-Referer: ${APP_PUBLIC_URL}
+      X-Title: ${APP_NAME}
+  apinex:
+    base_url: https://api.apinex.bond/v1
+    api_key_env: APINEX_API_KEY
+    # Image endpoint [تأیید شود از مستندات APInex] (T5): until confirmed, APInex routes are text only.
+    protocols: [openai_chat, anthropic_messages]
+    allows_personal_images: true

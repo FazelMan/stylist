@@ -549,17 +549,83 @@ model Job {
   createdByUserId   String?
   shopperSessionId  String?
   photoshootBatchId String? // Decision Q16
+  traceparent       String? // W3C trace context from the API to the worker (Q83, SCP-0004)
   createdAt         DateTime         @default(now())
   startedAt         DateTime?
   finishedAt        DateTime?
   shop              Shop             @relation(fields: [shopId], references: [id])
   photoshootBatch   PhotoshootBatch? @relation(fields: [photoshootBatchId, shopId], references: [id, shopId], onDelete: Restrict)
   media             Media[]
+  traces            GenerationTrace[]
+  feedback          Feedback[]
 
   @@unique([id, shopId]) // ADR 0013
   @@unique([shopId, idempotencyKey])
   @@index([status, createdAt])
+  @@index([status, lockedUntil])
   @@map("jobs")
+}
+
+// ---------- AI tracing and feedback (docs/06 §5; Decisions Q14, Q15) ----------
+
+enum FeedbackActor {
+  SHOPPER
+  MERCHANT
+  ADMIN
+}
+
+/// One row per AI attempt (docs/06 §2). shopId + composite FK per ADR 0013 (Q84, SCP-0004).
+model GenerationTrace {
+  id                  String   @id @default(cuid())
+  shopId              String
+  jobId               String
+  attempt             Int
+  adapter             String
+  providerModel       String
+  routerConfigVersion String
+  promptVersion       String?
+  qcConfigVersion     String
+  workerVersion       String
+  inputHashes         String[]
+  structuredInput     Json
+  qcResults           Json // [{check, score, threshold, verdict}]
+  finalVerdict        String // PASS | BORDERLINE | FAIL
+  fallbackReason      String?
+  queueMs             Int
+  runMs               Int
+  providerMs          Int?
+  providerCost        Decimal? @db.Decimal(10, 4)
+  providerCostUnit    String?
+  outputKey           String?
+  experimentKey       String?
+  createdAt           DateTime @default(now())
+  job                 Job      @relation(fields: [jobId, shopId], references: [id, shopId], onDelete: Restrict)
+
+  @@index([jobId])
+  @@index([adapter, createdAt])
+  @@index([promptVersion, createdAt])
+  @@map("generation_traces")
+}
+
+/// docs/06 §5 only (Decision Q14). Composite FK to the job when both ids are set (Q85).
+model Feedback {
+  id            String        @id @default(cuid())
+  actor         FeedbackActor
+  shopId        String?
+  jobId         String?
+  productId     String?
+  target        String // TRYON_RESULT | STUDIO_RESULT | ATTRIBUTE | SIZE_FIT | STYLIST | NPS | GENERAL
+  rating        Int?
+  reasons       String[]
+  comment       String? // sanitized
+  retainConsent Boolean       @default(false)
+  meta          Json?
+  createdAt     DateTime      @default(now())
+  job           Job?          @relation(fields: [jobId, shopId], references: [id, shopId], onDelete: Restrict)
+
+  @@index([target, createdAt])
+  @@index([jobId])
+  @@map("feedback")
 }
 
 // ---------- credits (docs/07 §2) ----------

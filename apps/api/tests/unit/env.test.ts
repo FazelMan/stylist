@@ -17,6 +17,16 @@ describe('env config', () => {
     });
   });
 
+  it('reads an empty OTEL_EXPORTER_OTLP_ENDPOINT as unset and still checks real values', () => {
+    expect(
+      testEnv({ OTEL_EXPORTER_OTLP_ENDPOINT: '' }).OTEL_EXPORTER_OTLP_ENDPOINT,
+    ).toBeUndefined();
+    expect(
+      testEnv({ OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel:4318' }).OTEL_EXPORTER_OTLP_ENDPOINT,
+    ).toBe('http://otel:4318');
+    expect(() => testEnv({ OTEL_EXPORTER_OTLP_ENDPOINT: 'not a url' })).toThrow(/OTEL/);
+  });
+
   it('refuses the fake SMS provider in production', () => {
     expect(() => testEnv({ NODE_ENV: 'production', SMS_PROVIDER: 'fake' })).toThrow(/SMS_PROVIDER/);
   });

@@ -1,0 +1,14 @@
+{# version: garment_on_model/default@2 #}
+{# docs/03 §3 and §3.1: roles of the images, structured garment data, fixed negative sentence. #}
+{# @2: the dressing sentence names the images actually sent (a job may have no person image). #}
+{% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
+{% set person = roles.index("person") + 1 if "person" in roles else (roles.index("model") + 1 if "model" in roles else none) %}
+{% set garment = roles.index("garment") + 1 if "garment" in roles else none %}
+{% if person and garment %}Dress the person of Image {{ person }} in the garment of Image {{ garment }}.
+{% elif garment %}Show the garment of Image {{ garment }} worn by a realistic model.
+{% endif %}
+{{ category }}. Keep exact garment silhouette: {{ length_class or "same length" }}, {{ fit or "same fit" }}, {{ leg_shape or "same leg shape" }}.
+{% if length_cm and model_height_cm %}Garment total length {{ length_cm }} cm on a {{ model_height_cm }} cm model.{% endif %}
+Preserve color, fabric texture, logos, buttons, pockets and stitching exactly.
+{% if details %}Important details: {{ details }}.{% endif %}
+{% if person %}Do not change the person's face, body shape or skin tone. {% endif %}Keep the background unchanged.

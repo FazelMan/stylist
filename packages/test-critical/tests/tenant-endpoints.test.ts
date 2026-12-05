@@ -34,6 +34,11 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/public/shops/:slug/products/:productId',
   'GET /v1/public/shops/:slug/sitemap',
   'POST /v1/public/order-intents',
+  // M1.5 (Decision Q87): a job is addressed by its id; the API resolves the job's shop and
+  // answers 404 JOB_NOT_FOUND to anyone who is not a member of it. Checked below.
+  'GET /v1/jobs/:jobId',
+  'GET /v1/jobs/:jobId/events',
+  'POST /v1/jobs/:jobId/cancel',
 ]);
 
 let api: TestApi;
@@ -46,6 +51,7 @@ let victim: {
   editorId: string;
   productId: string;
   mediaId: string;
+  jobId: string;
 };
 
 async function call(
@@ -188,6 +194,15 @@ beforeAll(async () => {
     editorId: editor.userId,
     productId,
     mediaId: (media.json as { mediaId: string }).mediaId,
+    jobId: (
+      await api.createAiJob(shopB, {
+        type: 'STUDIO_DRESS',
+        input: {
+          refs: [{ mediaId: (media.json as { mediaId: string }).mediaId, role: 'GARMENT' }],
+          structured: { category: 'crit.top' },
+        },
+      })
+    ).id,
   };
 });
 
@@ -311,6 +326,33 @@ describe('Tenant isolation over HTTP (all seller endpoints)', () => {
       productId: null,
     });
     expect(move.status).toBe(404);
+  });
+
+  it('a member of shop A gets 404 JOB_NOT_FOUND on every job route for B’s job, and it is unchanged', async () => {
+    const before = await db.job.findUniqueOrThrow({ where: { id: victim.jobId } });
+    const jobRoutes = api.routes().filter((r) => r.path.startsWith('/v1/jobs/'));
+    expect(jobRoutes.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
+      'GET /v1/jobs/:jobId',
+      'GET /v1/jobs/:jobId/events',
+      'POST /v1/jobs/:jobId/cancel',
+    ]);
+    for (const route of jobRoutes) {
+      const res = await call(
+        route.method,
+        route.path.replace(':jobId', victim.jobId),
+        attacker.token,
+      );
+      expect({ route: route.path, status: res.status, json: res.json }).toEqual({
+        route: route.path,
+        status: 404,
+        json: { error: expect.objectContaining({ code: 'JOB_NOT_FOUND' }) as unknown },
+      });
+    }
+    expect(await db.job.findUniqueOrThrow({ where: { id: victim.jobId } })).toEqual(before);
+    // B's own owner still sees it (the 404s are isolation, not breakage).
+    const owner = await api.login('+989350000002');
+    const own = await call('GET', `/v1/jobs/${victim.jobId}`, owner.token);
+    expect(own).toMatchObject({ status: 200, json: { id: victim.jobId, status: 'QUEUED' } });
   });
 
   it('GET /v1/shops/mine never lists another shop', async () => {

@@ -1,0 +1,126 @@
+"""FakeAdapter (docs/03 §1.3): no network. Used whenever FAKE_PROVIDER=1 (tests, development).
+
+Behaviour per route comes from a script (Decision Q93): a mapping "provider:model" (or "*") to
+one of ok, timeout, 5xx, rate_limited, refused, malformed, slow:<ms>. Default: ok. The output
+image is deterministic: the garment reference centred on a 1024x1536 canvas."""
+
+import io
+import json
+import os
+import time
+from decimal import Decimal
+from pathlib import Path
+
+import numpy as np
+import yaml
+from PIL import Image
+
+from ai_worker.router.types import (
+    AdapterError,
+    ErrorKind,
+    GenerationRequest,
+    GenerationResult,
+    Route,
+)
+
+CANVAS = (1024, 1536)
+_BACKGROUND = (200, 200, 200)
+BEHAVIOURS = ("ok", "timeout", "5xx", "rate_limited", "refused", "malformed")
+
+
+def _garment_crop(image: Image.Image) -> Image.Image:
+    """The garment without its photo background (pixels unlike the median border colour)."""
+    arr = np.asarray(image, dtype=np.int16)
+    border = np.concatenate([arr[0], arr[-1], arr[:, 0], arr[:, -1]])
+    mask = np.abs(arr - np.median(border, axis=0)).sum(axis=-1) > 40
+    if not mask.any():
+        return image
+    ys, xs = np.nonzero(mask)
+    return image.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+
+
+def fake_image(req: GenerationRequest) -> bytes:
+    """A stand-in for a dressed photo: the garment (else the first reference) cut from its
+    background and stretched over the torso area of a grey 2:3 canvas, as PNG."""
+    canvas = Image.new("RGB", CANVAS, _BACKGROUND)
+    ref = next(
+        (r for r in req.images if r.role == "GARMENT"), req.images[0] if req.images else None
+    )
+    if ref is not None:
+        with Image.open(io.BytesIO(ref.data)) as src:
+            garment = _garment_crop(src.convert("RGB"))
+        w, h = CANVAS
+        box = (int(w * 0.2), int(h * 0.22), int(w * 0.8), int(h * 0.8))
+        canvas.paste(garment.resize((box[2] - box[0], box[3] - box[1])), box[:2])
+    buf = io.BytesIO()
+    canvas.save(buf, "PNG")
+    return buf.getvalue()
+
+
+class FakeAdapter:
+    name = "fake"
+
+    def __init__(
+        self,
+        script: dict[str, str] | None = None,
+        call_log: Path | None = None,
+        provider_name: str = "fake",
+    ) -> None:
+        self._script = dict(script or {})
+        for behaviour in self._script.values():
+            if behaviour not in BEHAVIOURS and not behaviour.startswith("slow:"):
+                raise ValueError(f"unknown fake behaviour {behaviour}")
+        self._call_log = call_log
+        self.provider_name = provider_name
+        self.calls: list[str] = []
+
+    @classmethod
+    def from_env(cls, provider_name: str) -> "FakeAdapter":
+        script_path = os.environ.get("FAKE_PROVIDER_SCRIPT")
+        script = {}
+        if script_path:
+            script = yaml.safe_load(Path(script_path).read_text(encoding="utf-8")) or {}
+        log_path = os.environ.get("FAKE_PROVIDER_CALL_LOG")
+        return cls(script, Path(log_path) if log_path else None, provider_name)
+
+    def behaviour(self, route: Route) -> str:
+        return self._script.get(route.key, self._script.get("*", "ok"))
+
+    def _record(self, route: Route, behaviour: str) -> None:
+        self.calls.append(route.key)
+        if self._call_log is not None:
+            line = json.dumps(
+                {"provider": route.provider, "model": route.model, "behaviour": behaviour}
+            )
+            # O_APPEND writes of one short line are atomic across worker processes.
+            with self._call_log.open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+
+    def run(self, req: GenerationRequest, route: Route) -> GenerationResult:
+        behaviour = self.behaviour(route)
+        self._record(route, behaviour)
+        if behaviour.startswith("slow:"):
+            time.sleep(int(behaviour.split(":", 1)[1]) / 1000)
+        elif behaviour == "timeout":
+            raise AdapterError(ErrorKind.TIMEOUT, "fake timeout")
+        elif behaviour == "5xx":
+            raise AdapterError(ErrorKind.PROVIDER_5XX, "fake 503")
+        elif behaviour == "rate_limited":
+            raise AdapterError(ErrorKind.RATE_LIMITED, "fake 429", retry_after=60)
+        elif behaviour == "refused":
+            raise AdapterError(ErrorKind.CONTENT_REFUSED, "fake refusal")
+        elif behaviour == "malformed":
+            raise AdapterError(ErrorKind.MALFORMED_OUTPUT, "fake malformed")
+        base = {
+            "provider_ms": 1,
+            "cost": Decimal("0"),
+            "cost_unit": "fake",
+            "provider_model": route.model,
+        }
+        if req.output == "image":
+            return GenerationResult(
+                images=tuple(fake_image(req) for _ in range(route.candidates)), **base
+            )
+        if req.output == "json":
+            return GenerationResult(json={"fake": True}, text='{"fake": true}', **base)
+        return GenerationResult(text="fake", **base)

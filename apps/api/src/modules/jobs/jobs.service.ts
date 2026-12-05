@@ -1,14 +1,139 @@
-import { Injectable } from '@nestjs/common';
-import { mediaProcessInputSchema } from '@stylist/contracts';
-import type { TenantTx } from '../../infra/prisma.service';
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { context, propagation, trace } from '@opentelemetry/api';
+import {
+  type AiJobType,
+  FINAL_JOB_STATUSES,
+  type JobStatus,
+  type JobView,
+  type ShopRoleName,
+  aiJobInputSchema,
+  aiJobTypeSchema,
+  mediaProcessInputSchema,
+} from '@stylist/contracts';
+import { fa, errorMessage } from '@stylist/i18n';
+import { z } from 'zod';
+import { DomainError } from '../../common/domain-error';
+import { PrismaService, type TenantTx } from '../../infra/prisma.service';
+import { SettingsService } from '../../infra/settings.service';
+import { CreditsService } from '../credits';
+
+/** Defaults of `credits.costs` and `jobs.maxAttempts` (docs/03 §7, docs/01 §4). */
+const DEFAULT_COSTS: Record<AiJobType, number> = {
+  STUDIO_DRESS: 7,
+  STUDIO_MODEL_CREATE: 6,
+  STUDIO_PRODUCT_SHOT: 4,
+  CONSUMER_TRYON: 4,
+  ENRICH_ATTRIBUTES: 0,
+  PHOTOSHOOT_SHOT: 10,
+  IDENTITY_PACK_CREATE: 20,
+};
+const costsSchema = z.record(z.string(), z.number().int().min(0));
+const maxAttemptsSchema = z.number().int().min(1).max(10);
+
+/** `job.qc` as the worker writes it; only what the API reads. */
+const qcSchema = z
+  .object({
+    checks: z
+      .array(
+        z.object({
+          check: z.string(),
+          verdict: z.enum(['PASS', 'BORDERLINE', 'FAIL', 'SKIPPED']),
+        }),
+      )
+      .catch([]),
+    outputs: z
+      .array(
+        z.object({
+          key: z.string().min(1),
+          width: z.number().int().positive(),
+          height: z.number().int().positive(),
+          bytes: z.number().int().positive(),
+          sha256: z.string().regex(/^[0-9a-f]{64}$/),
+          contentType: z.string(),
+        }),
+      )
+      .catch([]),
+  })
+  .partial();
+export type JobOutput = NonNullable<z.output<typeof qcSchema>['outputs']>[number];
+
+/** A job that reached a final status, as handed to `onJobFinished` handlers. */
+export interface FinishedJob {
+  id: string;
+  shopId: string;
+  type: string;
+  status: JobStatus;
+  outputs: JobOutput[];
+}
+export type JobFinishedHandler = (job: FinishedJob) => Promise<void>;
+/** Ids of the Media rows made from a job's outputs (provided by the media module). */
+export type OutputMediaLookup = (tx: TenantTx, shopId: string, jobId: string) => Promise<string[]>;
+/** The shops a user belongs to, with the role (provided by the shops module). */
+export type MembershipLookup = (userId: string) => Promise<Map<string, ShopRoleName>>;
+
+export interface CreateAiJob {
+  type: AiJobType;
+  input: unknown;
+  idempotencyKey?: string | undefined;
+  userId?: string | undefined;
+  shopperSessionId?: string | undefined;
+}
+
+const VIEW_SELECT = {
+  id: true,
+  type: true,
+  status: true,
+  errorCode: true,
+  costCredits: true,
+  attempts: true,
+  qc: true,
+  createdAt: true,
+  finishedAt: true,
+} as const;
+
+export function isFinal(status: string): boolean {
+  return (FINAL_JOB_STATUSES as readonly string[]).includes(status);
+}
+
+/** Persian message of a job's errorCode (fa.json `jobErrors`, else `errors`). */
+export function jobErrorMessage(code: string | null): string | null {
+  if (code === null) return null;
+  return Object.hasOwn(fa.jobErrors, code)
+    ? fa.jobErrors[code as keyof typeof fa.jobErrors]
+    : errorMessage(code);
+}
+
+export function parseOutputs(qc: unknown): JobOutput[] {
+  const parsed = qcSchema.safeParse(qc ?? {});
+  return parsed.success ? (parsed.data.outputs ?? []) : [];
+}
+
+/** W3C traceparent of the active span, or null when tracing is off (Decision Q83). */
+function currentTraceparent(): string | null {
+  const carrier: Record<string, string> = {};
+  propagation.inject(context.active(), carrier);
+  return carrier.traceparent ?? null;
+}
 
 /**
- * The shared job queue (table `jobs`, docs/01 §4). M1.3 only enqueues MEDIA_PROCESS (Decision
- * Q60): not an AI job, so no credits are reserved and no Model Router is involved. M1.5 adds the
- * AI job types, credit reservation and status polling.
+ * The shared job queue (table `jobs`, docs/01 §4). MEDIA_PROCESS (M1.3) is not an AI job: no
+ * credits and no Model Router. AI jobs (M1.5) reserve credits on creation; studio and try-on
+ * call `createAiJob` from their own endpoints (M1.7, M1.9; Decision Q86).
  */
 @Injectable()
 export class JobsService {
+  private readonly finishedHandlers: JobFinishedHandler[] = [];
+  private outputMedia: OutputMediaLookup = async () => Promise.resolve([]);
+  private membership: MembershipLookup = async () =>
+    Promise.resolve(new Map<string, ShopRoleName>());
+
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(CreditsService) private readonly credits: CreditsService,
+  ) {}
+
   /** Queues processing of one uploaded image, in the caller's transaction. Returns the job id. */
   async enqueueMediaProcess(
     tx: TenantTx,
@@ -30,6 +155,111 @@ export class JobsService {
     return job.id;
   }
 
+  /**
+   * Creates an AI job in the caller's transaction and reserves its credits. A repeated
+   * idempotency key in the same shop returns the first job and reserves nothing; two concurrent
+   * calls with one key produce one job (INSERT ... ON CONFLICT DO NOTHING, then read back).
+   */
+  async createAiJob(
+    tx: TenantTx,
+    shopId: string,
+    req: CreateAiJob,
+  ): Promise<{ id: string; created: boolean }> {
+    const type = aiJobTypeSchema.safeParse(req.type);
+    const input = aiJobInputSchema.safeParse(req.input);
+    if (!type.success || !input.success) {
+      const issues = [...(type.error?.issues ?? []), ...(input.error?.issues ?? [])];
+      throw new DomainError('JOB_INPUT_INVALID', {
+        fields: issues.map((i) => i.path.join('.') || 'input'),
+      });
+    }
+    const costs = await this.settings.get('credits.costs', costsSchema, DEFAULT_COSTS, tx);
+    const costCredits = costs[type.data] ?? DEFAULT_COSTS[type.data];
+    const maxAttempts = await this.settings.get('jobs.maxAttempts', maxAttemptsSchema, 3, tx);
+    const id = randomUUID();
+    const tracer = trace.getTracer('stylist-api');
+    return tracer.startActiveSpan('job.create', async (span) => {
+      try {
+        span.setAttribute('job.type', type.data);
+        const { count } = await tx.job.createMany({
+          data: [
+            {
+              id,
+              shopId,
+              type: type.data,
+              input: input.data,
+              costCredits,
+              maxAttempts,
+              idempotencyKey: req.idempotencyKey ?? null,
+              createdByUserId: req.userId ?? null,
+              shopperSessionId: req.shopperSessionId ?? null,
+              traceparent: currentTraceparent(),
+            },
+          ],
+          skipDuplicates: true,
+        });
+        if (count === 0) {
+          // Only the (shopId, idempotencyKey) unique index can conflict: the id is fresh.
+          const existing = await tx.job.findUniqueOrThrow({
+            where: { shopId_idempotencyKey: { shopId, idempotencyKey: req.idempotencyKey ?? '' } },
+            select: { id: true },
+          });
+          span.setAttribute('job.id', existing.id);
+          return { id: existing.id, created: false };
+        }
+        span.setAttribute('job.id', id);
+        await this.credits.reserveForJob(tx, shopId, id, costCredits);
+        return { id, created: true };
+      } finally {
+        span.end();
+      }
+    });
+  }
+
+  /**
+   * The caller's access to a job (GET /v1/jobs/:id is not under /v1/shops/:shopId; Decision Q87):
+   * the job is looked up only among the shops the user belongs to, so another shop's job is never
+   * read. Null means 404 JOB_NOT_FOUND.
+   */
+  async access(
+    userId: string,
+    jobId: string,
+  ): Promise<{ shopId: string; role: ShopRoleName } | null> {
+    const roles = await this.membership(userId);
+    if (roles.size === 0) return null;
+    const row = await this.prisma
+      .unscoped('a job among the caller’s own shops; shopId is always in the condition (Q87)')
+      .job.findFirst({
+        where: { id: jobId, shopId: { in: [...roles.keys()] } },
+        select: { shopId: true },
+      });
+    const role = row ? roles.get(row.shopId) : undefined;
+    return row && role ? { shopId: row.shopId, role } : null;
+  }
+
+  async view(shopId: string, jobId: string): Promise<JobView> {
+    return this.prisma.forShop(shopId, (tx) => this.viewIn(tx, shopId, jobId));
+  }
+
+  /** Cancels a QUEUED job and releases its reservation; other statuses → JOB_NOT_CANCELABLE. */
+  async cancel(shopId: string, jobId: string): Promise<JobView> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      const { count } = await tx.job.updateMany({
+        where: { id: jobId, shopId, status: 'QUEUED' },
+        data: { status: 'CANCELED', finishedAt: new Date() },
+      });
+      if (count === 0) {
+        const exists = await tx.job.findFirst({
+          where: { id: jobId, shopId },
+          select: { id: true },
+        });
+        throw new DomainError(exists ? 'JOB_NOT_CANCELABLE' : 'JOB_NOT_FOUND');
+      }
+      await this.credits.releaseForJob(tx, shopId, jobId);
+      return this.viewIn(tx, shopId, jobId);
+    });
+  }
+
   /** errorCode of each job (for media rejected by the worker). */
   async errorCodes(tx: TenantTx, shopId: string, jobIds: string[]): Promise<Map<string, string>> {
     if (jobIds.length === 0) return new Map();
@@ -38,5 +268,84 @@ export class JobsService {
       select: { id: true, errorCode: true },
     });
     return new Map(rows.flatMap((r) => (r.errorCode ? [[r.id, r.errorCode] as const] : [])));
+  }
+
+  // ---------- hooks for other modules (no import back into jobs: media imports jobs) ----------
+
+  /** Runs `handler` for every job that reaches a final status (via JobsDoneListener). */
+  onJobFinished(handler: JobFinishedHandler): void {
+    this.finishedHandlers.push(handler);
+  }
+
+  /** The media module tells the job view which Media rows a job produced. */
+  provideOutputMedia(lookup: OutputMediaLookup): void {
+    this.outputMedia = lookup;
+  }
+
+  /** The shops module tells the jobs routes which shops a user belongs to (Decision Q87). */
+  provideMembership(lookup: MembershipLookup): void {
+    this.membership = lookup;
+  }
+
+  /** Called by JobsDoneListener. Handlers are idempotent; one failing does not stop the rest. */
+  async dispatchFinished(job: FinishedJob): Promise<unknown[]> {
+    const errors: unknown[] = [];
+    for (const handler of this.finishedHandlers) {
+      try {
+        await handler(job);
+      } catch (err) {
+        errors.push(err);
+      }
+    }
+    return errors;
+  }
+
+  /** Reads a final job for the listener (system path: the job's shop is not known yet). */
+  async finishedJob(jobId: string): Promise<FinishedJob | null> {
+    const row = await this.prisma
+      .unscoped('jobs_done listener reads the finished job before scoping to its shop')
+      .job.findUnique({
+        where: { id: jobId },
+        select: { id: true, shopId: true, type: true, status: true, qc: true },
+      });
+    if (!row || !isFinal(row.status)) return null;
+    return {
+      id: row.id,
+      shopId: row.shopId,
+      type: row.type,
+      status: row.status,
+      outputs: parseOutputs(row.qc),
+    };
+  }
+
+  /** Ids of jobs that reached a final status since `since` (listener catch-up). */
+  async finishedSince(since: Date): Promise<string[]> {
+    const rows = await this.prisma
+      .unscoped('jobs_done listener catch-up after a reconnect')
+      .job.findMany({
+        where: { status: { in: [...FINAL_JOB_STATUSES] }, finishedAt: { gte: since } },
+        select: { id: true },
+        orderBy: { finishedAt: 'asc' },
+      });
+    return rows.map((r) => r.id);
+  }
+
+  private async viewIn(tx: TenantTx, shopId: string, jobId: string): Promise<JobView> {
+    const job = await tx.job.findFirst({ where: { id: jobId, shopId }, select: VIEW_SELECT });
+    if (!job) throw new DomainError('JOB_NOT_FOUND');
+    const qc = qcSchema.safeParse(job.qc ?? {});
+    return {
+      id: job.id,
+      type: job.type,
+      status: job.status,
+      errorCode: job.errorCode,
+      errorMessage: jobErrorMessage(job.errorCode),
+      costCredits: job.costCredits,
+      attempts: job.attempts,
+      outputMediaIds: await this.outputMedia(tx, shopId, job.id),
+      qc: qc.success ? (qc.data.checks ?? []) : [],
+      createdAt: job.createdAt.toISOString(),
+      finishedAt: job.finishedAt?.toISOString() ?? null,
+    };
   }
 }

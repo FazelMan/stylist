@@ -1,0 +1,126 @@
+"""Shared HTTP handling of the three generic adapters (docs/03 §1.3): httpx only, no
+intermediary SDK, every response validated with Pydantic, errors classified into ErrorKind."""
+
+import base64
+import binascii
+import time
+from collections.abc import Mapping
+from typing import Any, Protocol
+
+import httpx
+from pydantic import BaseModel, ValidationError
+
+from ai_worker.router.config import ProviderConfig
+from ai_worker.router.types import (
+    AdapterError,
+    ErrorKind,
+    GenerationRequest,
+    GenerationResult,
+    Route,
+)
+
+# Error codes providers use for a content-policy refusal (OpenAI-style and OpenRouter moderation).
+REFUSAL_CODES = frozenset(
+    {"content_policy_violation", "content_filter", "moderation", "safety", "refusal"}
+)
+
+
+class GenerationAdapter(Protocol):
+    name: str
+
+    def run(self, req: GenerationRequest, route: Route) -> GenerationResult: ...
+
+
+class HttpAdapter:
+    """Base of the HTTP adapters: one provider, one httpx client, sync calls (docs/03 §1.3)."""
+
+    name = "http"
+
+    def __init__(
+        self, provider_name: str, provider: ProviderConfig, api_key: str, client: httpx.Client
+    ) -> None:
+        self.provider_name = provider_name
+        self.provider = provider
+        self._api_key = api_key
+        self._client = client
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
+        headers.update({k: v for k, v in self.provider.extra_headers.items() if v})
+        return headers
+
+    def _post(
+        self, path: str, body: dict[str, Any], route: Route, headers: Mapping[str, str]
+    ) -> tuple[Any, int]:
+        """POSTs JSON; returns (parsed JSON body, elapsed ms) or raises AdapterError."""
+        url = self.provider.base_url.rstrip("/") + path
+        started = time.monotonic()
+        try:
+            resp = self._client.post(url, json=body, headers=dict(headers), timeout=route.timeout_s)
+        except httpx.TimeoutException as err:
+            raise AdapterError(ErrorKind.TIMEOUT, type(err).__name__) from err
+        except httpx.TransportError as err:
+            # Connection reset, DNS, TLS: transient, like a 5xx.
+            raise AdapterError(ErrorKind.PROVIDER_5XX, type(err).__name__) from err
+        elapsed = round((time.monotonic() - started) * 1000)
+        if resp.status_code == 429:
+            raise AdapterError(
+                ErrorKind.RATE_LIMITED, "429", retry_after=_retry_after(resp.headers)
+            )
+        if resp.status_code >= 500:
+            raise AdapterError(ErrorKind.PROVIDER_5XX, str(resp.status_code))
+        try:
+            data = resp.json()
+        except ValueError as err:
+            if resp.status_code >= 400:
+                raise AdapterError(ErrorKind.PROVIDER_ERROR, str(resp.status_code)) from err
+            raise AdapterError(ErrorKind.MALFORMED_OUTPUT, "response is not JSON") from err
+        if resp.status_code >= 400:
+            if _is_refusal(data):
+                raise AdapterError(ErrorKind.CONTENT_REFUSED, str(resp.status_code))
+            raise AdapterError(ErrorKind.PROVIDER_ERROR, str(resp.status_code))
+        return data, elapsed
+
+
+def parse[M: BaseModel](model: type[M], data: Any) -> M:
+    """Validates a provider response; a wrong shape is MALFORMED_OUTPUT (fallback)."""
+    try:
+        return model.model_validate(data)
+    except ValidationError as err:
+        raise AdapterError(ErrorKind.MALFORMED_OUTPUT, f"{model.__name__}: shape") from err
+
+
+def decode_b64(data: str) -> bytes:
+    """base64 or a data: URL → bytes; broken or empty input is MALFORMED_OUTPUT."""
+    payload = data.split(",", 1)[1] if data.startswith("data:") else data
+    try:
+        raw = base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as err:
+        raise AdapterError(ErrorKind.MALFORMED_OUTPUT, "bad base64") from err
+    if not raw:
+        raise AdapterError(ErrorKind.CONTENT_REFUSED, "empty image")
+    return raw
+
+
+def data_url(data: bytes, mime: str) -> str:
+    return f"data:{mime};base64,{base64.b64encode(data).decode()}"
+
+
+def _retry_after(headers: httpx.Headers) -> float | None:
+    value = headers.get("retry-after")
+    if value is None:
+        return None
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        return None
+
+
+def _is_refusal(data: Any) -> bool:
+    if not isinstance(data, dict):
+        return False
+    err = data.get("error")
+    if isinstance(err, dict):
+        code = str(err.get("code") or err.get("type") or "").lower()
+        return code in REFUSAL_CODES
+    return False

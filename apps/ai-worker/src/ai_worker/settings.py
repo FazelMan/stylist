@@ -7,7 +7,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=None, extra="ignore", frozen=True)
+    # env_ignore_empty: `KEY=` in .env.example means "not set" (e.g. WORKER_METRICS_PORT=).
+    model_config = SettingsConfigDict(
+        env_file=None, extra="ignore", frozen=True, env_ignore_empty=True
+    )
 
     node_env: Literal["development", "test", "production"] = Field(
         default="development", alias="NODE_ENV"
@@ -25,11 +28,32 @@ class Settings(BaseSettings):
     s3_bucket_public: str = Field(default="public-media", alias="S3_BUCKET_PUBLIC")
     # Seconds between polls of an empty queue.
     poll_interval: float = Field(default=1.0, gt=0, alias="WORKER_POLL_INTERVAL")
+    # Job lock (docs/01 §4: 10 minutes), heartbeat and shutdown grace (M1.5; Decision Q97).
+    lock_seconds: int = Field(default=600, ge=1, alias="WORKER_LOCK_SECONDS")
+    heartbeat_seconds: float = Field(default=60, gt=0, alias="WORKER_HEARTBEAT_SECONDS")
+    shutdown_grace_seconds: float = Field(default=30, ge=0, alias="WORKER_SHUTDOWN_GRACE_SECONDS")
+    # Prometheus metrics port; unset = no metrics endpoint.
+    metrics_port: int | None = Field(default=None, ge=1, le=65535, alias="WORKER_METRICS_PORT")
+    # Model Router (docs/03 §1). Keys only from the environment.
+    openrouter_api_key: str = Field(default="", alias="OPENROUTER_API_KEY")
+    apinex_api_key: str = Field(default="", alias="APINEX_API_KEY")
+    ai_config_dir: str | None = Field(default=None, alias="AI_CONFIG_DIR")
+    # workerVersion of GenerationTrace (git sha of the deployed code).
+    git_sha: str = Field(default="dev", alias="GIT_SHA")
+
+    @property
+    def api_keys(self) -> dict[str, str]:
+        return {
+            "OPENROUTER_API_KEY": self.openrouter_api_key,
+            "APINEX_API_KEY": self.apinex_api_key,
+        }
 
     @model_validator(mode="after")
     def _no_fake_provider_in_production(self) -> "Settings":
         if self.node_env == "production" and self.fake_provider:
             raise ValueError("FAKE_PROVIDER must be off when NODE_ENV=production")
+        if self.heartbeat_seconds >= self.lock_seconds:
+            raise ValueError("WORKER_HEARTBEAT_SECONDS must be shorter than WORKER_LOCK_SECONDS")
         return self
 
 

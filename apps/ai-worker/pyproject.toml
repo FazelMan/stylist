@@ -1,19 +1,28 @@
 [project]
 name = "stylist-ai-worker"
 version = "0.0.0"
-description = "Image and AI worker: claims jobs from Postgres; the Model Router arrives in M1.5."
+description = "Image and AI worker: claims jobs from Postgres and runs them through the Model Router."
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "boto3==1.44.19",
+  "httpx==0.29.0",
+  "jinja2==3.1.6",
+  "numpy==2.5.5",
+  "opentelemetry-api==1.46.1",
+  "opentelemetry-exporter-otlp-proto-http==1.46.1",
+  "opentelemetry-sdk==1.46.1",
   "pillow==13.0.0",
+  "prometheus-client==0.26.0",
   "psycopg[binary]==3.3.9",
   "pydantic==2.14.4",
   "pydantic-settings==2.16.4",
+  "pyyaml==6.0.4",
 ]
 
 [dependency-groups]
 dev = [
   "pytest==9.2.0",
+  "respx==0.23.1",
   "ruff==0.17.6",
 ]
 

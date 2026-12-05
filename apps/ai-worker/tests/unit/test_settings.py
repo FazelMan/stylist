@@ -58,3 +58,27 @@ def test_settings_are_immutable(monkeypatch: pytest.MonkeyPatch) -> None:
     settings: Settings = load_settings()
     with pytest.raises(ValidationError):
         settings.fake_provider = False  # type: ignore[misc]
+
+
+def test_worker_timing_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", DB)
+    s = load_settings()
+    assert (s.lock_seconds, s.heartbeat_seconds, s.shutdown_grace_seconds) == (600, 60, 30)
+    assert s.metrics_port is None
+
+
+def test_heartbeat_must_be_shorter_than_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", DB)
+    monkeypatch.setenv("WORKER_LOCK_SECONDS", "5")
+    monkeypatch.setenv("WORKER_HEARTBEAT_SECONDS", "5")
+    with pytest.raises(ValidationError):
+        Settings()  # type: ignore[call-arg]
+
+
+def test_empty_values_from_env_example_mean_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/db")
+    for key in ("WORKER_METRICS_PORT", "OPENROUTER_API_KEY", "APINEX_API_KEY", "AI_CONFIG_DIR"):
+        monkeypatch.setenv(key, "")
+    settings = load_settings()
+    assert settings.metrics_port is None
+    assert settings.api_keys.get("OPENROUTER_API_KEY") in (None, "")

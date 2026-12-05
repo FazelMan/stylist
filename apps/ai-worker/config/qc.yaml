@@ -1,0 +1,39 @@
+# QC thresholds (docs/03 §2 and §4).
+#
+# status: PROVISIONAL (ADR 0014): the defaults of docs/03, not yet calibrated against human labels
+# (phase 0, P0.4). With NODE_ENV=production the worker refuses to start while this is PROVISIONAL.
+version: qc-2026-12-05.1
+status: PROVISIONAL
+checks:
+  output_valid:        # hard: decodable image, short side at least min_short_side, width/height in range
+    min_short_side: 512
+    min_aspect: 0.5      # 1:2 (2:3 is 0.667)
+    max_aspect: 1.0      # square; wider outputs would need heavy padding
+  color_delta_e:       # hard: mean CIEDE2000 of the garment region, after exposure normalisation
+    pass_max: 10
+    borderline_max: 16
+  garment_similarity:  # soft: cosine similarity of garment-crop embeddings
+    pass_min: 0.75
+    borderline_min: 0.65
+  top_length:          # hard when a length is recorded, soft otherwise
+    max_error: 0.15
+  leg_shape:           # hard for the leg shapes below
+    max_error: 0.20
+    hard_for: [WIDE, FLARED, BAGGY, STRAIGHT]
+  face_preservation:   # hard; try-on and persona only. [تأیید شود] 0.6 (T9)
+    pass_min: 0.6
+  logo_text:           # soft: OCR text of the input must appear in the output
+    min_ratio: 1.0
+  safety:              # hard: NSFW score above max_score = CONTENT_BLOCKED
+    max_score: 0.5
+input:                 # docs/03 §2 preprocessing
+  min_short_side: 512
+  max_bytes: 15728640
+  # Laplacian variance (on a 512px grey copy): below hard_min = INPUT_QUALITY_LOW, below warn_min = warning
+  blur_hard_min: 15
+  blur_warn_min: 60
+  # Mean brightness 0..255
+  brightness_hard_min: 20
+  brightness_hard_max: 245
+  brightness_warn_min: 50
+  brightness_warn_max: 220

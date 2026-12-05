@@ -1,0 +1,8 @@
+{# version: photoshoot_shot/default@1 #}
+{% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
+Photorealistic catalogue photo: the model of Image 1 wearing the garment of Image 2.
+{{ category }}. Keep exact garment silhouette: {{ length_class or "same length" }}, {{ fit or "same fit" }}, {{ leg_shape or "same leg shape" }}.
+{% if length_cm and model_height_cm %}Garment total length {{ length_cm }} cm on a {{ model_height_cm }} cm model.{% endif %}
+Preserve color, fabric texture, knit pattern, logos, buttons, pockets and stitching exactly.
+{% if details %}Important details: {{ details }}.{% endif %}
+Do not change the model's face, body shape or skin tone.

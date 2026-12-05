@@ -1,25 +1,55 @@
 """Entry point: `uv run python -m ai_worker [--drain]`.
 
-Claims jobs from the shared Postgres queue (docs/01 §4). M1.3 handles MEDIA_PROCESS only
-(Decision Q60); AI jobs and the Model Router arrive in M1.5. `--drain` exits when the queue is
-empty (tests).
-"""
+Claims jobs from the shared Postgres queue (docs/01 §4): MEDIA_PROCESS (Decision Q60) and the AI
+job types (M1.5). Each job runs in its own thread while the main thread keeps the lock alive
+(heartbeat) and handles SIGTERM/SIGINT: no new claims, the running job gets
+WORKER_SHUTDOWN_GRACE_SECONDS, then goes back to the queue uncounted (Decision Q97).
+`--drain` exits when the queue is empty (tests)."""
 
 import argparse
 import signal
 import sys
+import threading
 import time
+from collections.abc import Callable
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+import httpx
 import psycopg
+from psycopg.rows import dict_row
 
+from ai_worker import metrics, tracing
+from ai_worker.ai.job import AiDeps, handle_ai_job
+from ai_worker.ai.readiness import assert_production_ready
+from ai_worker.ai.repo import PgAiJobRepo
 from ai_worker.log import log
 from ai_worker.media.job import PgMediaRepo, handle_media_process
-from ai_worker.queue import claim, sweep_expired
+from ai_worker.prompts import Prompts
+from ai_worker.qc import QualityControl, load_qc_config
+from ai_worker.queue import (
+    AI_JOB_TYPES,
+    MEDIA_JOB_TYPES,
+    Job,
+    claim,
+    heartbeat,
+    release,
+    sweep_expired,
+)
+from ai_worker.router import ConfigError, Router, build_router, config_dir, load_router_config
 from ai_worker.settings import Settings, load_settings
 from ai_worker.storage import S3Storage
 
-JOB_TYPES = ["MEDIA_PROCESS"]
+JOB_TYPES = MEDIA_JOB_TYPES + AI_JOB_TYPES
+EXIT_CONFIG = 3
+
+# An unexpected error (storage, database): the lock is expired at once, so the job is claimed
+# again if it has attempts left; otherwise the sweeper ends it the same way as a lost worker,
+# per type (MEDIA_PROCESS: image REJECTED; AI: WORKER_LOST, Decision Q95).
+_EXPIRE_LOCK = """
+UPDATE jobs SET "lockedUntil" = now() - interval '1 millisecond'
+WHERE id = %(id)s AND attempts = %(attempts)s AND status = 'RUNNING'
+"""
 
 
 def _dsn(url: str) -> str:
@@ -28,37 +58,151 @@ def _dsn(url: str) -> str:
     return urlunsplit(parts._replace(query=""))
 
 
+def load_overrides(conn: psycopg.Connection) -> dict[str, Any]:
+    """Admin overrides from `settings` (Decision Q92), read for every job so the emergency
+    switch acts at once."""
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "SELECT key, value FROM settings WHERE key IN "
+            "('ai.providers.overrides', 'ai.routing.overrides')"
+        )
+        rows = {r["key"]: r["value"] for r in cur.fetchall()}
+    return {
+        "providers_override": rows.get("ai.providers.overrides") or None,
+        "routing_override": rows.get("ai.routing.overrides") or None,
+    }
+
+
+class _FatalError(Exception):
+    pass
+
+
+def run_one(
+    job: Job,
+    handler: Callable[[Job], str],
+    hb_conn: psycopg.Connection,
+    settings: Settings,
+    stop: threading.Event,
+) -> str:
+    """Runs `handler` in a thread with heartbeats; returns its outcome, or "released"."""
+    result: dict[str, Any] = {}
+
+    def target() -> None:
+        try:
+            result["outcome"] = handler(job)
+        except ConfigError as err:
+            result["fatal"] = err
+        except Exception as err:  # transient (storage, database): retried
+            result["error"] = err
+
+    worker = threading.Thread(target=target, name=f"job-{job.id}", daemon=True)
+    worker.start()
+    next_beat = time.monotonic() + settings.heartbeat_seconds
+    deadline: float | None = None
+    while worker.is_alive():
+        worker.join(timeout=0.1)
+        now = time.monotonic()
+        if worker.is_alive() and now >= next_beat:
+            if not heartbeat(hb_conn, job, settings.lock_seconds):
+                log("job lock lost", jobId=job.id, shopId=job.shop_id)
+            next_beat = now + settings.heartbeat_seconds
+        if stop.is_set() and worker.is_alive():
+            deadline = deadline or now + settings.shutdown_grace_seconds
+            if now >= deadline:
+                release(hb_conn, job)
+                log("job released on shutdown", jobId=job.id, shopId=job.shop_id)
+                return "released"
+    if "fatal" in result:
+        release(hb_conn, job)
+        raise _FatalError(str(result["fatal"]))
+    if "error" in result:
+        log("job error", jobId=job.id, shopId=job.shop_id, error=type(result["error"]).__name__)
+        with hb_conn.transaction():
+            hb_conn.execute(_EXPIRE_LOCK, {"id": job.id, "attempts": job.attempts})
+        return "retry"
+    return str(result["outcome"])
+
+
 def run(settings: Settings, drain: bool) -> int:
-    stopping = False
+    stop = threading.Event()
 
-    def stop(*_: object) -> None:
-        nonlocal stopping
-        stopping = True
+    def on_signal(*_: object) -> None:
+        stop.set()
 
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+    cfg_dir = config_dir(settings.ai_config_dir)
+    qc = QualityControl(load_qc_config(cfg_dir))
+    prompts = Prompts(cfg_dir)
     storage = S3Storage(settings)
-    with psycopg.connect(_dsn(str(settings.database_url)), autocommit=True) as conn:
-        repo = PgMediaRepo(conn)
+    dsn = _dsn(str(settings.database_url))
+    with (
+        psycopg.connect(dsn, autocommit=True) as conn,
+        psycopg.connect(dsn, autocommit=True) as hb_conn,
+        httpx.Client() as http,
+    ):
+        try:
+            startup = load_router_config(cfg_dir, **load_overrides(conn))
+            assert_production_ready(settings.node_env, startup, qc, settings.api_keys)
+        except ConfigError as err:
+            log("ai-worker refuses to start", code=err.code, detail=str(err))
+            return EXIT_CONFIG
+        tracing.setup(settings.git_sha)
+        metrics.serve(settings.metrics_port)
+
+        def router_for() -> Router:
+            config = load_router_config(cfg_dir, **load_overrides(conn))
+            assert_production_ready(settings.node_env, config, qc, settings.api_keys)
+            return build_router(
+                config, fake=settings.fake_provider, api_keys=settings.api_keys, client=http
+            )
+
+        ai = AiDeps(
+            repo=PgAiJobRepo(conn),
+            storage=storage,
+            router_for=router_for,
+            qc=qc,
+            prompts=prompts,
+            worker_version=settings.git_sha,
+            fake=settings.fake_provider,
+        )
+        media_repo = PgMediaRepo(conn)
+
+        def handle(job: Job) -> str:
+            with tracing.job_span(job.id, job.type, job.traceparent):
+                if job.type in MEDIA_JOB_TYPES:
+                    return handle_media_process(job, media_repo, storage)
+                return handle_ai_job(job, ai)
+
         log("ai-worker ready", env=settings.node_env, fake=settings.fake_provider, types=JOB_TYPES)
-        while not stopping:
+        while not stop.is_set():
             sweep_expired(conn)
-            job = claim(conn, JOB_TYPES)
+            job = claim(conn, JOB_TYPES, settings.lock_seconds)
             if job is None:
                 if drain:
                     break
-                time.sleep(settings.poll_interval)
+                stop.wait(settings.poll_interval)
                 continue
+            metrics.job_claimed(job.type, job.queue_ms)
             started = time.monotonic()
-            outcome = handle_media_process(job, repo, storage)
+            try:
+                outcome = run_one(job, handle, hb_conn, settings, stop)
+            except _FatalError as err:
+                log("ai-worker stops: configuration not usable", detail=str(err))
+                return EXIT_CONFIG
+            elapsed = time.monotonic() - started
+            metrics.job_finished(job.type, outcome, elapsed)
             log(
                 "job done",
                 jobId=job.id,
                 shopId=job.shop_id,
                 type=job.type,
+                attempt=job.attempts,
                 outcome=outcome,
-                ms=round((time.monotonic() - started) * 1000),
+                ms=round(elapsed * 1000),
             )
+            if outcome == "released":
+                break
     return 0
 
 

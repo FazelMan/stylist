@@ -1,0 +1,428 @@
+"""The three real adapters against mocked HTTP (respx; ADR 0014 owner condition 1): success,
+timeout, 5xx, rate limit, content refusal, malformed output and other 4xx, for each adapter and
+for both providers of OpenAIChatAdapter. No test reaches the network."""
+
+import base64
+import json
+from collections.abc import Callable
+from decimal import Decimal
+
+import httpx
+import pytest
+import respx
+
+from ai_worker.router.adapters.anthropic_messages import AnthropicMessagesAdapter
+from ai_worker.router.adapters.base import HttpAdapter
+from ai_worker.router.adapters.openai_chat import OpenAIChatAdapter
+from ai_worker.router.adapters.openrouter_images import OpenRouterImagesAdapter
+from ai_worker.router.config import ProviderConfig
+from ai_worker.router.types import AdapterError, ErrorKind, GenerationRequest, RefImage, Route
+
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+B64 = base64.b64encode(PNG).decode()
+OPENROUTER = ProviderConfig(
+    base_url="https://openrouter.test/api/v1",
+    api_key_env="OPENROUTER_API_KEY",
+    protocols=("openai_chat", "openrouter_images"),
+    extra_headers={"HTTP-Referer": "https://app.test", "X-Title": "stylist"},
+)
+APINEX = ProviderConfig(
+    base_url="https://apinex.test/v1",
+    api_key_env="APINEX_API_KEY",
+    protocols=("openai_chat", "anthropic_messages"),
+)
+REFS = (
+    RefImage(b"person-bytes", "image/jpeg", "PERSON"),
+    RefImage(b"garment-bytes", "image/png", "GARMENT"),
+    RefImage(b"detail-bytes", "image/jpeg", "DETAIL"),
+)
+USER_REF = "a" * 64
+
+
+def image_req(**kw: object) -> GenerationRequest:
+    return GenerationRequest(prompt="Image 1 is the person", images=REFS, user_ref=USER_REF, **kw)  # type: ignore[arg-type]
+
+
+# ---------- per-adapter cases ----------
+
+
+class Case:
+    """One adapter under test: how to build it, its endpoint and response bodies."""
+
+    def __init__(
+        self,
+        name: str,
+        make: Callable[[httpx.Client], HttpAdapter],
+        url: str,
+        route: Route,
+        req: GenerationRequest,
+        ok_body: dict[str, object],
+        refusal_body: dict[str, object],
+        refusal_status: int,
+        malformed_bodies: list[object],
+    ) -> None:
+        self.name = name
+        self.make = make
+        self.url = url
+        self.route = route
+        self.req = req
+        self.ok_body = ok_body
+        self.refusal_body = refusal_body
+        self.refusal_status = refusal_status
+        self.malformed_bodies = malformed_bodies
+
+    def __repr__(self) -> str:
+        return self.name
+
+
+IMAGES_ROUTE = Route(
+    provider="openrouter",
+    protocol="openrouter_images",
+    model="google/gemini-3.1-flash-image",
+    timeout_s=5,
+    candidates=2,
+    use_markup_mask=True,
+)
+CHAT_IMAGE_ROUTE = Route(provider="openrouter", protocol="openai_chat", model="m/img", timeout_s=5)
+CHAT_JSON_OR = Route(
+    provider="openrouter",
+    protocol="openai_chat",
+    model="anthropic/claude-sonnet-5.5",
+    timeout_s=5,
+    response_format="json_schema",
+)
+CHAT_TEXT_APINEX = Route(provider="apinex", protocol="openai_chat", model="cheap", timeout_s=5)
+ANTHROPIC_ROUTE = Route(
+    provider="apinex", protocol="anthropic_messages", model="claude-sonnet-5.5", timeout_s=5
+)
+SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+
+CASES = [
+    Case(
+        "openrouter_images",
+        lambda c: OpenRouterImagesAdapter("openrouter", OPENROUTER, "or-key", c),
+        "https://openrouter.test/api/v1/images",
+        IMAGES_ROUTE,
+        image_req(mask=b"mask-bytes"),
+        {"data": [{"b64_json": B64}, {"b64_json": B64}], "usage": {"cost": 0.039}, "model": "g"},
+        {"error": {"code": "content_policy_violation", "message": "no"}},
+        400,
+        [{"data": [{"b64_json": "%%%not-base64%%%"}]}, {"images": []}, ["x"]],
+    ),
+    Case(
+        "openai_chat_image@openrouter",
+        lambda c: OpenAIChatAdapter("openrouter", OPENROUTER, "or-key", c),
+        "https://openrouter.test/api/v1/chat/completions",
+        CHAT_IMAGE_ROUTE,
+        image_req(),
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content": "",
+                        "images": [{"image_url": {"url": f"data:image/png;base64,{B64}"}}],
+                    },
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 20, "cost": 0.01},
+        },
+        {"choices": [{"message": {"content": None}, "finish_reason": "content_filter"}]},
+        200,
+        [{"choices": "nope"}, {"choices": []}],
+    ),
+    Case(
+        "openai_chat_json@openrouter",
+        lambda c: OpenAIChatAdapter("openrouter", OPENROUTER, "or-key", c),
+        "https://openrouter.test/api/v1/chat/completions",
+        CHAT_JSON_OR,
+        GenerationRequest(
+            prompt="extract", images=REFS[1:2], output="json", json_schema=SCHEMA, user_ref=USER_REF
+        ),
+        {
+            "choices": [{"message": {"content": '{"ok": true}'}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 3, "cost": 0.002},
+        },
+        {
+            "choices": [
+                {"message": {"content": None, "refusal": "I can't"}, "finish_reason": "stop"}
+            ]
+        },
+        200,
+        [{"choices": [{"message": {"content": "not json {"}}]}, {"choices": [{"message": {}}]}],
+    ),
+    Case(
+        "openai_chat_text@apinex",
+        lambda c: OpenAIChatAdapter("apinex", APINEX, "ax-key", c),
+        "https://apinex.test/v1/chat/completions",
+        CHAT_TEXT_APINEX,
+        GenerationRequest(prompt="hello", system="be brief", output="text", user_ref=USER_REF),
+        {
+            "choices": [{"message": {"content": "سلام"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 7, "completion_tokens": 2},
+        },
+        {"error": {"code": "content_filter"}},
+        403,
+        [{"choices": [{"message": {"content": "   "}}]}, {"foo": 1}],
+    ),
+    Case(
+        "anthropic_messages@apinex",
+        lambda c: AnthropicMessagesAdapter("apinex", APINEX, "ax-key", c),
+        "https://apinex.test/v1/messages",
+        ANTHROPIC_ROUTE,
+        GenerationRequest(
+            prompt="judge",
+            images=REFS[1:2],
+            output="json",
+            json_schema=SCHEMA,
+            cacheable_prefix="Constant instructions",
+            user_ref=USER_REF,
+        ),
+        {
+            "content": [{"type": "text", "text": '{"ok": false}'}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 100, "output_tokens": 9, "cache_read_input_tokens": 50},
+        },
+        {"content": [], "stop_reason": "refusal"},
+        200,
+        [{"content": [{"type": "text", "text": "plain words"}]}, {"content": "x"}],
+    ),
+]
+
+
+@pytest.fixture
+def client() -> httpx.Client:
+    return httpx.Client()
+
+
+@pytest.mark.parametrize("case", CASES, ids=repr)
+def test_success(case: Case, client: httpx.Client) -> None:
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        result = case.make(client).run(case.req, case.route)
+    if case.req.output == "image":
+        assert result.images and all(img == PNG for img in result.images)
+    elif case.req.output == "json":
+        assert isinstance(result.json, dict)
+    else:
+        assert result.text == "سلام"
+    assert result.cost is not None and result.cost_unit in ("usd", "tokens")
+    assert result.provider_ms is not None
+
+
+@pytest.mark.parametrize("case", CASES, ids=repr)
+def test_timeout(case: Case, client: httpx.Client) -> None:
+    with respx.mock() as mock:
+        mock.post(case.url).mock(side_effect=httpx.ReadTimeout("slow"))
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.TIMEOUT
+
+
+@pytest.mark.parametrize("status", [500, 502, 503])
+@pytest.mark.parametrize("case", CASES, ids=repr)
+def test_server_error(case: Case, status: int, client: httpx.Client) -> None:
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(status, text="upstream down"))
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.PROVIDER_5XX
+
+
+@pytest.mark.parametrize("case", CASES, ids=repr)
+def test_connection_error_is_transient(case: Case, client: httpx.Client) -> None:
+    with respx.mock() as mock:
+        mock.post(case.url).mock(side_effect=httpx.ConnectError("reset"))
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.PROVIDER_5XX
+
+
+@pytest.mark.parametrize("case", CASES, ids=repr)
+def test_rate_limited_with_retry_after(case: Case, client: httpx.Client) -> None:
+    with respx.mock() as mock:
+        mock.post(case.url).mock(
+            return_value=httpx.Response(429, headers={"Retry-After": "3"}, json={"error": {}})
+        )
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.RATE_LIMITED
+    assert err.value.retry_after == 3
+
+
+@pytest.mark.parametrize("case", CASES, ids=repr)
+def test_content_refusal(case: Case, client: httpx.Client) -> None:
+    with respx.mock() as mock:
+        mock.post(case.url).mock(
+            return_value=httpx.Response(case.refusal_status, json=case.refusal_body)
+        )
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.CONTENT_REFUSED
+
+
+@pytest.mark.parametrize("case", CASES, ids=repr)
+def test_malformed_output(case: Case, client: httpx.Client) -> None:
+    for body in case.malformed_bodies:
+        with respx.mock() as mock:
+            mock.post(case.url).mock(return_value=httpx.Response(200, json=body))
+            with pytest.raises(AdapterError) as err:
+                case.make(client).run(case.req, case.route)
+        assert err.value.kind is ErrorKind.MALFORMED_OUTPUT, body
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, text="<html>oops</html>"))
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.MALFORMED_OUTPUT
+
+
+@pytest.mark.parametrize("status", [400, 401, 404, 422])
+@pytest.mark.parametrize("case", CASES, ids=repr)
+def test_other_client_error_is_provider_error(
+    case: Case, status: int, client: httpx.Client
+) -> None:
+    with respx.mock() as mock:
+        mock.post(case.url).mock(
+            return_value=httpx.Response(status, json={"error": {"code": "invalid_request"}})
+        )
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.PROVIDER_ERROR
+
+
+# ---------- request bodies ----------
+
+
+def _sent(mock: respx.MockRouter) -> tuple[dict[str, object], httpx.Headers]:
+    request = mock.calls.last.request
+    return json.loads(request.content), request.headers
+
+
+def test_images_request_body(client: httpx.Client) -> None:
+    case = CASES[0]
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        result = case.make(client).run(case.req, case.route)
+        body, headers = _sent(mock)
+    assert body["model"] == "google/gemini-3.1-flash-image"
+    assert body["n"] == 2 and body["aspect_ratio"] == "2:3"
+    images = body["images"]
+    assert isinstance(images, list) and len(images) == 3
+    # Fixed role order of docs/03 §3.1: person, garment, detail.
+    assert [base64.b64decode(str(u).split(",", 1)[1]) for u in images] == [
+        b"person-bytes",
+        b"garment-bytes",
+        b"detail-bytes",
+    ]
+    assert str(images[1]).startswith("data:image/png;base64,")
+    assert "mask" in body  # use_markup_mask + mask
+    assert body["user"] == USER_REF
+    assert headers["authorization"] == "Bearer or-key"
+    assert headers["http-referer"] == "https://app.test"
+    assert headers["x-title"] == "stylist"
+    assert result.cost == Decimal("0.039") and result.cost_unit == "usd"
+
+
+def test_images_request_without_mask_option(client: httpx.Client) -> None:
+    case = CASES[0]
+    route = IMAGES_ROUTE.model_copy(update={"use_markup_mask": False})
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        case.make(client).run(case.req, route)
+        body, _ = _sent(mock)
+    assert "mask" not in body
+
+
+def test_images_without_any_image_is_a_refusal(client: httpx.Client) -> None:
+    case = CASES[0]
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json={"data": []}))
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.CONTENT_REFUSED
+
+
+def test_chat_image_without_image_is_a_refusal(client: httpx.Client) -> None:
+    case = CASES[1]
+    body = {"choices": [{"message": {"content": "I would rather not"}, "finish_reason": "stop"}]}
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=body))
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.CONTENT_REFUSED
+
+
+def test_chat_json_request_body(client: httpx.Client) -> None:
+    case = CASES[2]
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        result = case.make(client).run(case.req, case.route)
+        body, _ = _sent(mock)
+    fmt = body["response_format"]
+    assert isinstance(fmt, dict) and fmt["type"] == "json_schema"
+    assert fmt["json_schema"]["schema"] == SCHEMA
+    assert "modalities" not in body
+    assert result.json == {"ok": True}
+    assert result.cost == Decimal("0.002") and result.cost_unit == "usd"
+
+
+def test_chat_image_request_asks_for_image_modality(client: httpx.Client) -> None:
+    case = CASES[1]
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        case.make(client).run(case.req, case.route)
+        body, _ = _sent(mock)
+    assert body["modalities"] == ["image", "text"]
+    messages = body["messages"]
+    assert isinstance(messages, list)
+    parts = messages[-1]["content"]
+    assert [p["type"] for p in parts] == ["text", "image_url", "image_url", "image_url"]
+
+
+def test_apinex_chat_counts_tokens_when_no_cost(client: httpx.Client) -> None:
+    case = CASES[3]
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        result = case.make(client).run(case.req, case.route)
+        body, headers = _sent(mock)
+    assert result.cost == Decimal(9) and result.cost_unit == "tokens"
+    assert body["messages"][0] == {"role": "system", "content": "be brief"}
+    assert headers["authorization"] == "Bearer ax-key"
+
+
+def test_anthropic_request_body(client: httpx.Client) -> None:
+    case = CASES[4]
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        result = case.make(client).run(case.req, case.route)
+        body, headers = _sent(mock)
+    assert headers["x-api-key"] == "ax-key"
+    assert headers["anthropic-version"] == "2023-06-01"
+    assert "authorization" not in headers
+    system = body["system"]
+    assert isinstance(system, list)
+    assert system[0] == {
+        "type": "text",
+        "text": "Constant instructions",
+        "cache_control": {"type": "ephemeral"},
+    }
+    content = body["messages"][0]["content"]
+    assert content[0]["type"] == "image" and content[0]["source"]["media_type"] == "image/png"
+    assert content[-1] == {"type": "text", "text": "judge"}
+    assert body["metadata"] == {"user_id": USER_REF}
+    assert result.json == {"ok": False}
+    assert result.cost == Decimal(159) and result.cost_unit == "tokens"
+
+
+@pytest.mark.parametrize("case", CASES, ids=repr)
+def test_no_shop_or_user_identifier_is_sent(case: Case, client: httpx.Client) -> None:
+    """docs/03 §1.4: only the hashed job id leaves the platform."""
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        case.make(client).run(case.req, case.route)
+        raw = mock.calls.last.request.content.decode()
+    for forbidden in ("shopId", "shop_id", "userId", "phone"):
+        assert forbidden not in raw
+    assert USER_REF in raw

@@ -7,11 +7,20 @@ import { CategoriesService } from '../../src/modules/catalog/categories.service'
 import { CsvImportService } from '../../src/modules/catalog/csv-import.service';
 import { ProductsService } from '../../src/modules/catalog/products.service';
 import { ProvenanceService } from '../../src/modules/catalog/provenance.service';
+import { CreditsService } from '../../src/modules/credits/credits.service';
 import { JobsService } from '../../src/modules/jobs/jobs.service';
 import { MemoryPrivateStorage } from '../../src/modules/media/private-storage';
 import { ProductMediaService } from '../../src/modules/media/product-media.service';
 import { MemoryPublicStorage } from '../../src/modules/media/storage';
 import { testEnv } from '../helpers/env';
+
+/** JobsService for MEDIA_PROCESS paths, which use only the caller's transaction. */
+const bareJobsService = () =>
+  new JobsService(
+    null as unknown as PrismaService,
+    null as unknown as SettingsService,
+    new CreditsService(),
+  );
 
 type Row = Record<string, unknown> & { id: string };
 type Where = Record<string, unknown>;
@@ -272,7 +281,7 @@ describe('ProvenanceService', () => {
 });
 
 describe('JobsService', () => {
-  const jobs = new JobsService();
+  const jobs = bareJobsService();
 
   it('queues MEDIA_PROCESS at zero cost in the shop', async () => {
     const tx = fakeTx();
@@ -320,7 +329,7 @@ describe('ProductMediaService', () => {
       testEnv({ SIGNED_URL_TTL_SECONDS: ttl, PUBLIC_MEDIA_BASE_URL: 'https://cdn.example.ir/pm/' }),
       storage,
       publicStorage,
-      new JobsService(),
+      bareJobsService(),
     );
     return { storage, publicStorage, service };
   };

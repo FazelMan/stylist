@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit';
+import { JobsModule } from '../jobs';
 import { MediaModule } from '../media';
 import { ChannelsController } from './channels.controller';
 import { ChannelsService } from './channels.service';
+import { JobsMembership } from './jobs-membership';
 import { MembersController } from './members.controller';
 import { MembersService } from './members.service';
 import { ShopRoleGuard } from './shop-role';
@@ -11,9 +13,9 @@ import { ShopsService } from './shops.service';
 
 /** Shops, members and messenger channels (docs phase-1 M1.2). */
 @Module({
-  imports: [AuditModule, MediaModule],
+  imports: [AuditModule, MediaModule, JobsModule],
   controllers: [ShopsController, MembersController, ChannelsController],
-  providers: [ShopsService, MembersService, ChannelsService, ShopRoleGuard],
+  providers: [ShopsService, MembersService, ChannelsService, ShopRoleGuard, JobsMembership],
   exports: [ShopsService, MembersService, ChannelsService, ShopRoleGuard],
 })
 export class ShopsModule {}

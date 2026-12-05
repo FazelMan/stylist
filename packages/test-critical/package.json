@@ -9,9 +9,11 @@
     "lint": "eslint ."
   },
   "devDependencies": {
+    "@aws-sdk/client-s3": "3.1180.0",
     "@stylist/api": "workspace:*",
     "@stylist/config": "workspace:*",
     "@stylist/db": "workspace:*",
+    "@testcontainers/minio": "12.2.2",
     "@testcontainers/postgresql": "12.2.2",
     "@testcontainers/redis": "12.2.2",
     "@types/node": "24.19.4",

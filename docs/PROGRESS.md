@@ -5,7 +5,7 @@
 ## فاز ۰ (موازی با M1.1 تا M1.4)
 | کار | وضعیت | یادداشت |
 | --- | --- | --- |
-| P0.1 ابزار بنچمارک | TODO | |
+| P0.1 ابزار بنچمارک | TODO | Milestone بعد از M1.5، روی همان Router (ADR 0014)؛ بعد M1.6 |
 | P0.2 مجموعه طلایی | TODO | کار انسانی |
 | P0.3 اجرای بنچمارک | TODO | نیاز به کلید OpenRouter و APInex |
 | P0.4 کالیبراسیون QC | TODO | |
@@ -20,7 +20,7 @@
 | M1.2 فروشگاه، اعضا، پیام‌رسان | DONE | همه معیارهای پذیرش سبز؛ spec-reviewer تمیز. گزارش: «M1.2 — گزارش»؛ تصمیم‌ها Q48 تا Q59 |
 | M1.3 کاتالوگ | DONE | گزارش: «M1.3 — گزارش»؛ تصمیم‌ها Q60 تا Q71؛ SCP-0003 (منتظر اعمال مالک) |
 | M1.4 ویترین | DONE | گزارش: «M1.4 — گزارش»؛ تصمیم‌ها Q72 تا Q82 |
-| M1.5 صف، ai-worker، Model Router | TODO | بعد از دروازه فاز ۰ |
+| M1.5 صف، ai-worker، Model Router | DONE | قبل از دروازه فاز ۰ با معافیت ADR 0014 (فقط Fake و مقادیر `PROVISIONAL`). گزارش: «M1.5 — گزارش»؛ تصمیم‌ها Q83 تا Q106 |
 | M1.6 اعتبار و صورتحساب | TODO | سند 07 |
 | M1.7 الف عکاسی مجازی | TODO | **اولویت اول AI**، سند 08 |
 | M1.10 متاباکس عکاسی مجازی ووکامرس | TODO | بلافاصله بعد از M1.7 الف |
@@ -630,6 +630,311 @@
 - [ ] تست‌های بحرانی را خواندم: `storefront-isolation.test.ts` و بخش `public/*` در `tenant-endpoints.test.ts`.
 - [ ] مقدار `TRUST_PROXY_HOPS` و `PUBLIC_SITE_URL` برای استقرار را تعیین کردم.
 
+## M1.5 — برنامه
+
+مرجع:
+- `docs/phases/phase-1-mvp.md` بخش M1.5.
+- `docs/01-architecture.md` بخش ۴ (جریان Job) و ADRهای 0003، 0005، 0010 و 0011.
+- `docs/02-data-model.md`: `Job`، `Media`، `Setting`، `ModelCatalog`.
+- `docs/03-ai-pipeline.md` بخش‌های ۱ تا ۵ و ۷.
+- `docs/04-security-privacy.md` بخش‌های ۳ و ۸.
+- `docs/05-testing-quality.md` بخش‌های ۱، ۲ و ۴.
+- `docs/06-evaluation-observability.md` بخش‌های ۲، ۵، ۷ و ۱۱.
+- Decisions Q1، Q14، Q15 و پیش‌فرض‌های Q12، Q20، Q34، Q36 و T5 تا T10.
+
+**پیش‌نیاز و معافیت (ADR 0014):** دروازه فاز ۰ هنوز رد نشده است (P0.1 تا P0.7 همه `TODO`). مالک محصول در 2026-12-05 اجازه داد M1.5 قبل از دروازه اجرا شود، با این قیدها:
+1. پیش‌فرض اجرا `FAKE_PROVIDER=1` است. Adapterهای واقعی هم کامل ساخته و با HTTP ساختگی (respx) تست می‌شوند.
+2. ترتیب مسیرها و آستانه‌های QC برچسب `PROVISIONAL` دارند. Worker با این برچسب در production بالا نمی‌آید.
+3. `tools/benchmark` مستقیم از Router استفاده می‌کند، بدون کد تکراری.
+4. ترتیب بعدی: M1.5 ← P0.1 ← M1.6.
+5. دروازه برای M1.7 الف بدون تغییر می‌ماند.
+
+سؤال‌های جدید Q83 تا Q100 هستند و پیش‌فرض هر کدام همان چیزی است که پیاده می‌شود. تغییر مشخصات: SCP-0004.
+
+**دیتابیس — `packages/db`**
+- Migration `ai_jobs`:
+  - مدل `GenerationTrace` طبق سند 06 بخش ۵، به‌علاوه `shopId` و کلید خارجی ترکیبی `[jobId, shopId]` به `jobs[id, shopId]` (ADR 0013، Q84، SCP-0004). RLS مثل بقیه جدول‌های Tenant.
+  - مدل `Feedback` دقیقاً طبق سند 06 (Q14). کلید خارجی ترکیبی `[jobId, shopId]` وقتی هر دو پر باشند. RLS: ردیف با `shopId` خالی برای نقش Tenant دیده نمی‌شود (Q85).
+  - ستون `jobs.traceparent String?` برای ادامه OpenTelemetry trace از API تا worker (Q83، SCP-0004).
+  - تابع و Trigger: هر تغییر `status` در `jobs` به یک وضعیت پایانی (`SUCCEEDED`، `NEEDS_REVIEW`، `FAILED`، `CANCELED`) `pg_notify('jobs_done', '<jobId>')` می‌فرستد. فقط شناسه، بدون داده.
+  - ایندکس `jobs(status, "lockedUntil")` برای پیدا کردن کارهای قفل‌منقضی.
+- Seed: کلیدهای `ai.providers.overrides` (`{}`) و `ai.routing.overrides` (`{}`) در `settings` (Q92).
+
+**قراردادها — `packages/contracts`**
+- `jobs.ts`:
+  - Zod ورودی مشترک کارهای AI (`aiJobInputSchema`): تصاویر مرجع با نقش (`PERSON`، `PERSONA`، `GARMENT`، `DETAIL`) و ترتیب ثابت سند 03 بخش ۳.۱، ورودی ساخت‌یافته (دسته، `lengthClass`، `fit`، `legShape`، `lengthCm`، `modelHeightCm`) و «جزئیات مهم» فروشنده. M1.7 و M1.9 ورودی هر نوع کار را از این گسترش می‌دهند.
+  - پاسخ `GET /v1/jobs/:id`، رویدادهای SSE و کدهای خطا: `INPUT_QUALITY_LOW`، `PROVIDER_TIMEOUT`، `PROVIDER_ERROR`، `CONTENT_REFUSED`، `QC_FAILED`، `CONTENT_BLOCKED`، `WORKER_LOST` (Q95) و `JOB_NOT_CANCELABLE`.
+- پیام فارسی هر کد خطا در `packages/i18n` (`fa.json`).
+
+**API — `apps/api`**
+- ماژول `jobs`:
+  - `JobsService.createAiJob(tx, shopId, {type, input, idempotencyKey, userId})`، در تراکنش فراخواننده:
+    - ورودی با Zod اعتبارسنجی می‌شود.
+    - `costCredits` از تنظیم `credits.costs` خوانده می‌شود و `maxAttempts` از `jobs.maxAttempts`.
+    - `CreditsService.reserveForJob()` در همان تراکنش صدا زده می‌شود. تا M1.6 این تابع Stub است و کاری نمی‌کند (Q98).
+    - Idempotency: کلید تکراری در همان فروشگاه همان کار را برمی‌گرداند و رزرو دوم انجام نمی‌شود.
+    - `traceparent` از Span جاری ذخیره می‌شود.
+    - در M1.5 هیچ endpoint عمومی برای ساخت کار وجود ندارد. Studio و Tryon در M1.7 و M1.9 همین متد را صدا می‌زنند (Q86).
+  - `GET /v1/jobs/:id`: وضعیت، کد خطا با پیام فارسی، `outputMediaIds`، و خلاصه QC (حکم هر بررسی، بدون آستانه داخلی). دسترسی فقط برای عضو فروشگاه صاحب کار. کار فروشگاه دیگر ← ۴۰۴ (Q87).
+  - SSE `GET /v1/jobs/:id/events` (`text/event-stream`):
+    - اول وضعیت فعلی فرستاده می‌شود.
+    - بعد با `jobs_done` یا Poll پشتیبان هر ۲ ثانیه، رویداد `status` فرستاده می‌شود و در وضعیت پایانی جریان بسته می‌شود.
+    - Heartbeat هر ۱۵ ثانیه.
+    - احراز هویت با همان هدر `Authorization`. کلاینت با `fetch` استریم می‌خواند، نه `EventSource` (Q91).
+  - `POST /v1/jobs/:id/cancel`:
+    - فقط کار `QUEUED` لغو می‌شود. حالت‌های دیگر ← `409 JOB_NOT_CANCELABLE`.
+    - لغو `CreditsService.releaseForJob()` (Stub تا M1.6) را صدا می‌زند.
+    - دارای `Idempotency-Key`.
+  - `JobsDoneListener`:
+    - یک اتصال `pg` جدا با `LISTEN jobs_done`. اتصال قطع‌شده دوباره برقرار می‌شود و کارهای پایان‌یافته‌ای که در این فاصله پردازش نشده‌اند بازخوانی می‌شوند.
+    - برای کار `SUCCEEDED` یا `NEEDS_REVIEW`: `MediaService.createGenerated()` برای هر خروجی، داخل `forShop(job.shopId)`، رکورد `Media{kind=GENERATED, status=PENDING, aiGenerated=true}` می‌سازد (پیش‌فرض Q20: worker فقط در `jobs` و `GenerationTrace` می‌نویسد).
+    - Idempotent است: Media تکراری برای همان کلید ساخته نمی‌شود.
+    - همین‌جا M1.6 کسر و آزادسازی اعتبار را اضافه می‌کند.
+- OpenTelemetry: SDK با Exporter OTLP HTTP. فقط وقتی `OTEL_EXPORTER_OTLP_ENDPOINT` تنظیم شده باشد Export می‌کند؛ بدون آن No-op است (Q90). Span ساخت کار `jobId` را به‌عنوان Attribute دارد.
+- وابستگی‌های جدید با نسخه دقیق: `pg` (برای `LISTEN`؛ Prisma آن را ندارد)، `@opentelemetry/api`، `@opentelemetry/sdk-trace-node` و `@opentelemetry/exporter-trace-otlp-http` (Q96).
+
+**ai-worker — `apps/ai-worker`**
+- ساختار کد:
+  - `router/`: کتابخانه مستقل، بدون import از `queue`، `psycopg` یا `boto3` (قید ۳).
+    - `config.py`: بارگذاری `providers.yaml` و `routing.yaml` با Pydantic، ادغام Override جدول `settings`، و `routerConfigVersion` = sha256 پیکربندی مؤثر.
+    - `adapters/`.
+    - `router.py`.
+    - `fake.py`.
+  - `qc/`: چارچوب و بررسی‌ها. این هم مستقل از صف است.
+  - `preprocess/`.
+  - `prompts.py`: قالب‌های Jinja2 در `config/prompts/{capability}/{model_family}.j2`. نسخه هر قالب در سرآیند فایل است. قالب اولیه `garment_on_model/default.j2` از سند 03 بخش ۳ ساخته می‌شود.
+  - `jobs/ai_job.py`: اجرای یک کار AI، یعنی پیش‌پردازش، Router، QC، ذخیره و Trace.
+  - `queue.py`: گسترش همان صف M1.3.
+- **Adapterها** (همه با `httpx` مستقیم، و Pydantic برای درخواست و پاسخ):
+  - `OpenRouterImagesAdapter` (`POST {base}/images`).
+  - `OpenAIChatAdapter` (`POST {base}/chat/completions`، برای OpenRouter و APInex). Vision، `response_format: json_schema` و خروجی تصویر با `modalities` را پشتیبانی می‌کند.
+  - `AnthropicMessagesAdapter` (`POST {base}/messages`، APInex) با `cache_control` روی بخش ثابت پرامپت.
+  - هر Adapter خطاها را به این دسته‌ها نگاشت می‌کند:
+    - `TIMEOUT`.
+    - `PROVIDER_5XX`.
+    - `RATE_LIMITED` (429، با رعایت `Retry-After` تا سقف Timeout مسیر).
+    - `CONTENT_REFUSED`: Refusal، `finish_reason=content_filter`، یا خروجی بدون تصویر یا با تصویر خالی.
+    - `MALFORMED_OUTPUT`: JSON یا base64 خراب یا ناسازگار با Schema. این خطا Fallback می‌گیرد و در کار به `PROVIDER_ERROR` تبدیل می‌شود.
+    - `PROVIDER_ERROR`: هر 4xx دیگر.
+  - هزینه واقعی از فیلد `usage` در پاسخ خوانده می‌شود (`usage.cost` در OpenRouter، توکن‌ها در APInex با واحد `tokens`). اگر نبود، `providerCost=null` می‌ماند و حدس زده نمی‌شود.
+  - متادیتای ارسالی به ارائه‌دهنده فقط `sha256(jobId)` است.
+  - `LocalOnnxAdapter`: Interface و ثبت در Router. تا ADR لایسنس هیچ مدلی (Q36، T7) ندارد، پس مسیر `local` خطای `PROVIDER_ERROR` با دلیل `MODEL_NOT_LICENSED` می‌دهد و به مسیر بعدی می‌رود.
+  - `FakeAdapter`: رفتار هر مسیر از `FAKE_PROVIDER_SCRIPT` (YAML) خوانده می‌شود: `ok`، `timeout`، `5xx`، `rate_limited`، `refused`، `malformed` یا `slow:<ms>`. پیش‌فرض `ok` است. تصویر خروجی قطعی است: تصویر لباس مرجع روی بوم ۱۰۲۴×۱۵۳۶ (Q93). همه فراخوانی‌ها در یک لاگ JSONL اختیاری (`FAKE_PROVIDER_CALL_LOG`) ثبت می‌شوند تا تست‌ها بتوانند بشمارند.
+- **Router:**
+  - `Router.run(capability, request, *, personal_images, job_key)` مسیرها را به ترتیب امتحان می‌کند و `RouterOutcome` برمی‌گرداند: نتیجه، و فهرست تلاش‌ها با دلیل Fallback هر کدام.
+  - Fallback فقط روی `fallback_policy.on`. سقف کل تلاش‌ها `max_total_attempts` است.
+  - `personal_images=True` (نوع کار `CONSUMER_TRYON`، Q94) همه مسیرهای Providerی را که `allows_personal_images=false` دارد کنار می‌گذارد، چه مسیر اول باشد چه Fallback. اگر مسیری نماند ← `PROVIDER_ERROR` بدون هیچ فراخوانی.
+  - تقسیم ترافیک `experiments`: قطعی با `hash(job_key)`. `experimentKey` در Trace ثبت می‌شود.
+  - `Router.run_route(route, request)` یک مسیر مشخص را بدون Fallback اجرا می‌کند. این برای `tools/benchmark` است.
+  - **قید ۳:** Router و QC فقط داده و Callback می‌گیرند. Benchmark در P0.1 با `stylist-ai-worker` به‌عنوان وابستگی مسیری (path dependency) آن‌ها را import می‌کند.
+  - پیکربندی (قید ۲): `routing.yaml` و `qc.yaml` فیلد اجباری `status: PROVISIONAL | APPROVED` دارند، به‌علاوه `version`.
+    - مسیرها همان مسیرهای صریح سند 03 هستند. شناسه‌های `[تأیید شود]` (T5، T6) کامنت می‌شوند.
+    - در `NODE_ENV=production`، شروع Worker با `PROVISIONAL` (در هر کدام از دو فایل یا در Override جدول `settings`) با خطای `CONFIG_PROVISIONAL_IN_PRODUCTION` متوقف می‌شود.
+    - همین قاعده برای هر بررسی QC «سخت» که Backend تأییدشده ندارد برقرار است (Q89).
+- **QC** (`qc/`):
+  - هر بررسی یک کلاس است با `run(input, output) -> QcResult{check, score, threshold, verdict: PASS|BORDERLINE|FAIL|SKIPPED, detail}` و نوع `hard` یا `soft`. آستانه‌ها از `qc.yaml` می‌آیند.
+  - `decide()` جدول تصمیم سند 03 بخش ۴ را پیاده می‌کند: استودیو `NEEDS_REVIEW` و پرو `SUCCEEDED` با برچسب. نتیجه کامل همراه `promptVersion` و `qcConfigVersion` در `job.qc` ذخیره می‌شود.
+  - بررسی‌هایی که بدون مدل محلی کار می‌کنند و کامل پیاده می‌شوند:
+    - خروجی معتبر: فایل سالم، ابعاد و نسبت.
+    - رنگ لباس: ΔE2000 با numpy، بعد از نرمال‌سازی Gray-world. ناحیه لباس در ورودی پیش‌زمینه است (جدا از رنگ لبه‌ها). در خروجی، ماسک ورودی اگر بود، وگرنه ناحیه مرکزی [PROVISIONAL، Q89].
+  - بررسی‌هایی که مدل محلی لازم دارند با Backend قابل تعویض ساخته می‌شوند: شباهت Embedding، طول بالاتنه، فرم پاچه، حفظ چهره، OCR و NSFW. تا ADR لایسنس، Backend آن‌ها `Unavailable` است و حکم `SKIPPED` می‌دهد (Q89). نتیجه `SKIPPED` در Trace ثبت می‌شود.
+  - `CONTENT_BLOCKED` از بررسی NSFW می‌آید. با Backend تست (Fake) تست می‌شود.
+- **پیش‌پردازش** (سند 03 بخش ۲):
+  - اعتبارسنجی فایل با Pillow (MIME، حداقل ۵۱۲px، حداکثر ۱۵MB، حذف EXIF).
+  - تاری (واریانس Laplacian) و روشنایی میانگین عکس لباس. زیر آستانه سخت ← `INPUT_QUALITY_LOW`، بدون فراخوانی ارائه‌دهنده. آستانه هشدار فقط در `job.qc.input` ثبت می‌شود (Q88).
+  - کیفیت عکس خریدار و تشخیص کودک: Interface با Backend `Unavailable` تا ADR لایسنس. استفاده از آن در M1.9 است.
+- **خروجی:**
+  - نرمال‌سازی به ۲:۳ با حداقل ۱۰۲۴×۱۵۳۶. Pad با رنگ غالب لبه‌ها، نه Crop (پیش‌فرض Q12).
+  - ذخیره WebP در `shop-private` با کلید `shops/<shopId>/jobs/<jobId>/<n>.webp` و نوشتن `outputKeys`.
+  - متادیتای منشأ ارائه‌دهنده (C2PA و XMP) حذف نمی‌شود (CLAUDE.md قاعده ۸): اگر Chunk منشأ وجود داشت، فایل اصلی بدون تبدیل ذخیره می‌شود.
+- **صف:**
+  - همان Claim با `SKIP LOCKED`، برای همه نوع‌های AI و `MEDIA_PROCESS`.
+  - Heartbeat در Thread جدا هر `WORKER_HEARTBEAT_SECONDS` (پیش‌فرض ۶۰)، `lockedUntil` را `now()+WORKER_LOCK_SECONDS` (پیش‌فرض ۶۰۰) می‌کند. هر بروزرسانی شرط `id` و `attempts` فعلی دارد تا Worker قدیمی کاری را که دوباره Claim شده بازنویسی نکند. نوشتن نتیجه نهایی هم همین شرط را دارد (Fencing).
+  - کار قفل‌منقضی با `attempts < maxAttempts` دوباره Claim می‌شود. در آخرین تلاش ← `FAILED` با `WORKER_LOST` (Q95).
+  - Graceful shutdown با SIGTERM و SIGINT: Claim تازه متوقف می‌شود و کار جاری تا `WORKER_SHUTDOWN_GRACE_SECONDS` (پیش‌فرض ۳۰) فرصت دارد. اگر تمام نشد، کار به `QUEUED` برمی‌گردد و این تلاش حساب نمی‌شود (Q97).
+  - تنظیمات `settings` (Override ارائه‌دهنده و Routing) برای هر کار دوباره خوانده می‌شوند تا کلید قطع اضطراری فوراً اثر کند (Q92).
+- **Trace و Observability:**
+  - برای هر تلاش یک ردیف `GenerationTrace` با همه فیلدهای سند 06 بخش ۲، از جمله `workerVersion` (git sha از `GIT_SHA`). تلاشی که به ارائه‌دهنده نرسید هم ردیف دارد، با `adapter` و دلیل.
+  - کار فقط وقتی `SUCCEEDED` یا `NEEDS_REVIEW` می‌شود که Trace کامل در **همان تراکنش** نوشته شده باشد (CLAUDE.md قاعده ۱۱).
+  - OpenTelemetry: Span کار با `jobId`، فرزند `traceparent` ذخیره‌شده. Export فقط با `OTEL_EXPORTER_OTLP_ENDPOINT` (Q90).
+  - متریک‌های Prometheus روی `WORKER_METRICS_PORT` (خاموش اگر خالی باشد):
+    - `jobs_queue_seconds` و `jobs_run_seconds` (هیستوگرام بر اساس نوع کار).
+    - `adapter_calls_total{adapter, provider, outcome}` برای نرخ شکست.
+    - `provider_cost_total{provider, unit}`.
+  - لاگ ساخت‌یافته با `jobId` و `shopId`. هیچ URL امضاشده، محتوای تصویر یا پرامپت حاوی متن فروشنده در لاگ نیست.
+- وابستگی‌های جدید با نسخه دقیق (Q96):
+  - `httpx`، `pyyaml`، `jinja2`، `numpy`، `prometheus-client`، `opentelemetry-api`، `opentelemetry-sdk` و `opentelemetry-exporter-otlp-proto-http`.
+  - برای dev: `respx`.
+- env جدید در `.env.example`:
+  - `OPENROUTER_API_KEY`، `APINEX_API_KEY` و `APP_PUBLIC_URL`.
+  - `FAKE_PROVIDER_SCRIPT` و `FAKE_PROVIDER_CALL_LOG`.
+  - `WORKER_LOCK_SECONDS`، `WORKER_HEARTBEAT_SECONDS` و `WORKER_SHUTDOWN_GRACE_SECONDS`.
+  - `WORKER_METRICS_PORT`، `OTEL_EXPORTER_OTLP_ENDPOINT` و `GIT_SHA`.
+  - Worker در production بدون کلید Provider مسیرهای فعال بالا نمی‌آید.
+
+**ابزار — `tools/models-sync`** (Q34)
+- پروژه uv جدا با وابستگی مسیری به `stylist-ai-worker`. از همان `providers.yaml` و کلاینت httpx استفاده می‌کند.
+- این‌ها را می‌خواند: OpenRouter `/images/models` و `/models?output_modalities=image`، و `/models` برای متن، و فهرست مدل‌های APInex از `/v1/models`.
+- Upsert در `ModelCatalog`. مدل‌هایی که دیگر دیده نمی‌شوند ← `REMOVED`.
+- اگر مدلی از `routing.yaml` `REMOVED` یا `DEPRECATED` بود: لاگ `WARN` و کد خروج ۲. هیچ مسیری خودکار عوض نمی‌شود. هشدار در پنل ادمین در M1.11 می‌آید (Q99).
+- زمان‌بندی روزانه بخشی از استقرار M1.12 است. در M1.5 فقط دستور `uv run models-sync` ساخته می‌شود.
+
+**تست‌ها (اول نوشته می‌شوند)**
+- pytest (`apps/ai-worker/tests/unit`):
+  - **Adapterها با respx** (قید ۱): برای هر کدام از سه Adapter، و برای هر دو Provider در `OpenAIChatAdapter`، این حالت‌ها تست می‌شوند:
+    - پاسخ موفق، همراه خواندن هزینه از `usage`.
+    - Timeout.
+    - 500 و 503.
+    - 429 با `Retry-After`.
+    - امتناع محتوایی (Refusal، `content_filter`، خروجی بی‌تصویر).
+    - خروجی خراب (JSON نامعتبر، base64 خراب، شکل اشتباه).
+    - 4xx دیگر.
+    - بررسی بدنه درخواست: ترتیب و نقش تصاویر مرجع، `response_format`، `cache_control`، هدرها، و نبود شناسه کاربر یا فروشگاه در متادیتا.
+  - **Router:**
+    - Fallback به مسیر دوم در Timeout، 5xx، Rate limit و امتناع محتوایی (پذیرش ۳).
+    - بدون Fallback روی 4xx.
+    - سقف `max_total_attempts`.
+    - تقسیم آزمایش قطعی.
+    - `run_route`.
+    - Override از `settings`.
+    - نسخه پیکربندی پایدار.
+  - **کلید قطع اضطراری در Router:** `allows_personal_images=false` ← هیچ فراخوانی (شمارش FakeAdapter) به آن Provider در هیچ تلاشی. اگر مسیری نماند ← `PROVIDER_ERROR`.
+  - **PROVISIONAL** (قید ۲): `NODE_ENV=production` همراه `routing.yaml` یا `qc.yaml` موقت، یا Override موقت، یا بررسی سخت بی‌Backend ← Worker شروع نمی‌شود. همان پیکربندی در development و test شروع می‌شود.
+  - **Router مستقل** (قید ۳): import و اجرای `Router` و `qc` در Subprocess تمیز، بدون env دیتابیس و S3، و بررسی اینکه `psycopg`، `boto3` و `ai_worker.queue` در `sys.modules` نیستند.
+  - **QC** (پذیرش ۵): تصاویر نمونه آماده در `tests/fixtures/qc/` (پاس، مرزی، رد) برای رنگ ΔE2000 و خروجی معتبر، و `decide()` برای همه سطرهای جدول تصمیم (استودیو و پرو). Backendهای `Unavailable` ← `SKIPPED`. NSFW با Backend تست ← `CONTENT_BLOCKED`.
+  - **پیش‌پردازش:** تصویر تار، تاریک، کوچک و بزرگ ← `INPUT_QUALITY_LOW` بدون فراخوانی ارائه‌دهنده. EXIF حذف می‌شود.
+  - **نرمال‌سازی خروجی** ۲:۳، و حفظ Chunk منشأ.
+  - **پرامپت:** ساخت از داده ساخت‌یافته و نسخه.
+  - **`models-sync`** با respx: Upsert، `REMOVED`، هشدار و کد خروج.
+- Integration (`apps/api/tests`، Testcontainers، اجرای Worker واقعی با `uv run python -m ai_worker`):
+  - **۱۰۰ کار همزمان** (پذیرش ۱): ۱۰۰ کار با `FAKE_PROVIDER=1` و ۴ Worker همزمان. نتیجه: همه `SUCCEEDED`، هر کار دقیقاً یک تلاش موفق و یک `GenerationTrace` موفق، تعداد فراخوانی Fake برابر ۱۰۰، و هر کار یک Media.
+  - **Kill وسط کار** (پذیرش ۲): مسیر `slow`، `WORKER_LOCK_SECONDS=3`. Worker اول وقتی کار `RUNNING` است با SIGKILL کشته می‌شود و Worker دوم بعد از انقضای قفل همان کار را تمام می‌کند. نتیجه: `attempts=2`، یک خروجی، و Worker قدیمی (با Fencing) نمی‌تواند بنویسد.
+  - **Graceful shutdown:** SIGTERM وسط کار ← کار تمام یا به صف برگردانده می‌شود.
+  - **Heartbeat:** کار طولانی‌تر از قفل، با Heartbeat دوباره Claim نمی‌شود.
+  - **API:**
+    - `GET /v1/jobs/:id` و SSE: دریافت وضعیت پایانی از `jobs_done`.
+    - لغو `QUEUED` و ۴۰۹ برای `RUNNING`.
+    - Listener ← `Media{GENERATED, PENDING, aiGenerated=true}`. Listener دوباره‌اجرا‌شده Media تکراری نمی‌سازد.
+  - **Fallback انتها به انتها:** `FAKE_PROVIDER_SCRIPT` با مسیر اول `timeout` و `refused` ← `SUCCEEDED` با دو Trace و `fallbackReason` درست.
+- Unit API (Vitest): `JobsService.createAiJob` (ورودی نامعتبر، هزینه از تنظیمات، Idempotency)، `JobsController`، `JobsDoneListener` (بازاتصال و بازخوانی).
+- **بحرانی** (`packages/test-critical`):
+  - `ai-kill-switch.test.ts` (پذیرش ۴):
+    - در جدول `settings`، `allows_personal_images=false` برای `openrouter`.
+    - Routing تست: مسیر اول OpenRouter و Fallback روی APInex.
+    - کار `CONSUMER_TRYON` با مسیر APInex `timeout`.
+    - انتظار: هیچ فراخوانی و هیچ `GenerationTrace` با Provider `openrouter`، و کار `FAILED` با `PROVIDER_ERROR`.
+    - حالت دوم: کار `STUDIO_DRESS` در همان وضعیت به OpenRouter می‌رود (کلید فقط عکس خریدار را می‌بندد).
+  - `job-idempotency.test.ts`: دو `createAiJob` همزمان با یک `Idempotency-Key` ← یک کار و یک فراخوانی رزرو (Stub شمارش‌شده).
+  - `tenant-endpoints`: routeهای `/v1/jobs/:id`، `/events` و `/cancel` برای کار فروشگاه دیگر ← ۴۰۴.
+  - `tenant-composite-fk`: `GenerationTrace` با `shopId` متفاوت از کار ← خطای دیتابیس.
+- E2E Playwright: M1.5 UI ندارد، پس جریان E2E جدیدی ندارد. E2Eهای قبلی باید سبز بمانند.
+
+**پذیرش و روش بررسی:**
+1. تست Integration «۱۰۰ کار همزمان».
+2. تست Integration «Kill وسط کار».
+3. pytest Router و Integration Fallback.
+4. `packages/test-critical/tests/ai-kill-switch.test.ts`.
+5. pytest QC روی `tests/fixtures/qc/`.
+6. قیدهای مالک: تست‌های respx (۱)، تست PROVISIONAL (۲)، تست Router مستقل (۳)، ADR 0014 (۴)، و ترتیب M1.5 ← P0.1 ← M1.6 در جدول بالا (۵).
+7. `pnpm lint && pnpm typecheck && pnpm test`، Integration، بحرانی، `pip-audit` و CI سبز.
+
+## M1.5 — گزارش
+
+وضعیت: **DONE** (2026-12-05)، با معافیت ADR 0014. همه کارها فقط با `FAKE_PROVIDER=1` اجرا و تست شده‌اند. پیکربندی Routing و QC برچسب `PROVISIONAL` دارد و Worker با آن در production بالا نمی‌آید. دروازه فاز ۰ برای M1.7 الف بدون تغییر است. Milestone بعدی P0.1 (ابزار بنچمارک روی همین Router) است و بعد M1.6.
+
+### معیارهای پذیرش
+
+- [x] **۱۰۰ کار همزمان:** `apps/api/tests/integration/jobs.test.ts` با ۴ Worker واقعی پایتون. هر کار `SUCCEEDED` با `attempts=1`، دقیقاً یک `GenerationTrace` با حکم `PASS`، ۱۰۰ فراخوانی Fake (لاگ JSONL) و یک Media `GENERATED` دارد.
+- [x] **Kill وسط کار:** SIGKILL با `WORKER_LOCK_SECONDS=3`. Worker دوم بعد از انقضای قفل کار را تمام می‌کند (`attempts=2`، یک خروجی `a2-0.webp`، یک Trace، یک Media). تست Fencing جدا: Worker با SIGSTOP متوقف می‌شود، کار دوباره Claim و تمام می‌شود، و بعد از SIGCONT Worker قدیمی `lock-lost` می‌گیرد و چیزی نمی‌نویسد.
+- [x] **Fallback:** مسیر اول `timeout`، `refused`، `5xx` و `rate_limited` ← مسیر دوم موفق با دو Trace و `fallbackReason` درست. شکست همه مسیرها ← `FAILED` با کد آخرین خطا. همین حالت‌ها در pytest Router هم هستند.
+- [x] **کلید قطع اضطراری:** `packages/test-critical/tests/ai-kill-switch.test.ts` با API، Postgres، MinIO و Worker واقعی:
+  - `CONSUMER_TRYON` با OpenRouter خاموش: هیچ فراخوانی و هیچ Trace برای OpenRouter، فقط APInex.
+  - بی‌Provider مجاز: `PROVIDER_ERROR` بدون هیچ فراخوانی.
+  - `STUDIO_DRESS` همچنان به OpenRouter می‌رود.
+  - با روشن کردن دوباره کلید، کار بعدی (بدون Restart) دوباره به OpenRouter می‌رود.
+- [x] **QC روی تصاویر نمونه:** `apps/ai-worker/tests/unit/test_qc.py` با `tests/fixtures/qc/` (پاس، مرزی، رد، کوچک، نور گرم)، جدول تصمیم استودیو و پرو، و مقادیر مرجع CIEDE2000.
+- [x] **قیدهای مالک (ADR 0014):**
+  - ۱: تست‌های respx برای هر سه Adapter و هر دو Provider در `OpenAIChatAdapter` (`test_adapters.py`).
+  - ۲: تست PROVISIONAL، از جمله کد خروج ۳ پروسه واقعی در production (`test_readiness.py`).
+  - ۳: Router و QC در Subprocess بدون `psycopg`، `boto3`، `queue` و `storage` اجرا می‌شوند.
+  - ۴: ADR 0014.
+  - ۵: ترتیب M1.5 ← P0.1 ← M1.6 در جدول بالا.
+- [x] **همه بررسی‌ها سبز:**
+  - `pnpm lint && pnpm typecheck && pnpm test` و `pnpm format:check`.
+  - Unit: ۱۱۵ تست API و ۱۷۴ تست contracts.
+  - pytest: ۲۲۳ تست Worker و ۱۲ تست `models-sync`.
+  - Integration: ۸۳ تست.
+  - بحرانی: ۷۲ تست.
+  - E2E: ۲۵ تست (Chromium محلی با `PW_CHROMIUM_EXECUTABLE`).
+  - `pip-audit` برای `apps/ai-worker` و `tools/models-sync`: بدون آسیب‌پذیری.
+  - CI روی GitHub هنوز اجرا نشده است (بعد از Push).
+- spec-reviewer دور اول هیچ مورد WRONG یا MISSING نداشت. از ۱۲ مورد PARTIAL، پنج مورد در کد رفع شد و بقیه به‌صورت تصمیم Q101 تا Q106 ثبت شد.
+
+### چه ساخته شد
+
+- **دیتابیس:** Migration `20261205140000_ai_jobs`:
+  - `GenerationTrace` (با `shopId`، کلید ترکیبی و RLS) و `Feedback` (سند 06، RLS برای `shopId` خالی).
+  - `jobs.traceparent`، ایندکس `(status, lockedUntil)`.
+  - Trigger `jobs_done` که فقط شناسه کار را می‌فرستد.
+  - Seed: `ai.providers.overrides` و `ai.routing.overrides`.
+- **قراردادها و i18n:** `packages/contracts/src/jobs.ts` (ورودی مشترک کارهای AI با ترتیب نقش‌ها، نمای کار، SSE، کدهای خطا) و پیام‌های فارسی `jobErrors` در `fa.json`.
+- **API:**
+  - `JobsService.createAiJob` در تراکنش فراخواننده: Zod، هزینه از `credits.costs`، `maxAttempts` از تنظیمات، Idempotency با `ON CONFLICT DO NOTHING`، رزرو اعتبار (Stub)، `traceparent`.
+  - `GET /v1/jobs/:id`، SSE `/events` و `POST /cancel` (با `Idempotency-Key`).
+  - `JobsDoneListener` با اتصال `pg` جدا، بازاتصال با Backoff و بازخوانی کارهای جاافتاده.
+  - `GeneratedMediaService` در ماژول media: Media `GENERATED/PENDING/aiGenerated=true`، Idempotent با Advisory lock.
+  - `CreditsService` (Stub تا M1.6، Q98).
+  - OpenTelemetry فقط با `OTEL_EXPORTER_OTLP_ENDPOINT` (`infra/tracing.ts`).
+- **ai-worker:**
+  - `router/`: پیکربندی، Override، Adapterها (`openrouter_images`، `openai_chat`، `anthropic_messages`، `local_onnx`)، Fake، Router با Fallback، آزمایش و کلید قطع.
+  - `qc/`: هشت بررسی و جدول تصمیم.
+  - پیش‌پردازش، پرامپت‌های Jinja2 نسخه‌دار، نرمال‌سازی خروجی ۲:۳ با حفظ منشأ.
+  - `ai/job.py`: اجرای کار. `ai/repo.py`: نوشتن نتیجه و Trace در یک تراکنش Fenced.
+  - صف: Heartbeat، Fencing، `WORKER_LOST`، Graceful shutdown.
+  - متریک‌های Prometheus و OpenTelemetry.
+- **ابزار:** `tools/models-sync` (پروژه uv جدا با وابستگی مسیری به Worker): Upsert در `ModelCatalog`، `REMOVED`، هشدار `WARN` و کد خروج ۲. در pnpm workspace و `pip-audit` CI اضافه شد.
+- **تست‌ها:** فهرست بالا، به‌علاوه:
+  - Unit API برای سرویس، Listener (بازاتصال و بازخوانی) و دسترسی کنترلر.
+  - بحرانی `job-idempotency.test.ts`.
+  - Routeهای jobs در `tenant-endpoints` (۴۰۴ برای فروشگاه دیگر، بدون تغییر کار).
+  - `GenerationTrace` و `Feedback` در `tenant-composite-fk`.
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر)
+
+- همه پیش‌فرض‌های Q83 تا Q100 همان‌طور که در جدول آمده پیاده شد. تفاوت‌ها با برنامه:
+  - **Q87، دسترسی به کار:** کار فقط بین فروشگاه‌هایی جست‌وجو می‌شود که کاربر عضو آن‌هاست (`shopId IN (...)` در شرط). ماژول jobs نمی‌تواند shops را import کند (shops ← media ← jobs)، پس فهرست عضویت با Hook از `ShopsModule` (`JobsMembership`) داده می‌شود. همین الگو برای ساخت Media خروجی (`onJobFinished`) و `outputMediaIds` به کار رفت.
+  - **تنظیمات داخل تراکنش:** `SettingsService.get` می‌تواند از تراکنش فراخواننده بخواند. بدون این، چند ساخت کار همزمان، هر کدام با یک اتصال باز، برای خواندن تنظیمات اتصال دوم می‌خواستند و Pool پر می‌شد (در تست ۱۰۰ کار دیده شد).
+  - **رویداد SSE بعد از Handlerها:** وضعیت پایانی SSE همان لحظه `outputMediaIds` را دارد.
+  - **کلید قطع در تست بحرانی:** مسیر APInex در تست `timeout` می‌گیرد، پس کد نهایی `PROVIDER_TIMEOUT` است (برنامه `PROVIDER_ERROR` نوشته بود که با نگاشت خطاها نمی‌خواند). حالت جدا «بی‌Provider مجاز» `PROVIDER_ERROR` بدون فراخوانی را پوشش می‌دهد.
+  - **خطای غیرمنتظره در Worker:** قفل کار فوراً منقضی می‌شود تا Claim دوباره، یا در تلاش آخر Sweeper، بر اساس نوع کار تصمیم بگیرد (`MEDIA_PROCESS` ← تصویر `REJECTED`؛ AI ← `WORKER_LOST`). این رفتار M1.3 را برای `MEDIA_PROCESS` حفظ می‌کند.
+  - **عکس شخص و Persona:** فقط بررسی فایل و حذف EXIF. آستانه‌های تاری و روشنایی لباس روی آن‌ها اعمال نمی‌شود. بررسی عکس خریدار در M1.9 است.
+  - **پرامپت `garment_on_model/default@2`:** جمله پوشاندن از نقش‌های واقعی تصاویر ساخته می‌شود (کار بدون عکس شخص).
+  - **`output_valid`:** علاوه بر سالم بودن و ضلع کوتاه، نسبت عرض به ارتفاع ۰٫۵ تا ۱٫۰ [PROVISIONAL].
+  - **مقدار خالی env** (`KEY=` در `.env.example`) در API (`OTEL_EXPORTER_OTLP_ENDPOINT`) و Worker (`env_ignore_empty`) «تنظیم‌نشده» خوانده می‌شود. این باگ با E2E پیدا شد.
+- **وابستگی‌های جدید (همه پین دقیق، بدون SDK واسط AI):**
+  - Python (Worker): `httpx`، `pyyaml`، `jinja2`، `numpy`، `prometheus-client`، `opentelemetry-api`، `opentelemetry-sdk`، `opentelemetry-exporter-otlp-proto-http`. dev: `respx`.
+  - Python (`models-sync`): فقط Worker به‌صورت مسیری، و dev همان `pytest`، `respx` و `ruff`.
+  - API: `pg` (برای `LISTEN`)، `@opentelemetry/api`، `@opentelemetry/sdk-trace-node`، `@opentelemetry/exporter-trace-otlp-http`، و `@opentelemetry/resources` (نام سرویس روی Spanها؛ در Q96 نبود). dev: `@types/pg`.
+  - test-critical، dev: `@aws-sdk/client-s3` و `@testcontainers/minio` (همان نسخه‌های API)، چون تست کلید قطع Worker واقعی را با MinIO اجرا می‌کند.
+- **env جدید:** `OPENROUTER_API_KEY`، `APINEX_API_KEY`، `APP_PUBLIC_URL`، `APP_NAME` (هدر `X-Title` در OpenRouter؛ در برنامه نبود)، `FAKE_PROVIDER_SCRIPT`، `FAKE_PROVIDER_CALL_LOG`، `WORKER_LOCK_SECONDS`، `WORKER_HEARTBEAT_SECONDS`، `WORKER_SHUTDOWN_GRACE_SECONDS`، `WORKER_METRICS_PORT`، `AI_CONFIG_DIR`، `GIT_SHA`، `OTEL_EXPORTER_OTLP_ENDPOINT`، `JOBS_LISTENER`، `JOBS_SSE_POLL_MS`، `JOBS_SSE_HEARTBEAT_MS`.
+
+### برای Milestone بعدی
+
+- **P0.1 (بعدی):** `tools/benchmark` مستقیم `build_router`، `Router.run_route`، `QualityControl` و `Prompts` را import می‌کند (تست Router مستقل همین را تضمین می‌کند).
+- **M1.6:** `CreditsService.reserveForJob` و `releaseForJob` را پر می‌کند و Capture و Release را به `JobsService.onJobFinished` اضافه می‌کند.
+- **M1.7 و M1.9:** endpointهای ساخت کار با `Idempotency-Key` روی `createAiJob`. در M1.9 `PersonPhotoCheck` واقعی.
+- **مشکل قبلی، خارج از M1.5:** `pnpm build` وب در CI روی `/s/[shopSlug]/sitemap.xml` شکست می‌خورد، چون Prerender آن به API روشن نیاز دارد (از M1.4؛ در E2E کار می‌کند چون API قبل از Build بالا است). باید جدا رفع شود.
+
+### چک‌لیست بازبینی انسانی (برای مالک)
+
+- [ ] ADR 0014 و `status: PROVISIONAL` در `apps/ai-worker/config/routing.yaml` و `qc.yaml` را خواندم.
+- [ ] مسیرها و مدل‌های `routing.yaml` با سند 03 می‌خوانند و موارد `[تأیید شود]` کامنت مانده‌اند.
+- [ ] تست بحرانی `ai-kill-switch.test.ts` را خواندم و رفتار کلید قطع را تأیید کردم.
+- [ ] `pnpm dev` را با `FAKE_PROVIDER=1` اجرا کردم و یک کار را (از `JobsService.createAiJob` یا تست) تا Media `GENERATED` دنبال کردم.
+- [ ] تصمیم‌های Q101 تا Q106 را بررسی کردم.
+- [ ] پیش از هر استفاده واقعی: کلیدهای Provider، ADR لایسنس مدل‌های محلی (Q36، T7) و عبور از P0.3 و P0.6 (M1.7 الف).
+- [ ] `uv run models-sync` را یک بار با کلیدهای واقعی اجرا کردم (اختیاری؛ فقط خواندن فهرست مدل‌ها).
+
 ## Decisions
 
 تصمیم‌های مالک محصول روی Open questions. شماره‌ها همان شماره‌های Open questions است. ثبت: 2026-12-04.
@@ -655,6 +960,7 @@
 | T2 | CI: GitHub Actions. | M1.1 | `docs/phases/phase-1-mvp.md:22` |
 | T3 | لینک بله، ایتا و روبیکا: لینک پروفایل (`https://ble.ir/<id>`، `https://eitaa.com/<id>`، `https://rubika.ir/<id>`) بدون متن آماده، با دکمه کپی متن سفارش. | M1.2، M1.4 | `docs/phases/phase-1-mvp.md:55` |
 | T4 | اعتبار خوش‌آمد فروشگاه: ۳۰، به‌صورت پیکربندی (مقدار `AutoGrantRule`، قابل تغییر توسط SUPER_ADMIN). | M1.6 | `docs/phases/phase-1-mvp.md:47` |
+| ADR 0014 | (2026-12-05) M1.5 قبل از دروازه فاز ۰، فقط با Fake و مقادیر موقت. دروازه برای M1.7 الف بدون تغییر. Adapterهای واقعی کامل و با respx تست می‌شوند؛ پیش‌فرض اجرا `FAKE_PROVIDER=1`. ترتیب مسیرها و آستانه‌های QC با برچسب `PROVISIONAL`؛ Worker با `PROVISIONAL` در production بالا نمی‌آید (با تست). Router طوری ساخته می‌شود که `tools/benchmark` مستقیم از آن استفاده کند. ترتیب بعدی: M1.5 ← P0.1 ← M1.6. | M1.5، P0.1، M1.6، M1.7 | `docs/phases/phase-1-mvp.md:6` |
 
 ## Spec change proposals
 
@@ -725,6 +1031,30 @@
 ```diff
 -enum JobType { STUDIO_DRESS STUDIO_PRODUCT_SHOT STUDIO_MODEL_CREATE CONSUMER_TRYON ENRICH_ATTRIBUTES PHOTOSHOOT_SHOT IDENTITY_PACK_CREATE }
 +enum JobType { STUDIO_DRESS STUDIO_PRODUCT_SHOT STUDIO_MODEL_CREATE CONSUMER_TRYON ENRICH_ATTRIBUTES PHOTOSHOOT_SHOT IDENTITY_PACK_CREATE MEDIA_PROCESS }
+```
+
+### SCP-0004 — `GenerationTrace.shopId` و `jobs.traceparent` (Q83، Q84)
+
+`GenerationTrace` ورودی ساخت‌یافته فروشگاه را نگه می‌دارد، پس طبق CLAUDE.md قاعده ۳ و ADR 0013 جدول Tenant است. پیشنهاد تغییر `docs/06-evaluation-observability.md` بخش ۵:
+
+```diff
+ model GenerationTrace {
+   id                   String   @id @default(cuid())
++  shopId               String
+   jobId                String
+   attempt              Int
+@@
+   createdAt            DateTime @default(now())
++  job                  Job      @relation(fields: [jobId, shopId], references: [id, shopId])
+   @@index([jobId])
+```
+
+و `docs/02-data-model.md` (مدل `Job`)، برای ادامه OpenTelemetry trace از API تا worker (M1.5 تسک ۹):
+
+```diff
+   photoshootBatchId String?                  // PhotoshootBatch، برای PHOTOSHOOT_SHOT
++  traceparent     String?                    // W3C trace context؛ API می‌نویسد، worker ادامه می‌دهد
+   createdAt       DateTime  @default(now())
 ```
 
 ## Open questions (برای مالک محصول)
@@ -802,6 +1132,30 @@
 | Q80 | رویدادهای تحلیلی ویترین | `docs/06-evaluation-observability.md:148` | `storefront.product_view` و مشابه‌ها. | جدول `AnalyticsEvent` در M1.13 می‌آید؛ در M1.4 فقط `OrderIntent` ثبت می‌شود. | M1.4، M1.13 |
 | Q81 | Cache و تازگی ویترین | `docs/phases/phase-1-mvp.md` (API Cache-able) | مدت Cache تعریف نشده. | API عمومی `max-age=60, stale-while-revalidate=300`؛ صفحه‌ها ISR با `revalidate: 60`. تغییر فروشنده حداکثر حدود یک دقیقه بعد دیده می‌شود. | M1.4 |
 | Q82 | آدرس پایه سایت برای Canonical و sitemap | ADR 0009 | دامنه نهایی مشخص نیست. | env `PUBLIC_SITE_URL` در وب (پیش‌فرض توسعه `http://localhost:3000`)، در `.env.example`. | M1.4 |
+| Q83 | ادامه trace از API تا worker | `docs/phases/phase-1-mvp.md` (M1.5 تسک ۹) | مدل `Job` جایی برای W3C trace context ندارد. | ستون `jobs.traceparent String?` (SCP-0004). | M1.5 |
+| Q84 | `shopId` در `GenerationTrace` | `docs/06-evaluation-observability.md:53` ↔ CLAUDE.md قاعده ۳، ADR 0013 | سند 06 برای این جدول `shopId` ندارد، ولی جدول داده فروشگاه را نگه می‌دارد. | `shopId` + کلید خارجی ترکیبی `[jobId, shopId]` + RLS (SCP-0004). | M1.5 |
+| Q85 | `Feedback.shopId` خالی | `docs/06-evaluation-observability.md:84` | `shopId` اختیاری است (مثلاً NPS عمومی). | طبق سند (Q14)؛ کلید خارجی ترکیبی وقتی `jobId` و `shopId` هر دو پر باشند؛ ردیف بدون `shopId` برای نقش Tenant دیده نمی‌شود. در M1.5 فقط Migration؛ endpoint در M1.7، M1.9 و M1.13. | M1.5 |
+| Q86 | endpoint ساخت کار | `docs/phases/phase-1-mvp.md` (M1.5 تسک ۱) | «ساخت کار» بدون endpoint مشخص آمده است. | فقط `JobsService.createAiJob()` (با Idempotency)؛ endpointهای عمومی در Studio (M1.7) و Tryon (M1.9) که هر کدام `Idempotency-Key` می‌پذیرند. | M1.5 |
+| Q87 | دسترسی به `GET /v1/jobs/:id` | همان | مسیر `shopId` ندارد. | فقط عضو فروشگاه صاحب کار؛ کوئری با فهرست فروشگاه‌های کاربر (`shopId` همیشه در شرط). دسترسی نشست خریدار در M1.9. | M1.5، M1.9 |
+| Q88 | «هشدار قبل از مصرف اعتبار» برای کیفیت عکس لباس | `docs/03-ai-pipeline.md:127` | در M1.5 UI و نقطه قبل از ساخت کار وجود ندارد. | در M1.5 فقط در worker: زیر آستانه سخت ← `INPUT_QUALITY_LOW` بدون فراخوانی (اعتبار آزاد می‌شود)؛ سطح هشدار در `job.qc.input`. هشدار UI پیش از ساخت کار در M1.7. | M1.5، M1.7 |
+| Q89 | بررسی‌های QC بدون مدل مجاز | `docs/03-ai-pipeline.md:157-166,183-193`، Q36 | Embedding، Pose، Parsing، چهره، OCR و NSFW هنوز ADR لایسنس ندارند. ناحیه لباس برای ΔE بدون Parsing دقیق نیست. | کلاس هر بررسی با Backend قابل تعویض؛ Backend `Unavailable` ← `SKIPPED`. بررسی سخت بدون Backend ← Worker در production بالا نمی‌آید (مثل `PROVISIONAL`). ΔE: پیش‌زمینه ورودی در برابر ماسک یا ناحیه مرکزی خروجی [PROVISIONAL]. | M1.5 |
+| Q90 | مقصد OpenTelemetry | `docs/06-evaluation-observability.md:9` | Collector و Grafana در Compose نیستند. | Export فقط با `OTEL_EXPORTER_OTLP_ENDPOINT`؛ بدون آن No-op. Collector در M1.12 یا M1.13. | M1.5 |
+| Q91 | احراز هویت SSE | `docs/phases/phase-1-mvp.md` (M1.5 تسک ۱) | `EventSource` هدر `Authorization` نمی‌فرستد. | پنل با `fetch` استریم می‌خواند؛ بدون توکن در Query string. | M1.5، M1.7 |
+| Q92 | ساختار Override در جدول `settings` | `docs/03-ai-pipeline.md:11,33` | کلید و شکل Override مشخص نیست. | `ai.providers.overrides` (مثلاً `{"openrouter": {"allows_personal_images": false}}`) و `ai.routing.overrides` (جایگزینی کامل فهرست مسیر یک قابلیت). برای هر کار دوباره خوانده می‌شود. UI ادمین در M1.11. | M1.5، M1.11 |
+| Q93 | کنترل رفتار FakeAdapter | `docs/03-ai-pipeline.md:92` | چطور تست‌ها خطا را انتخاب کنند. | فایل `FAKE_PROVIDER_SCRIPT` (YAML، `provider:model` ← رفتار)؛ پیش‌فرض `ok`. | M1.5 |
+| Q94 | تشخیص «عکس خریدار» در Router | `docs/03-ai-pipeline.md:110` | از کجا معلوم است درخواست عکس شخصی دارد. | از نوع کار (`CONSUMER_TRYON`)، نه از فیلد ورودی که ممکن است اشتباه پر شود. | M1.5 |
+| Q95 | کد خطای قفل‌منقضی در آخرین تلاش | `docs/01-architecture.md:83` | فهرست خطاهای M1.5 کدی برای از دست رفتن Worker ندارد. | `WORKER_LOST` (آزادسازی اعتبار در M1.6). | M1.5 |
+| Q96 | وابستگی‌های جدید | CLAUDE.md (وابستگی‌ها) | — | Python: `httpx`، `pyyaml`، `jinja2`، `numpy`، `prometheus-client`، `opentelemetry-{api,sdk,exporter-otlp-proto-http}`؛ dev: `respx`. API: `pg`، `@opentelemetry/{api,sdk-trace-node,exporter-trace-otlp-http}`. همه Pin دقیق، بدون SDK واسط AI. | M1.5 |
+| Q97 | Graceful shutdown | `docs/phases/phase-1-mvp.md` (M1.5 تسک ۲) | رفتار کار نیمه‌تمام تعریف نشده. | تا `WORKER_SHUTDOWN_GRACE_SECONDS` (۳۰) فرصت؛ بعد برگشت به `QUEUED` بدون شمردن تلاش. | M1.5 |
+| Q98 | رزرو اعتبار قبل از M1.6 | `docs/phases/phase-1-mvp.md` (M1.5 تسک ۱) | «از M1.6؛ تا آن موقع Stub». | `CreditsService.reserveForJob()` و `releaseForJob()` بدون اثر و بدون Ledger؛ `costCredits` از `credits.costs`. هیچ endpoint عمومی ساخت کار تا M1.6 فعال نیست (Q86)، پس کار رایگان به کاربر نمی‌رسد. | M1.5، M1.6 |
+| Q99 | «هشدار ادمین» در `models-sync` | `docs/03-ai-pipeline.md:120` | سیستم هشدار ادمین هنوز نیست. | لاگ `WARN` و کد خروج ۲؛ نمایش در پنل ادمین در M1.11. | M1.5، M1.11 |
+| Q100 | Cache خروجی با `sha256(inputs + model + promptVersion)` | `docs/03-ai-pipeline.md:204` | جزو تسک‌های M1.5 نیست ولی به هزینه وابسته است. | در M1.7 همراه هزینه Cache-hit؛ M1.5 فقط `inputHashes` را در Trace ثبت می‌کند. | M1.7 |
+| Q101 | Trace برای تلاشی که به Provider نرسید | `docs/06-evaluation-observability.md` بخش ۲، برنامه M1.5 | مسیرهای کنارگذاشته (`PERSONAL_IMAGES_BLOCKED`، `MODEL_NOT_LICENSED`) و کارهایی که پیش از Router شکست می‌خورند (`INPUT_QUALITY_LOW`، `JOB_INPUT_INVALID`) فراخوانی Adapter ندارند. | `GenerationTrace` فقط برای فراخوانی واقعی Adapter. مسیرهای کنارگذاشته با دلیل در `job.qc.skipped` و دلیل ورودی در `job.qc.input` ثبت می‌شوند. اگر ردیف Trace برای این‌ها خواسته شود، باید `adapter` جدا (مثلاً `skipped:openrouter`) بگیرند تا تست کلید قطع معنایش را حفظ کند. | M1.5 |
+| Q102 | کلید فایل خروجی | برنامه M1.5 (`shops/<shopId>/jobs/<jobId>/<n>.webp`) | Worker قدیمی و جدید یک کار نباید فایل هم را بازنویسی کنند. خروجی با منشأ C2PA بدون تبدیل ذخیره می‌شود. | `shops/<shopId>/jobs/<jobId>/a<attempt>-<n>.<ext>` (`ext` معمولاً `webp`؛ برای فایل دارای منشأ، قالب اصلی). | M1.5 |
+| Q103 | Heartbeat در کدام Thread | برنامه M1.5 | — | کار در Thread جدا و Heartbeat در Thread اصلی (رفتار یکسان؛ Graceful shutdown هم همان‌جا کنترل می‌شود). | M1.5 |
+| Q104 | حکم FAIL در بررسی نرم | `docs/03-ai-pipeline.md` بخش ۴ | جدول تصمیم برای FAIL در بررسی نرم ساکت است. | مثل BORDERLINE: استودیو `NEEDS_REVIEW`، پرو `SUCCEEDED` با برچسب [PROVISIONAL]. | M1.5 |
+| Q105 | سیاست Fallback فراتر از سند 03 | `docs/03-ai-pipeline.md` بخش ۱.۲ | سند `MALFORMED_OUTPUT` و تلاش دوباره روی همان مسیر برای 429 را ندارد. | `MALFORMED_OUTPUT` در `fallback_policy.on`؛ 429 با `Retry-After` حداکثر ۵ ثانیه یک بار روی همان مسیر، وگرنه Fallback [PROVISIONAL، `routing.yaml`]. | M1.5 |
+| Q106 | `models-sync` برای مدل ناشناخته | Q99 | مدلی از `routing.yaml` که هیچ‌وقت در فهرست Provider دیده نشده. | مثل `REMOVED`: `WARN` و کد خروج ۲ (شناسه اشتباه هم باید دیده شود). | M1.5 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

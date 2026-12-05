@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { CreditsService } from './credits.service';
 
-/** Module boundary for "credits" (CLAUDE.md rule 2); filled in by later milestones. */
-@Module({})
+/** Credits (CLAUDE.md rules 2 and 5): only CreditsService changes balances. */
+@Module({ providers: [CreditsService], exports: [CreditsService] })
 export class CreditsModule {}

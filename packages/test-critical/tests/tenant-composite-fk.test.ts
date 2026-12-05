@@ -208,6 +208,37 @@ const relations: Relation[] = [
     move: (id, shopId) => prisma.job.update({ where: { id }, data: { shopId } }),
   },
   {
+    name: 'GenerationTrace → Job (M1.5, Q84)',
+    create: (p, shopId) =>
+      prisma.generationTrace.create({
+        data: {
+          shopId,
+          jobId: p.jobId,
+          attempt: 1,
+          adapter: 'fake:openrouter/openrouter_images',
+          providerModel: 'm',
+          routerConfigVersion: 'r',
+          qcConfigVersion: 'q',
+          workerVersion: 'w',
+          inputHashes: [],
+          structuredInput: {},
+          qcResults: [],
+          finalVerdict: 'PASS',
+          queueMs: 0,
+          runMs: 0,
+        },
+      }),
+    move: (id, shopId) => prisma.generationTrace.update({ where: { id }, data: { shopId } }),
+  },
+  {
+    name: 'Feedback → Job (M1.5, Q14)',
+    create: (p, shopId) =>
+      prisma.feedback.create({
+        data: { shopId, jobId: p.jobId, actor: 'MERCHANT', target: 'STUDIO_RESULT', rating: 1 },
+      }),
+    move: (id, shopId) => prisma.feedback.update({ where: { id }, data: { shopId } }),
+  },
+  {
     name: 'OrderIntent → Product',
     create: (p, shopId) =>
       prisma.orderIntent.create({ data: { shopId, productId: p.productId, channel: 'WHATSAPP' } }),
