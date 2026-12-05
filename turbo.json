@@ -45,12 +45,15 @@
         "PUBLIC_MEDIA_BASE_URL",
         "LOGO_MAX_BYTES",
         "IDEMPOTENCY_TTL_SECONDS",
-        "FAKE_PROVIDER"
+        "SIGNED_URL_TTL_SECONDS",
+        "FAKE_PROVIDER",
+        "WORKER_POLL_INTERVAL"
       ]
     },
     "test:e2e": {
       "dependsOn": ["^build", "@stylist/api#build"],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["S3_*"]
     },
     "@stylist/db#lint": {
       "dependsOn": ["build"]

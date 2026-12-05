@@ -17,8 +17,17 @@ const apiEnv = {
   // E2E checks the login flow, not limits (those have integration tests); repeated local runs from
   // one IP must not hit the hourly per-IP limit.
   OTP_SEND_LIMIT_PER_IP: '100000',
-  // CI's E2E job has no MinIO; uploads are kept in the API process (env.ts refuses this in production).
-  STORAGE_DRIVER: 'memory',
+  // Product images go browser → signed PUT → MinIO → ai-worker, so E2E needs real S3 storage
+  // (MinIO in docker compose locally, a service container in CI).
+  STORAGE_DRIVER: 's3',
+};
+
+/** The ai-worker processes uploaded images (MEDIA_PROCESS jobs, Decision Q60). */
+const workerEnv = {
+  ...process.env,
+  NODE_ENV: 'test',
+  FAKE_PROVIDER: 'true',
+  WORKER_POLL_INTERVAL: '0.2',
 };
 
 export default defineConfig({
@@ -56,6 +65,15 @@ export default defineConfig({
       env: apiEnv,
       reuseExistingServer: false,
       timeout: 60_000,
+    },
+    {
+      command: 'uv run --frozen python -m ai_worker',
+      cwd: '../ai-worker',
+      env: workerEnv,
+      // The worker has no HTTP port; its first log line says it is polling the queue.
+      wait: { stdout: /ai-worker ready/ },
+      reuseExistingServer: false,
+      timeout: 120_000,
     },
     {
       // Next.js compiles rewrites at build time, so the E2E build points /v1/* at the E2E API.

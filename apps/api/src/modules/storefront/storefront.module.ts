@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { OrderIntentsService } from './order-intents.service';
 
-/** Module boundary for "storefront" (CLAUDE.md rule 2); filled in by later milestones. */
-@Module({})
+/** Storefront (CLAUDE.md rule 2); the public pages arrive in M1.4. */
+@Module({ providers: [OrderIntentsService], exports: [OrderIntentsService] })
 export class StorefrontModule {}

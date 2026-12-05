@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { JobsService } from './jobs.service';
 
-/** Module boundary for "jobs" (CLAUDE.md rule 2); filled in by later milestones. */
-@Module({})
+/** Job queue (CLAUDE.md rule 2); other modules call JobsService only. */
+@Module({ providers: [JobsService], exports: [JobsService] })
 export class JobsModule {}

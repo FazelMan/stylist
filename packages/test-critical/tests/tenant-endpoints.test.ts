@@ -25,13 +25,21 @@ const NOT_SHOP_SCOPED = new Set([
   'POST /v1/shops',
   'GET /v1/shops/mine',
   'GET /v1/shops/slug-availability',
+  // Decision Q70: the Taxonomy is public, not shop data.
+  'GET /v1/categories',
 ]);
 
 let api: TestApi;
 let db: PrismaClient;
 let attacker: { token: string; userId: string };
 let shopA: string;
-let victim: { shopId: string; ownerId: string; editorId: string };
+let victim: {
+  shopId: string;
+  ownerId: string;
+  editorId: string;
+  productId: string;
+  mediaId: string;
+};
 
 async function call(
   method: string,
@@ -66,6 +74,26 @@ function bodyFor(route: RouteInfo): unknown {
       form.append('file', new Blob([PNG], { type: 'image/png' }), 'x.png');
       return form;
     }
+    case 'POST /v1/shops/:shopId/products':
+      return { title: 'hacked product', categoryId: 'crit.top', gender: 'UNISEX' };
+    case 'PATCH /v1/shops/:shopId/products/:productId':
+      return { title: 'hacked', status: 'ARCHIVED' };
+    case 'PUT /v1/shops/:shopId/products/:productId/variants':
+      return { variants: [{ colorName: 'hack', size: 'M', priceRial: '1000000' }] };
+    case 'PUT /v1/shops/:shopId/products/:productId/measurements':
+      return { values: [] };
+    case 'PUT /v1/shops/:shopId/products/:productId/attributes':
+      return { attributes: { fit: 'OVERSIZED' } };
+    case 'POST /v1/shops/:shopId/products/import-csv': {
+      const form = new FormData();
+      const csv = 'title,category,gender,color,size,price_toman\nhack,crit.top,UNISEX,x,M,100000\n';
+      form.append('file', new Blob([csv], { type: 'text/csv' }), 'x.csv');
+      return form;
+    }
+    case 'POST /v1/shops/:shopId/media/upload-url':
+      return { contentType: 'image/png', bytes: 10 };
+    case 'PATCH /v1/shops/:shopId/media/:mediaId':
+      return { position: 7, colorName: null, productId: null };
     default:
       return route.method === 'GET' || route.method === 'DELETE' ? undefined : {};
   }
@@ -80,6 +108,15 @@ async function snapshot(shopId: string) {
     }),
     members: await db.shopMember.findMany({ where: { shopId }, orderBy: { userId: 'asc' } }),
     audit: await db.auditLog.count({ where: { shopId } }),
+    products: await db.product.findMany({ where: { shopId }, orderBy: { id: 'asc' } }),
+    variants: await db.variant.findMany({ where: { shopId }, orderBy: { id: 'asc' } }),
+    attributes: await db.productAttribute.findMany({ where: { shopId }, orderBy: { id: 'asc' } }),
+    measurements: await db.garmentMeasurement.findMany({
+      where: { shopId },
+      orderBy: { id: 'asc' },
+    }),
+    media: await db.media.findMany({ where: { shopId }, orderBy: { id: 'asc' } }),
+    jobs: await db.job.count({ where: { shopId } }),
   };
 }
 
@@ -109,7 +146,42 @@ beforeAll(async () => {
     channels: [{ type: 'WHATSAPP', value: '09121234567' }],
   });
   expect(channels.status).toBe(200);
-  victim = { shopId: shopB, ownerId: owner.userId, editorId: editor.userId };
+  await db.category.create({
+    data: {
+      id: 'crit.top',
+      nameFa: 'بالاتنه آزمایشی',
+      garmentKind: 'TOP',
+      consumerTryOnAllowed: true,
+      measurementKeys: ['length'],
+    },
+  });
+  const product = await call('POST', `/v1/shops/${shopB}/products`, owner.token, {
+    title: 'محصول قربانی',
+    categoryId: 'crit.top',
+    gender: 'UNISEX',
+  });
+  expect(product.status).toBe(201);
+  const productId = (product.json as { id: string }).id;
+  expect(
+    (
+      await call('PUT', `/v1/shops/${shopB}/products/${productId}/variants`, owner.token, {
+        variants: [{ colorName: 'آبی', size: 'M', priceRial: '1000000' }],
+      })
+    ).status,
+  ).toBe(200);
+  const media = await call('POST', `/v1/shops/${shopB}/media/upload-url`, owner.token, {
+    contentType: 'image/png',
+    bytes: 10,
+    productId,
+  });
+  expect(media.status).toBe(201);
+  victim = {
+    shopId: shopB,
+    ownerId: owner.userId,
+    editorId: editor.userId,
+    productId,
+    mediaId: (media.json as { mediaId: string }).mediaId,
+  };
 });
 
 afterAll(async () => {
@@ -139,7 +211,7 @@ describe('Tenant isolation over HTTP (all seller endpoints)', () => {
     }
   });
 
-  it('covers at least the M1.2 seller endpoints', () => {
+  it('covers at least the M1.2 and M1.3 seller endpoints', () => {
     const keys = api.routes().map((r) => `${r.method} ${r.path}`);
     for (const expected of [
       'GET /v1/shops/:shopId',
@@ -151,6 +223,20 @@ describe('Tenant isolation over HTTP (all seller endpoints)', () => {
       'DELETE /v1/shops/:shopId/members/:userId',
       'GET /v1/shops/:shopId/channels',
       'PUT /v1/shops/:shopId/channels',
+      'GET /v1/shops/:shopId/products',
+      'POST /v1/shops/:shopId/products',
+      'GET /v1/shops/:shopId/products/:productId',
+      'PATCH /v1/shops/:shopId/products/:productId',
+      'DELETE /v1/shops/:shopId/products/:productId',
+      'PUT /v1/shops/:shopId/products/:productId/variants',
+      'PUT /v1/shops/:shopId/products/:productId/measurements',
+      'PUT /v1/shops/:shopId/products/:productId/attributes',
+      'POST /v1/shops/:shopId/products/import-csv',
+      'POST /v1/shops/:shopId/media/upload-url',
+      'POST /v1/shops/:shopId/media/:mediaId/complete',
+      'GET /v1/shops/:shopId/media/:mediaId',
+      'PATCH /v1/shops/:shopId/media/:mediaId',
+      'DELETE /v1/shops/:shopId/media/:mediaId',
     ]) {
       expect(keys).toContain(expected);
     }
@@ -161,9 +247,14 @@ describe('Tenant isolation over HTTP (all seller endpoints)', () => {
     const seller = api.routes().filter((r) => r.path.startsWith('/v1/shops/:shopId'));
     expect(seller.length).toBeGreaterThan(0);
     for (const route of seller) {
-      const path = route.path.replace(/:(\w+)/g, (_, name: string) =>
-        name === 'shopId' ? victim.shopId : name === 'userId' ? victim.editorId : 'x',
-      );
+      // B's real ids: a missing guard would act on B's data and show in the snapshot.
+      const ids: Record<string, string> = {
+        shopId: victim.shopId,
+        userId: victim.editorId,
+        productId: victim.productId,
+        mediaId: victim.mediaId,
+      };
+      const path = route.path.replace(/:(\w+)/g, (_, name: string) => ids[name] ?? 'x');
       const res = await call(route.method, path, attacker.token, bodyFor(route));
       expect({
         route: `${route.method} ${route.path}`,
@@ -185,6 +276,31 @@ describe('Tenant isolation over HTTP (all seller endpoints)', () => {
       channels: [{ type: 'TELEGRAM', value: '@shop_a_tg' }],
     });
     expect(channels.status).toBe(200);
+  });
+
+  it('shop A cannot reach B’s product or image through its own shop path', async () => {
+    const product = await call(
+      'GET',
+      `/v1/shops/${shopA}/products/${victim.productId}`,
+      attacker.token,
+    );
+    expect(product).toMatchObject({ status: 404, json: { error: { code: 'PRODUCT_NOT_FOUND' } } });
+    const complete = await call(
+      'POST',
+      `/v1/shops/${shopA}/media/${victim.mediaId}/complete`,
+      attacker.token,
+    );
+    expect(complete).toMatchObject({ status: 404, json: { error: { code: 'MEDIA_NOT_FOUND' } } });
+    const attach = await call('POST', `/v1/shops/${shopA}/media/upload-url`, attacker.token, {
+      contentType: 'image/png',
+      bytes: 10,
+      productId: victim.productId,
+    });
+    expect(attach).toMatchObject({ status: 404, json: { error: { code: 'PRODUCT_NOT_FOUND' } } });
+    const move = await call('PATCH', `/v1/shops/${shopA}/media/${victim.mediaId}`, attacker.token, {
+      productId: null,
+    });
+    expect(move.status).toBe(404);
   });
 
   it('GET /v1/shops/mine never lists another shop', async () => {

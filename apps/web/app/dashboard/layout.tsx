@@ -12,6 +12,7 @@ const ONBOARDING = '/dashboard/onboarding';
 
 const NAV = [
   { href: '/dashboard', label: 'dashboard.title' },
+  { href: '/dashboard/products', label: 'dashboard.products' },
   { href: '/dashboard/settings/shop', label: 'dashboard.settingsShop' },
   { href: '/dashboard/settings/channels', label: 'dashboard.settingsChannels' },
   { href: '/dashboard/settings/members', label: 'dashboard.settingsMembers' },
@@ -102,7 +103,12 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              aria-current={pathname === item.href ? 'page' : undefined}
+              aria-current={
+                pathname === item.href ||
+                (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`))
+                  ? 'page'
+                  : undefined
+              }
               className="shrink-0 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:bg-brand-50 aria-[current=page]:font-medium aria-[current=page]:text-brand-700"
             >
               {t(item.label)}

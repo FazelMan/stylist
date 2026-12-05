@@ -6,3 +6,6 @@ export * from './messenger';
 export * from './slug';
 export * from './shops';
 export * from './client';
+export * from './catalog';
+export * from './csv';
+export * from './products';

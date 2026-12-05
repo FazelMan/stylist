@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | M1.1 زیرساخت پایه | DONE | همه معیارهای پذیرش سبز؛ CI روی GitHub سبز (Run `47408072735`). گزارش: «M1.1 — گزارش» |
 | M1.2 فروشگاه، اعضا، پیام‌رسان | DONE | همه معیارهای پذیرش سبز؛ spec-reviewer تمیز. گزارش: «M1.2 — گزارش»؛ تصمیم‌ها Q48 تا Q59 |
-| M1.3 کاتالوگ | TODO | |
+| M1.3 کاتالوگ | DONE | گزارش: «M1.3 — گزارش»؛ تصمیم‌ها Q60 تا Q71؛ SCP-0003 (منتظر اعمال مالک) |
 | M1.4 ویترین | TODO | |
 | M1.5 صف، ai-worker، Model Router | TODO | بعد از دروازه فاز ۰ |
 | M1.6 اعتبار و صورتحساب | TODO | سند 07 |
@@ -252,6 +252,171 @@
 - [ ] هیچ وابستگی خارجی جدید در ویترین و پنل اضافه نشده؛ E2E درخواست به هر دامنه غیرمحلی را رد می‌کند.
 - [ ] مستندات به‌روز است: همین بخش، Q48 تا Q59، `.env.example` و `README.md`.
 
+## M1.3 — برنامه
+
+مرجع: `docs/phases/phase-1-mvp.md` بخش M1.3، `docs/02-data-model.md` (اصول، Taxonomy، Product، Variant، ProductAttribute، GarmentMeasurement، Media، بخش ۴)، `docs/01-architecture.md` (ماژول‌ها، جریان Job)، `docs/03-ai-pipeline.md` بخش ۲ (اعتبارسنجی فایل)، `docs/04-security-privacy.md` بخش ۳ (Bucketها و آپلود)، `docs/05-testing-quality.md` بخش ۲ مورد ۸ (Provenance)، ADR 0013، Decisions Q18 و Q22 و Q40. پیش‌نیاز: M1.2 (DONE). سؤال‌های جدید: Q60 تا Q71 (پیش‌فرض هر کدام همان چیزی است که پیاده می‌شود). تغییر مشخصات: SCP-0003.
+
+**دیتابیس — `packages/db`**
+- Migration تازه `media_processing`: مقدار `MEDIA_PROCESS` به enum `JobType` اضافه می‌شود (Q60، SCP-0003). بقیه Schema کاتالوگ از M1.1 آماده است.
+- Seed: Settingهای `catalog.measurementRanges` (Q64) و `catalog.healthWeights` (Q66).
+
+**API — `apps/api`**
+- ماژول `catalog`، همه کوئری‌ها در `prisma.forShop()` و همه routeها با `@ShopRole`:
+  - `GET /v1/categories`: درخت دسته‌ها با `measurementKeys`.
+  - `GET/POST /v1/shops/:shopId/products`: لیست با جستجوی عنوان، فیلتر وضعیت و دسته، مرتب‌سازی (جدیدترین، قدیمی‌ترین، عنوان) و صفحه‌بندی Cursor.
+  - `GET/PATCH/DELETE /v1/shops/:shopId/products/:id`. DELETE یعنی `ARCHIVED`.
+  - `PUT .../products/:id/variants`: ماتریس کامل (Q68).
+  - `PUT .../products/:id/measurements`: جدول سایز × کلید (Q64، Q65).
+  - `PUT .../products/:id/attributes` (Q67).
+  - `POST .../products/import-csv` و `GET .../products/import-template` (Q69).
+- `ProvenanceService` در `catalog`: تنها مسیر نوشتن ویژگی و ابعاد. ترتیب اولویت `MERCHANT_MEASURED > MERCHANT_DECLARED > SIZE_CHART > AI_EXTRACTED > UNKNOWN`؛ مقدار با اولویت پایین‌تر هرگز جایگزین بالاتر نمی‌شود.
+- قواعد کسب‌وکار:
+  - `ACTIVE` فقط با حداقل یک Variant فعال و حداقل یک تصویر تأییدشده (`PRODUCT_NOT_READY`).
+  - تغییر دسته: ابعاد کلیدهای ناسازگار حذف نمی‌شوند. در پاسخ پنهان‌اند و هشدار `hiddenMeasurementKeys` دارند.
+  - امتیاز سلامت داده و لیست کارهای باقی‌مانده در پاسخ محصول (Q66).
+- ماژول `media`:
+  - `POST /v1/shops/:shopId/media/upload-url` → `{uploadUrl, mediaId, headers}`. Presigned PUT به `shop-private` با `Content-Type` و `Content-Length` امضاشده (Q61).
+  - `POST .../media/:id/complete`: صف کار `MEDIA_PROCESS`.
+  - `PATCH .../media/:id`: ترتیب، رنگ، محصول.
+  - `GET .../media/:id`: وضعیت و Signed URL ده‌دقیقه‌ای نسخه‌ها.
+- ماژول `jobs`: `JobsService.enqueue()` فقط برای `MEDIA_PROCESS` (بدون اعتبار و Router). M1.5 همین را برای کارهای AI گسترش می‌دهد (Q60).
+
+**ai-worker — `apps/ai-worker` (Python)**
+- حلقه برداشتن کار با `SELECT … FOR UPDATE SKIP LOCKED` و `lockedUntil` (سند 01 بخش ۴)، فعلاً فقط `MEDIA_PROCESS`.
+- پردازش با Pillow:
+  - بررسی MIME واقعی، حداکثر ۱۵ مگابایت، حداقل ۵۱۲px ضلع کوتاه (سند 03 بخش ۲).
+  - اعمال چرخش EXIF و سپس حذف EXIF.
+  - ذخیره اصلی پاک‌شده و نسخه‌های WebP با عرض ۴۰۰ و ۱۲۰۰ در `shop-private` (Q62).
+  - `Media` به `APPROVED` یا `REJECTED` با `Job.errorCode` (`IMAGE_CORRUPT`، `IMAGE_TOO_SMALL`، `IMAGE_TOO_LARGE`، `IMAGE_TYPE_UNSUPPORTED`) می‌رود (Q63).
+- وابستگی‌های جدید (پین‌شده): `pillow`، `psycopg[binary]`، `boto3`.
+
+**قراردادها — `packages/contracts`**
+- `catalog.ts`: Zod محصول، Variant (قیمت ریال به‌صورت رشته رقمی ↔ `bigint`)، ابعاد، ویژگی‌ها (Enumهای سند 02)، CSV.
+- `media.ts`: قرارداد آپلود.
+- `health.ts` در contracts: محاسبه امتیاز سلامت، مشترک بین API و UI.
+
+**وب — `apps/web`**
+- `/dashboard/products`: لیست با جستجو، فیلتر و مرتب‌سازی.
+- `/dashboard/products/new`: فرم اطلاعات پایه، سپس رفتن به صفحه محصول.
+- `/dashboard/products/[id]` با تب‌ها:
+  - اطلاعات.
+  - تنوع‌ها: ماتریس رنگ × سایز، قیمت به تومان، ساخت گروهی.
+  - ابعاد: جدول با تصویر راهنمای هر کلید (Q65)، تیک «با متر اندازه گرفتم»، هشدار ترتیب سایزها.
+  - تصاویر: آپلود همزمان، ترتیب، رنگ.
+  - ویژگی‌ها.
+  - امتیاز سلامت و کارهای باقی‌مانده.
+- `/dashboard/products/import`: دانلود قالب، آپلود و گزارش خطای سطری.
+- لینک «محصولات» در منوی پنل.
+
+**تست‌ها (اول نوشته می‌شوند)**
+- Unit:
+  - API: CatalogService، ProvenanceService، VariantsService، MeasurementsService، CSV parser و importer، MediaService (Presign)، JobsService.
+  - contracts: امتیاز سلامت، تبدیل تومان و ریال، اعتبارسنجی محدوده ابعاد.
+- pytest: اعتبارسنجی تصویر (خراب، کوچک، بزرگ، نوع نادرست)، حذف EXIF و چرخش، اندازه نسخه‌های WebP، برداشتن کار با SKIP LOCKED (روی Postgres واقعی با Testcontainers).
+- Integration (Testcontainers، Postgres + Redis + MinIO):
+  - CRUD و قواعد `ACTIVE`.
+  - ماتریس Variant (حفظ شناسه‌ها).
+  - ابعاد خارج از محدوده.
+  - تغییر دسته.
+  - جریان آپلود: Presign، PUT، complete، پردازش worker.
+  - CSV ۱۰۰۰ سطری در کمتر از ۶۰ ثانیه با گزارش خطا.
+- **بحرانی** (`packages/test-critical`):
+  - `provenance.test.ts`: مقدار `AI_EXTRACTED` و `SIZE_CHART` هرگز ویژگی یا اندازه `MERCHANT_*` را بازنویسی نمی‌کند؛ `MERCHANT_MEASURED` با `MERCHANT_DECLARED` بازنویسی نمی‌شود.
+  - `tenant-endpoints` همه routeهای جدید را خودکار پوشش می‌دهد. `media.complete` با `mediaId` فروشگاه دیگر ۴۰۴ می‌دهد.
+- E2E (Playwright، ۳۷۵px و دسکتاپ؛ API، وب، MinIO و ai-worker بالا):
+  - ثبت محصول با ۳ رنگ × ۴ سایز و ابعاد کامل، با زمان‌سنجی کمتر از ۵ دقیقه.
+  - آپلود ۱۰ تصویر همزمان، و رد یک تصویر خراب با پیام فارسی.
+  - ورود CSV.
+- CI: سرویس MinIO و اجرای ai-worker در کار E2E.
+
+**پذیرش و روش بررسی:**
+1. E2E محصول ۳×۴ (به‌علاوه تست دستی مالک).
+2. E2E ده تصویر همزمان و تصویر خراب.
+3. تست Integration CSV ۱۰۰۰ سطری با زمان‌سنجی.
+4. تست بحرانی Provenance.
+5. `pnpm lint && pnpm typecheck && pnpm test`، Integration و CI سبز.
+
+## M1.3 — گزارش
+
+### معیارهای پذیرش
+
+- [x] محصول ۳ رنگ × ۴ سایز با ابعاد کامل: `apps/web/e2e/products.spec.ts` (۳۷۵px و دسکتاپ). کل جریان، از ورود تا ذخیره ابعاد، حدود ۱۵ ثانیه طول کشید. همین جریان در مرورگر هم دستی آزموده شد. تست دستی مالک در چک‌لیست پایین است.
+- [x] ۱۰ تصویر همزمان پایدار، و تصویر خراب با پیام فارسی رد می‌شود:
+  - E2E: ۱۰ تصویر و یک فایل خراب، با آپلود امضاشده به MinIO و پردازش ai-worker واقعی.
+  - Integration: ۱۰ آپلود همزمان با دو worker موازی، در `apps/api/tests/integration/catalog.test.ts`.
+- [x] CSV ۱۰۰۰ سطری در کمتر از ۶۰ ثانیه با گزارش خطا: تست Integration با زمان‌سنجی. گزارش خطای سطری در E2E هم بررسی می‌شود.
+- [x] تست بحرانی Provenance: `packages/test-critical/tests/provenance.test.ts`.
+- [x] همه بررسی‌ها سبز:
+  - `pnpm lint && pnpm typecheck && pnpm test`.
+  - Unit: ۱۵۸ تست contracts و ۸۵ تست API (از جمله `tests/unit/catalog.services.test.ts` برای همه سرویس‌های کاتالوگ، media و jobs).
+  - pytest: ۲۰ تست.
+  - Integration: ۴۹ تست.
+  - بحرانی: ۵۳ تست.
+  - E2E: ۱۸ تست.
+
+### چه ساخته شد
+
+- **دیتابیس:**
+  - Migration `20261205100000_media_processing`: مقدار `MEDIA_PROCESS` به `JobType` اضافه شد (SCP-0003).
+  - Seed: `catalog.measurementRanges` و `catalog.healthWeights`.
+- **قراردادها:**
+  - `catalog.ts`: Provenance، ابعاد، سایز، پول، ویژگی‌ها و امتیاز سلامت.
+  - `products.ts`: بدنه‌ها، نماها و `catalogEndpoints`.
+  - `csv.ts`: Parser طبق RFC 4180، قالب و `planCsvImport`.
+- **API:**
+  - ماژول `catalog`:
+    - Serviceها: `ProductsService`، `ProvenanceService` (تنها مسیر نوشتن ویژگی و ابعاد)، `CatalogMediaService`، `CsvImportService`، `CategoriesService` و `CatalogSettingsService`.
+    - سه Controller.
+  - ماژول `media`: `ProductMediaService` و `PrivateStorage` (Presigned PUT و GET).
+  - ماژول `jobs`: `JobsService.enqueueMediaProcess`.
+  - ماژول `storefront`: `OrderIntentsService.referencedVariantIds`، برای حفظ Variantهایی که سفارش دارند.
+  - `SettingsService` با کش ۶۰ ثانیه‌ای.
+- **ai-worker:**
+  - صف `FOR UPDATE SKIP LOCKED` با پاک‌سازی قفل‌های منقضی.
+  - `process_image`: چرخش EXIF، حذف EXIF با حفظ ICC، نسخه‌های WebP ۴۰۰ و ۱۲۰۰ بدون بزرگ‌نمایی.
+  - حالت `--drain` برای تست‌ها، و توقف امن با SIGTERM.
+- **وب:**
+  - `/dashboard/products`: لیست، فیلتر و «نمایش بیشتر».
+  - `/dashboard/products/new`.
+  - `/dashboard/products/[id]`: پنج تب، کارت سلامت داده و تغییر وضعیت.
+  - `/dashboard/products/import`.
+  - ۱۰ تصویر راهنمای ابعاد در `public/measure/`.
+- **CI:**
+  - کار integration: `setup-uv`، چون تست‌ها worker را اجرا می‌کنند.
+  - کار e2e: MinIO از `infra/docker-compose.yml` (همان ایمیج‌های پین‌شده) به‌علاوه `setup-uv`.
+  - Playwright حالا ai-worker را هم بالا می‌آورد و E2E با `STORAGE_DRIVER=s3` اجرا می‌شود.
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر)
+
+- همه پیش‌فرض‌های Q60 تا Q71 همان‌طور که در جدول آمده پیاده شد. تفاوت‌ها با برنامه:
+  - **قالب CSV در کلاینت ساخته می‌شود** (`csvTemplate()` در contracts) و endpoint `GET import-template` ساخته نشد. ستون‌ها از یک منبع مشترک می‌آیند، پس قالب و Parser از هم جدا نمی‌شوند.
+  - **ذخیره دوباره ابعاد توسط فروشنده:** ابعاد فروشنده با ابعاد فروشنده جایگزین می‌شود، حتی اگر تیک «با متر اندازه گرفتم» برداشته شده باشد. مقداری که تغییر نکرده، `MERCHANT_MEASURED` خود را نگه می‌دارد. مقدار AI یا جدول سایز هرگز جای مقدار فروشنده نمی‌نشیند (تست بحرانی).
+  - **worker ردیف‌های `media` و `jobs` را مستقیم به‌روز می‌کند.** API فقط صف می‌سازد. وضعیت با `GET media` خوانده می‌شود (Polling در پنل).
+  - **`DELETE /v1/shops/:shopId/media/:mediaId` اضافه شد**، برای پاک کردن تصویر ردشده یا ناخواسته. فایل‌ها هم از `shop-private` پاک می‌شوند.
+  - **ابعاد ورودی CSV** هم از `ProvenanceService.createMerchantMeasurements` نوشته می‌شود (فقط برای محصول تازه، با `MERCHANT_DECLARED`). همه نوشتن‌های ابعاد و ویژگی از این سرویس می‌گذرد.
+  - **ترتیب تصاویر در آپلود همزمان:** `upload-url` ردیف محصول را قفل می‌کند (`FOR UPDATE`)، پس هر تصویر جایگاه یکتا می‌گیرد. ترتیب همان ترتیب درخواست‌هاست و پنل بعد از آپلود همان ترتیب ذخیره‌شده را نشان می‌دهد.
+  - **`expiresAt` پاسخ `upload-url`** از همان `SIGNED_URL_TTL_SECONDS` امضا محاسبه می‌شود.
+  - **بررسی محدوده ابعاد در فرم پنل** با محدوده پیش‌فرض contracts انجام می‌شود. مرجع نهایی API است و محدوده را از Setting می‌خواند.
+- وابستگی‌های جدید (پین‌شده):
+  - API: `@aws-sdk/s3-request-presigner@3.1180.0`، هم‌نسخه با `client-s3`.
+  - تست: `@testcontainers/minio@12.2.2`.
+  - ai-worker: `pillow==13.0.0`، `psycopg[binary]==3.3.9` و `boto3==1.44.19`.
+- E2E دیگر درایور `memory` ندارد. لوگو و تصویر محصول هر دو در MinIO ذخیره می‌شوند.
+
+### برای Milestone بعدی (M1.4)
+
+- نسخه‌های پردازش‌شده فعلاً در `shop-private` هستند. انتشار یعنی کپی به `public-media` و وضعیت `PUBLISHED` (Q62).
+- `ProductsService.view()` و `ProductMediaService.views()` نماهای پنل هستند. ویترین نمای عمومی جدا لازم دارد، بدون Signed URL خصوصی.
+
+### چک‌لیست بازبینی انسانی (برای مالک)
+
+- [ ] یک محصول ۳ رنگ × ۴ سایز با ابعاد کامل را خودم روی گوشی ثبت کردم و کمتر از ۵ دقیقه طول کشید (`pnpm dev`، آدرس IP ماشین روی پورت ۳۰۰۰).
+- [ ] تست‌های بحرانی را خودم اجرا و خواندم: `pnpm test:critical`، به‌ویژه `provenance.test.ts` و بخش‌های جدید `tenant-endpoints.test.ts`.
+- [ ] منطق Provenance را خط‌به‌خط خواندم: `packages/contracts/src/catalog.ts` (`canOverwrite`) و `apps/api/src/modules/catalog/provenance.service.ts`.
+- [ ] Presign را خواندم: `apps/api/src/modules/media/private-storage.ts`. URL حداکثر ۱۰ دقیقه اعتبار دارد و نوع و حجم فایل امضا شده است.
+- [ ] یک CSV واقعی از Excel (با ارقام فارسی) وارد کردم و گزارش خطا قابل فهم بود.
+- [ ] مستندات به‌روز است: همین بخش، Q60 تا Q71، SCP-0003 و `.env.example`.
+
 ## Decisions
 
 تصمیم‌های مالک محصول روی Open questions. شماره‌ها همان شماره‌های Open questions است. ثبت: 2026-12-04.
@@ -340,6 +505,15 @@
 
 و در `docs/04-security-privacy.md:7` بعد از «… `SameSite=Lax`»: «با چرخش در هر refresh، ابطال کل زنجیره در استفاده دوباره، عمر ۳۰ روز [پیکربندی]».
 
+### SCP-0003 — نوع کار `MEDIA_PROCESS` (Q60)
+
+پردازش تصویر آپلودی در ai-worker از همان صف `jobs` استفاده می‌کند. Migration `media_processing` همین مقدار را اضافه می‌کند. پیشنهاد تغییر `docs/02-data-model.md`:
+
+```diff
+-enum JobType { STUDIO_DRESS STUDIO_PRODUCT_SHOT STUDIO_MODEL_CREATE CONSUMER_TRYON ENRICH_ATTRIBUTES PHOTOSHOOT_SHOT IDENTITY_PACK_CREATE }
++enum JobType { STUDIO_DRESS STUDIO_PRODUCT_SHOT STUDIO_MODEL_CREATE CONSUMER_TRYON ENRICH_ATTRIBUTES PHOTOSHOOT_SHOT IDENTITY_PACK_CREATE MEDIA_PROCESS }
+```
+
 ## Open questions (برای مالک محصول)
 
 بازبینی اولیه مشخصات: 2026-12-04. هر مورد یک «پیش‌فرض پیشنهادی» دارد تا کار متوقف نشود؛ تا پاسخ مالک، همان پیش‌فرض (ساده‌ترین گزینه برگشت‌پذیر) پیاده می‌شود. موارد تصمیم‌گرفته به بخش «Decisions» منتقل شده‌اند؛ موارد باقی‌مانده قبل از هر Milestone مرور می‌شوند.
@@ -392,6 +566,18 @@
 | Q57 | چه نقشی کانال‌ها و تنظیمات فروشگاه را تغییر می‌دهد | `docs/04-security-privacy.md` (نقش‌ها) | EDITOR «محصولات، استودیو و انتشار» دارد، و کانال‌ها و تنظیمات صریح نیامده‌اند. | تنظیمات فروشگاه (نام، slug، لوگو، رنگ) و اعضا: فقط OWNER. کانال‌ها: OWNER و EDITOR. همه GETها: هر سه نقش. | M1.2 |
 | Q58 | Idempotency در ساخت فروشگاه | `CLAUDE.md` (Idempotency برای AI و پرداخت) | الزامی نیست، ولی دوبار کلیک دو فروشگاه می‌سازد. | `Idempotency-Key` اختیاری با Redis (۲۴ ساعت). بدون کلید، فقط یکتایی slug جلوی تکرار را می‌گیرد. | M1.2 |
 | Q59 | قالب لینک تماس تلفنی | `docs/phases/phase-1-mvp.md:57` | جدول فاز `tel:<digits>` می‌گوید و پیشوند کشور را مشخص نکرده. | `tel:+<digits>` با کد کشور (مثلاً `tel:+982188776655`)، طبق RFC 3966؛ روی گوشی‌های ایرانی و خارجی کار می‌کند. مقدار ذخیره‌شده همان ارقام بین‌المللی است (Q54). | M1.2 |
+| Q60 | پردازش تصویر «در worker» قبل از صف M1.5 | `docs/phases/phase-1-mvp.md` (M1.3 تسک ۴)، `docs/01-architecture.md` بخش ۴، ADR 0002 | فاز می‌گوید پردازش تصویر در worker انجام شود (ADR 0002: تصویر فقط Python)، ولی صف `jobs` و ai-worker در M1.5 ساخته می‌شوند و نوع کار مناسبی در `JobType` نیست. | حداقل صف همین حالا ساخته می‌شود: نوع کار `MEDIA_PROCESS` (Migration و SCP-0003)، `JobsService.enqueue()` در API و حلقه SKIP LOCKED در ai-worker. هزینه ۰، بدون اعتبار، بدون Model Router و بدون `GenerationTrace` (کار AI نیست؛ CLAUDE.md قاعده ۱۱ فقط تلاش‌های AI را می‌گوید). M1.5 همین صف را برای کارهای AI گسترش می‌دهد. | M1.3 |
+| Q61 | قالب Presigned upload | `docs/04-security-privacy.md:26` | سند «Presigned PUT با محدودیت حجم و Content-Type» می‌گوید. | کلاینت نوع و حجم فایل را در `upload-url` اعلام می‌کند (JPEG، PNG یا WebP، حداکثر ۱۵ مگابایت). URL ده‌دقیقه‌ای PUT با `Content-Type` و `Content-Length` امضاشده ساخته می‌شود؛ فایل دیگری با آن URL پذیرفته نمی‌شود. HEIC در MVP پشتیبانی نمی‌شود (پیام فارسی برای تبدیل). مرورگر مستقیم به S3 آپلود می‌کند؛ در Production آدرس S3 باید از دامنه خود ما در دسترس باشد (M1.12). | M1.3 |
+| Q62 | محل نسخه‌های پردازش‌شده | `docs/04-security-privacy.md:22-23` | سند `shop-private` را برای تصاویر اصلی و `public-media` را برای «تصاویر منتشرشده» می‌گوید؛ زمان انتقال مشخص نیست. | M1.3 همه چیز (اصلِ بدون EXIF و نسخه‌های WebP ۴۰۰ و ۱۲۰۰) را در `shop-private` با مسیر تصادفی `shops/<shopId>/media/<mediaId>/{orig,400,1200}` نگه می‌دارد. پنل با Signed URL ده‌دقیقه‌ای نشان می‌دهد. کپی به `public-media` هنگام انتشار، در M1.4. | M1.3، M1.4 |
+| Q63 | معنای `MediaStatus` برای عکس آپلودی | `docs/02-data-model.md` (Media) | `PENDING/APPROVED/REJECTED/PUBLISHED` برای تأیید AI طراحی شده؛ برای آپلود معنایش تعریف نشده. | `PENDING` = در انتظار آپلود یا پردازش؛ `APPROVED` = پردازش موفق؛ `REJECTED` = فایل رد شد (کد خطا در `Job.errorCode`)؛ `PUBLISHED` در M1.4. `width`، `height`، `bytes` و `sha256` تا پایان پردازش صفر یا خالی‌اند. | M1.3 |
+| Q64 | محدوده منطقی ابعاد [پیکربندی] | `docs/phases/phase-1-mvp.md` (M1.3 تسک ۳) | مقداری تعریف نشده. | Setting `catalog.measurementRanges` (سانتی‌متر، تخت): length ۲۰–۱۸۰، chest_flat ۲۰–۹۰، shoulder ۲۰–۷۰، sleeve_length ۵–۹۰، hem_flat ۲۰–۱۲۰، waist_flat ۱۵–۸۰، hip_flat ۲۰–۹۰، inseam ۱۰–۱۲۰، leg_opening_flat ۵–۵۰، rise ۱۰–۵۰. خارج از محدوده رد می‌شود (`MEASUREMENT_OUT_OF_RANGE`). کوچک‌تر بودن اندازه سایز بزرگ‌تر فقط هشدار است. ترتیب سایزها: XS…5XL، عددی صعودی، FREE بدون مقایسه. | M1.3 |
+| Q65 | تصویر راهنمای هر کلید اندازه | `docs/02-data-model.md:39` | تصویری وجود ندارد. | SVG ساده خودساخته برای هر یک از ۱۰ کلید در `apps/web/public/measure/` با متن راهنمای فارسی؛ تصاویر نهایی بعداً با طراح. | M1.3 |
+| Q66 | جزئیات امتیاز سلامت [پیکربندی] | `docs/02-data-model.md:461` | «ویژگی‌های اصلی»، «دسته دقیق» و «تصویر اصلی» تعریف نشده‌اند. | وزن‌ها در Setting `catalog.healthWeights` (همان اعداد سند). «دسته دقیق» = دسته برگ (نه والد). «تصویر اصلی» = Media از نوع `ORIGINAL` با وضعیت `APPROVED`. «ویژگی‌های اصلی» = `fit` و `pattern` و `material`، به‌علاوه `length_class` برای بالاتنه و یک‌تکه و رویی و `leg_shape` برای پایین‌تنه، با `source` فروشنده. «ابعاد کامل» = همه `measurementKeys` برای همه سایزهای Variant فعال، با هر منبعی. | M1.3 |
+| Q67 | کلیدها و مقادیر مجاز ویژگی‌ها | `docs/02-data-model.md:37` | مقادیر `neckline`، `sleeve_type`، `closure`، `pockets`، `sheerness`، `season`، `occasion` تعریف نشده‌اند. | Enumهای صریح سند همان‌طور. برای بقیه فهرست اولیه در `packages/contracts/catalog.ts` (قابل گسترش). `material` = متن + درصد. `PUT attributes` با `source=MERCHANT_DECLARED`، `confidence=1` و `verifiedAt=now` ذخیره می‌کند. | M1.3، M1.8 |
+| Q68 | `PUT variants` و شناسه Variantها | `docs/phases/phase-1-mvp.md` (M1.3 API) | جایگزینی کامل لیست شناسه Variantها را عوض می‌کند و `OrderIntent` به Variant ارجاع دارد. | Upsert با کلید (رنگ، سایز): شناسه Variantهای باقی‌مانده حفظ می‌شود. Variant حذف‌شده اگر `OrderIntent` داشته باشد فقط `isAvailable=false` می‌شود، وگرنه حذف. قیمت در API ریال (رشته رقمی)، حداقل ۱۰۰۰ ریال. حداکثر ۲۰۰ Variant برای هر محصول. | M1.3 |
+| Q69 | قالب CSV | `docs/phases/phase-1-mvp.md` (M1.3 تسک ۷) | ستون‌ها نام برده شده‌اند ولی قالب دقیق، واحد قیمت و گروه‌بندی سطرها نه. | هر سطر یک Variant است. ستون‌ها: `product_ref` (اختیاری؛ سطرهای با یک `product_ref`، یا در نبودش با یک عنوان، یک محصول می‌شوند)، `title`، `category`، `gender`، `color`، `size`، `price_toman`، `stock`، `description`، و `m_<key>` برای هر کلید اندازه. UTF-8 با BOM (برای Excel)، ارقام فارسی پذیرفته می‌شوند. یک سطر خراب کل محصول خودش را رد می‌کند؛ محصولات دیگر وارد می‌شوند. گزارش: شماره سطر، ستون، پیام فارسی. حداکثر ۵۰۰۰ سطر و ۵ مگابایت. پردازش همزمان در API در تراکنش‌های جدا برای هر محصول. محصولات وارده `DRAFT` (بدون تصویر). | M1.3 |
+| Q70 | `GET /v1/categories` | `docs/phases/phase-1-mvp.md` (M1.3 API) | مشخص نیست ورود لازم است یا نه. | عمومی و بدون ورود (ویترین M1.4 هم لازمش دارد). در لیست استثنای تست بحرانی `tenant-endpoints` ثبت می‌شود. | M1.3 |
+| Q71 | نقش‌های مجاز در کاتالوگ | `docs/04-security-privacy.md` (نقش‌ها) | EDITOR «محصولات و انتشار» را دارد. | خواندن: هر سه نقش. نوشتن محصول و Variant و ابعاد و ویژگی و تصویر و CSV: OWNER و EDITOR. | M1.3 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

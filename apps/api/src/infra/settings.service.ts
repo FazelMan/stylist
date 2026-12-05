@@ -1,0 +1,34 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { z } from 'zod';
+import { PrismaService } from './prisma.service';
+
+const TTL_MS = 60_000;
+
+/**
+ * Platform settings (table `settings`, edited by SUPER_ADMIN). Values are validated with the
+ * caller's schema; a missing or invalid value falls back to the documented default.
+ */
+@Injectable()
+export class SettingsService {
+  private readonly cache = new Map<string, { value: unknown; at: number }>();
+
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  async get<S extends z.ZodType>(
+    key: string,
+    schema: S,
+    fallback: z.output<S>,
+  ): Promise<z.output<S>> {
+    const hit = this.cache.get(key);
+    let raw: unknown;
+    if (hit && Date.now() - hit.at < TTL_MS) {
+      raw = hit.value;
+    } else {
+      const row = await this.prisma.client.setting.findUnique({ where: { key } });
+      raw = row?.value;
+      this.cache.set(key, { value: raw, at: Date.now() });
+    }
+    const parsed = schema.safeParse(raw);
+    return parsed.success ? parsed.data : fallback;
+  }
+}

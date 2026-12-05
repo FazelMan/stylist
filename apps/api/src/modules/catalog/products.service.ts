@@ -1,0 +1,397 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  type CategoryView,
+  type ProductListItem,
+  type ProductView,
+  type VariantInput,
+  computeHealth,
+  createProductBody,
+  isInRange,
+  isSizeVerified,
+  measurementWarnings,
+  productListQuery,
+  putMeasurementsBody,
+  sizeRank,
+  sizeSystemOf,
+  updateProductBody,
+  variantKey,
+} from '@stylist/contracts';
+import type { Prisma } from '@stylist/db';
+import type { z } from 'zod';
+import { DomainError } from '../../common/domain-error';
+import { PrismaService, type TenantTx } from '../../infra/prisma.service';
+import { type MediaRow, ProductMediaService } from '../media';
+import { OrderIntentsService } from '../storefront';
+import { CatalogSettingsService } from './catalog-settings.service';
+import { CategoriesService } from './categories.service';
+import { ProvenanceService } from './provenance.service';
+
+export type CreateProductInput = z.output<typeof createProductBody>;
+export type UpdateProductInput = z.output<typeof updateProductBody>;
+export type ProductListQuery = z.output<typeof productListQuery>;
+export type MeasurementsInput = z.output<typeof putMeasurementsBody>;
+
+const INCLUDE = {
+  variants: true,
+  attributes: true,
+  measurements: true,
+} satisfies Prisma.ProductInclude;
+
+type ProductRow = Prisma.ProductGetPayload<{ include: typeof INCLUDE }>;
+
+const toNumber = (d: { toString(): string }): number => Number(d.toString());
+
+const isShown = (m: MediaRow) => m.status === 'APPROVED' || m.status === 'PUBLISHED';
+
+/** Products, variants, measurements and attributes of one shop (docs phase-1 M1.3). */
+@Injectable()
+export class ProductsService {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(CategoriesService) private readonly categories: CategoriesService,
+    @Inject(CatalogSettingsService) private readonly settings: CatalogSettingsService,
+    @Inject(ProvenanceService) private readonly provenance: ProvenanceService,
+    @Inject(ProductMediaService) private readonly media: ProductMediaService,
+    @Inject(OrderIntentsService) private readonly orderIntents: OrderIntentsService,
+  ) {}
+
+  async create(shopId: string, input: CreateProductInput): Promise<ProductView> {
+    await this.categories.get(input.categoryId);
+    return this.prisma.forShop(shopId, async (tx) => {
+      const p = await tx.product.create({ data: { shopId, ...input }, select: { id: true } });
+      return this.view(tx, shopId, p.id);
+    });
+  }
+
+  async get(shopId: string, productId: string): Promise<ProductView> {
+    return this.prisma.forShop(shopId, (tx) => this.view(tx, shopId, productId));
+  }
+
+  async update(shopId: string, productId: string, input: UpdateProductInput): Promise<ProductView> {
+    if (input.categoryId !== undefined) await this.categories.get(input.categoryId);
+    return this.prisma.forShop(shopId, async (tx) => {
+      const current = await this.mustFind(tx, shopId, productId);
+      if (input.status === 'ACTIVE' && current.status !== 'ACTIVE') {
+        await this.assertReady(tx, shopId, productId);
+      }
+      await tx.product.update({ where: { id_shopId: { id: productId, shopId } }, data: input });
+      return this.view(tx, shopId, productId);
+    });
+  }
+
+  /** Soft delete (docs/02 §4): the product becomes ARCHIVED. */
+  async archive(shopId: string, productId: string): Promise<ProductView> {
+    return this.update(shopId, productId, { status: 'ARCHIVED' });
+  }
+
+  async list(
+    shopId: string,
+    query: ProductListQuery,
+  ): Promise<{ items: ProductListItem[]; nextCursor: string | null }> {
+    const where: Prisma.ProductWhereInput = { shopId };
+    // Archived products are listed only when asked for.
+    where.status = query.status ?? { not: 'ARCHIVED' };
+    if (query.q) where.title = { contains: query.q, mode: 'insensitive' };
+    if (query.categoryId) {
+      where.OR = [
+        { categoryId: query.categoryId },
+        { categoryId: { startsWith: `${query.categoryId}.` } },
+      ];
+    }
+    const orderBy: Prisma.ProductOrderByWithRelationInput[] = {
+      newest: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+      oldest: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
+      title: [{ title: 'asc' as const }, { id: 'asc' as const }],
+      updated: [{ updatedAt: 'desc' as const }, { id: 'desc' as const }],
+    }[query.sort];
+
+    const [categories, weights] = await Promise.all([
+      this.categories.all(),
+      this.settings.healthWeights(),
+    ]);
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    return this.prisma.forShop(shopId, async (tx) => {
+      const rows = await tx.product.findMany({
+        where: { ...where, shopId },
+        include: INCLUDE,
+        orderBy,
+        take: query.limit + 1,
+        ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      });
+      const page = rows.slice(0, query.limit);
+      const media = await this.media.listForProducts(
+        tx,
+        shopId,
+        page.map((p) => p.id),
+      );
+      const items = await Promise.all(
+        page.map(async (p) => {
+          const own = media.filter((m) => m.productId === p.id && isShown(m));
+          const available = p.variants.filter((v) => v.isAvailable);
+          const min = available.reduce<bigint | null>(
+            (acc, v) => (acc === null || v.priceRial < acc ? v.priceRial : acc),
+            null,
+          );
+          const category = byId.get(p.categoryId);
+          const first = own[0];
+          return {
+            id: p.id,
+            title: p.title,
+            categoryId: p.categoryId,
+            status: p.status,
+            variantCount: p.variants.length,
+            minPriceRial: min === null ? null : min.toString(),
+            thumbUrl: first ? await this.media.thumbUrl(first) : null,
+            healthScore: category ? this.health(p, category, own, weights).score : 0,
+            updatedAt: p.updatedAt.toISOString(),
+          };
+        }),
+      );
+      const last = page.at(-1);
+      return { items, nextCursor: rows.length > query.limit && last ? last.id : null };
+    });
+  }
+
+  /** Full matrix (Decision Q68): upsert by color × size; ids of kept variants do not change. */
+  async putVariants(
+    shopId: string,
+    productId: string,
+    variants: VariantInput[],
+  ): Promise<ProductView> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      const product = await this.mustFind(tx, shopId, productId);
+      const existing = await tx.variant.findMany({ where: { shopId, productId } });
+      const byKey = new Map(existing.map((v) => [variantKey(v.colorName, v.size), v]));
+      const kept = new Set<string>();
+      for (const v of variants) {
+        const data = {
+          colorName: v.colorName,
+          colorHex: v.colorHex,
+          size: v.size,
+          sizeSystem: v.sizeSystem ?? sizeSystemOf(v.size),
+          priceRial: v.priceRial,
+          compareAtRial: v.compareAtRial,
+          stock: v.stock,
+          isAvailable: v.isAvailable,
+          sku: v.sku,
+        };
+        const cur = byKey.get(variantKey(v.colorName, v.size));
+        if (cur) {
+          kept.add(cur.id);
+          await tx.variant.update({ where: { id_shopId: { id: cur.id, shopId } }, data });
+        } else {
+          await tx.variant.create({ data: { ...data, shopId, productId } });
+        }
+      }
+      const removed = existing.filter((v) => !kept.has(v.id)).map((v) => v.id);
+      const referenced = await this.orderIntents.referencedVariantIds(tx, shopId, removed);
+      if (referenced.size > 0) {
+        await tx.variant.updateMany({
+          where: { shopId, id: { in: [...referenced] } },
+          data: { isAvailable: false },
+        });
+      }
+      const deletable = removed.filter((id) => !referenced.has(id));
+      if (deletable.length > 0) {
+        await tx.variant.deleteMany({ where: { shopId, id: { in: deletable } } });
+      }
+      if (product.status === 'ACTIVE' && !variants.some((v) => v.isAvailable)) {
+        throw new DomainError('PRODUCT_NOT_READY');
+      }
+      await this.touch(tx, shopId, productId);
+      return this.view(tx, shopId, productId);
+    });
+  }
+
+  /** Measurement table (task 3): keys of the current category, sizes of the product's variants. */
+  async putMeasurements(
+    shopId: string,
+    productId: string,
+    input: MeasurementsInput,
+  ): Promise<ProductView> {
+    const ranges = await this.settings.measurementRanges();
+    return this.prisma.forShop(shopId, async (tx) => {
+      const product = await this.mustFind(tx, shopId, productId);
+      const category = await this.categories.get(product.categoryId);
+      const sizes = new Set(
+        (await tx.variant.findMany({ where: { shopId, productId }, select: { size: true } })).map(
+          (v) => v.size,
+        ),
+      );
+      input.values.forEach((m, i) => {
+        if (!category.measurementKeys.includes(m.key)) {
+          throw new DomainError('MEASUREMENT_KEY_INVALID', { fields: [`values.${String(i)}.key`] });
+        }
+        if (!sizes.has(m.size)) {
+          throw new DomainError('MEASUREMENT_SIZE_UNKNOWN', {
+            fields: [`values.${String(i)}.size`],
+          });
+        }
+        if (!isInRange(ranges, m.key, m.valueCm)) {
+          throw new DomainError('MEASUREMENT_OUT_OF_RANGE', {
+            fields: [`values.${String(i)}.valueCm`],
+            key: m.key,
+            size: m.size,
+            range: ranges[m.key],
+          });
+        }
+      });
+      await this.provenance.replaceMerchantMeasurements(
+        tx,
+        shopId,
+        productId,
+        category.measurementKeys,
+        input.values,
+        input.measured ? 'MERCHANT_MEASURED' : 'MERCHANT_DECLARED',
+      );
+      await this.touch(tx, shopId, productId);
+      return this.view(tx, shopId, productId);
+    });
+  }
+
+  /** Merchant confirms or corrects attributes (MERCHANT_DECLARED). */
+  async putAttributes(
+    shopId: string,
+    productId: string,
+    attributes: Readonly<Record<string, unknown>>,
+  ): Promise<ProductView> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      await this.mustFind(tx, shopId, productId);
+      await this.provenance.setMerchantAttributes(tx, shopId, productId, attributes);
+      await this.touch(tx, shopId, productId);
+      return this.view(tx, shopId, productId);
+    });
+  }
+
+  // ---------- used by the media and CSV services of this module ----------
+
+  async mustFind(tx: TenantTx, shopId: string, productId: string) {
+    const p = await tx.product.findUnique({
+      where: { id_shopId: { id: productId, shopId } },
+      select: { id: true, status: true, categoryId: true },
+    });
+    if (!p) throw new DomainError('PRODUCT_NOT_FOUND');
+    return p;
+  }
+
+  /** mustFind under a row lock (FOR UPDATE) held until the transaction ends. */
+  async lockForUpdate(tx: TenantTx, shopId: string, productId: string) {
+    await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} AND "shopId" = ${shopId} FOR UPDATE`;
+    return this.mustFind(tx, shopId, productId);
+  }
+
+  /** Distinct color names of the product's variants (an image's color must be one of them). */
+  async colorNames(tx: TenantTx, shopId: string, productId: string): Promise<Set<string>> {
+    const rows = await tx.variant.findMany({
+      where: { shopId, productId },
+      select: { colorName: true },
+      distinct: ['colorName'],
+    });
+    return new Set(rows.map((r) => r.colorName));
+  }
+
+  /** M1.3 rule: ACTIVE needs an available variant and an approved image. */
+  async assertReady(tx: TenantTx, shopId: string, productId: string): Promise<void> {
+    const variants = await tx.variant.count({ where: { shopId, productId, isAvailable: true } });
+    const images = (await this.media.listForProducts(tx, shopId, [productId])).filter(isShown);
+    if (variants === 0 || images.length === 0) throw new DomainError('PRODUCT_NOT_READY');
+  }
+
+  async touch(tx: TenantTx, shopId: string, productId: string): Promise<void> {
+    await tx.product.update({
+      where: { id_shopId: { id: productId, shopId } },
+      data: { updatedAt: new Date() },
+    });
+  }
+
+  async view(tx: TenantTx, shopId: string, productId: string): Promise<ProductView> {
+    const p = await tx.product.findUnique({
+      where: { id_shopId: { id: productId, shopId } },
+      include: INCLUDE,
+    });
+    if (!p) throw new DomainError('PRODUCT_NOT_FOUND');
+    // One query at a time inside a transaction (a pg connection runs queries serially).
+    const category = await this.categories.get(p.categoryId);
+    const weights = await this.settings.healthWeights();
+    const mediaRows = await this.media.listForProducts(tx, shopId, [productId]);
+    const media = await this.media.views(tx, shopId, mediaRows);
+    const keys = new Set(category.measurementKeys);
+    const visible = p.measurements.filter((m) => keys.has(m.key));
+    const hidden = [...new Set(p.measurements.filter((m) => !keys.has(m.key)).map((m) => m.key))];
+    const cells = visible.map((m) => ({ size: m.size, key: m.key, valueCm: toNumber(m.valueCm) }));
+    const activeSizes = [...new Set(p.variants.filter((v) => v.isAvailable).map((v) => v.size))];
+    const variants = [...p.variants].sort(
+      (a, b) =>
+        a.colorName.localeCompare(b.colorName, 'fa') ||
+        (sizeRank(a.size) ?? 1e9) - (sizeRank(b.size) ?? 1e9) ||
+        a.size.localeCompare(b.size),
+    );
+    return {
+      id: p.id,
+      title: p.title,
+      description: p.description,
+      categoryId: p.categoryId,
+      gender: p.gender,
+      ageGroup: p.ageGroup,
+      status: p.status,
+      modelHeightCm: p.modelHeightCm,
+      modelWearsSize: p.modelWearsSize,
+      createdAt: p.createdAt.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+      variants: variants.map((v) => ({
+        id: v.id,
+        colorName: v.colorName,
+        colorHex: v.colorHex,
+        size: v.size,
+        sizeSystem: v.sizeSystem,
+        priceRial: v.priceRial.toString(),
+        compareAtRial: v.compareAtRial?.toString() ?? null,
+        stock: v.stock,
+        isAvailable: v.isAvailable,
+        sku: v.sku,
+      })),
+      measurements: visible.map((m) => ({
+        size: m.size,
+        key: m.key,
+        valueCm: toNumber(m.valueCm),
+        source: m.source,
+        confidence: m.confidence,
+      })),
+      hiddenMeasurementKeys: hidden,
+      measurementWarnings: measurementWarnings(cells),
+      sizeVerified: isSizeVerified(category.measurementKeys, activeSizes, visible),
+      attributes: p.attributes.map((a) => ({
+        key: a.key,
+        value: a.value,
+        source: a.source,
+        confidence: a.confidence,
+        verifiedAt: a.verifiedAt?.toISOString() ?? null,
+      })),
+      media,
+      health: this.health(p, category, mediaRows.filter(isShown), weights),
+    };
+  }
+
+  private health(
+    p: ProductRow,
+    category: CategoryView,
+    shownImages: MediaRow[],
+    weights: Awaited<ReturnType<CatalogSettingsService['healthWeights']>>,
+  ) {
+    const keys = new Set(category.measurementKeys);
+    return computeHealth(
+      {
+        title: p.title,
+        description: p.description,
+        categoryIsLeaf: category.isLeaf,
+        garmentKind: category.garmentKind,
+        measurementKeys: category.measurementKeys,
+        images: shownImages.map((m) => ({ colorName: m.colorName })),
+        attributes: p.attributes,
+        activeSizes: p.variants.filter((v) => v.isAvailable).map((v) => v.size),
+        measurements: p.measurements.filter((m) => keys.has(m.key)),
+      },
+      weights,
+    );
+  }
+}

@@ -8,6 +8,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly requestId?: string,
+    /** Error details from the API (e.g. `fields` of a validation error). */
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -53,6 +55,10 @@ export function buildPath(
   return qs ? `${filled}?${qs}` : filled;
 }
 
+/** Rial amounts are BigInt after parsing; JSON carries them as digit strings (CLAUDE.md rule 4). */
+const bigintAsString = (_key: string, value: unknown): unknown =>
+  typeof value === 'bigint' ? value.toString() : value;
+
 /** Typed client: validates the request before sending and the response after receiving. */
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const doFetch = options.fetch ?? fetch;
@@ -73,7 +79,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
       const url = buildPath(endpoint.path, callOptions.params, callOptions.query);
       const payload =
-        callOptions.formData ?? (parsedBody !== undefined ? JSON.stringify(parsedBody) : undefined);
+        callOptions.formData ??
+        (parsedBody !== undefined ? JSON.stringify(parsedBody, bigintAsString) : undefined);
       const res = await doFetch(`${options.baseUrl}${url}`, {
         method: endpoint.method,
         headers,
@@ -85,8 +92,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       if (!res.ok) {
         const envelope = errorEnvelopeSchema.safeParse(json);
         if (envelope.success) {
-          const { code, message, requestId } = envelope.data.error;
-          throw new ApiError(code, message, res.status, requestId);
+          const { code, message, requestId, details } = envelope.data.error;
+          throw new ApiError(code, message, res.status, requestId, details);
         }
         throw new ApiError('INTERNAL_ERROR', res.statusText, res.status);
       }

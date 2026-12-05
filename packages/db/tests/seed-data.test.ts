@@ -36,4 +36,23 @@ describe('seed data', () => {
     expect(SETTING_SEED['credits.costs']).toMatchObject({ STUDIO_DRESS: 7, PHOTOSHOOT_SHOT: 10 });
     expect(PERSONA_SEED).toHaveLength(12);
   });
+
+  it('has a measurement range for every key a category uses (Q64)', () => {
+    const ranges = SETTING_SEED['catalog.measurementRanges'] as Record<
+      string,
+      { min: number; max: number }
+    >;
+    const keys = new Set(CATEGORY_SEED.flatMap((c) => c.measurementKeys));
+    for (const key of keys) {
+      expect({ key, range: ranges[key] }).toEqual({
+        key,
+        range: { min: expect.any(Number) as number, max: expect.any(Number) as number },
+      });
+    }
+  });
+
+  it('has health weights that add up to 100 (docs/02 §4)', () => {
+    const weights = SETTING_SEED['catalog.healthWeights'] as Record<string, number>;
+    expect(Object.values(weights).reduce((a, b) => a + b, 0)).toBe(100);
+  });
 });

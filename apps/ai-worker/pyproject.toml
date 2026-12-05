@@ -4,6 +4,9 @@ version = "0.0.0"
 description = "Image and AI worker: claims jobs from Postgres; the Model Router arrives in M1.5."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "boto3==1.44.19",
+  "pillow==13.0.0",
+  "psycopg[binary]==3.3.9",
   "pydantic==2.14.4",
   "pydantic-settings==2.16.4",
 ]

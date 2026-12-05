@@ -104,6 +104,7 @@ enum JobType {
   ENRICH_ATTRIBUTES
   PHOTOSHOOT_SHOT
   IDENTITY_PACK_CREATE
+  MEDIA_PROCESS // Decision Q60 (SCP-0003): not an AI job, no credits, no Model Router
 }
 
 enum ShotType {

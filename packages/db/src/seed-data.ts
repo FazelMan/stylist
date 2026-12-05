@@ -151,6 +151,29 @@ export const SETTING_SEED: Readonly<Record<string, unknown>> = {
   // docs/01 §4 and docs/phases/phase-1-mvp.md M1.7
   'jobs.maxAttempts': 3,
   'studio.maxConcurrentJobsPerShop': 3,
+  // Decision Q64: plausible flat measurement range per key, in cm [پیکربندی]
+  'catalog.measurementRanges': {
+    length: { min: 20, max: 180 },
+    chest_flat: { min: 20, max: 90 },
+    shoulder: { min: 20, max: 70 },
+    sleeve_length: { min: 5, max: 90 },
+    hem_flat: { min: 20, max: 120 },
+    waist_flat: { min: 15, max: 80 },
+    hip_flat: { min: 20, max: 90 },
+    inseam: { min: 10, max: 120 },
+    leg_opening_flat: { min: 5, max: 50 },
+    rise: { min: 10, max: 50 },
+  },
+  // docs/02 §4 and Decision Q66: product data health weights [پیکربندی]
+  'catalog.healthWeights': {
+    title: 10,
+    description: 10,
+    exactCategory: 10,
+    twoImages: 15,
+    imageColors: 5,
+    mainAttributes: 15,
+    measurements: 35,
+  },
 };
 
 export interface PersonaSeed {

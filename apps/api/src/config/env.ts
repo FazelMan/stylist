@@ -34,6 +34,12 @@ export const envSchema = z
     S3_ACCESS_KEY: z.string().default(''),
     S3_SECRET_KEY: z.string().default(''),
     S3_BUCKET_PUBLIC: z.string().min(3).default('public-media'),
+    /** docs/04 §3: original product images, only through short-lived signed URLs. */
+    S3_BUCKET_PRIVATE: z.string().min(3).default('shop-private'),
+    /** S3 endpoint as browsers reach it, for signed URLs (defaults to S3_ENDPOINT; our own host). */
+    S3_PUBLIC_ENDPOINT: z.url().optional(),
+    /** docs/04 §3: signed URLs live at most 10 minutes. */
+    SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(600).default(600),
     /** Base URL browsers use for public-media objects (docs/04 §2: our own CDN, never external). */
     PUBLIC_MEDIA_BASE_URL: z.url().default('http://localhost:9000/public-media'),
     LOGO_MAX_BYTES: positiveInt.default(2 * 1024 * 1024),

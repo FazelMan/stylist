@@ -4,6 +4,7 @@
   "private": true,
   "description": "Python worker; these scripts let turbo run its checks with the rest of the repo.",
   "scripts": {
+    "dev": "uv run --frozen --env-file ../../.env python -m ai_worker",
     "lint": "uv run --frozen ruff check . && uv run --frozen ruff format --check .",
     "test": "uv run --frozen pytest"
   }

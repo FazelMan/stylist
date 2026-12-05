@@ -7,7 +7,9 @@ import { MetadataScanner, ModulesContainer } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createApp } from './app.factory';
 import { loadEnv } from './config/env';
+import { PrismaService, type TenantTx } from './infra/prisma.service';
 import { TokenService, UsersService } from './modules/auth';
+import { ProvenanceService } from './modules/catalog';
 import { SHOP_ROLE_KEY, ShopRoleGuard } from './modules/shops';
 
 export interface RouteInfo {
@@ -25,6 +27,11 @@ export interface TestApi {
   /** Creates (or finds) a user and returns an access token, without the OTP flow. */
   login(phone: string): Promise<{ userId: string; token: string }>;
   routes(): RouteInfo[];
+  /** Runs `fn` in a shop-scoped transaction with the catalog's provenance service (AI write path). */
+  withProvenance<T>(
+    shopId: string,
+    fn: (provenance: ProvenanceService, tx: TenantTx) => Promise<T>,
+  ): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -90,6 +97,8 @@ export async function startTestApi(options: {
       return { userId: user.id, token };
     },
     routes: () => listRoutes(app),
+    withProvenance: (shopId, fn) =>
+      app.get(PrismaService).forShop(shopId, (tx) => fn(app.get(ProvenanceService), tx)),
     close: () => app.close(),
   };
 }

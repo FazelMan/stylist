@@ -53,6 +53,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # The media-processing integration tests run the ai-worker (`uv run python -m ai_worker --drain`).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:integration
       # Critical tests (docs/05 §2) are never skipped.
@@ -80,6 +82,10 @@ jobs:
     env:
       DATABASE_URL: postgresql://stylist:stylist@localhost:5432/stylist
       REDIS_URL: redis://localhost:6379
+      # Product images: browser → signed PUT → MinIO → ai-worker (started by playwright.config.ts).
+      S3_ENDPOINT: http://localhost:9000
+      S3_ACCESS_KEY: stylist
+      S3_SECRET_KEY: stylist-dev-secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -87,6 +93,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # MinIO needs a `server` command, which GitHub service containers cannot pass; reuse the
+      # pinned images and bucket setup of infra/docker-compose.yml instead.
+      - name: MinIO
+        run: |
+          docker compose -f infra/docker-compose.yml up -d --wait minio
+          docker compose -f infra/docker-compose.yml run --rm createbuckets
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build --filter=@stylist/db
       - run: pnpm db:migrate

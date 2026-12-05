@@ -15,6 +15,14 @@ class Settings(BaseSettings):
     database_url: PostgresDsn = Field(alias="DATABASE_URL")
     # Tests and local development never reach a real AI provider (CLAUDE.md, tests).
     fake_provider: bool = Field(default=True, alias="FAKE_PROVIDER")
+    # S3-compatible storage (MinIO in development); uploads live in shop-private (docs/04 §3).
+    s3_endpoint: str = Field(default="http://localhost:9000", alias="S3_ENDPOINT")
+    s3_region: str = Field(default="us-east-1", alias="S3_REGION")
+    s3_access_key: str = Field(default="", alias="S3_ACCESS_KEY")
+    s3_secret_key: str = Field(default="", alias="S3_SECRET_KEY")
+    s3_bucket_private: str = Field(default="shop-private", alias="S3_BUCKET_PRIVATE")
+    # Seconds between polls of an empty queue.
+    poll_interval: float = Field(default=1.0, gt=0, alias="WORKER_POLL_INTERVAL")
 
     @model_validator(mode="after")
     def _no_fake_provider_in_production(self) -> "Settings":
