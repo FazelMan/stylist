@@ -1,7 +1,13 @@
 import path from 'node:path';
 import { config } from 'dotenv';
 import { createPrismaClient } from '../src/index';
-import { CATEGORY_SEED, PERSONA_SEED, PLAN_SEED, SETTING_SEED } from '../src/seed-data';
+import {
+  AUTO_GRANT_RULE_SEED,
+  CATEGORY_SEED,
+  PERSONA_SEED,
+  PLAN_SEED,
+  SETTING_SEED,
+} from '../src/seed-data';
 
 // Root .env (development); values already in the environment (CI) win.
 config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
@@ -23,6 +29,14 @@ async function main(): Promise<void> {
       await prisma.setting.upsert({
         where: { key },
         create: { key, value: value as object },
+        update: {},
+      });
+    }
+    for (const r of AUTO_GRANT_RULE_SEED) {
+      // Created once; SUPER_ADMIN may change the amount later.
+      await prisma.autoGrantRule.upsert({
+        where: { id: r.id },
+        create: { ...r, updatedBy: 'seed' },
         update: {},
       });
     }

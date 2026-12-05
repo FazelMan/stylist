@@ -29,6 +29,18 @@ const DEFAULT_COSTS: Record<AiJobType, number> = {
   IDENTITY_PACK_CREATE: 20,
 };
 const costsSchema = z.record(z.string(), z.number().int().min(0));
+const payerSchema = z.enum(['SHOP', 'USER', 'SHOP_THEN_USER']);
+type Payer = z.output<typeof payerSchema>;
+const payerByShopSchema = z.record(z.string(), payerSchema);
+const quotaSchema = z.number().int().min(0).max(1000);
+const TEHRAN_OFFSET_MS = 3.5 * 3600 * 1000; // Iran has no DST since 2022 (Decision Q124)
+
+/** Start of the current day in Tehran, as a UTC instant. */
+export function tehranDayStart(now: Date = new Date()): Date {
+  const local = new Date(now.getTime() + TEHRAN_OFFSET_MS);
+  local.setUTCHours(0, 0, 0, 0);
+  return new Date(local.getTime() - TEHRAN_OFFSET_MS);
+}
 const maxAttemptsSchema = z.number().int().min(1).max(10);
 
 /** `job.qc` as the worker writes it; only what the API reads. */
@@ -132,7 +144,99 @@ export class JobsService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(CreditsService) private readonly credits: CreditsService,
-  ) {}
+  ) {
+    this.onJobFinished((job) => this.settleCredits(job));
+    this.credits.provideJobTypes(async (jobIds) => {
+      if (jobIds.length === 0) return new Map<string, string>();
+      const rows = await this.prisma
+        .unscoped('job types of a wallet’s charges (usage by type, Q120); ids come from its ledger')
+        .job.findMany({ where: { id: { in: jobIds } }, select: { id: true, type: true } });
+      return new Map(rows.map((r) => [r.id, r.type]));
+    });
+  }
+
+  /**
+   * Charge on delivery, release on failure (CLAUDE.md rule 5). NEEDS_REVIEW is delivered to the
+   * seller with a review label, so studio jobs are charged (Decision Q4). A try-on in review is
+   * never shown to the shopper (docs/phases M1.9), so it is released, not charged.
+   */
+  private async settleCredits(job: Pick<FinishedJob, 'id' | 'type' | 'status'>): Promise<void> {
+    const delivered =
+      job.status === 'SUCCEEDED' ||
+      (job.status === 'NEEDS_REVIEW' && job.type !== 'CONSUMER_TRYON');
+    if (delivered) await this.credits.capture(job.id);
+    else if (isFinal(job.status)) await this.credits.release(job.id);
+  }
+
+  /**
+   * Settles reservations of finished jobs that the jobs_done listener missed (it was off, or the
+   * API was down longer than its 24-hour catch-up). Called by the hourly credits scheduler.
+   * Returns how many jobs were settled.
+   */
+  async settleStaleReservations(olderThan: Date): Promise<number> {
+    const ids = await this.credits.openReservations(olderThan);
+    if (ids.length === 0) return 0;
+    const jobs = await this.prisma
+      .unscoped('stale reservation sweep: job ids come from the credit ledger')
+      .job.findMany({
+        where: { id: { in: ids }, status: { in: [...FINAL_JOB_STATUSES] } },
+        select: { id: true, type: true, status: true },
+      });
+    for (const job of jobs) await this.settleCredits(job);
+    return jobs.length;
+  }
+
+  /**
+   * The wallet that pays for a job (docs/07 §3). Studio jobs: the shop. Try-on:
+   * `credits.tryonPayer` (overridable per shop in `credits.tryonPayer.byShop`):
+   * SHOP; USER (login required); SHOP_THEN_USER — a daily quota per shopper (Tehran day,
+   * `credits.tryonShopDailyQuota`) from the shop, then the shopper's own wallet. Without login
+   * the quota counts per shopper session and past it login is required (Decision Q129).
+   */
+  private async payer(
+    tx: TenantTx,
+    shopId: string,
+    type: AiJobType,
+    req: CreateAiJob,
+  ): Promise<string> {
+    const shopAccount = () => this.credits.accountFor({ shopId }, tx);
+    if (type !== 'CONSUMER_TRYON') return shopAccount();
+    const byShop = await this.settings.get('credits.tryonPayer.byShop', payerByShopSchema, {}, tx);
+    const policy: Payer =
+      byShop[shopId] ?? (await this.settings.get('credits.tryonPayer', payerSchema, 'SHOP', tx));
+    if (policy === 'SHOP') return shopAccount();
+    const userAccount = () => {
+      if (!req.userId) throw new DomainError('TRYON_LOGIN_REQUIRED');
+      return this.credits.accountFor({ userId: req.userId }, tx);
+    };
+    if (policy === 'USER') return userAccount();
+    const quota = await this.settings.get('credits.tryonShopDailyQuota', quotaSchema, 3, tx);
+    const who = req.userId
+      ? { createdByUserId: req.userId }
+      : req.shopperSessionId
+        ? { shopperSessionId: req.shopperSessionId }
+        : null;
+    if (!who) return userAccount();
+    const account = await shopAccount();
+    // Count under the shop wallet's lock: concurrent try-ons see each other's reservations.
+    await this.credits.lockWallet(tx, account);
+    const today = await tx.job.findMany({
+      where: {
+        shopId,
+        type: 'CONSUMER_TRYON',
+        ...who,
+        createdAt: { gte: tehranDayStart() },
+        status: { notIn: ['FAILED', 'CANCELED'] },
+      },
+      select: { id: true },
+    });
+    const used = await this.credits.countCharged(
+      tx,
+      account,
+      today.map((j) => j.id),
+    );
+    return used < quota ? account : userAccount();
+  }
 
   /** Queues processing of one uploaded image, in the caller's transaction. Returns the job id. */
   async enqueueMediaProcess(
@@ -174,7 +278,9 @@ export class JobsService {
       });
     }
     const costs = await this.settings.get('credits.costs', costsSchema, DEFAULT_COSTS, tx);
-    const costCredits = costs[type.data] ?? DEFAULT_COSTS[type.data];
+    const base = costs[type.data] ?? DEFAULT_COSTS[type.data];
+    const payerAccountId = await this.payer(tx, shopId, type.data, req);
+    const costCredits = await this.credits.costFor(tx, payerAccountId, base);
     const maxAttempts = await this.settings.get('jobs.maxAttempts', maxAttemptsSchema, 3, tx);
     const id = randomUUID();
     const tracer = trace.getTracer('stylist-api');
@@ -208,7 +314,7 @@ export class JobsService {
           return { id: existing.id, created: false };
         }
         span.setAttribute('job.id', id);
-        await this.credits.reserveForJob(tx, shopId, id, costCredits);
+        await this.credits.reserve(tx, payerAccountId, costCredits, id);
         return { id, created: true };
       } finally {
         span.end();
@@ -255,7 +361,7 @@ export class JobsService {
         });
         throw new DomainError(exists ? 'JOB_NOT_CANCELABLE' : 'JOB_NOT_FOUND');
       }
-      await this.credits.releaseForJob(tx, shopId, jobId);
+      await this.credits.release(jobId, tx);
       return this.viewIn(tx, shopId, jobId);
     });
   }

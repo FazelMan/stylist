@@ -1,5 +1,35 @@
 import { Module } from '@nestjs/common';
+import { ENV, type Env } from '../../config/env';
+import { REDIS, type RedisLike } from '../../infra/redis.service';
+import { AuditModule } from '../audit';
+import { CreditsModule } from '../credits';
+import { JobsModule } from '../jobs';
+import { ShopsModule } from '../shops';
+import { BillingController, CreditsController } from './billing.controller';
+import { BillingService } from './billing.service';
+import { CreditsChangedListener } from './credits-changed.listener';
+import { FakeGateway, NoGateway, PAYMENT_GATEWAY } from './payment-gateway';
+import { CreditsScheduler } from './credits.scheduler';
 
-/** Module boundary for "billing" (CLAUDE.md rule 2); filled in by later milestones. */
-@Module({})
+/**
+ * Plans, payments and the HTTP surface of wallets (CLAUDE.md rule 2). Balances change only in
+ * CreditsService; this module calls it. Credits cannot import shops (shops imports credits for
+ * the welcome grant), so the wallet routes that need membership live here.
+ */
+@Module({
+  imports: [AuditModule, CreditsModule, JobsModule, ShopsModule],
+  controllers: [CreditsController, BillingController],
+  providers: [
+    BillingService,
+    CreditsChangedListener,
+    CreditsScheduler,
+    {
+      provide: PAYMENT_GATEWAY,
+      inject: [ENV, REDIS],
+      useFactory: (env: Env, redis: RedisLike) =>
+        env.PAYMENT_GATEWAY === 'fake' ? new FakeGateway(redis, env) : new NoGateway(),
+    },
+  ],
+  exports: [BillingService, CreditsChangedListener],
+})
 export class BillingModule {}

@@ -10,7 +10,19 @@ export type AuditAction =
   | 'SHOP_UNPUBLISHED'
   | 'MEMBER_ADDED'
   | 'MEMBER_ROLE_CHANGED'
-  | 'MEMBER_REMOVED';
+  | 'MEMBER_REMOVED'
+  // M1.6 credits (docs/07 §5–6; Q118 for the scheduled notices)
+  | 'CREDITS_ADMIN_GRANT'
+  | 'CREDITS_ADMIN_DEDUCT'
+  | 'CREDITS_GRANT_REVERSED'
+  | 'CREDITS_FROZEN'
+  | 'CREDITS_UNFROZEN'
+  | 'CREDITS_BATCH_EXECUTED'
+  | 'CREDITS_EXPIRING'
+  | 'CREDITS_RECONCILE_MISMATCH'
+  | 'ADMIN_ROLE_CHANGED'
+  | 'ADMIN_TOTP_ENROLLED'
+  | 'ADMIN_STEP_UP';
 
 export interface AuditEntry {
   actorUserId: string | null;

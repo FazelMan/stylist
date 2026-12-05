@@ -530,17 +530,17 @@ model PhotoshootBatch {
 
 // ---------- jobs (shared queue with ai-worker; table name "jobs" is a contract) ----------
 model Job {
-  id                String           @id @default(cuid())
+  id                String            @id @default(cuid())
   shopId            String
   type              JobType
-  status            JobStatus        @default(QUEUED)
+  status            JobStatus         @default(QUEUED)
   input             Json // Zod: JobInput[type]
   provider          String?
   providerModel     String?
   providerJobId     String?
   costCredits       Int
-  attempts          Int              @default(0)
-  maxAttempts       Int              @default(3)
+  attempts          Int               @default(0)
+  maxAttempts       Int               @default(3)
   lockedUntil       DateTime?
   qc                Json?
   outputKeys        String[]
@@ -550,11 +550,11 @@ model Job {
   shopperSessionId  String?
   photoshootBatchId String? // Decision Q16
   traceparent       String? // W3C trace context from the API to the worker (Q83, SCP-0004)
-  createdAt         DateTime         @default(now())
+  createdAt         DateTime          @default(now())
   startedAt         DateTime?
   finishedAt        DateTime?
-  shop              Shop             @relation(fields: [shopId], references: [id])
-  photoshootBatch   PhotoshootBatch? @relation(fields: [photoshootBatchId, shopId], references: [id, shopId], onDelete: Restrict)
+  shop              Shop              @relation(fields: [shopId], references: [id])
+  photoshootBatch   PhotoshootBatch?  @relation(fields: [photoshootBatchId, shopId], references: [id, shopId], onDelete: Restrict)
   media             Media[]
   traces            GenerationTrace[]
   feedback          Feedback[]
@@ -632,21 +632,23 @@ model Feedback {
 // CHECK constraints (exactly one owner, non-negative balances) live in migration
 // 20261204182200_credit_account_checks. Ledger immutability trigger: M1.6.
 model CreditAccount {
-  id           String         @id @default(cuid())
-  ownerType    WalletOwner
-  shopId       String?        @unique
-  userId       String?        @unique
-  balance      Int            @default(0)
-  reserved     Int            @default(0)
-  frozen       Boolean        @default(false)
-  frozenReason String?
-  lowBalanceAt Int            @default(20)
-  createdAt    DateTime       @default(now())
+  id            String         @id @default(cuid())
+  ownerType     WalletOwner
+  shopId        String?        @unique
+  userId        String?        @unique
+  balance       Int            @default(0)
+  reserved      Int            @default(0)
+  frozen        Boolean        @default(false)
+  frozenReason  String?
+  lowBalanceAt  Int            @default(20)
+  createdAt     DateTime       @default(now())
   // Restrict: SetNull would break the one-owner CHECK and orphan the ledger history.
-  shop         Shop?          @relation(fields: [shopId], references: [id], onDelete: Restrict)
-  user         User?          @relation(fields: [userId], references: [id], onDelete: Restrict)
-  lots         CreditLot[]
-  ledger       CreditLedger[]
+  shop          Shop?          @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  user          User?          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  lots          CreditLot[]
+  ledger        CreditLedger[]
+  payments      Payment[]
+  subscriptions Subscription[]
 
   @@map("credit_accounts")
 }
@@ -754,29 +756,36 @@ model Plan {
 }
 
 model Subscription {
-  id        String   @id @default(cuid())
+  id        String        @id @default(cuid())
   accountId String // کیف فروشگاه یا کاربر
   planCode  String
   startsAt  DateTime
   endsAt    DateTime
   status    String // ACTIVE | EXPIRED | CANCELED
+  account   CreditAccount @relation(fields: [accountId], references: [id])
 
   @@index([accountId])
   @@map("subscriptions")
 }
 
 model Payment {
-  id         String        @id @default(cuid())
-  accountId  String // کیف فروشگاه یا کاربر
-  amountRial BigInt
-  credits    Int
-  planCode   String?
-  gateway    String
-  authority  String?       @unique
-  refId      String?
-  status     PaymentStatus @default(PENDING)
-  createdAt  DateTime      @default(now())
-  paidAt     DateTime?
+  id            String        @id @default(cuid())
+  accountId     String // کیف فروشگاه یا کاربر
+  amountRial    BigInt
+  credits       Int
+  planCode      String?
+  gateway       String
+  authority     String?       @unique
+  refId         String?
+  status        PaymentStatus @default(PENDING)
+  createdAt     DateTime      @default(now())
+  paidAt        DateTime?
+  // M1.6: what was bought (a credits.packages id; plans use planCode), where the browser
+  // returns after the callback (shop panel or user account page), and why a payment failed.
+  packageId     String?
+  returnTo      WalletOwner   @default(SHOP)
+  failureReason String?
+  account       CreditAccount @relation(fields: [accountId], references: [id])
 
   @@index([accountId])
   @@map("payments")

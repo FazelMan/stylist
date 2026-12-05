@@ -114,6 +114,7 @@ beforeAll(async () => {
       },
     })
   ).id;
+  await api.fund({ shopId }, 200);
   personId = await approvedMedia('person');
   garmentId = await approvedMedia('garment');
   // Test routing: OpenRouter first, APInex as the fallback, for both job types.

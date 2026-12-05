@@ -1,5 +1,5 @@
 'use client';
-import type { Me, ShopView } from '@stylist/contracts';
+import type { CreditSummary, Me, ShopView } from '@stylist/contracts';
 import { createContext, useContext } from 'react';
 
 export interface DashboardContextValue {
@@ -10,6 +10,9 @@ export interface DashboardContextValue {
   reload: () => Promise<void>;
   /** Replaces the current shop after an update, without a round trip. */
   setShop: (shop: ShopView) => void;
+  /** Wallet of the current shop, kept current over SSE (docs/07 §4); null until loaded. */
+  wallet: CreditSummary | null;
+  reloadWallet: () => Promise<void>;
 }
 
 export const DashboardContext = createContext<DashboardContextValue | null>(null);

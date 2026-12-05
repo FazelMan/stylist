@@ -12,6 +12,7 @@ import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService } from '../../infra/prisma.service';
 import { AuditService } from '../audit';
+import { CreditsService } from '../credits';
 import { MediaService } from '../media';
 import type { ShopAccess } from './shop-role';
 
@@ -56,6 +57,7 @@ export class ShopsService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(MediaService) private readonly media: MediaService,
+    @Inject(CreditsService) private readonly credits: CreditsService,
   ) {}
 
   private view(shop: ShopRow, role: ShopRoleName): ShopView {
@@ -63,7 +65,10 @@ export class ShopsService {
     return { ...rest, logoUrl: this.media.publicUrl(logoKey), role };
   }
 
-  /** Creates a DRAFT shop owned by the caller and records SHOP_CREATED (Q7, Q48), atomically. */
+  /**
+   * Creates a DRAFT shop owned by the caller, records SHOP_CREATED (Q7, Q48) and applies the
+   * SHOP_CREATED auto grants, atomically.
+   */
   async create(userId: string, input: { name: string; slug: string }): Promise<ShopView> {
     try {
       const shop = await this.prisma.client.$transaction(async (tx) => {
@@ -79,6 +84,8 @@ export class ShopsService {
           },
           tx,
         );
+        // Welcome credit (Q7, docs/07 T4), in the same transaction as the shop.
+        await this.credits.applyAutoGrant(tx, 'SHOP_CREATED', { shopId: created.id });
         return created;
       });
       return this.view(shop, 'OWNER');
@@ -99,6 +106,16 @@ export class ShopsService {
     return rows
       .sort((a, b) => a.shop.createdAt.getTime() - b.shop.createdAt.getTime())
       .map(({ role, shop }) => this.view(shop, role));
+  }
+
+  /** Which of these shop ids exist (admin credits checks recipients, docs/07 §5). */
+  async existingIds(ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.prisma.client.shop.findMany({
+      where: { id: { in: ids } },
+      select: { id: true },
+    });
+    return new Set(rows.map((r) => r.id));
   }
 
   /** Public data of a shop for the storefront (M1.4); null when no shop has this slug. */

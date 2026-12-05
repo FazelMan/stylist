@@ -85,10 +85,15 @@ function settings(values: Record<string, unknown> = {}): SettingsService {
 }
 
 function service(values: Record<string, unknown> = {}, prisma: unknown = null) {
-  const credits = new CreditsService();
-  const reserve = vi.spyOn(credits, 'reserveForJob');
+  const credits = new CreditsService(null as unknown as PrismaService, null as never);
+  // The wallet SQL is covered by the critical tests; here only the calls matter.
+  vi.spyOn(credits, 'accountFor').mockResolvedValue('acc-shop');
+  vi.spyOn(credits, 'costFor').mockImplementation((_tx, _acc, base) => Promise.resolve(base));
+  const reserve = vi.spyOn(credits, 'reserve').mockResolvedValue();
+  const capture = vi.spyOn(credits, 'capture').mockResolvedValue();
+  const release = vi.spyOn(credits, 'release').mockResolvedValue();
   const jobs = new JobsService(prisma as PrismaService, settings(values), credits);
-  return { jobs, reserve };
+  return { jobs, reserve, capture, release };
 }
 
 describe('JobsService.createAiJob', () => {
@@ -127,7 +132,7 @@ describe('JobsService.createAiJob', () => {
       createdByUserId: 'u1',
       traceparent: null,
     });
-    expect(reserve).toHaveBeenCalledExactlyOnceWith(tx, 's1', id, 9);
+    expect(reserve).toHaveBeenCalledExactlyOnceWith(tx, 'acc-shop', 9, id);
   });
 
   it('falls back to the documented costs when the setting is missing or invalid', async () => {
@@ -194,6 +199,24 @@ describe('job view helpers', () => {
 });
 
 describe('JobsService hooks', () => {
+  it('charges delivered jobs and releases failed or canceled ones (rule 5, Q4)', async () => {
+    const { jobs, capture, release } = service();
+    const finished = (
+      id: string,
+      status: FinishedJob['status'],
+      type = 'STUDIO_DRESS',
+    ): FinishedJob => ({ id, shopId: 's1', type, status, outputs: [] });
+    await jobs.dispatchFinished(finished('ok', 'SUCCEEDED'));
+    await jobs.dispatchFinished(finished('review', 'NEEDS_REVIEW'));
+    await jobs.dispatchFinished(finished('bad', 'FAILED'));
+    await jobs.dispatchFinished(finished('gone', 'CANCELED'));
+    // A try-on in review is never shown to the shopper, so it is not charged.
+    await jobs.dispatchFinished(finished('tryon-review', 'NEEDS_REVIEW', 'CONSUMER_TRYON'));
+    await jobs.dispatchFinished(finished('tryon-ok', 'SUCCEEDED', 'CONSUMER_TRYON'));
+    expect(capture.mock.calls.map((c) => c[0])).toEqual(['ok', 'review', 'tryon-ok']);
+    expect(release.mock.calls.map((c) => c[0])).toEqual(['bad', 'gone', 'tryon-review']);
+  });
+
   it('runs every handler even when one fails', async () => {
     const { jobs } = service();
     const seen: string[] = [];

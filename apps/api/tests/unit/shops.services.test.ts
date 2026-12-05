@@ -4,6 +4,7 @@ import { Prisma } from '@stylist/db';
 import { describe, expect, it, vi } from 'vitest';
 import { IdempotencyService } from '../../src/infra/idempotency.service';
 import type { PrismaService } from '../../src/infra/prisma.service';
+import { CreditsService } from '../../src/modules/credits/credits.service';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import type { UsersService } from '../../src/modules/auth/users.service';
 import { MediaService, sniffImageType } from '../../src/modules/media/media.service';
@@ -301,7 +302,12 @@ describe('ShopsService', () => {
     const prisma = {
       client: { $transaction: () => Promise.reject(conflict) },
     } as unknown as PrismaService;
-    const svc = new ShopsService(prisma, new AuditService(prisma), media);
+    const svc = new ShopsService(
+      prisma,
+      new AuditService(prisma),
+      media,
+      new CreditsService(prisma, new AuditService(prisma)),
+    );
     await expect(svc.create('u1', { name: 'x', slug: 'abc' })).rejects.toMatchObject({
       code: 'SHOP_SLUG_TAKEN',
     });
@@ -319,7 +325,12 @@ describe('ShopsService', () => {
         },
       },
     } as unknown as PrismaService;
-    const svc = new ShopsService(prisma, new AuditService(prisma), media);
+    const svc = new ShopsService(
+      prisma,
+      new AuditService(prisma),
+      media,
+      new CreditsService(prisma, new AuditService(prisma)),
+    );
     expect(await svc.slugAvailability(' Free-One ')).toEqual({
       slug: 'free-one',
       available: true,

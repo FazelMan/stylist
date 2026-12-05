@@ -52,6 +52,20 @@ export const envSchema = z
     /** M1.5 SSE: fallback poll and heartbeat intervals (docs/01 §4: poll every 2 s). */
     JOBS_SSE_POLL_MS: positiveInt.default(2000),
     JOBS_SSE_HEARTBEAT_MS: positiveInt.default(15_000),
+    /** M1.6: public origin of the web app (payment return pages; Next proxies /v1 there). */
+    PUBLIC_SITE_URL: z.url().default('http://localhost:3000'),
+    /** M1.6: payment gateway (Q117). `fake` is for development and tests only. */
+    PAYMENT_GATEWAY: z.enum(['fake', 'none']).default('fake'),
+    /** M1.6: key that encrypts admin TOTP secrets at rest (AES-256-GCM; Q113). */
+    TOTP_ENC_KEY: secret.optional(),
+    /** M1.6: a TOTP step-up stays valid this long (docs/07 §6: 10 minutes). */
+    ADMIN_STEP_UP_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(600),
+    /** M1.6: admin credit changes per admin per minute (docs/07 §6) [پیکربندی]. */
+    ADMIN_MUTATION_LIMIT_PER_MINUTE: positiveInt.default(60),
+    /** M1.6 scheduled jobs (Q119): lot expiry hourly, reconciliation nightly. Off in tests. */
+    CREDITS_SCHEDULER: bool.default(true),
+    CREDITS_EXPIRE_INTERVAL_MS: positiveInt.default(3_600_000),
+    CREDITS_RECONCILE_INTERVAL_MS: positiveInt.default(86_400_000),
     /** OpenTelemetry export (Decision Q90): unset = no export. */
     // Empty (`OTEL_EXPORTER_OTLP_ENDPOINT=` in .env.example) means tracing export is off (Q90).
     OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess(
@@ -80,6 +94,20 @@ export const envSchema = z
         code: 'custom',
         path: ['S3_ACCESS_KEY'],
         message: 'S3_ACCESS_KEY and S3_SECRET_KEY are required when STORAGE_DRIVER=s3',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.PAYMENT_GATEWAY === 'fake') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_GATEWAY'],
+        message: 'PAYMENT_GATEWAY=fake is not allowed when NODE_ENV=production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !env.TOTP_ENC_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TOTP_ENC_KEY'],
+        message: 'TOTP_ENC_KEY is required when NODE_ENV=production',
       });
     }
     if (env.JWT_SECRET === env.OTP_HMAC_SECRET) {

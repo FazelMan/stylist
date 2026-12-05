@@ -6,6 +6,14 @@ import { useRouter } from 'next/navigation';
 import { type SubmitEvent, useState } from 'react';
 import { api, messageOf, setAccessToken } from '../../lib/api';
 
+/** `?next=` after login: a path on this site only (no open redirect); the panel by default. */
+function nextPath(): string {
+  const next = new URLSearchParams(window.location.search).get('next');
+  return next?.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')
+    ? next
+    : '/dashboard';
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [step, setStep] = useState<'phone' | 'code'>('phone');
@@ -42,7 +50,7 @@ export default function LoginPage() {
     try {
       const { accessToken } = await api.call(authEndpoints.otpVerify, { phone, code });
       setAccessToken(accessToken);
-      router.replace('/dashboard');
+      router.replace(nextPath());
     } catch (err) {
       setError(messageOf(err));
       setBusy(false);

@@ -8,6 +8,7 @@ import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { PrismaService } from '../../src/infra/prisma.service';
+import { CreditsService } from '../../src/modules/credits';
 import { JobsDoneListener, JobsService } from '../../src/modules/jobs';
 import { S3_TEST_PASSWORD, S3_TEST_USER } from '../helpers/s3';
 import { type RunningWorker, drainWorker, startWorker } from '../helpers/worker';
@@ -57,6 +58,16 @@ async function newSeller(slug: string): Promise<Seller> {
     .send({ name: `فروشگاه ${slug}`, slug })
     .expect(201);
   const shopId = (shop.body as { id: string }).id;
+  // M1.6: jobs reserve credits; 1000 covers the 100-job run (STUDIO_DRESS = 7 each).
+  await t.app.get(CreditsService).adminGrant({
+    owner: { shopId },
+    direction: 'GRANT',
+    amount: 1000,
+    reasonCode: 'TEST',
+    reasonText: 'integration setup',
+    idempotencyKey: `it-fund-${shopId}`,
+    actorUserId: owner.userId,
+  });
   const signed = await http()
     .post(`/v1/shops/${shopId}/media/upload-url`)
     .set(bearer(owner.token))
@@ -178,6 +189,16 @@ describe('100 concurrent jobs, 4 workers (acceptance 1)', () => {
       media.every((m) => m.kind === 'GENERATED' && m.status === 'PENDING' && m.aiGenerated),
     ).toBe(true);
     expect(media.every((m) => m.width * 3 === m.height * 2 && m.width >= 1024)).toBe(true);
+    // Credits (CLAUDE.md rule 5): every delivered job is charged exactly once.
+    const wallet = await until(
+      'all captures',
+      () => db.creditAccount.findFirstOrThrow({ where: { shopId: s.shopId } }),
+      (w) => w.reserved === 0,
+    );
+    expect(wallet.balance).toBe(30 + 1000 - 100 * 7); // welcome credit (seed) + funding - 100 jobs
+    expect(await db.creditLedger.count({ where: { jobId: { in: ids }, kind: 'CAPTURE' } })).toBe(
+      100,
+    );
   }, 240_000);
 });
 
@@ -361,6 +382,13 @@ describe('fallback end to end (acceptance 3)', () => {
     const done = await job(id);
     expect(done).toMatchObject({ status: 'FAILED', errorCode: 'CONTENT_REFUSED', outputKeys: [] });
     expect(await traces(id)).toHaveLength(2);
+    // A failed job is not charged: its reservation is released.
+    const kinds = await until(
+      'release',
+      () => db.creditLedger.findMany({ where: { jobId: id }, select: { kind: true } }),
+      (rows) => rows.length === 2,
+    );
+    expect(kinds.map((k) => k.kind).sort()).toEqual(['RELEASE', 'RESERVE']);
   });
 });
 

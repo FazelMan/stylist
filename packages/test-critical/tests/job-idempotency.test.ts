@@ -20,6 +20,8 @@ beforeAll(async () => {
   db = createPrismaClient(inject('databaseUrl'));
   shopId = (await db.shop.create({ data: { slug: 'idem-jobs', name: 'idem' } })).id;
   otherShopId = (await db.shop.create({ data: { slug: 'idem-jobs-2', name: 'idem 2' } })).id;
+  await api.fund({ shopId }, 100);
+  await api.fund({ shopId: otherShopId }, 100);
 });
 
 afterAll(async () => {
@@ -33,7 +35,7 @@ afterAll(async () => {
 
 describe('AI job idempotency', () => {
   it('concurrent creations with one key → one job and one reservation', async () => {
-    const reserve = vi.spyOn(api.credits, 'reserveForJob');
+    const reserve = vi.spyOn(api.credits, 'reserve');
     const req = { type: 'STUDIO_DRESS' as const, input, idempotencyKey: 'same-key-1' };
     const results = await Promise.all(
       Array.from({ length: 8 }, () => api.createAiJob(shopId, req)),
@@ -43,6 +45,8 @@ describe('AI job idempotency', () => {
     expect(results.filter((r) => r.created)).toHaveLength(1);
     expect(await db.job.count({ where: { shopId, idempotencyKey: 'same-key-1' } })).toBe(1);
     expect(reserve).toHaveBeenCalledOnce();
+    // The wallet holds exactly one reservation of the job's cost (STUDIO_DRESS = 7).
+    expect((await db.creditAccount.findFirstOrThrow({ where: { shopId } })).reserved).toBe(7);
     reserve.mockRestore();
   });
 

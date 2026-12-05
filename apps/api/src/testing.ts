@@ -1,6 +1,7 @@
 // Test entry point (@stylist/api/testing): boots the real API for packages/test-critical.
 // Never imported by main.ts; it only wires the same app with test settings.
 import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
 import { RequestMethod } from '@nestjs/common';
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer } from '@nestjs/core';
@@ -8,10 +9,12 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createApp } from './app.factory';
 import { loadEnv } from './config/env';
 import { PrismaService, type TenantTx } from './infra/prisma.service';
+import { SettingsService } from './infra/settings.service';
+import { AdminAuthService, type PlatformRoleName } from './modules/admin';
 import { TokenService, UsersService } from './modules/auth';
 import { ProvenanceService } from './modules/catalog';
 import { CreditsService } from './modules/credits';
-import { type CreateAiJob, JobsService } from './modules/jobs';
+import { type CreateAiJob, JobsDoneListener, JobsService } from './modules/jobs';
 import { SHOP_ROLE_KEY, ShopRoleGuard } from './modules/shops';
 
 export interface RouteInfo {
@@ -38,6 +41,18 @@ export interface TestApi {
   createAiJob(shopId: string, req: CreateAiJob): Promise<{ id: string; created: boolean }>;
   /** The app's CreditsService instance (to spy on reservations). */
   credits: CreditsService;
+  /** Gives a wallet credits through an admin grant (tests that create AI jobs need a balance). */
+  fund(owner: { shopId: string } | { userId: string }, amount: number): Promise<void>;
+  /** Sets a user's platform role (the CLI path; no HTTP route changes roles). */
+  setPlatformRole(userId: string, role: PlatformRoleName): Promise<void>;
+  /** Enrolls TOTP for a user and returns the raw secret (as the CLI prints it once). */
+  enrollTotp(userId: string): Promise<Buffer>;
+  /** The app's settings (tests that change a setting drop the cache). */
+  settings: SettingsService;
+  /** Runs the finished-job handlers for one job, as the jobs_done listener would. */
+  jobFinished(jobId: string): Promise<void>;
+  /** JobsService.cancel (the DELETE /v1/jobs/:id path without HTTP). */
+  cancelJob(shopId: string, jobId: string): Promise<unknown>;
   close(): Promise<void>;
 }
 
@@ -91,6 +106,8 @@ export async function startTestApi(options: {
     OTP_HMAC_SECRET: 'critical-otp-secret-0123456789abcdef012345',
     COOKIE_SECURE: 'false',
     STORAGE_DRIVER: 'memory',
+    TOTP_ENC_KEY: 'critical-totp-key-0123456789abcdef0123456',
+    CREDITS_SCHEDULER: 'false',
   });
   const app = await createApp(env);
   await app.listen(0, '127.0.0.1');
@@ -110,6 +127,22 @@ export async function startTestApi(options: {
         .get(PrismaService)
         .forShop(shopId, (tx) => app.get(JobsService).createAiJob(tx, shopId, req)),
     credits: app.get(CreditsService),
+    fund: async (owner, amount) => {
+      await app.get(CreditsService).adminGrant({
+        owner,
+        direction: 'GRANT',
+        amount,
+        reasonCode: 'TEST',
+        reasonText: 'test setup',
+        idempotencyKey: `test-fund-${randomUUID()}`,
+        actorUserId: 'test-setup',
+      });
+    },
+    setPlatformRole: (userId, role) => app.get(AdminAuthService).setRole(userId, role, null),
+    enrollTotp: async (userId) => (await app.get(AdminAuthService).enroll(userId, userId)).secret,
+    settings: app.get(SettingsService),
+    jobFinished: (jobId) => app.get(JobsDoneListener).handle(jobId),
+    cancelJob: (shopId, jobId) => app.get(JobsService).cancel(shopId, jobId),
     close: () => app.close(),
   };
 }

@@ -5,7 +5,9 @@ import { Button, Skeleton, formatPhoneFa } from '@stylist/ui';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { CreditBadge } from '../../components/credits/CreditBadge';
 import { api, authedCall, setAccessToken } from '../../lib/api';
+import { useWallet } from '../../lib/credits';
 import { DashboardContext, type DashboardContextValue } from '../../lib/dashboard-context';
 
 const ONBOARDING = '/dashboard/onboarding';
@@ -13,6 +15,7 @@ const ONBOARDING = '/dashboard/onboarding';
 const NAV = [
   { href: '/dashboard', label: 'dashboard.title' },
   { href: '/dashboard/products', label: 'dashboard.products' },
+  { href: '/dashboard/credits', label: 'dashboard.credits' },
   { href: '/dashboard/settings/shop', label: 'dashboard.settingsShop' },
   { href: '/dashboard/settings/channels', label: 'dashboard.settingsChannels' },
   { href: '/dashboard/settings/members', label: 'dashboard.settingsMembers' },
@@ -51,6 +54,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }, [fetchAll, router]);
 
   // A seller without a shop always starts with onboarding.
+  const shopId = shops?.[0]?.id ?? null;
+  const walletOwner = useMemo(() => (shopId ? { shopId } : null), [shopId]);
+  const { wallet, reload: reloadWallet } = useWallet(walletOwner);
+
   const needsOnboarding = shops !== null && shops.length === 0 && pathname !== ONBOARDING;
   useEffect(() => {
     if (needsOnboarding) router.replace(ONBOARDING);
@@ -67,9 +74,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             setShop: (shop) => {
               setShops((prev) => (prev ?? []).map((s) => (s.id === shop.id ? shop : s)));
             },
+            wallet,
+            reloadWallet,
           }
         : null,
-    [me, shops, load],
+    [me, shops, load, wallet, reloadWallet],
   );
 
   async function logout() {
@@ -92,9 +101,14 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           ) : null}
         </div>
         {value ? (
-          <Button variant="secondary" onClick={() => void logout()}>
-            {t('auth.logout')}
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            {value.shop && pathname !== ONBOARDING ? (
+              <CreditBadge wallet={wallet} href="/dashboard/credits" />
+            ) : null}
+            <Button variant="secondary" onClick={() => void logout()}>
+              {t('auth.logout')}
+            </Button>
+          </div>
         ) : null}
       </header>
       {showNav ? (

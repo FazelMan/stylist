@@ -33,6 +33,10 @@ const apiEnv = {
   // Product images go browser → signed PUT → MinIO → ai-worker, so E2E needs real S3 storage
   // (MinIO in docker compose locally, a service container in CI).
   STORAGE_DRIVER: 's3',
+  // Payments go to the fake gateway page of the E2E web server and come back to it (M1.6, Q117).
+  PAYMENT_GATEWAY: 'fake',
+  PUBLIC_SITE_URL: 'http://localhost:3100',
+  CREDITS_SCHEDULER: 'false',
 };
 
 /** The ai-worker processes uploaded images (MEDIA_PROCESS jobs, Decision Q60). */

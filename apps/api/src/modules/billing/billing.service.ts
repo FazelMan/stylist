@@ -1,0 +1,241 @@
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { type PlanView, creditPackageSchema } from '@stylist/contracts';
+import { z } from 'zod';
+import { DomainError } from '../../common/domain-error';
+import { ENV, type Env } from '../../config/env';
+import { PrismaService, type TenantTx } from '../../infra/prisma.service';
+import { SettingsService } from '../../infra/settings.service';
+import { CreditsService, type WalletOwnerRef } from '../credits';
+import { PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
+
+const packagesSchema = z.array(creditPackageSchema);
+/** A plan payment gives a 30-day subscription (Decision Q123). */
+const PLAN_DAYS = 30;
+
+export type PaymentRequest = { packageId: string } | { planCode: string };
+
+interface LockedPayment {
+  id: string;
+  accountId: string;
+  status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
+  amountRial: bigint;
+  credits: number;
+  planCode: string | null;
+  returnTo: 'SHOP' | 'USER';
+  authority: string | null;
+}
+
+/**
+ * Plans, credit packages and payments (docs/02 Plan, Subscription, Payment; phase-1 M1.6 task
+ * 3–4). Credits are added only by CreditsService, only after the gateway verifies the stored
+ * amount, and only once per payment: the payment row is locked and must still be PENDING, and a
+ * lot per payment is unique (docs/05 §2.6).
+ */
+@Injectable()
+export class BillingService implements OnModuleInit {
+  private readonly logger = new Logger('Billing');
+
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(CreditsService) private readonly credits: CreditsService,
+    @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
+
+  onModuleInit(): void {
+    this.credits.provideDiscount((tx, accountId, at) => this.discountOf(tx, accountId, at));
+  }
+
+  /** Largest discount of the wallet's ACTIVE subscriptions at `at` (Q27, Q123). */
+  async discountOf(tx: TenantTx, accountId: string, at: Date): Promise<number> {
+    const plan = await this.activePlan(accountId, at, tx);
+    return plan?.discountPct ?? 0;
+  }
+
+  /** Marks subscriptions past their end as EXPIRED (hourly scheduler). Returns the count. */
+  async expireSubscriptions(now: Date = new Date()): Promise<number> {
+    const { count } = await this.prisma.client.subscription.updateMany({
+      where: { status: 'ACTIVE', endsAt: { lte: now } },
+      data: { status: 'EXPIRED' },
+    });
+    return count;
+  }
+
+  async activePlan(
+    accountId: string,
+    at: Date = new Date(),
+    tx?: TenantTx,
+  ): Promise<{ code: string; nameFa: string; discountPct: number; endsAt: string } | null> {
+    const db = tx ?? this.prisma.client;
+    const subs = await db.subscription.findMany({
+      where: { accountId, status: 'ACTIVE', startsAt: { lte: at }, endsAt: { gt: at } },
+      select: { planCode: true, endsAt: true },
+    });
+    if (subs.length === 0) return null;
+    const plans = await db.plan.findMany({
+      where: { code: { in: subs.map((s) => s.planCode) } },
+      select: { code: true, nameFa: true, discountPct: true },
+    });
+    let best: { code: string; nameFa: string; discountPct: number; endsAt: string } | null = null;
+    for (const s of subs) {
+      const plan = plans.find((p) => p.code === s.planCode);
+      if (plan && (!best || plan.discountPct > best.discountPct)) {
+        best = { ...plan, endsAt: s.endsAt.toISOString() };
+      }
+    }
+    return best;
+  }
+
+  async packages() {
+    return this.settings.get('credits.packages', packagesSchema, []);
+  }
+
+  async plans(): Promise<PlanView[]> {
+    const rows = await this.prisma.client.plan.findMany({
+      where: { active: true },
+      orderBy: { priceRialMonthly: 'asc' },
+    });
+    return rows.map((p) => ({
+      code: p.code,
+      nameFa: p.nameFa,
+      priceRialMonthly: p.priceRialMonthly.toString(),
+      monthlyCredits: p.monthlyCredits,
+      discountPct: p.discountPct,
+      placeholder: (p.features as { placeholder?: unknown } | null)?.placeholder === true,
+    }));
+  }
+
+  /** Creates a PENDING payment and opens it at the gateway. */
+  async start(
+    owner: WalletOwnerRef,
+    req: PaymentRequest,
+  ): Promise<{ paymentId: string; redirectUrl: string }> {
+    let amountRial: bigint;
+    let credits: number;
+    let packageId: string | null = null;
+    let planCode: string | null = null;
+    if ('packageId' in req) {
+      const pkg = (await this.packages()).find((p) => p.id === req.packageId);
+      if (!pkg) throw new DomainError('PACKAGE_NOT_FOUND');
+      amountRial = BigInt(pkg.priceRial);
+      credits = pkg.credits;
+      packageId = pkg.id;
+    } else {
+      if (!('shopId' in owner)) throw new DomainError('PLAN_NOT_FOUND');
+      const plan = await this.prisma.client.plan.findUnique({ where: { code: req.planCode } });
+      if (!plan?.active || plan.priceRialMonthly <= 0n) throw new DomainError('PLAN_NOT_FOUND');
+      amountRial = plan.priceRialMonthly;
+      credits = plan.monthlyCredits;
+      planCode = plan.code;
+    }
+    const accountId = await this.credits.accountFor(owner);
+    const payment = await this.prisma.client.payment.create({
+      data: {
+        accountId,
+        amountRial,
+        credits,
+        packageId,
+        planCode,
+        gateway: this.gateway.name,
+        returnTo: 'shopId' in owner ? 'SHOP' : 'USER',
+      },
+      select: { id: true },
+    });
+    try {
+      const opened = await this.gateway.create({
+        paymentId: payment.id,
+        amountRial,
+        callbackUrl: `${this.env.PUBLIC_SITE_URL}/v1/payments/callback/${this.gateway.name}`,
+      });
+      await this.prisma.client.payment.update({
+        where: { id: payment.id },
+        data: { authority: opened.authority },
+      });
+      return { paymentId: payment.id, redirectUrl: opened.redirectUrl };
+    } catch (err) {
+      await this.prisma.client.payment.update({
+        where: { id: payment.id },
+        data: { status: 'FAILED', failureReason: 'GATEWAY_CREATE_FAILED' },
+      });
+      throw err;
+    }
+  }
+
+  /**
+   * The gateway's return (browser redirect). Never trusts `Status`: only `verify` with the
+   * stored amount pays. Returns the web page to send the browser to.
+   */
+  async callback(gateway: string, authority: string | undefined, status: string | undefined) {
+    const payment =
+      gateway === this.gateway.name && authority
+        ? await this.prisma.client.payment.findUnique({
+            where: { authority },
+            select: { id: true },
+          })
+        : null;
+    if (!payment) {
+      this.logger.warn({ gateway }, 'payment callback for an unknown authority');
+      return this.returnUrl('SHOP', 'unknown', 'failed');
+    }
+    const result = await this.prisma.client.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<LockedPayment[]>`
+        SELECT id, "accountId", status, "amountRial", credits, "planCode", "returnTo", authority
+        FROM payments WHERE id = ${payment.id} FOR UPDATE`;
+      const p = rows[0];
+      if (!p) return null;
+      if (p.status !== 'PENDING') return p;
+      const fail = async (reason: string) => {
+        await tx.payment.update({
+          where: { id: p.id },
+          data: { status: 'FAILED', failureReason: reason },
+        });
+        return { ...p, status: 'FAILED' as const };
+      };
+      if (status !== 'OK') return fail('CANCELED_BY_USER');
+      const verified = await this.gateway.verify({
+        authority: p.authority ?? '',
+        amountRial: p.amountRial,
+      });
+      if (!verified.ok) return fail(verified.reason);
+      await this.credits.creditPayment(tx, {
+        accountId: p.accountId,
+        paymentId: p.id,
+        credits: p.credits,
+        source: p.planCode ? 'PLAN_MONTHLY' : 'PURCHASE',
+      });
+      if (p.planCode) {
+        // Upgrade: the previous subscription ends now, without pro-rating (Q123).
+        const now = new Date();
+        await tx.subscription.updateMany({
+          where: { accountId: p.accountId, status: 'ACTIVE' },
+          data: { status: 'CANCELED', endsAt: now },
+        });
+        await tx.subscription.create({
+          data: {
+            accountId: p.accountId,
+            planCode: p.planCode,
+            startsAt: now,
+            endsAt: new Date(now.getTime() + PLAN_DAYS * 86_400_000),
+            status: 'ACTIVE',
+          },
+        });
+      }
+      await tx.payment.update({
+        where: { id: p.id },
+        data: { status: 'PAID', refId: verified.refId, paidAt: new Date() },
+      });
+      return { ...p, status: 'PAID' as const };
+    });
+    if (!result) return this.returnUrl('SHOP', 'unknown', 'failed');
+    return this.returnUrl(result.returnTo, result.id, result.status === 'PAID' ? 'paid' : 'failed');
+  }
+
+  private returnUrl(returnTo: 'SHOP' | 'USER', paymentId: string, status: 'paid' | 'failed') {
+    const page = returnTo === 'SHOP' ? '/dashboard/credits' : '/account/credits';
+    const url = new URL(page, this.env.PUBLIC_SITE_URL);
+    url.searchParams.set('payment', paymentId);
+    url.searchParams.set('status', status);
+    return url.toString();
+  }
+}

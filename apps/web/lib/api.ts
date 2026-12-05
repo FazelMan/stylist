@@ -14,9 +14,36 @@ let accessToken: string | null = null;
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+  if (typeof window !== 'undefined') setSignedInHint(token !== null);
 }
 
 export const api = createApiClient({ baseUrl: '', getAccessToken: () => accessToken });
+
+/** For requests the API client cannot make (the SSE streams are read with fetch, Q91). */
+export function currentAccessToken(): string | null {
+  return accessToken;
+}
+
+// A hint (not a secret) that this browser has signed in, so public pages such as the storefront
+// try the refresh cookie only for visitors who have one, instead of a 401 for every visitor.
+const SIGNED_IN_HINT = 'stylist.signedIn';
+
+export function hasSignedInHint(): boolean {
+  try {
+    return window.localStorage.getItem(SIGNED_IN_HINT) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setSignedInHint(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(SIGNED_IN_HINT, '1');
+    else window.localStorage.removeItem(SIGNED_IN_HINT);
+  } catch {
+    // Storage blocked: public pages just do not show the wallet.
+  }
+}
 
 /** Persian message for any thrown error (API errors carry their own Persian message). */
 export function messageOf(err: unknown): string {
@@ -36,6 +63,10 @@ export function refreshSession(): Promise<string> {
     .then(({ accessToken: token }) => {
       setAccessToken(token);
       return token;
+    })
+    .catch((err: unknown) => {
+      if (err instanceof ApiError && err.status === 401) setSignedInHint(false);
+      throw err;
     })
     .finally(() => {
       refreshing = null;

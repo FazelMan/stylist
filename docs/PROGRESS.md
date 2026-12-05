@@ -21,7 +21,7 @@
 | M1.3 کاتالوگ | DONE | گزارش: «M1.3 — گزارش»؛ تصمیم‌ها Q60 تا Q71؛ SCP-0003 (منتظر اعمال مالک) |
 | M1.4 ویترین | DONE | گزارش: «M1.4 — گزارش»؛ تصمیم‌ها Q72 تا Q82 |
 | M1.5 صف، ai-worker، Model Router | DONE | قبل از دروازه فاز ۰ با معافیت ADR 0014 (فقط Fake و مقادیر `PROVISIONAL`). گزارش: «M1.5 — گزارش»؛ تصمیم‌ها Q83 تا Q106 |
-| M1.6 اعتبار و صورتحساب | TODO | سند 07 |
+| M1.6 اعتبار و صورتحساب | DONE | سند 07؛ گزارش: «M1.6 — گزارش»؛ تصمیم‌ها Q113 تا Q137. API ادمین فقط بخشی از سند 07 بخش ۵.۲ (بقیه در M1.11، Q136) |
 | M1.7 الف عکاسی مجازی | TODO | **اولویت اول AI**، سند 08 |
 | M1.10 متاباکس عکاسی مجازی ووکامرس | TODO | بلافاصله بعد از M1.7 الف |
 | M1.7 ب ابزارهای ساده استودیو | TODO | |
@@ -1045,6 +1045,157 @@ uv run benchmark make-sample --out samples/synthetic --count 20
 - [ ] تصمیم‌های Q107 تا Q112 را بررسی کردم، به‌خصوص «قبول = فقط PASS» (Q108) و Adapter پژوهشی فقط به سرور محلی (Q112).
 - [ ] قبل از P0.3: مجموعه طلایی (P0.2) با رضایت‌نامه‌ها در `tools/benchmark/golden/` (خارج از Git)، و کلیدهای OpenRouter و APInex.
 
+## M1.6 — برنامه
+
+مرجع: `docs/phases/phase-1-mvp.md` بخش M1.6 و «سناریوهای خطای سراسری»، `docs/07-credits-admin.md` (کامل)، `docs/05-testing-quality.md` بخش ۲ (تست‌های ۱، ۲، ۶ و ۶.۱)، `docs/02-data-model.md` (Plan، Subscription، Payment)، CLAUDE.md قاعده ۴ و ۵، ADR 0014. پیش‌نیاز: M1.5 و P0.1 (هر دو DONE). ADR 0014 ترتیب M1.5، P0.1، M1.6 را تعیین کرده است. M1.6 به خروجی AI وابسته نیست (Q28)، پس منتظر دروازه فاز ۰ نمی‌ماند.
+
+**تصمیم‌هایی که قبل از شروع لازم است (مالک):**
+- **Q4، کسر در `NEEDS_REVIEW` استودیو:** فایل فاز (تسک ۲) می‌گوید `NEEDS_REVIEW` استودیو Capture می‌شود. CLAUDE.md قاعده ۵ و سند 05 می‌گویند «کسر فقط بعد از تحویل موفق». پیش‌فرض قبلی Q4 این بود که در `NEEDS_REVIEW` کسر نشود و رزرو بماند تا فروشنده تأیید کند. ولی رابط تأیید فروشنده در M1.7 ساخته می‌شود. **پیشنهاد:** طبق فایل فاز، `NEEDS_REVIEW` Capture شود، چون خروجی به فروشنده تحویل شده و فقط برچسب «نیاز به بازبینی» دارد. بازگشت اعتبار برای خروجی ردشده با `REFUND` در M1.7 می‌آید (Q8). اگر پیش‌فرض قبلی را بخواهید، رزرو تا تأیید یا رد فروشنده باز می‌ماند و یک Job شبانه بعد از N روز [پیکربندی، ۷] Capture می‌کند.
+- **Q113، API ادمین در M1.6:** پذیرش M1.6 «همه تست‌های بخش ۷ سند 07» است. تست ۱ (403 برای `USER` و `SUPPORT` و `STEP_UP_REQUIRED` بدون TOTP تازه) به API ادمین نیاز دارد، که در فایل فاز جزو M1.11 است. **پیشنهاد:** M1.6 فقط API ادمین اعتبار را بسازد، بدون UI. UI کنسول در M1.11 می‌آید. جزئیات در بخش ۵ همین برنامه.
+
+**۱. Migration (`credits_billing`)**
+- Trigger روی `credit_ledger` که `UPDATE`، `DELETE` و `TRUNCATE` را رد می‌کند (Q46، Q126).
+- ایندکس یکتای جزئی `credit_ledger(jobId, kind) WHERE kind IN ('RESERVE','CAPTURE','RELEASE')`: هر کار حداکثر یک رزرو، یک کسر و یک آزادسازی دارد. پس فراخوانی دوباره Handlerها بی‌اثر است.
+- `pg_notify('credits_changed', accountId)` بعد از هر درج در `credit_ledger`، برای SSE.
+- `payments`: ستون `packageId`، `ownerRedirect` (`SHOP` یا `USER`، مقصد بازگشت) و `failureReason`. `payments.accountId` و `subscriptions.accountId` کلید خارجی به `credit_accounts` می‌گیرند.
+- `auth_sessions.stepUpAt` (Q113).
+- Seed: `AutoGrantRule{SHOP_CREATED, SHOP, 30}` (Q7، T4)، `credits.packages` (Q26، Q128)، `credits.tryonShopDailyQuota` (۳).
+
+**۲. `CreditsService`** (همه در تراکنش، با `SELECT ... FOR UPDATE` روی ردیف `credit_accounts`، و هر تغییر با یک ردیف Ledger که `balanceAfter` و `reservedAfter` دارد):
+- `getOrCreateAccount(owner)`.
+- `reserve(tx, accountId, amount, jobId)`: اگر `available < amount` خطای `CREDITS_INSUFFICIENT` (Q114)؛ کیف فریزشده `CREDITS_FROZEN`.
+- `capture(tx, jobId)`: لات‌ها به ترتیب سند 07 بخش ۳ مصرف می‌شوند (اول زودانقضاتر، لات بدون انقضا آخر) و تخصیص در `lotAllocations` ثبت می‌شود.
+- `release(tx, jobId)`. `capture` و `release` هر دو Idempotent‌اند و اگر رزروی نباشد کاری نمی‌کنند.
+- `adminGrant`، `adminDeduct` و `reverseGrant`:
+  - کسر هرگز `available` را منفی نمی‌کند.
+  - برگشت: `min(remaining لات، مقدار، available)` (Q116).
+- `expireLots(now)` (Q115)، `purchase(paymentId)` و `applyAutoGrant(trigger, owner)`.
+- `freeze` و `unfreeze`.
+- `runBatch(batchId)`: دسته‌های ۵۰۰تایی با کلید Idempotency `batchId:accountId`. قابل ادامه است و اعطای تکراری نمی‌سازد.
+- `reconcile()`: جمع Ledger هر کیف را با `balance`، `reserved` و جمع `remaining` لات‌ها مقایسه می‌کند.
+- `summary(owner)`: موجودی قابل خرج، رزرو، نزدیک‌ترین انقضا، لات‌ها و مصرف به تفکیک نوع کار و روز. نوع کار با Hook از `JobsService` می‌آید تا چرخه ماژول ساخته نشود (Q120).
+- جداول credits RLS ندارند (Q19، Q52، Q127). دسترسی فقط از این Service است، با Guard مالکیت: عضویت فروشگاه برای کیف `SHOP` و همان کاربر برای کیف `USER`.
+
+**۳. چرخه Job:**
+- `JobsService.createAiJob` کیف پرداخت‌کننده را تعیین می‌کند، هزینه را با تخفیف پلن فعال حساب می‌کند (Q27: `ceil(base × (100-discount)/100)`) و در همان تراکنش `reserve` می‌کند.
+- `onJobFinished`:
+  - `SUCCEEDED` ← Capture.
+  - `NEEDS_REVIEW` ← طبق تصمیم Q4.
+  - `FAILED` (شامل `WORKER_LOST`) و `CANCELED` ← Release.
+- سیاست پرداخت پرو (`SHOP`، `USER`، `SHOP_THEN_USER`، سند 07 بخش ۳): `credits.tryonPayer` با Override هر فروشگاه `credits.tryonPayer.byShop`.
+  - `USER` بدون ورود ← `TRYON_LOGIN_REQUIRED`.
+  - `SHOP_THEN_USER`: سهمیه روزانه هر کاربر از کیف فروشگاه، بعد از کیف کاربر.
+  - Endpoint پرو در M1.9 ساخته می‌شود. اینجا منطق و تست بحرانی آن ساخته می‌شود.
+
+**۴. پلن، بسته و پرداخت:**
+- `PaymentGateway` (`create`، `verify`) و `FakeGateway`. Fake وضعیت تراکنش را در Redis نگه می‌دارد. Callback ساختگی با `Status=OK` بدون پرداخت واقعی در Fake ← `FAILED`. در `NODE_ENV=production` غیرفعال است. درگاه واقعی بعد از انتخاب مالک اضافه می‌شود (Q117).
+- `POST /v1/shops/:shopId/payments {packageId | planCode}` (فقط `OWNER`، Q122) و `POST /v1/me/payments {packageId}`، هر دو با `Idempotency-Key` ← `{redirectUrl}`.
+- `GET /v1/payments/callback/:gateway`:
+  - Verify با مبلغ ذخیره‌شده.
+  - Callback تکراری یا جعلی هیچ اعتباری اضافه نمی‌کند (قفل ردیف Payment و `credit_lots.paymentId` یکتا).
+  - Redirect به `/dashboard/credits?payment=…` یا `/account/credits?payment=…`.
+- پلن (Q123): پرداخت یک اشتراک ۳۰روزه `ACTIVE` می‌سازد و لات `PLAN_MONTHLY` بدون انقضا می‌دهد (تسک ۳). تمدید خودکار ندارد. ارتقا اشتراک قبلی را `CANCELED` می‌کند، بدون محاسبه سهم باقی‌مانده.
+- `GET /v1/plans` (عمومی): پلن‌ها و بسته‌ها.
+
+**۵. API ادمین اعتبار (فقط API، Q113)**، زیر `/v1/admin/credits`:
+- `POST /grants` (اعطا یا کسر، با `Idempotency-Key`)، `POST /grants/:id/reverse`، `POST /accounts/:id/freeze` و `/unfreeze`، `POST /batches`، `/batches/:id/preview` و `/batches/:id/execute`.
+- `GET /accounts/:id` و `/accounts/:id/ledger`.
+- Guard:
+  - `PlatformRoleGuard`: خواندن برای `SUPPORT` و `SUPER_ADMIN`، تغییر فقط برای `SUPER_ADMIN`.
+  - `StepUpGuard`: آخرین تأیید TOTP کمتر از ۱۰ دقیقه پیش، وگرنه 403 `STEP_UP_REQUIRED`.
+- `POST /v1/admin/auth/step-up {code}`: TOTP طبق RFC 6238 با `node:crypto`، بدون وابستگی جدید. Secret با `TOTP_ENC_KEY` (env) رمز می‌شود.
+- CLI: `pnpm --filter api cli admin:set-role --phone … --role SUPER_ADMIN|SUPPORT|USER` و `admin:totp-enroll --phone …` (Secret و URI یک بار چاپ می‌شود).
+- هر اقدام در `AuditLog` ثبت می‌شود. Rate limit ۶۰ تغییر در دقیقه [پیکربندی].
+- نشست جدای ادمین، انقضای ۳۰ دقیقه، فهرست IP و UI در M1.11.
+
+**۶. موجودی همیشه دیده شود و SSE:**
+- `GET /v1/shops/:shopId/credits` و `/credits/ledger`، `GET /v1/me/credits` و `/me/credits/ledger` (Cursor).
+- `GET /v1/credits/stream` (SSE، رویداد `credits.changed` برای کیف خود کاربر و کیف فروشگاه‌هایش). Listener جدای `credits_changed` مثل `JobsDoneListener` است. Client با `fetch` استریم را می‌خواند و اگر قطع شد هر ۳۰ ثانیه Polling می‌کند.
+- وب:
+  - هدر پنل در همه صفحات: موجودی قابل خرج، رزرو و نزدیک‌ترین انقضا، با کلیک به صفحه اعتبار. هشدار موجودی کم زیر `lowBalanceAt` (۲۰).
+  - `/dashboard/credits`: موجودی، لات‌ها با انقضا، تاریخچه Ledger با توضیح فارسی، مصرف به تفکیک نوع کار، خرید بسته و ارتقای پلن.
+  - `/account/credits` برای کیف کاربر.
+  - موجودی کاربر در هدر ویترین بعد از ورود.
+  - صفحه درگاه ساختگی `/pay/fake/[authority]` (فقط توسعه).
+  - همه رشته‌ها در `fa.json`، اعداد فارسی، مبلغ به تومان فقط در UI (قاعده ۴).
+- استودیو، مرحله پرو و افزونه ووکامرس هنوز ساخته نشده‌اند. هر کدام در M1.7، M1.9 و M1.10 همین API را نشان می‌دهند.
+
+**۷. Jobهای زمان‌بندی‌شده** (در پروسه API، هر کدام با `pg_try_advisory_lock` تا فقط یک نمونه اجرا کند، Q119):
+- ساعتی: `expireLots`، و ثبت اعلان انقضای ۷ روز آینده (Q118).
+- شبانه: `reconcile`؛ اختلاف ← لاگ `ERROR` و `AuditLog`. هشدار درون‌برنامه ادمین در M1.11.
+
+**۸. تست‌ها (اول نوشته می‌شوند):**
+- **بحرانی (`packages/test-critical`):**
+  - سند 05 بخش ۲:
+    - ۱: رزرو، کسر فقط در موفقیت، آزادسازی در شکست و لغو، جمع Ledger برابر موجودی، و دو کار همزمان با موجودی کافی برای یکی که فقط یکی ساخته می‌شود.
+    - ۲: Idempotency.
+    - ۶: Callback جعلی یا تکراری.
+  - سند 07 بخش ۷:
+    - ۱: 403، و `STEP_UP_REQUIRED` بدون Step-up تازه.
+    - ۲: اعطای Idempotent.
+    - ۳: کسر بیشتر از `available`.
+    - ۴: برگشت نیمه‌مصرف‌شده.
+    - ۵: ترتیب لات‌ها و انقضا با رزرو فعال.
+    - ۶: Trigger تغییرناپذیری.
+    - ۷: اجرای گروهی قطع‌شده.
+    - ۸: Property-based با `fast-check` (Q125)، روی دنباله تصادفی عملیات همزمان برای کیف فروشگاه و کاربر.
+    - ۹: سیاست پرداخت پرو.
+    - ۱۰: کیف فریزشده.
+  - Tenant: endpointهای جدید در `tenant-endpoints.test.ts`، و دسترسی متقاطع به کیف فروشگاه یا کاربر دیگر.
+- **Unit:** `CreditsService` (حالت‌های مرزی، تخصیص لات، تخفیف)، `FakeGateway`، TOTP (بردارهای آزمون RFC 6238).
+- **Integration:** چرخه کامل Job با Worker واقعی (موفق ← Capture، `FAILED` و `WORKER_LOST` ← Release)، SSE `credits.changed`، Jobهای انقضا و تطبیق.
+- **E2E (Playwright، موبایل ۳۷۵ و دسکتاپ، RTL و ارقام فارسی):**
+  - ثبت فروشگاه ← اعتبار خوش‌آمد ۳۰ در هدر.
+  - خرید بسته با درگاه Fake ← موجودی بیشتر در هدر و Ledger.
+  - پرداخت ناموفق ← بدون تغییر.
+  - ارتقای پلن.
+  - صفحه `/account/credits`.
+
+**وابستگی جدید:** فقط `fast-check` (Pin دقیق، dev در `test-critical` و API) برای تست Property-based که سند 07 بخش ۱ و ۷ خواسته است.
+
+## M1.6 — گزارش
+
+وضعیت: **DONE** (2026-12-05). تصمیم‌های Q4 و Q113 تأیید مالک را دارند. spec-reviewer دو بار اجرا شد؛ ایرادهای دور اول رفع شد و موارد باقی‌مانده با تصمیم به M1.11 رفت (Q136).
+
+### معیارهای پذیرش
+
+- [x] همه تست‌های بحرانی اعتبار و پرداخت سند 05: `packages/test-critical/tests/credits.test.ts` (رزرو، کسر فقط در موفقیت، آزادسازی، دو کار همزمان)، `job-idempotency.test.ts`، `payments.test.ts` (Callback جعلی و تکراری). ۱۰۶ تست بحرانی سبز.
+- [x] جمع Ledger برابر موجودی برای کیف فروشگاه و کاربر: `credits-property.test.ts` با `fast-check` روی دنباله تصادفی عملیات همزمان.
+- [x] همه تست‌های بخش ۷ سند 07: `credits-admin-api.test.ts` (۱)، `credits.test.ts` (۲ تا ۷، ۹، ۱۰)، `credits-property.test.ts` (۸).
+- [x] پرداخت Fake از ابتدا تا انتها در E2E: `apps/web/e2e/credits.spec.ts` (خرید بسته، پرداخت لغوشده، ارتقای پلن، `/account/credits`، کیف خریدار در ویترین)، موبایل ۳۷۵ و دسکتاپ.
+
+نتیجه آخرین اجرا: typecheck و lint تمیز؛ Unit API ۱۳۱؛ Integration API ۹۱؛ بحرانی ۱۰۶؛ E2E کامل ۳۵ سبز و ۱ Skip قبلی (Lighthouse).
+
+### چه ساخته شد
+
+- **DB** (Migration `20261205160000_credits_billing`): ستون‌های `Payment.packageId`، `returnTo`، `failureReason` و کلید خارجی به کیف؛ Trigger تغییرناپذیری `credit_ledger` (UPDATE، DELETE، TRUNCATE)؛ ایندکس یکتای `(jobId, kind)` برای RESERVE، CAPTURE و RELEASE؛ Trigger `pg_notify('credits_changed')`. Seed: قانون اعتبار خوش‌آمد ۳۰، بسته‌ها، سهمیه روزانه پرو.
+- **`CreditsService`**: کیف، رزرو، Capture، Release با تخصیص لات (زودانقضاتر اول)، خرید، اعطای خودکار، اعطا و کسر ادمین، برگشت، فریز، اعطای گروهی قابل ادامه، انقضا، تطبیق، خلاصه و Ledger برای پنل، جاروی رزروهای جامانده.
+- **چرخه Job**: رزرو در تراکنش ساخت، تخفیف پلن، سیاست پرداخت پرو، Capture و Release از `JobsService`.
+- **پرداخت**: `PaymentGateway`، `FakeGateway` (حالت در Redis)، `NoGateway`؛ خرید بسته (فروشگاه و کاربر) و پلن (فقط OWNER)؛ Callback با قفل ردیف و Verify مبلغ ذخیره‌شده.
+- **API ادمین** (`/v1/admin/credits`): خواندن کیف و Ledger، اعطا و کسر، برگشت، فریز، اعطای گروهی (ساخت، پیش‌نمایش با ردیف‌های نامعتبر، اجرا). Guard نقش از دیتابیس، Step-up با TOTP (RFC 6238، رمز AES-256-GCM)، Rate limit، AuditLog با قبل و بعد، IP و User-Agent. CLI: `admin:set-role` و `admin:totp-enroll`.
+- **زمان‌بندی** (در پروسه API، با Advisory lock): ساعتی انقضای لات، اعلان ۷ روز قبل، انقضای اشتراک، جاروی رزرو جامانده؛ شبانه تطبیق.
+- **SSE** `GET /v1/credits/stream`.
+- **وب**: نشان موجودی در هدر همه صفحات پنل (قابل خرج، رزرو، نزدیک‌ترین انقضا، هشدار موجودی کم)، `/dashboard/credits`، `/account/credits`، `/pay/fake/[authority]`، موجودی خریدار در هدر ویترین، پارامتر `?next=` صفحه ورود. همه متن‌ها در `fa.json`، اعداد فارسی، مبلغ به تومان.
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر)
+
+Q129 تا Q137 در «Open questions»، بخش الف.
+
+### برای Milestone بعدی
+
+- M1.7 الف: هر کار استودیو با `JobsService.createAiJob` ساخته شود تا رزرو و Capture خودکار باشد. موجودی در صفحه استودیو از `useWallet` (`apps/web/lib/credits.ts`) خوانده شود.
+- M1.9: مرحله پرو موجودی کیف کاربر را با همان Hook نشان دهد. خطای `TRYON_LOGIN_REQUIRED` به صفحه ورود با `?next=` ببرد.
+- M1.11: موارد Q136.
+
+### چک‌لیست بازبینی انسانی (برای مالک)
+
+- [ ] تست‌های بحرانی `credits*.test.ts` و `payments.test.ts` را خودم اجرا و خواندم.
+- [ ] `apps/api/src/modules/credits/credits.service.ts` و `billing/billing.service.ts` (Callback) را خط‌به‌خط خواندم.
+- [ ] جریان خرید بسته با درگاه Fake را روی گوشی واقعی امتحان کردم (`pnpm dev`، بعد ساخت فروشگاه و صفحه اعتبار).
+- [ ] هیچ وابستگی خارجی جدید در ویترین اضافه نشده (E2E درخواست خارجی را رد می‌کند).
+- [ ] تصمیم‌های Q129 تا Q137 را بررسی کردم، به‌خصوص Q133 (پرو در بازبینی کسر نمی‌شود) و Q134 (سؤال باز).
+- [ ] یک SUPER_ADMIN با CLI ساختم و TOTP را در یک Authenticator ثبت کردم.
+
 ## Decisions
 
 تصمیم‌های مالک محصول روی Open questions. شماره‌ها همان شماره‌های Open questions است. ثبت: 2026-12-04.
@@ -1272,6 +1423,31 @@ uv run benchmark make-sample --out samples/synthetic --count 20
 | Q110 | Adapterهای پژوهشی بدون وزن در ریپو | `docs/03-ai-pipeline.md` بخش ۵، فایل فاز P0.1 | اجرای CatVTON به torch و وزن غیرتجاری نیاز دارد. | Adapter فقط کلاینت HTTP برای سرور محلی پژوهشگر (`BENCH_RESEARCH_CATVTON_URL`)؛ هیچ وزن یا وابستگی ML در ریپو. | P0.1 |
 | Q111 | کلید قطع در `run_route` | ADR 0011، قاعده ۱ CLAUDE.md | `run_route` (برای بنچمارک) کلید `allows_personal_images` را بررسی نمی‌کرد. | `run_route` هم آن را رعایت می‌کند؛ مسیر مسدود ← `PERSONAL_IMAGES_BLOCKED` بدون فراخوانی. | P0.1 |
 | Q112 | مقصد عکس افراد در Adapter پژوهشی | `docs/03-ai-pipeline.md` بخش ۵، Q110 | Adapter پژوهشی از Router نمی‌گذرد و کلید `allows_personal_images` برای آن معنا ندارد، ولی عکس افراد واقعی مجموعه طلایی را می‌فرستد. | فقط آدرس Loopback (`localhost`، `127.0.0.1`، `::1`) پذیرفته می‌شود. آدرس دیگر ← `PROVIDER_ERROR` بدون ارسال. عکس از دستگاه پژوهشگر بیرون نمی‌رود. | P0.1 |
+| Q113 | API ادمین اعتبار در M1.6 | `docs/phases/phase-1-mvp.md` (پذیرش M1.6 ↔ M1.11)، `docs/07-credits-admin.md` بخش ۵ و ۷ | تست ۱ بخش ۷ به API ادمین و Step-up نیاز دارد که در M1.11 آمده. | M1.6 فقط API (بدون UI) با Guard نقش، Step-up TOTP (RFC 6238 با `node:crypto`)، CLI نقش و ثبت TOTP. UI، نشست جدای ادمین، انقضای ۳۰ دقیقه و فهرست IP در M1.11. **منتظر تأیید مالک.** | M1.6، M1.11 |
+| Q114 | نام کد خطای موجودی ناکافی | `CLAUDE.md` (`CREDITS_INSUFFICIENT`) ↔ `docs/07-credits-admin.md` بخش ۳ (`INSUFFICIENT_CREDITS`) | دو نام برای یک خطا. | `CREDITS_INSUFFICIENT` (CLAUDE.md و فایل فاز). | M1.6 |
+| Q115 | انقضای لات با رزرو فعال | `docs/07-credits-admin.md` بخش ۳ | فرمول «مقدار رزروشده از لات منقضی محفوظ است» تعریف نشده؛ رزرو به لات خاصی وصل نیست. | مقدار منقضی‌شده = `min(جمع remaining لات‌های منقضی، balance - reserved)`. بخش محفوظ روی لات منقضی می‌ماند، هنگام Capture اول مصرف می‌شود (زودانقضاتر) و باقی‌مانده آن در اجرای بعدی منقضی می‌شود. | M1.6 |
+| Q116 | سقف برگشت اعطا | `docs/07-credits-admin.md` بخش ۵.۱ مورد ۶ | `min(remaining، مقدار)` ممکن است موجودی را زیر رزرو کارهای در حال اجرا ببرد. | `min(remaining لات، مقدار، available)`؛ مقدار برگشت‌نشده در پاسخ و پنجره تأیید نشان داده می‌شود. | M1.6 |
+| Q117 | درگاه پرداخت واقعی | `docs/phases/phase-1-mvp.md` (M1.6 تسک ۴) | درگاه داخلی مشخص نشده [تصمیم مالک محصول]. | فقط `PaymentGateway` و `FakeGateway` در M1.6 (Fake در production غیرفعال). درگاه واقعی (مثلاً زرین‌پال) بعد از انتخاب مالک، با تست HTTP ساختگی. | M1.6، M1.12 |
+| Q118 | اعلان انقضا و هشدار تطبیق | `docs/07-credits-admin.md` بخش ۳، `docs/phases/phase-1-mvp.md` تسک ۶.۲ | سیستم اعلان درون‌برنامه یا پیامک وجود ندارد. | ردیف `AuditLog` (`CREDITS_EXPIRING`، `CREDITS_RECONCILE_MISMATCH`) و لاگ `WARN` یا `ERROR`. هدر پنل نزدیک‌ترین انقضا را در ۷ روز آخر با رنگ هشدار نشان می‌دهد. اعلان درون‌برنامه، پیامک و هشدار ادمین در M1.11. | M1.6، M1.11 |
+| Q119 | محل اجرای Jobهای زمان‌بندی‌شده | `docs/phases/phase-1-mvp.md` تسک ۶.۲ | — | در پروسه API با `setInterval` و `pg_try_advisory_lock` (یک اجرا در چند نمونه)، فاصله‌ها از env. بدون وابستگی جدید. | M1.6 |
+| Q120 | مصرف به تفکیک نوع کار | `docs/07-credits-admin.md` بخش ۴ | Ledger نوع کار ندارد و credits نباید جدول jobs را بخواند (قاعده ۲). | Hook `CreditsService.provideJobTypes` که `JobsService` ثبت می‌کند (مثل الگوی M1.5). | M1.6 |
+| Q121 | SSE اعتبار در چند نمونه API | `docs/07-credits-admin.md` بخش ۴ | — | Trigger `pg_notify('credits_changed', accountId)` روی درج Ledger و Listener با اتصال جدا (مثل `jobs_done`). Polling هر ۳۰ ثانیه در کلاینت. | M1.6 |
+| Q122 | چه کسی برای فروشگاه خرید می‌کند | `docs/phases/phase-1-mvp.md` (API پرداخت) | نقش مشخص نشده. | دیدن موجودی: همه اعضا. خرید و ارتقای پلن: فقط `OWNER`. | M1.6 |
+| Q123 | معنای پلن ماهانه در MVP | `docs/phases/phase-1-mvp.md` تسک ۳ | تمدید، ارتقا و سهم باقی‌مانده تعریف نشده. | پرداخت = اشتراک ۳۰روزه + لات `PLAN_MONTHLY` بدون انقضا. بدون تمدید خودکار. ارتقا اشتراک قبلی را `CANCELED` می‌کند، بدون محاسبه سهم. تخفیف فقط هنگام رزرو و با اشتراک `ACTIVE` (Q27). | M1.6 |
+| Q124 | سهمیه روزانه `SHOP_THEN_USER` | `docs/07-credits-admin.md` بخش ۳ | مقدار و روز («روزانه») مشخص نیست. | `credits.tryonShopDailyQuota` = ۳ [پیکربندی]، روز به وقت تهران. | M1.6، M1.9 |
+| Q125 | ابزار تست Property-based | `docs/07-credits-admin.md` بخش ۱ و ۷ | — | `fast-check` با نسخه دقیق، فقط dev. | M1.6 |
+| Q126 | دامنه Trigger تغییرناپذیری | `docs/07-credits-admin.md:80` | فقط UPDATE و DELETE گفته شده. | `TRUNCATE` هم رد شود. | M1.6 |
+| Q127 | RLS جداول credits | Q19، Q52 | کیف `USER` و ردیف‌هایش `shopId` ندارند. | بدون RLS؛ دسترسی فقط از `CreditsService` با Guard مالکیت و تست بحرانی دسترسی متقاطع. | M1.6 |
+| Q128 | بسته‌های اعتبار اولیه | Q26 | مقداری تعریف نشده. | `credits.packages` در Setting: ۵۰ اعتبار ۴٬۹۰۰٬۰۰۰ ریال، ۲۰۰ اعتبار ۱۷٬۹۰۰٬۰۰۰ ریال، ۵۰۰ اعتبار ۳۹٬۹۰۰٬۰۰۰ ریال، همه با برچسب «موقت» و قابل ویرایش توسط SUPER_ADMIN. | M1.6 |
+| Q129 | پرو `SHOP_THEN_USER` بدون ورود | `docs/07-credits-admin.md` بخش ۳ | خریدار بدون ورود کیف ندارد. | سهمیه روزانه به ازای نشست خریدار (`shopperSessionId`) شمرده می‌شود؛ بعد از آن `TRYON_LOGIN_REQUIRED`. شمارش زیر قفل کیف فروشگاه است تا دو درخواست همزمان از سهمیه رد نشوند. | M1.6، M1.9 |
+| Q130 | محل نگهداری Step-up ادمین | `docs/07-credits-admin.md` بخش ۶ | — | کلید Redis `stepup:<userId>` با عمر `ADMIN_STEP_UP_TTL_SECONDS` (۶۰۰) به‌جای ستون `stepUpAt` در نشست؛ هر کد TOTP فقط یک بار. با پایین آمدن نقش پاک می‌شود. نشست جدای ادمین در M1.11. | M1.6، M1.11 |
+| Q131 | نام‌ها و رویداد SSE | Q121، برنامه M1.6 | — | ستون `Payment.returnTo` (به‌جای `ownerRedirect`). `pg_notify` روی UPDATE `credit_accounts` (تغییر balance، reserved یا frozen)، نه درج Ledger؛ هر دو در یک تراکنش‌اند. | M1.6 |
+| Q132 | برگشت کسر ادمین | `docs/07-credits-admin.md` بخش ۵.۱ | فقط برگشت «اعطا» تعریف شده. | کسر برگشت‌پذیر نیست (`GRANT_NOT_REVERSIBLE`)؛ جبران با یک اعطای جدید. | M1.6 |
+| Q133 | پرو در `NEEDS_REVIEW` | Q4، `docs/phases/phase-1-mvp.md` M1.9 | Q4 فقط استودیو را گفته؛ خروجی ردشده هرگز به خریدار نشان داده نمی‌شود. | کار `CONSUMER_TRYON` در `NEEDS_REVIEW` آزادسازی می‌شود، نه کسر. بقیه انواع طبق Q4 کسر می‌شوند. | M1.6، M1.9 |
+| Q134 | `SHOP_THEN_USER` با کیف فروشگاه خالی یا فریز | `docs/07-credits-admin.md:141` | تعریف نشده [تصمیم مالک محصول]. | **سؤال باز.** فعلاً اگر سهمیه فروشگاه باقی است ولی کیفش خالی یا فریز است، خطای `CREDITS_INSUFFICIENT` یا `CREDITS_FROZEN` برمی‌گردد و به کیف خریدار نمی‌رود. گزینه دیگر: افت به کیف خریدار. | M1.9 |
+| Q135 | رزرو کار تمام‌شده‌ای که Listener ندید | `docs/07-credits-admin.md` بخش ۲ | Catch-up Listener فقط ۲۴ ساعت است. | Job ساعتی: رزروهای بازِ کارهای پایان‌یافته که بیش از ۱۵ دقیقه گذشته‌اند Capture یا Release می‌شوند (همان قاعده Q4 و Q133). اشتراک‌های گذشته `EXPIRED` می‌شوند. | M1.6 |
+| Q136 | بقیه API و امنیت کنسول ادمین | `docs/07-credits-admin.md` بخش ۵.۲ و ۶، Q113 | برنامه M1.6 فقط بخشی را داشت. | به M1.11: `GET /overview`، جستجوی کیف، `usage`، `GET` و `reverse` اعطای گروهی، `GET/PUT /pricing` و `/auto-grants` (تغییر هزینه‌ها، سیاست پرو و استثنای هر فروشگاه)، `GET /export`، انتخاب گروهی با فیلتر یا CSV و اجرای گروهی به‌صورت Job، ورود ادمین با OTP و TOTP اجباری برای SUPPORT هم، تأیید تایپی بالای `credits.confirmTypingAbove`، گزارش روزانه به SUPER_ADMIN و اعلان به گیرنده. | M1.11 |
+| Q137 | جزئیات پرداخت و ورود | `docs/phases/phase-1-mvp.md` M1.6 تسک ۴ | — | Callback با `Status` غیر از `OK` پرداخت را بدون Verify درگاه `FAILED` می‌کند (پولی گرفته نشده). خطای درگاه ← `PAYMENT_GATEWAY_UNAVAILABLE`. ویترین موجودی خریدار را فقط وقتی می‌خواند که نشانه «قبلاً وارد شده» در localStorage باشد (بدون درخواست 401 برای بازدیدکننده). صفحه ورود `?next=` را فقط برای مسیر داخلی همین سایت می‌پذیرد. یادداشت قابل نمایش Ledger برای اعطای ادمین `recipientNote` است؛ `reasonText` فقط در AuditLog. | M1.6 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

@@ -39,6 +39,29 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/jobs/:jobId',
   'GET /v1/jobs/:jobId/events',
   'POST /v1/jobs/:jobId/cancel',
+  // M1.6: the caller's own wallet and payments (no shop), the public plan list, the gateway's
+  // return and the fake gateway's page (development only), and the balance stream, which covers
+  // only the caller's wallet and the shops they belong to.
+  'GET /v1/me/credits',
+  'GET /v1/me/credits/ledger',
+  'POST /v1/me/payments',
+  'GET /v1/plans',
+  'GET /v1/payments/callback/:gateway',
+  'GET /v1/payments/fake/:authority',
+  'POST /v1/payments/fake/:authority/complete',
+  'GET /v1/credits/stream',
+  // M1.6 central console (Q113): platform-role routes, not shop routes; access is checked by
+  // credits-admin-api.test.ts (USER and SUPPORT get 403 on every change).
+  'POST /v1/admin/auth/step-up',
+  'GET /v1/admin/credits/accounts/:accountId',
+  'GET /v1/admin/credits/accounts/:accountId/ledger',
+  'POST /v1/admin/credits/grants',
+  'POST /v1/admin/credits/grants/:grantId/reverse',
+  'POST /v1/admin/credits/accounts/:accountId/freeze',
+  'POST /v1/admin/credits/accounts/:accountId/unfreeze',
+  'POST /v1/admin/credits/batches',
+  'POST /v1/admin/credits/batches/:batchId/preview',
+  'POST /v1/admin/credits/batches/:batchId/execute',
 ]);
 
 let api: TestApi;
@@ -188,6 +211,7 @@ beforeAll(async () => {
     productId,
   });
   expect(media.status).toBe(201);
+  await api.fund({ shopId: shopB }, 50);
   victim = {
     shopId: shopB,
     ownerId: owner.userId,

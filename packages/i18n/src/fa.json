@@ -29,7 +29,8 @@
     "codeSentTo": "کد ۶ رقمی به {phone} ارسال شد.",
     "verify": "ورود",
     "changePhone": "تغییر شماره",
-    "logout": "خروج"
+    "logout": "خروج",
+    "myCredits": "اعتبار من"
   },
   "dashboard": {
     "title": "پنل فروشنده",
@@ -43,7 +44,8 @@
     "storefrontAddress": "آدرس ویترین",
     "status": "وضعیت",
     "yourRole": "نقش شما",
-    "products": "محصولات"
+    "products": "محصولات",
+    "credits": "اعتبار"
   },
   "shop": {
     "name": "نام فروشگاه",
@@ -186,7 +188,26 @@
     "INTERNAL_ERROR": "خطای غیرمنتظره رخ داد. دوباره تلاش کنید.",
     "JOB_NOT_FOUND": "کار پیدا نشد.",
     "JOB_NOT_CANCELABLE": "فقط کاری که هنوز شروع نشده لغو می‌شود.",
-    "JOB_INPUT_INVALID": "ورودی کار معتبر نیست."
+    "JOB_INPUT_INVALID": "ورودی کار معتبر نیست.",
+    "CREDITS_INSUFFICIENT": "اعتبار کافی نیست. برای ادامه اعتبار بخرید.",
+    "CREDITS_FROZEN": "کیف اعتبار موقتاً مسدود است. با پشتیبانی تماس بگیرید.",
+    "CREDITS_DEDUCT_EXCEEDS": "مقدار کسر از اعتبار قابل خرج بیشتر است.",
+    "CREDITS_ACCOUNT_NOT_FOUND": "کیف اعتبار پیدا نشد.",
+    "CREDITS_OWNER_NOT_FOUND": "فروشگاه یا کاربری با این شناسه پیدا نشد.",
+    "GRANT_NOT_FOUND": "اعطای اعتبار پیدا نشد.",
+    "GRANT_ALREADY_REVERSED": "این اعطا قبلاً برگشت خورده است.",
+    "GRANT_NOT_REVERSIBLE": "فقط اعطای اعتبار قابل برگشت است، نه کسر.",
+    "BATCH_NOT_FOUND": "اعطای گروهی پیدا نشد.",
+    "BATCH_STATE_INVALID": "این اعطای گروهی در وضعیت مناسب برای این کار نیست.",
+    "TRYON_LOGIN_REQUIRED": "برای پرو مجازی بیشتر وارد حساب کاربری شوید.",
+    "PLATFORM_FORBIDDEN": "دسترسی به این بخش ندارید.",
+    "STEP_UP_REQUIRED": "برای این کار کد ورود دومرحله‌ای را دوباره وارد کنید.",
+    "TOTP_INVALID": "کد ورود دومرحله‌ای درست نیست.",
+    "TOTP_NOT_ENROLLED": "ورود دومرحله‌ای برای این حساب فعال نشده است.",
+    "PACKAGE_NOT_FOUND": "بسته اعتبار پیدا نشد.",
+    "PLAN_NOT_FOUND": "پلن پیدا نشد.",
+    "PAYMENT_NOT_FOUND": "پرداخت پیدا نشد.",
+    "PAYMENT_GATEWAY_UNAVAILABLE": "درگاه پرداخت در دسترس نیست. کمی بعد دوباره تلاش کنید."
   },
   "mediaErrors": {
     "IMAGE_CORRUPT": "فایل تصویر خراب است یا باز نمی‌شود.",
@@ -623,5 +644,78 @@
     "CONTENT_BLOCKED": "تصویر ساخته‌شده محتوای نامناسب داشت و حذف شد؛ اعتباری کم نشد.",
     "WORKER_LOST": "پردازش کار متوقف شد. دوباره تلاش کنید؛ اعتباری کم نشد.",
     "JOB_INPUT_INVALID": "یکی از تصاویر ورودی دیگر در دسترس نیست. تصاویر را دوباره انتخاب کنید؛ اعتباری کم نشد."
+  },
+  "credits": {
+    "title": "اعتبار",
+    "myTitle": "اعتبار من",
+    "unit": "{n} اعتبار",
+    "available": "قابل استفاده",
+    "balance": "موجودی",
+    "reserved": "رزرو برای کارهای در حال انجام",
+    "headerAvailable": "اعتبار: {n}",
+    "headerReserved": "{n} رزرو",
+    "headerExpiry": "{n} اعتبار تا {date} منقضی می‌شود",
+    "lowBalance": "اعتبار شما کم است. برای ادامه کار اعتبار بخرید.",
+    "frozen": "کیف اعتبار موقتاً مسدود است. با پشتیبانی تماس بگیرید.",
+    "lots": "بسته‌های اعتبار",
+    "lotExpires": "انقضا: {date}",
+    "lotNoExpiry": "بدون انقضا",
+    "lotRemaining": "{remaining} از {amount}",
+    "noLots": "هنوز اعتباری ندارید.",
+    "ledger": "تاریخچه",
+    "noLedger": "هنوز تراکنشی ثبت نشده است.",
+    "loadMore": "نمایش بیشتر",
+    "balanceAfter": "موجودی بعد: {n}",
+    "usage": "مصرف ۳۰ روز اخیر",
+    "noUsage": "در ۳۰ روز اخیر اعتباری مصرف نشده است.",
+    "buy": "خرید بسته اعتبار",
+    "buyPackage": "خرید",
+    "packageCredits": "{n} اعتبار",
+    "plans": "پلن‌ها",
+    "currentPlan": "پلن فعلی: {name} تا {date}",
+    "noPlan": "پلن فعالی ندارید.",
+    "planDetail": "{credits} اعتبار در ماه، {discount}٪ تخفیف روی هر کار",
+    "planPrice": "{price} در ماه",
+    "upgrade": "خرید پلن",
+    "placeholderPrice": "قیمت آزمایشی",
+    "ownerOnly": "فقط مالک فروشگاه می‌تواند اعتبار یا پلن بخرد.",
+    "paymentPaid": "پرداخت موفق بود و اعتبار به کیف شما اضافه شد.",
+    "paymentFailed": "پرداخت انجام نشد و مبلغی از کیف اعتبار کم نشد.",
+    "sources": {
+      "PURCHASE": "خرید",
+      "PLAN_MONTHLY": "اعتبار ماهانه پلن",
+      "AUTO_GRANT": "هدیه",
+      "ADMIN_GRANT": "اعطای پشتیبانی"
+    },
+    "kinds": {
+      "PURCHASE": "خرید اعتبار",
+      "PLAN_MONTHLY": "اعتبار ماهانه پلن",
+      "AUTO_GRANT": "اعتبار هدیه",
+      "ADMIN_GRANT": "اعطای پشتیبانی",
+      "ADMIN_DEDUCT": "کسر توسط پشتیبانی",
+      "RESERVE": "رزرو برای کار",
+      "CAPTURE": "کسر بابت کار",
+      "RELEASE": "آزادسازی رزرو",
+      "EXPIRE": "انقضای اعتبار",
+      "REVERSAL": "برگشت اعطا"
+    },
+    "jobTypes": {
+      "STUDIO_DRESS": "پوشاندن لباس روی مدل",
+      "STUDIO_PRODUCT_SHOT": "عکس محصول",
+      "STUDIO_MODEL_CREATE": "ساخت مدل",
+      "CONSUMER_TRYON": "پرو مجازی",
+      "ENRICH_ATTRIBUTES": "تکمیل ویژگی‌ها",
+      "PHOTOSHOOT_SHOT": "عکاسی مجازی",
+      "IDENTITY_PACK_CREATE": "ساخت هویت مدل",
+      "OTHER": "سایر"
+    }
+  },
+  "pay": {
+    "fakeTitle": "درگاه پرداخت آزمایشی",
+    "fakeNotice": "این صفحه فقط در محیط توسعه است و پولی جابه‌جا نمی‌شود.",
+    "amount": "مبلغ: {amount}",
+    "pay": "پرداخت",
+    "cancel": "انصراف",
+    "done": "این پرداخت قبلاً تمام شده است."
   }
 }

@@ -11,3 +11,4 @@ export * from './csv';
 export * from './products';
 export * from './storefront';
 export * from './jobs';
+export * from './credits';

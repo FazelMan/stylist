@@ -36,4 +36,10 @@ export class SettingsService {
     const parsed = schema.safeParse(raw);
     return parsed.success ? parsed.data : fallback;
   }
+
+  /** Drops cached values (after an admin edit, and in tests that change settings). */
+  invalidate(key?: string): void {
+    if (key === undefined) this.cache.clear();
+    else this.cache.delete(key);
+  }
 }

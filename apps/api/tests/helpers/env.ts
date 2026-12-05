@@ -9,6 +9,8 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     OTP_HMAC_SECRET: 'test-otp-secret-0123456789abcdef0123456789',
     STORAGE_DRIVER: 'memory',
     JOBS_LISTENER: 'false',
+    CREDITS_SCHEDULER: 'false',
+    TOTP_ENC_KEY: 'test-totp-key-0123456789abcdef0123456789',
     ...overrides,
   });
 }

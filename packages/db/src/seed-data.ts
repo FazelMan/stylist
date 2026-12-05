@@ -143,6 +143,14 @@ export const SETTING_SEED: Readonly<Record<string, unknown>> = {
   // docs/07
   'credits.unitNameFa': 'اعتبار',
   'credits.tryonPayer': 'SHOP',
+  // Q124: SHOP_THEN_USER pays this many try-ons a day (Tehran) per shopper from the shop wallet.
+  'credits.tryonShopDailyQuota': 3,
+  // Q128: placeholder packages; prices in rial (rule 4), editable by SUPER_ADMIN.
+  'credits.packages': [
+    { id: 'p50', credits: 50, priceRial: '4900000', placeholder: true },
+    { id: 'p200', credits: 200, priceRial: '17900000', placeholder: true },
+    { id: 'p500', credits: 500, priceRial: '39900000', placeholder: true },
+  ],
   'credits.confirmTypingAbove': 1000,
   'credits.lowBalanceAt': 20,
   // docs/04 §4
@@ -178,6 +186,25 @@ export const SETTING_SEED: Readonly<Record<string, unknown>> = {
     measurements: 35,
   },
 };
+
+export interface AutoGrantRuleSeed {
+  id: string;
+  trigger: string;
+  ownerType: 'SHOP' | 'USER';
+  amount: number;
+  expiresInDays: number | null;
+}
+
+// Q7 / docs/07 T4: welcome credit for a new shop.
+export const AUTO_GRANT_RULE_SEED: readonly AutoGrantRuleSeed[] = [
+  {
+    id: 'auto-shop-created',
+    trigger: 'SHOP_CREATED',
+    ownerType: 'SHOP',
+    amount: 30,
+    expiresInDays: null,
+  },
+];
 
 export interface PersonaSeed {
   id: string;
