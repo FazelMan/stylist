@@ -39,7 +39,8 @@ export type AuditAction =
   | 'JOB_RERUN'
   | 'REPORT_RESOLVED'
   | 'MEDIA_REMOVED_BY_ADMIN'
-  | 'EVAL_LABELED';
+  | 'EVAL_LABELED'
+  | 'ADMIN_PRIVATE_MEDIA_VIEWED';
 
 export interface AuditEntry {
   actorUserId: string | null;

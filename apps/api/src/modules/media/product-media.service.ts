@@ -245,6 +245,20 @@ export class ProductMediaService {
     };
   }
 
+  /**
+   * Signed URLs (at most 10 minutes, rule 7) of a job's output files for the console review
+   * (Q145). Only keys under the job's own prefix are signed.
+   */
+  async signedJobOutputs(shopId: string, jobId: string, keys: string[]): Promise<string[]> {
+    const prefix = `shops/${shopId}/jobs/${jobId}/`;
+    const ttl = Math.min(this.env.SIGNED_URL_TTL_SECONDS, 600);
+    return Promise.all(
+      keys
+        .filter((k) => k.startsWith(prefix) && !k.includes('..'))
+        .map((k) => this.storage.presignGet(k, ttl)),
+    );
+  }
+
   /** Thumbnail (400px) signed URL of a processed image. */
   thumbUrl(row: MediaRow): Promise<string> {
     return this.storage.presignGet(

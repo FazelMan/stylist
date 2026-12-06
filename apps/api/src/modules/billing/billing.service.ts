@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { type PlanView, creditPackageSchema } from '@stylist/contracts';
+import { type AdminPlan, type PlanView, creditPackageSchema } from '@stylist/contracts';
+import type { Prisma } from '@stylist/db';
 import { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { ENV, type Env } from '../../config/env';
@@ -114,6 +115,55 @@ export class BillingService implements OnModuleInit {
       discountPct: p.discountPct,
       placeholder: (p.features as { placeholder?: unknown } | null)?.placeholder === true,
     }));
+  }
+
+  /** Every plan, active or not (console settings, M1.11). */
+  async adminPlans(): Promise<AdminPlan[]> {
+    const rows = await this.prisma.client.plan.findMany({ orderBy: { priceRialMonthly: 'asc' } });
+    return rows.map((p) => ({
+      code: p.code,
+      nameFa: p.nameFa,
+      priceRial: p.priceRialMonthly.toString(),
+      monthlyCredits: p.monthlyCredits,
+      discountPct: p.discountPct,
+      placeholder: (p.features as { placeholder?: unknown } | null)?.placeholder === true,
+      active: p.active,
+    }));
+  }
+
+  /**
+   * Updates or adds plans (SUPER_ADMIN console). Other keys of `features` are kept; a plan is
+   * never deleted (subscriptions point to it), only deactivated. Returns the before and after
+   * lists for the caller's audit entry (PLAN_CHANGED).
+   */
+  async setPlans(plans: AdminPlan[]): Promise<{ before: AdminPlan[]; after: AdminPlan[] }> {
+    const before = await this.adminPlans();
+    await this.prisma.client.$transaction(async (tx) => {
+      for (const p of plans) {
+        const current = await tx.plan.findUnique({
+          where: { code: p.code },
+          select: { features: true },
+        });
+        const features = {
+          ...((current?.features as Record<string, unknown> | null) ?? {}),
+          placeholder: p.placeholder,
+        } as Prisma.InputJsonValue;
+        const data = {
+          nameFa: p.nameFa,
+          priceRialMonthly: BigInt(p.priceRial),
+          monthlyCredits: p.monthlyCredits,
+          discountPct: p.discountPct,
+          active: p.active,
+          features,
+        };
+        await tx.plan.upsert({
+          where: { code: p.code },
+          create: { code: p.code, ...data },
+          update: data,
+        });
+      }
+    });
+    return { before, after: await this.adminPlans() };
   }
 
   /** Creates a PENDING payment and opens it at the gateway. */

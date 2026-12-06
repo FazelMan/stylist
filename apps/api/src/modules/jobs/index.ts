@@ -10,3 +10,13 @@ export {
   type OutputMediaLookup,
 } from './jobs.service';
 export { JobsDoneListener } from './jobs-done.listener';
+export {
+  JobsConsoleService,
+  REVIEWABLE_TYPES,
+  costsByAdapter,
+  qcMetrics,
+  type ConsoleJobDetail,
+  type ConsoleJobRow,
+  type CostCell,
+  type ReviewCandidate,
+} from './jobs-console.service';

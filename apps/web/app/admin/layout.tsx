@@ -21,6 +21,11 @@ const NAV = [
   { href: '/admin/credits', label: 'admin.navCredits' },
   { href: '/admin/shops', label: 'admin.navShops' },
   { href: '/admin/users', label: 'admin.navUsers' },
+  { href: '/admin/jobs', label: 'admin.navJobs' },
+  { href: '/admin/costs', label: 'admin.navCosts' },
+  { href: '/admin/review', label: 'admin.navReview' },
+  { href: '/admin/reports', label: 'admin.navReports' },
+  { href: '/admin/settings', label: 'admin.navSettings' },
 ] as const;
 
 type State =
@@ -103,7 +108,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const { me } = state;
   return (
     <AdminProvider me={me}>
-      <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 p-4 sm:p-6" data-testid="admin-shell">
+      <div
+        className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 p-4 sm:p-6"
+        data-testid="admin-shell"
+      >
         <header className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate text-lg font-bold">{t('admin.title')}</p>
@@ -123,7 +131,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              aria-current={pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'page' : undefined}
+              aria-current={
+                pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'page' : undefined
+              }
               className="shrink-0 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:bg-brand-50 aria-[current=page]:font-medium aria-[current=page]:text-brand-700"
             >
               {t(item.label)}

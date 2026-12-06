@@ -28,6 +28,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'SyncRun',
   'WebhookEvent',
   'AuditLog',
+  'AbuseReport',
+  'EvalLabel',
 ]);
 
 /** The shop of the current PrismaService.forShop() transaction, if any. */

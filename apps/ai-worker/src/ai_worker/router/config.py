@@ -33,6 +33,8 @@ class ProviderConfig(BaseModel):
     protocols: tuple[str, ...]
     # Emergency switch (ADR 0011): false = no shopper photo ever goes to this provider.
     allows_personal_images: bool = True
+    # Console kill switch (M1.11 settings): false = no route of this provider is ever called.
+    enabled: bool = True
     extra_headers: dict[str, str] = Field(default_factory=dict)
     image_endpoint: str | None = None
 
@@ -108,7 +110,7 @@ def load_router_config(
 ) -> RouterConfig:
     """Reads the yaml files and applies the `settings` overrides (Decision Q92):
     - `ai.providers.overrides`: per-provider field updates, e.g. {"openrouter":
-      {"allows_personal_images": false}}.
+      {"allows_personal_images": false}} or {"apinex": {"enabled": false}}.
     - `ai.routing.overrides`: {"capabilities": {cap: [routes]}, "status": ...}; a capability's
       route list is replaced as a whole. An override without "status" is PROVISIONAL.
     """

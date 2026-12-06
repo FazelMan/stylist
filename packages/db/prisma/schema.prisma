@@ -288,6 +288,7 @@ model Shop {
   syncRuns          SyncRun[]
   webhookEvents     WebhookEvent[]
   credit            CreditAccount?
+  abuseReports      AbuseReport[]
 
   @@map("shops")
 }
@@ -576,6 +577,7 @@ model Job {
   media             Media[]
   traces            GenerationTrace[]
   feedback          Feedback[]
+  evalLabels        EvalLabel[]
 
   @@unique([id, shopId]) // ADR 0013
   @@unique([shopId, idempotencyKey])
@@ -908,14 +910,26 @@ model WebhookEvent {
 }
 
 // ---------- admin / audit ----------
+// Platform table read only by the console (M1.11, Q146); not a tenant table: a shop never sees
+// who reported it. `details` is sanitized (no phone or email).
 model AbuseReport {
-  id         String   @id @default(cuid())
-  targetType String
-  targetId   String
-  reason     String
-  status     String   @default("OPEN")
-  createdAt  DateTime @default(now())
+  id                String    @id @default(cuid())
+  targetType        String // PRODUCT | MEDIA | SHOP
+  targetId          String
+  shopId            String?
+  reason            String // coded: COUNTERFEIT | OFFENSIVE | MISLEADING | STOLEN_PHOTO | OTHER
+  details           String?
+  reporterUserId    String?
+  reporterSessionId String?
+  status            String    @default("OPEN") // OPEN | RESOLVED | DISMISSED
+  action            String? // MEDIA_REMOVED | SHOP_SUSPENDED | DISMISSED
+  resolvedById      String?
+  resolvedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  shop              Shop?     @relation(fields: [shopId], references: [id])
 
+  @@index([status, createdAt])
+  @@index([shopId])
   @@map("abuse_reports")
 }
 
@@ -955,4 +969,20 @@ model ModelCatalog {
 
   @@unique([provider, modelId])
   @@map("model_catalog")
+}
+
+// Human review of a finished studio or photoshoot job (docs/06 §5, M1.11). Tenant table: shopId
+// and the composite FK to the job (ADR 0013). Never a shopper try-on (rule 7, Q145).
+model EvalLabel {
+  id         String   @id @default(cuid())
+  shopId     String
+  jobId      String
+  reviewerId String
+  answers    Json // {colorOk, shapeOk, lengthOk, detailsOk, faceOk, publishable}
+  createdAt  DateTime @default(now())
+  job        Job      @relation(fields: [jobId, shopId], references: [id, shopId], onDelete: Restrict)
+
+  @@unique([jobId, reviewerId])
+  @@index([shopId])
+  @@map("eval_labels")
 }

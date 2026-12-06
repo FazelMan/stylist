@@ -28,7 +28,7 @@
 | M1.8 غنی‌سازی ویژگی | TODO | |
 | M1.9 پرو خریدار | TODO | |
 | M1.10 بقیه افزونه ووکامرس | TODO | |
-| M1.11 پنل ادمین و کنسول اعتبار | IN_PROGRESS | بخش ۱ انجام شد (گزارش: «M1.11 — گزارش بخش ۱»)؛ بخش ۲ (کارها، هزینه، کیفیت، تخلفات، تنظیمات) در جریان |
+| M1.11 پنل ادمین و کنسول اعتبار | DONE | گزارش: «M1.11 — گزارش بخش ۱» و «M1.11 — گزارش بخش ۲»؛ تصمیم‌ها Q138 تا Q152؛ SCP-0005 |
 | M1.13 ارزیابی و Observability | TODO | |
 | M1.12 آماده‌سازی انتشار | TODO | |
 
@@ -1296,6 +1296,63 @@ Q147 تا Q149 در «Open questions»، بخش الف.
 - [ ] یک اعطای بالای ۱۰۰۰ با تایپ دوباره دادم و موجودی را در هدر فروشنده دیدم.
 - [ ] یک CSV با ردیف نامعتبر بارگذاری کردم و پیش‌نمایش را دیدم.
 
+## M1.11 — گزارش بخش ۲
+
+وضعیت M1.11: **DONE** (2026-12-06). بخش ۲ طبق برنامه تأییدشده اجرا شد. spec-reviewer یک بار روی بخش ۲ اجرا شد و مورد WRONG نداشت. موارد PARTIAL رفع شدند:
+- تست ثبت `ADMIN_PRIVATE_MEDIA_VIEWED`؛
+- تست تکرار `Idempotency-Key` در اجرای مجدد؛
+- رسیدگی اتمی به گزارش: ابتدا ردیف `OPEN` گرفته می‌شود و اگر اقدام شکست بخورد، گزارش دوباره باز می‌شود.
+
+دو مورد باقی مانده است: تست جدای سقف ۱۰ دقیقه Signed URL نوشته نشد (در کد `Math.min(…, 600)` است)، و `reporterSessionId` فعلاً پر نمی‌شود (Q152).
+
+### معیارهای پذیرش
+
+- [x] همه اقدامات تغییردهنده در AuditLog: `admin-audit.test.ts` حالا مسیرهای بخش ۲ را هم دارد: اجرای مجدد، برچسب ارزیابی، رسیدگی به گزارش، پلن‌ها، Feature flagها و ارائه‌دهنده‌ها.
+- [x] دسترسی غیرادمین رد: `admin-access.test.ts` همه مسیرهای تازه را از فهرست Route ها پوشش می‌دهد.
+- [x] `SUPPORT` فقط می‌خواند: همه POST و PUTهای تازه برای `SUPPORT` پاسخ 403 می‌دهند، از جمله ثبت برچسب (Q150).
+- [x] اعطا و نمایش فوری در هدر: بخش ۱.
+
+نتیجه آخرین اجرا:
+- lint و typecheck کل ریپو تمیز است.
+- API: ۱۴۱ تست.
+- بحرانی: ۱۴۹ تست، از جمله `admin-review-privacy.test.ts` تازه.
+- contracts: ۱۷۴ تست.
+- ai-worker: ۲۳۵ تست.
+- E2E `admin.spec.ts`: ۱۴ از ۱۴ (موبایل ۳۷۵ و دسکتاپ).
+
+### چه ساخته شد
+
+- **کارها** `/admin/jobs`:
+  - صف زنده با Polling پنج‌ثانیه‌ای و فیلتر وضعیت، نوع و ارائه‌دهنده.
+  - صفحه جزئیات با Traceها، نتایج QC و نسخه‌ها. ورودی پرو خریدار نمایش داده نمی‌شود.
+  - **اجرای مجدد** (Q144): کار تازه با `costCredits = 0` و بدون رزرو، کلید `rerun:<jobId>:<n>`، AuditLog `JOB_RERUN` و پذیرش `Idempotency-Key`. پرو خریدار و `MEDIA_PROCESS` اجرای مجدد ندارند.
+- **هزینه** `/admin/costs`: هزینه روزانه هر Adapter به روز تهران، هزینه هر تصویر `PASS` و نرخ قبول، از `GenerationTrace`. جمع‌ها با BigInt به واحد یک‌ده‌هزارم دلار حساب می‌شوند؛ هیچ float در کار نیست.
+- **کیفیت** `/admin/review`:
+  - جدول `eval_labels` با `shopId`، FK ترکیبی و RLS.
+  - فرم شش‌سؤالی؛ خروجی‌ها با Signed URL حداکثر ۱۰ دقیقه‌ای و AuditLog برای هر مشاهده.
+  - Precision و Recall QC به تفکیک Adapter و نسخه QC.
+  - فقط `STUDIO_*` و `PHOTOSHOOT_SHOT` در صف می‌آیند؛ پرو خریدار و Identity pack نمی‌آیند (Q145).
+- **تخلفات**:
+  - `POST /v1/reports` عمومی با `shopSlug`، با Rate limit به ازای IP و پاک‌سازی تلفن و ایمیل (هر نوع رقم).
+  - لینک «گزارش تخلف» در صفحه محصول ویترین.
+  - `/admin/reports` با سه اقدام: حذف تصویر (`CatalogMediaService.remove`)، تعلیق فروشگاه و رد گزارش؛ همه در AuditLog.
+- **تنظیمات** `/admin/settings`:
+  - پلن‌ها: قیمت به تومان در UI و ریال در دیتابیس، با `placeholder` و `active`.
+  - Feature flagها (کلید `features`): فقط ذخیره و نمایش می‌شوند.
+  - کلید قطع اضطراری ارائه‌دهنده (`ai.providers.overrides`): `allows_personal_images` و فیلد تازه `enabled`. Router در ai-worker مسیرهای ارائه‌دهنده غیرفعال را با `PROVIDER_DISABLED` رد می‌کند و تست دارد.
+  - نسخه‌های QC و Routing فقط نمایش داده می‌شوند (قاعده ۱۲).
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر)
+
+Q150 تا Q152 در «Open questions»؛ SCP-0005 برای `Notification` و `EvalLabel`.
+
+### برای بازبینی انسانی
+
+- [ ] در `/admin/jobs` یک کار تمام‌شده استودیو را باز کردم، اجرای مجدد زدم و کار تازه با هزینه صفر دیدم.
+- [ ] در ویترین روی یک محصول «گزارش تخلف» زدم و گزارش را در `/admin/reports` دیدم و رسیدگی کردم.
+- [ ] در `/admin/settings` ارائه‌دهنده `apinex` را غیرفعال کردم و دیدم Worker کار تازه را به آن نمی‌فرستد؛ سپس دوباره فعالش کردم.
+- [ ] در `/admin/review` یک خروجی استودیو را ارزیابی کردم و Precision و Recall به‌روز شد.
+
 ## Decisions
 
 تصمیم‌های مالک محصول روی Open questions. شماره‌ها همان شماره‌های Open questions است. ثبت: 2026-12-04.
@@ -1416,6 +1473,55 @@ Q147 تا Q149 در «Open questions»، بخش الف.
    photoshootBatchId String?                  // PhotoshootBatch، برای PHOTOSHOOT_SHOT
 +  traceparent     String?                    // W3C trace context؛ API می‌نویسد، worker ادامه می‌دهد
    createdAt       DateTime  @default(now())
+```
+
+### SCP-0005 — مدل‌های `Notification` و `EvalLabel` در سند 02 (Q141، Q145)
+
+M1.11 دو جدول تازه ساخت (ADR 0015 و Q15 که `EvalLabel` را به M1.13 داده بود؛ برنامه تأییدشده M1.11 آن را جلو آورد). پیشنهاد افزودن به `docs/02-data-model.md` و هم‌راستا کردن `docs/06-evaluation-observability.md` بخش ۵:
+
+```diff
++model Notification {
++  id        String    @id @default(cuid())
++  userId    String
++  kind      String
++  titleFa   String
++  bodyFa    String
++  link      String?
++  readAt    DateTime?
++  createdAt DateTime  @default(now())
++  @@index([userId, createdAt])
++}
++
++model EvalLabel {
++  id         String   @id @default(cuid())
++  shopId     String                       // Tenant (ADR 0013)
++  jobId      String
++  reviewerId String
++  answers    Json                         // colorOk, shapeOk, lengthOk, detailsOk, faceOk, publishable
++  createdAt  DateTime @default(now())
++  job        Job      @relation(fields: [jobId, shopId], references: [id, shopId])
++  @@unique([jobId, reviewerId])
++}
+```
+
+و در `AbuseReport`:
+
+```diff
+ model AbuseReport {
+   id         String   @id @default(cuid())
+   targetType String
+   targetId   String
++  shopId            String?
+   reason     String
++  details           String?   // پاک‌سازی‌شده: بدون تلفن و ایمیل
++  reporterUserId    String?
++  reporterSessionId String?
+   status     String   @default("OPEN")
++  action            String?
++  resolvedById      String?
++  resolvedAt        DateTime?
+   createdAt  DateTime @default(now())
+ }
 ```
 
 ## Open questions (برای مالک محصول)
@@ -1560,6 +1666,9 @@ Q147 تا Q149 در «Open questions»، بخش الف.
 | Q147 | قفل Runner اعطای گروهی | Q140 | Q140 `pg_try_advisory_lock` گفته بود؛ قفل Advisory به یک اتصال بسته است و Prisma اتصال‌ها را بین Queryها جابه‌جا می‌کند. | قفل Redis `batch-run:<batchId>` با `SET NX EX 120` که بعد از هر دسته ۵۰۰تایی تمدید می‌شود؛ بقیه Q140 بدون تغییر (وضعیت `RUNNING`، ادامه بعد از راه‌اندازی، بدون نوع کار در `jobs`). اعطای تکراری را همچنان کلید یکتای Ledger هر گیرنده مانع می‌شود. | M1.11 |
 | Q148 | ثبت برگشت گروهی در AuditLog | `docs/07-credits-admin.md` بخش ۶ | — | برای هر اعطای برگشت‌خورده یک `CREDITS_GRANT_REVERSED` (مثل برگشت تکی) و یک `CREDITS_BATCH_REVERSED` برای خود Batch با جمع‌ها. | M1.11 |
 | Q149 | منبع هشدار models-sync | Q99 | ابزار `tools/models-sync` به API Route ندارد. | ابزار نتیجه هر بررسی را در Setting `ai.modelsSync.status` (`checkedAt`، `problems`) می‌نویسد؛ زمان‌بند API برای هر `checkedAt` تازه با مشکل، یک بار به همه `SUPER_ADMIN`ها اعلان می‌دهد. | M1.11 |
+| Q150 | چه کسی ارزیابی انسانی ثبت می‌کند | `docs/06-evaluation-observability.md` بخش ۵، پذیرش M1.11 (`SUPPORT` فقط می‌خواند) | سند فقط «ادمین» می‌گوید. | ثبت برچسب فقط `SUPER_ADMIN`، بدون Step-up (یک جلسه بازبینی چند کار پشت سر هم دارد)؛ `SUPPORT` صف و معیارها را می‌بیند ولی برچسب نمی‌گذارد. | M1.11 |
+| Q151 | Rate limit گزارش تخلف | Q146 | مقدار تعیین نشده. | همان `ORDER_INTENT_LIMIT_PER_IP` و `ORDER_INTENT_WINDOW_SECONDS` با کلید جدا (`abuse-report`)؛ IP فقط به‌صورت HMAC. اگر لازم شد، متغیر env جدا. | M1.11 |
+| Q152 | گزارش‌دهنده در `AbuseReport` | Q146 | ویترین هنوز نشست خریدار ندارد. | `reporterUserId` و `reporterSessionId` فعلاً خالی می‌مانند و با نشست خریدار در M1.9 پر می‌شوند. بدنه گزارش `shopSlug` هم دارد تا هدف فقط در فروشگاه عمومی جستجو شود. | M1.11، M1.9 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

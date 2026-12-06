@@ -27,6 +27,12 @@ import { PublicCatalogService } from './public-catalog.service';
     CsvImportService,
     PublicCatalogService,
   ],
-  exports: [CategoriesService, ProductsService, ProvenanceService, PublicCatalogService],
+  exports: [
+    CatalogMediaService,
+    CategoriesService,
+    ProductsService,
+    ProvenanceService,
+    PublicCatalogService,
+  ],
 })
 export class CatalogModule {}

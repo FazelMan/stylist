@@ -220,6 +220,19 @@ def test_kill_switch_does_not_affect_studio_images(tmp_path: Path) -> None:
     assert out.succeeded and fake.calls == ["openrouter:or/one"]
 
 
+def test_disabled_provider_is_never_called(tmp_path: Path) -> None:
+    router, fake, _ = make(tmp_path, {}, providers_override={"openrouter": {"enabled": False}})
+    out = router.run("garment_on_model", REQ, personal_images=False, job_key="j")
+    assert out.succeeded and fake.calls == ["apinex:ax/one"]
+    assert [why for _, why in out.skipped] == ["PROVIDER_DISABLED", "PROVIDER_DISABLED"]
+
+
+def test_disabled_provider_blocks_run_route(tmp_path: Path) -> None:
+    router, fake, _ = make(tmp_path, {}, providers_override={"apinex": {"enabled": False}})
+    attempt = router.run_route(Route(**AX), REQ)  # type: ignore[arg-type]
+    assert fake.calls == [] and attempt.error_detail == "PROVIDER_DISABLED"
+
+
 def test_local_route_without_licensed_model_is_skipped(tmp_path: Path) -> None:
     router, fake, _ = make(tmp_path, {})
     out = router.run("product_shot", REQ, personal_images=False, job_key="j")

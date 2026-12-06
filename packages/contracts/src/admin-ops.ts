@@ -1,0 +1,360 @@
+import { z } from 'zod';
+import { defineEndpoint, noBody } from './endpoint';
+import { jobStatusSchema } from './jobs';
+
+// ---------- jobs (M1.11 part 2, docs/phases M1.11 "کارها", Q144) ----------
+
+export const adminJobRowSchema = z.object({
+  id: z.string(),
+  shopId: z.string(),
+  shopName: z.string(),
+  type: z.string(),
+  status: jobStatusSchema,
+  provider: z.string().nullable(),
+  providerModel: z.string().nullable(),
+  costCredits: z.number().int(),
+  attempts: z.number().int(),
+  errorCode: z.string().nullable(),
+  createdAt: z.string(),
+  finishedAt: z.string().nullable(),
+});
+export type AdminJobRow = z.infer<typeof adminJobRowSchema>;
+
+export const qcCheckSchema = z.object({
+  check: z.string(),
+  score: z.number().nullable(),
+  threshold: z.number().nullable(),
+  verdict: z.string(),
+});
+
+export const adminTraceSchema = z.object({
+  id: z.string(),
+  attempt: z.number().int(),
+  adapter: z.string(),
+  providerModel: z.string(),
+  routerConfigVersion: z.string(),
+  promptVersion: z.string().nullable(),
+  qcConfigVersion: z.string(),
+  workerVersion: z.string(),
+  qcResults: z.array(qcCheckSchema),
+  finalVerdict: z.string(),
+  fallbackReason: z.string().nullable(),
+  queueMs: z.number().int(),
+  runMs: z.number().int(),
+  providerMs: z.number().int().nullable(),
+  providerCost: z.string().nullable(),
+  providerCostUnit: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type AdminTrace = z.infer<typeof adminTraceSchema>;
+
+export const adminJobDetailSchema = adminJobRowSchema.extend({
+  /** The job input; null for a shopper try-on (its photo keys stay out of the console, rule 7). */
+  input: z.unknown().nullable(),
+  traces: z.array(adminTraceSchema),
+  /** A re-run makes a new job at no cost to the shop (Q144); never for a shopper try-on. */
+  canRerun: z.boolean(),
+  rerunOf: z.string().nullable(),
+});
+export type AdminJobDetail = z.infer<typeof adminJobDetailSchema>;
+
+// ---------- costs ----------
+
+export const adminCostsSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  byDay: z.array(
+    z.object({
+      day: z.string(),
+      adapter: z.string(),
+      usd: z.string(),
+      attempts: z.number().int(),
+      passed: z.number().int(),
+    }),
+  ),
+  byAdapter: z.array(
+    z.object({
+      adapter: z.string(),
+      usd: z.string(),
+      attempts: z.number().int(),
+      passed: z.number().int(),
+      /** Provider cost per PASS image, or null without any PASS. */
+      usdPerPassed: z.string().nullable(),
+      /** passed / attempts, 0..1. */
+      acceptRate: z.number(),
+    }),
+  ),
+});
+export type AdminCosts = z.infer<typeof adminCostsSchema>;
+
+// ---------- human review (docs/06 §5, Q145) ----------
+
+export const evalAnswersSchema = z
+  .object({
+    colorOk: z.boolean(),
+    shapeOk: z.boolean(),
+    lengthOk: z.boolean(),
+    detailsOk: z.boolean(),
+    faceOk: z.boolean(),
+    publishable: z.boolean(),
+  })
+  .strict();
+export type EvalAnswers = z.infer<typeof evalAnswersSchema>;
+
+export const reviewItemSchema = z.object({
+  jobId: z.string(),
+  shopId: z.string(),
+  type: z.string(),
+  adapter: z.string().nullable(),
+  qcConfigVersion: z.string().nullable(),
+  finalVerdict: z.string().nullable(),
+  /** Short-lived signed URLs (at most 10 minutes) of the job outputs. */
+  outputs: z.array(z.string()),
+  createdAt: z.string(),
+});
+export type ReviewItem = z.infer<typeof reviewItemSchema>;
+
+export const reviewQueueSchema = z.object({
+  items: z.array(reviewItemSchema),
+  /** Jobs still waiting for this reviewer. */
+  remaining: z.number().int(),
+});
+
+export const evalLabelBody = z.object({ answers: evalAnswersSchema }).strict();
+
+export const qcMetricsSchema = z.object({
+  rows: z.array(
+    z.object({
+      adapter: z.string(),
+      qcConfigVersion: z.string(),
+      labeled: z.number().int(),
+      truePositive: z.number().int(),
+      falsePositive: z.number().int(),
+      falseNegative: z.number().int(),
+      /** null when there is nothing to divide by. */
+      precision: z.number().nullable(),
+      recall: z.number().nullable(),
+    }),
+  ),
+});
+export type QcMetrics = z.infer<typeof qcMetricsSchema>;
+
+// ---------- abuse reports (Q146) ----------
+
+export const REPORT_REASONS = [
+  'COUNTERFEIT',
+  'OFFENSIVE',
+  'MISLEADING',
+  'STOLEN_PHOTO',
+  'OTHER',
+] as const;
+export const reportReasonSchema = z.enum(REPORT_REASONS);
+
+export const createReportBody = z
+  .object({
+    shopSlug: z.string().trim().toLowerCase().min(3).max(40),
+    targetType: z.enum(['PRODUCT', 'MEDIA', 'SHOP']),
+    targetId: z.string().min(1).max(64),
+    /** For a MEDIA report: the product whose image it is. */
+    productId: z.string().min(1).max(64).optional(),
+    reason: reportReasonSchema,
+    details: z.string().trim().max(500).optional(),
+  })
+  .strict();
+export type CreateReportBody = z.infer<typeof createReportBody>;
+
+export const adminReportSchema = z.object({
+  id: z.string(),
+  targetType: z.enum(['PRODUCT', 'MEDIA', 'SHOP']),
+  targetId: z.string(),
+  shopId: z.string().nullable(),
+  shopName: z.string().nullable(),
+  reason: reportReasonSchema,
+  details: z.string().nullable(),
+  status: z.enum(['OPEN', 'RESOLVED', 'DISMISSED']),
+  action: z.string().nullable(),
+  resolvedById: z.string().nullable(),
+  resolvedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type AdminReport = z.infer<typeof adminReportSchema>;
+
+export const resolveReportBody = z
+  .object({
+    action: z.enum(['REMOVE_MEDIA', 'SUSPEND_SHOP', 'DISMISS']),
+    /** For REMOVE_MEDIA on a product report: which of its images. */
+    mediaId: z.string().min(1).optional(),
+    note: z.string().trim().min(3).max(500),
+  })
+  .strict();
+
+// ---------- settings ----------
+
+export const adminPlanSchema = z.object({
+  code: z.string().regex(/^[A-Z][A-Z0-9_]{1,19}$/),
+  nameFa: z.string().trim().min(1).max(40),
+  priceRial: z.string().regex(/^\d{1,18}$/),
+  monthlyCredits: z.number().int().min(0).max(1_000_000),
+  discountPct: z.number().int().min(0).max(90),
+  placeholder: z.boolean(),
+  active: z.boolean(),
+});
+export type AdminPlan = z.infer<typeof adminPlanSchema>;
+export const adminPlansBody = z
+  .object({ plans: z.array(adminPlanSchema).min(1).max(10) })
+  .strict()
+  .refine((b) => new Set(b.plans.map((p) => p.code)).size === b.plans.length, {
+    path: ['plans'],
+    error: 'duplicate plan code',
+  });
+
+/** Feature flags (stored and read only in M1.11). */
+export const featuresSchema = z
+  .object({
+    tryon: z.boolean(),
+    photoshoot: z.boolean(),
+    woo: z.boolean(),
+    storefrontReports: z.boolean(),
+  })
+  .strict();
+export type Features = z.infer<typeof featuresSchema>;
+
+/** Emergency switches per provider (ADR 0011): `ai.providers.overrides`, read by the Router. */
+export const providerOverridesSchema = z.partialRecord(
+  z.enum(['openrouter', 'apinex']),
+  z
+    .object({
+      allows_personal_images: z.boolean().optional(),
+      enabled: z.boolean().optional(),
+    })
+    .strict(),
+);
+export type ProviderOverrides = z.infer<typeof providerOverridesSchema>;
+
+/** QC thresholds and routing are shown only; a change needs a new version and an EvalRun (rule 12). */
+export const aiConfigViewSchema = z.object({
+  versions: z.array(
+    z.object({
+      routerConfigVersion: z.string(),
+      qcConfigVersion: z.string(),
+      promptVersion: z.string().nullable(),
+      lastSeenAt: z.string(),
+    }),
+  ),
+  routingOverrides: z.unknown().nullable(),
+});
+
+export const adminSettingsSchema = z.object({
+  plans: z.array(adminPlanSchema),
+  features: featuresSchema,
+  providers: providerOverridesSchema,
+  ai: aiConfigViewSchema,
+});
+export type AdminSettings = z.infer<typeof adminSettingsSchema>;
+
+const page = <T extends z.ZodType>(item: T) =>
+  z.object({ items: z.array(item), nextCursor: z.string().nullable() });
+
+export const adminOpsEndpoints = {
+  jobs: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/jobs',
+    request: noBody,
+    response: page(adminJobRowSchema),
+    auth: true,
+  }),
+  job: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/jobs/:jobId',
+    request: noBody,
+    response: adminJobDetailSchema,
+    auth: true,
+  }),
+  rerun: defineEndpoint({
+    method: 'POST',
+    path: '/v1/admin/jobs/:jobId/rerun',
+    request: noBody,
+    response: z.object({ jobId: z.string() }),
+    auth: true,
+  }),
+  costs: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/costs',
+    request: noBody,
+    response: adminCostsSchema,
+    auth: true,
+  }),
+  reviewQueue: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/review/queue',
+    request: noBody,
+    response: reviewQueueSchema,
+    auth: true,
+  }),
+  label: defineEndpoint({
+    method: 'POST',
+    path: '/v1/admin/review/:jobId',
+    request: evalLabelBody,
+    response: z.object({ id: z.string() }),
+    auth: true,
+  }),
+  qcMetrics: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/review/metrics',
+    request: noBody,
+    response: qcMetricsSchema,
+    auth: true,
+  }),
+  reports: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/reports',
+    request: noBody,
+    response: page(adminReportSchema),
+    auth: true,
+  }),
+  resolveReport: defineEndpoint({
+    method: 'POST',
+    path: '/v1/admin/reports/:reportId/resolve',
+    request: resolveReportBody,
+    response: adminReportSchema,
+    auth: true,
+  }),
+  settings: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/settings',
+    request: noBody,
+    response: adminSettingsSchema,
+    auth: true,
+  }),
+  setPlans: defineEndpoint({
+    method: 'PUT',
+    path: '/v1/admin/settings/plans',
+    request: adminPlansBody,
+    response: z.object({ plans: z.array(adminPlanSchema) }),
+    auth: true,
+  }),
+  setFeatures: defineEndpoint({
+    method: 'PUT',
+    path: '/v1/admin/settings/features',
+    request: featuresSchema,
+    response: featuresSchema,
+    auth: true,
+  }),
+  setProviders: defineEndpoint({
+    method: 'PUT',
+    path: '/v1/admin/settings/providers',
+    request: providerOverridesSchema,
+    response: providerOverridesSchema,
+    auth: true,
+  }),
+};
+
+export const reportEndpoints = {
+  create: defineEndpoint({
+    method: 'POST',
+    path: '/v1/reports',
+    request: createReportBody,
+    response: z.object({ id: z.string() }),
+    auth: false,
+  }),
+};

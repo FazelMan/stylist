@@ -8,7 +8,7 @@ import {
   type ResponseOf,
   adminCreditEndpoints,
 } from '@stylist/contracts';
-import { t } from '@stylist/i18n';
+import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Input, Modal, toFaDigits } from '@stylist/ui';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -116,7 +116,12 @@ export function AdminProvider({ me, children }: { me: AdminMe; children: ReactNo
   return (
     <AdminContext.Provider value={value}>
       {children}
-      <Modal open={asking} title={t('admin.stepUp.title')} closeLabel={t('common.close')} onClose={cancel}>
+      <Modal
+        open={asking}
+        title={t('admin.stepUp.title')}
+        closeLabel={t('common.close')}
+        onClose={cancel}
+      >
         <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
           <p className="text-sm text-gray-600">{t('admin.stepUp.intro')}</p>
           <Input
@@ -200,3 +205,6 @@ export function useAdminData<T>(fetcher: () => Promise<T>): {
 export function tehranDay(day: string, end = false): string {
   return new Date(`${day}T${end ? '23:59:59' : '00:00:00'}+03:30`).toISOString();
 }
+
+/** Persian label of a job status (console job pages). */
+export const jobStatusLabel = (s: string): string => t(`admin.jobs.status${s}` as MessageKey);

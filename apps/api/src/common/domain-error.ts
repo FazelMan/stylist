@@ -72,6 +72,10 @@ const STATUS: Record<ErrorCode, number> = {
   PLAN_NOT_FOUND: 400,
   PAYMENT_NOT_FOUND: 404,
   PAYMENT_GATEWAY_UNAVAILABLE: 503,
+  JOB_NOT_RERUNNABLE: 409,
+  REPORT_NOT_FOUND: 404,
+  REPORT_TARGET_INVALID: 400,
+  REPORT_ALREADY_RESOLVED: 409,
 };
 
 /** Domain error with a fixed code and a Persian message for the UI (CLAUDE.md coding rules). */

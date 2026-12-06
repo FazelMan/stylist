@@ -4,13 +4,17 @@ import { CatalogModule } from '../catalog';
 import { BillingModule } from '../billing';
 import { CreditsModule } from '../credits';
 import { JobsModule } from '../jobs';
+import { MediaModule } from '../media';
 import { NotificationsModule } from '../notifications';
 import { ShopsModule } from '../shops';
+import { StorefrontModule } from '../storefront';
 import { AdminAuthService } from './admin-auth.service';
 import { AdminBatchService } from './admin-batch.service';
 import { AdminConsoleService } from './admin-console.service';
 import { AdminCreditsController } from './admin-credits.controller';
 import { AdminDirectoryController } from './admin-directory.controller';
+import { AdminOpsController, ReportsController } from './admin-ops.controller';
+import { AdminReportsService } from './admin-reports.service';
 import { AdminOwnersProvider } from './admin-owners.provider';
 import { AdminAuthController } from './admin.controller';
 import { PlatformRoleGuard } from './admin.guards';
@@ -26,15 +30,24 @@ import { PlatformRoleGuard } from './admin.guards';
     CatalogModule,
     CreditsModule,
     JobsModule,
+    MediaModule,
     NotificationsModule,
     ShopsModule,
+    StorefrontModule,
   ],
-  controllers: [AdminAuthController, AdminCreditsController, AdminDirectoryController],
+  controllers: [
+    AdminAuthController,
+    AdminCreditsController,
+    AdminDirectoryController,
+    AdminOpsController,
+    ReportsController,
+  ],
   providers: [
     AdminAuthService,
     AdminBatchService,
     AdminConsoleService,
     AdminOwnersProvider,
+    AdminReportsService,
     PlatformRoleGuard,
   ],
   exports: [AdminAuthService],

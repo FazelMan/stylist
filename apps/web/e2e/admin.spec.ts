@@ -37,7 +37,14 @@ function setRole(phone: string, role: 'SUPPORT' | 'SUPER_ADMIN'): void {
   redis.pathname = '/1';
   execFileSync(
     'node',
-    [path.resolve(import.meta.dirname, '../../api/dist/cli.js'), 'admin:set-role', '--phone', phone, '--role', role],
+    [
+      path.resolve(import.meta.dirname, '../../api/dist/cli.js'),
+      'admin:set-role',
+      '--phone',
+      phone,
+      '--role',
+      role,
+    ],
     { env: { ...process.env, REDIS_URL: redis.toString(), NODE_ENV: 'test' }, stdio: 'pipe' },
   );
 }
@@ -73,7 +80,10 @@ async function sellerDashboard(page: Page): Promise<string> {
   return slug;
 }
 
-test('a grant with confirmation reaches the seller header without a reload', async ({ page, browser }) => {
+test('a grant with confirmation reaches the seller header without a reload', async ({
+  page,
+  browser,
+}) => {
   const sellerContext = await browser.newContext({ locale: 'fa-IR' });
   const sellerPage = await sellerContext.newPage();
   const slug = await sellerDashboard(sellerPage);
@@ -88,7 +98,9 @@ test('a grant with confirmation reaches the seller header without a reload', asy
   await page.getByTestId('grant-review').click();
   // Above the typing threshold (1000): recipient, balance before → after, retype the amount.
   await expect(page.getByTestId('grant-confirm')).toContainText('فروشگاه کنسول');
-  await expect(page.getByTestId('grant-confirm-balance')).toContainText(`${toFa('30')} ← ${toFa('1')}٬${toFa('230')}`);
+  await expect(page.getByTestId('grant-confirm-balance')).toContainText(
+    `${toFa('30')} ← ${toFa('1')}٬${toFa('230')}`,
+  );
   await expect(page.getByTestId('grant-confirm-button')).toBeDisabled();
   await page.getByTestId('grant-retype').fill('1200');
   await page.getByTestId('grant-confirm-button').click();
@@ -136,25 +148,35 @@ test('a user without a platform role gets the ordinary 404 page at /admin', asyn
   await expect(page.getByText('۴۰۴').first()).toBeVisible();
 });
 
-test('a CSV batch shows its invalid rows and previews the valid ones', async ({ page, request }) => {
+test('a CSV batch shows its invalid rows and previews the valid ones', async ({
+  page,
+  request,
+}) => {
   const s = await seller(request);
   await consoleAdmin(page, 'SUPER_ADMIN');
   await page.goto('/admin/credits/batches');
   await page.getByTestId('batch-name').fill('هدیه نوروز');
-  await page.getByTestId('batch-csv').fill(`${s.slug},۲۰\nnot-a-shop-${Date.now()},5\n${s.slug},10`);
+  await page
+    .getByTestId('batch-csv')
+    .fill(`${s.slug},۲۰\nnot-a-shop-${Date.now()},5\n${s.slug},10`);
   await page.getByTestId('batch-reason').fill('کمپین نوروز');
   await page.getByTestId('batch-create').click();
   await expect(page).toHaveURL(/\/admin\/credits\/batches\/[^/]+$/);
   await expect(page.getByTestId('batch-invalid')).toContainText('پیدا نشد');
   await expect(page.getByTestId('batch-invalid')).toContainText('تکراری');
   await page.getByTestId('batch-preview-button').click();
-  await expect(page.getByTestId('batch-preview')).toContainText(`${toFa('1')} گیرنده، مجموع ${toFa('20')}`);
+  await expect(page.getByTestId('batch-preview')).toContainText(
+    `${toFa('1')} گیرنده، مجموع ${toFa('20')}`,
+  );
   await page.getByTestId('batch-execute').click();
   await expect(page.getByTestId('batch-status')).toHaveText('انجام‌شده', { timeout: 15_000 });
   await expectNoHorizontalScroll(page);
 });
 
-test('suspending a shop takes its storefront down until it is restored', async ({ page, request }) => {
+test('suspending a shop takes its storefront down until it is restored', async ({
+  page,
+  request,
+}) => {
   const s = await seller(request);
   await activeProduct(request, s, { title: 'شال نخی', categoryId: 'outer.manteau' }, [
     { colorName: 'سبز', size: 'M', priceRial: '3000000' },
@@ -176,4 +198,64 @@ test('suspending a shop takes its storefront down until it is restored', async (
   await page.getByTestId('shop-reason').fill('بررسی شد');
   await page.getByTestId('shop-confirm').click();
   await expect(page.getByTestId('shop-status')).toHaveText('فعال');
+});
+
+test('a storefront abuse report reaches the console and is dismissed', async ({
+  page,
+  request,
+}) => {
+  const s = await seller(request);
+  const productId = await activeProduct(
+    request,
+    s,
+    { title: 'مانتو گزارش', categoryId: 'outer.manteau' },
+    [{ colorName: 'آبی', size: 'M', priceRial: '2000000' }],
+  );
+  await call(request, s.token, 'POST', `/v1/shops/${s.shopId}/publish`);
+
+  await page.goto(`/s/${s.slug}/p/${productId}`);
+  await page.getByTestId('report-link').click();
+  await page.getByTestId('report-reason').selectOption('MISLEADING');
+  await page.getByLabel('توضیح (اختیاری)').fill('عکس با محصول فرق دارد');
+  await page.getByTestId('report-send').click();
+  await expect(page.getByTestId('report-done')).toBeVisible();
+
+  await consoleAdmin(page, 'SUPER_ADMIN');
+  await page.goto('/admin/reports');
+  const row = page.getByTestId('report-row').filter({ hasText: productId });
+  await expect(row).toContainText('اطلاعات گمراه‌کننده');
+  await row.getByTestId('report-dismiss').click();
+  await page.getByTestId('report-note').fill('بررسی شد، مشکلی ندارد');
+  await page.getByTestId('report-confirm').click();
+  await expect(page.getByTestId('report-row').filter({ hasText: productId })).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+});
+
+test('console jobs, costs, review and settings pages; a provider switch is saved', async ({
+  page,
+}, testInfo) => {
+  const provider = 'apinex';
+  await consoleAdmin(page, 'SUPER_ADMIN');
+  for (const path of ['/admin/jobs', '/admin/costs', '/admin/review']) {
+    await page.goto(path);
+    await expect(page.getByTestId(`${path.split('/')[2] ?? ''}-page`)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  }
+  await expect(page.getByTestId('review-remaining')).toBeVisible();
+
+  // The switch is one settings row: only one project flips it, so parallel runs cannot clash.
+  if (testInfo.project.name.startsWith('mobile')) return;
+  await page.goto('/admin/settings');
+  const toggle = page.getByTestId(`provider-${provider}-enabled`);
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await page.getByTestId('providers-save').click();
+  await expect(page.getByText('ذخیره شد.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId(`provider-${provider}-enabled`)).not.toBeChecked();
+  // Restore, so other runs and the local worker see the provider enabled.
+  await page.getByTestId(`provider-${provider}-enabled`).check();
+  await page.getByTestId('providers-save').click();
+  await expect(page.getByText('ذخیره شد.')).toBeVisible();
+  await expectNoHorizontalScroll(page);
 });

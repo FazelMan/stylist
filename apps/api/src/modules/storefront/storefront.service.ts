@@ -116,9 +116,41 @@ export class StorefrontService {
     });
   }
 
-  private async rateLimit(ip: string): Promise<void> {
+  /**
+   * The shop of a public abuse report target (Q146): a shop, product or product image the
+   * storefront shows. Anything not publicly visible is REPORT_TARGET_INVALID.
+   */
+  async reportTarget(t: {
+    shopSlug: string;
+    targetType: 'PRODUCT' | 'MEDIA' | 'SHOP';
+    targetId: string;
+    productId?: string | undefined;
+  }): Promise<string> {
+    try {
+      const shop = await this.visible(t.shopSlug);
+      if (t.targetType === 'SHOP') {
+        if (t.targetId !== shop.id && t.targetId !== shop.slug)
+          throw new DomainError('REPORT_TARGET_INVALID');
+        return shop.id;
+      }
+      const product = await this.product(
+        t.shopSlug,
+        t.targetType === 'PRODUCT' ? t.targetId : (t.productId ?? ''),
+      );
+      if (t.targetType === 'MEDIA' && !product.images.some((i) => i.id === t.targetId)) {
+        throw new DomainError('REPORT_TARGET_INVALID');
+      }
+      return shop.id;
+    } catch (err) {
+      if (err instanceof DomainError) throw new DomainError('REPORT_TARGET_INVALID');
+      throw err;
+    }
+  }
+
+  /** Per-IP limit of public writes (order clicks, abuse reports); the IP is kept only as an HMAC. */
+  async rateLimit(ip: string, scope = 'order-intent'): Promise<void> {
     const id = createHmac('sha256', this.env.OTP_HMAC_SECRET).update(`ip:${ip}`).digest('hex');
-    const key = `order-intent:ip:${id}`;
+    const key = `${scope}:ip:${id}`;
     const window = this.env.ORDER_INTENT_WINDOW_SECONDS;
     const count = await this.redis.incr(key);
     await this.redis.expire(key, window, 'NX');

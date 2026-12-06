@@ -11,6 +11,6 @@ import { StorefrontService } from './storefront.service';
   imports: [ShopsModule, forwardRef(() => CatalogModule)],
   controllers: [StorefrontController],
   providers: [OrderIntentsService, StorefrontService],
-  exports: [OrderIntentsService],
+  exports: [OrderIntentsService, StorefrontService],
 })
 export class StorefrontModule {}

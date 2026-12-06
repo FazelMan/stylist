@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProductBuy } from '../../../../../components/storefront/ProductBuy';
 import { ProductFacts, SizeTable } from '../../../../../components/storefront/ProductDetails';
+import { ReportLink } from '../../../../../components/storefront/ReportLink';
 import { ShopHeader } from '../../../../../components/storefront/ShopHeader';
 import { Suspended } from '../../../../../components/storefront/Suspended';
 import { getProduct, getShop, productPath, siteUrl } from '../../../../../lib/storefront';
@@ -81,6 +82,7 @@ export default async function ProductPage({ params }: Props) {
         <div className="flex flex-col gap-6">
           <SizeTable product={product} />
           <ProductFacts product={product} />
+          <ReportLink shopSlug={shop.slug} productId={product.id} />
         </div>
       </main>
       <script

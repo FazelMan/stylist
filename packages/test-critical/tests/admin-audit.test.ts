@@ -77,6 +77,21 @@ async function batch(status: 'DRAFT' | 'PREVIEWED' | 'DONE'): Promise<string> {
   await waitBatch(id);
   return id;
 }
+/** A finished studio job of a new shop (written directly: no worker in this test). */
+async function finishedJob(): Promise<string> {
+  const shopId = await shop();
+  const job = await db.job.create({
+    data: {
+      shopId,
+      type: 'STUDIO_DRESS',
+      status: 'SUCCEEDED',
+      input: { audit: true },
+      costCredits: 7,
+      finishedAt: new Date(),
+    },
+  });
+  return job.id;
+}
 async function waitBatch(id: string): Promise<void> {
   for (let i = 0; i < 100; i += 1) {
     const b = await call('GET', `/v1/admin/credits/batches/${id}`);
@@ -226,6 +241,70 @@ const CASES: Record<string, Case> = {
       await call('POST', `/v1/admin/shops/${id}/suspend`, { reason: 'audit' });
       return { path: `/v1/admin/shops/${id}/unsuspend`, body: { reason: 'audit' } };
     },
+  },
+  'POST /v1/admin/jobs/:jobId/rerun': {
+    action: 'JOB_RERUN',
+    setup: async () => ({ path: `/v1/admin/jobs/${await finishedJob()}/rerun`, body: {} }),
+  },
+  'POST /v1/admin/review/:jobId': {
+    action: 'EVAL_LABELED',
+    setup: async () => ({
+      path: `/v1/admin/review/${await finishedJob()}`,
+      body: {
+        answers: {
+          colorOk: true,
+          shapeOk: true,
+          lengthOk: true,
+          detailsOk: false,
+          faceOk: true,
+          publishable: false,
+        },
+      },
+    }),
+  },
+  'POST /v1/admin/reports/:reportId/resolve': {
+    action: 'REPORT_RESOLVED',
+    setup: async () => {
+      const shopId = await shop();
+      const report = await db.abuseReport.create({
+        data: { targetType: 'SHOP', targetId: shopId, shopId, reason: 'OTHER' },
+      });
+      return {
+        path: `/v1/admin/reports/${report.id}/resolve`,
+        body: { action: 'DISMISS', note: 'audit dismiss' },
+      };
+    },
+  },
+  'PUT /v1/admin/settings/plans': {
+    action: 'PLAN_CHANGED',
+    setup: async () => {
+      await db.plan.upsert({
+        where: { code: 'AUDIT_PLAN' },
+        create: {
+          code: 'AUDIT_PLAN',
+          nameFa: 'پلن آزمون',
+          priceRialMonthly: 0n,
+          monthlyCredits: 0,
+          features: {},
+          active: false,
+        },
+        update: {},
+      });
+      const current = (await call('GET', '/v1/admin/settings')).body as { plans: unknown[] };
+      return { path: '/v1/admin/settings/plans', body: { plans: current.plans } };
+    },
+  },
+  'PUT /v1/admin/settings/features': {
+    action: 'SETTINGS_CHANGED',
+    setup: () =>
+      Promise.resolve({
+        path: '/v1/admin/settings/features',
+        body: { tryon: true, photoshoot: true, woo: true, storefrontReports: true },
+      }),
+  },
+  'PUT /v1/admin/settings/providers': {
+    action: 'SETTINGS_CHANGED',
+    setup: () => Promise.resolve({ path: '/v1/admin/settings/providers', body: {} }),
   },
   'PUT /v1/admin/users/:userId/role': {
     action: 'ADMIN_ROLE_CHANGED',

@@ -43,6 +43,7 @@ Evaluate = Callable[[GenerationResult, Route], Evaluation]
 
 SKIP_PERSONAL_IMAGES = "PERSONAL_IMAGES_BLOCKED"
 SKIP_NO_ADAPTER = "MODEL_NOT_LICENSED"
+SKIP_PROVIDER_DISABLED = "PROVIDER_DISABLED"
 
 
 @dataclass
@@ -140,6 +141,10 @@ class Router:
         return routes, None
 
     def _blocked(self, route: Route, personal_images: bool) -> str | None:
+        if route.provider != "local":
+            configured = self.config.providers.get(route.provider)
+            if configured is not None and not configured.enabled:
+                return SKIP_PROVIDER_DISABLED
         if personal_images and route.provider != "local":
             provider = self.config.providers.get(route.provider)
             # Emergency switch (ADR 0011): checked for the first route and every fallback.
@@ -234,7 +239,7 @@ class Router:
         """One route, no fallback, no experiment split (tools/benchmark). The emergency switch
         applies here too: a blocked route is not called (Decision Q111)."""
         reason = self._blocked(route, personal_images)
-        if reason == SKIP_PERSONAL_IMAGES:
+        if reason in (SKIP_PERSONAL_IMAGES, SKIP_PROVIDER_DISABLED):
             return Attempt(1, route, "none", error=ErrorKind.PROVIDER_ERROR, error_detail=reason)
         return self._attempt(1, route, req, evaluate)
 

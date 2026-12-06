@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ENV, type Env } from '../../config/env';
+import { AuditModule } from '../audit';
 import { CreditsModule } from '../credits';
 import { JobsDoneListener, LISTEN_CONNECTION_FACTORY, pgListenFactory } from './jobs-done.listener';
 import { JobsController } from './jobs.controller';
+import { JobsConsoleService } from './jobs-console.service';
 import { JobsService } from './jobs.service';
 
 /**
@@ -11,10 +13,11 @@ import { JobsService } from './jobs.service';
  * media, output lookup, membership).
  */
 @Module({
-  imports: [CreditsModule],
+  imports: [AuditModule, CreditsModule],
   controllers: [JobsController],
   providers: [
     JobsService,
+    JobsConsoleService,
     JobsDoneListener,
     {
       provide: LISTEN_CONNECTION_FACTORY,
@@ -22,6 +25,6 @@ import { JobsService } from './jobs.service';
       useFactory: (env: Env) => pgListenFactory(env),
     },
   ],
-  exports: [JobsService, JobsDoneListener],
+  exports: [JobsService, JobsConsoleService, JobsDoneListener],
 })
 export class JobsModule {}
