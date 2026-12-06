@@ -5,6 +5,8 @@
 set -euo pipefail
 # shellcheck source=lib/common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
+# shellcheck source=lib/vault.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/vault.sh"
 st_init_dirs
 
 TARGET="${1:-}"
@@ -79,6 +81,20 @@ deps_up() {
 }
 
 # Workspace packages the apps import (contracts, i18n, ui, db) must be built first.
+# Secrets from the local Vault (ADR 0016) into this environment, so api and worker see them (the env
+# wins over .env). Without the vault the apps fall back to .env as before.
+load_secrets() {
+  if ! command -v vault >/dev/null 2>&1; then
+    st_log "vault CLI missing — secrets only from .env"
+    return 0
+  fi
+  st_vault_up
+  st_secrets_export
+  local n
+  n="$(st_secret_names | grep -c . || true)"
+  st_log "loaded $n secret(s) from vault"
+}
+
 build_libs() {
   st_log "building workspace packages…"
   (cd "$ST_REPO_ROOT" && pnpm -s exec turbo run build --output-logs=errors-only \
@@ -96,6 +112,7 @@ print_summary() {
     printf "  %-12s %s\n" "Postgres" "localhost:5432  (db: stylist)"
     printf "  %-12s %s\n" "Redis" "localhost:6379"
     printf "  %-12s %s\n" "MinIO" "http://localhost:9000  (console: http://localhost:9001)"
+    printf "  %-12s %s\n" "Vault" "$ST_VAULT_ADDR  (secrets: st secret list)"
     echo
   fi
   for name in api worker web; do
@@ -128,11 +145,13 @@ case "$TARGET" in
   deps) deps_up ;;
   api)
     st_require_env_file
+    load_secrets
     build_libs
     run_or_bg api "${API_CMD[@]}"
     ;;
   worker)
     st_require_env_file
+    load_secrets
     run_or_bg worker "${WORKER_CMD[@]}"
     ;;
   web)
@@ -142,6 +161,7 @@ case "$TARGET" in
   apps | all)
     st_require_env_file
     [[ "$TARGET" == all ]] && deps_up
+    load_secrets
     build_libs
     start_bg api "${API_CMD[@]}"
     start_bg worker "${WORKER_CMD[@]}"

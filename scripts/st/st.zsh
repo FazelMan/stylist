@@ -8,6 +8,8 @@
 #   st logs [-f] <api|worker|web>
 #   st seed | st migrate                             pnpm db:seed / db:migrate
 #   st open <web|api|minio>
+#   st vault <up|status>                             local secrets store (ADR 0016)
+#   st secret <set|list|rm> [NAME]                   e.g. st secret set APINEX_API_KEY
 
 if [[ -z "${_st_scripts:-}" ]]; then
   typeset -g _st_scripts="${${(%):-%x}:A:h}"
@@ -43,11 +45,14 @@ st — local Stylist CLI
   st logs [-f] <api|worker|web>
   st migrate | st seed
   st open <web|api|minio>
+  st vault <up|status>                            local Vault (keys in the Keychain)
+  st secret set <NAME> | list | rm <NAME>         value asked on the terminal, never echoed
 EOF
       ;;
     run) bash "$scripts/st-run.sh" "${@:2}" ;;
     stop) bash "$scripts/st-stop.sh" "${@:2}" ;;
     status) bash "$scripts/st-status.sh" ;;
+    vault | secret) bash "$scripts/st-secret.sh" "$@" ;;
     doctor) bash "$scripts/st-status.sh" doctor ;;
     logs)
       local follow=0
@@ -89,6 +94,8 @@ _st() {
         'migrate:prisma migrate deploy'
         'seed:seed the database'
         'open:open a local URL'
+        'vault:local secrets store'
+        'secret:set, list or remove a secret'
         'help:show help'
       )
       _describe 'action' items
@@ -107,6 +114,8 @@ _st() {
           _describe 'target' items
           ;;
         logs) items=('-f:follow' 'api' 'worker' 'web'); _describe 'service' items ;;
+        vault) items=('up:start and unseal' 'status:state'); _describe 'vault' items ;;
+        secret) items=('set:store a value (asked on the terminal)' 'list:names only' 'rm:remove one'); _describe 'secret' items ;;
         open) items=('web:http://localhost:3000' 'api:http://localhost:4000' 'minio:console :9001'); _describe 'url' items ;;
       esac
       ;;

@@ -49,6 +49,17 @@ services:
       mc mb --ignore-existing local/public-media local/shop-private local/shopper-private &&
       mc anonymous set download local/public-media"
     restart: 'no'
+  vault:
+    # Local secrets store (ADR 0016): API keys typed with `st secret set`, injected into the env of
+    # api and worker by `st run`. Published on 127.0.0.1 only.
+    image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+    # The image entrypoint adds -config=/vault/config, where config.hcl is mounted.
+    command: server
+    ports: ['127.0.0.1:8210:8200']
+    volumes:
+      - ./vault/config.hcl:/vault/config/config.hcl:ro
+      - vaultdata:/vault/file
 volumes:
   pgdata: {}
   miniodata: {}
+  vaultdata: {}
