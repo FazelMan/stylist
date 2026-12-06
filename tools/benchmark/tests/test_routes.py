@@ -22,14 +22,14 @@ def test_explicit_route_takes_options_from_routing_yaml() -> None:
 
 def test_explicit_route_outside_routing_yaml_gets_a_protocol() -> None:
     routes = resolve_routes(
-        "openrouter:bytedance/seedream-x, apinex:claude-sonnet-5.5",
+        "openrouter:bytedance/seedream-x, apinex:grok-imagine-2",
         "garment_on_model",
         CONFIG,
         research=False,
     )
     assert [(r.provider, r.protocol, r.model) for r in routes] == [
         ("openrouter", "openrouter_images", "bytedance/seedream-x"),
-        ("apinex", "openai_chat", "claude-sonnet-5.5"),
+        ("apinex", "openai_images", "grok-imagine-2"),
     ]
 
 

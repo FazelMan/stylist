@@ -25,7 +25,9 @@ capabilities:
   photoshoot_shot:       # PHOTOSHOOT_SHOT (docs/08)
     - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image, candidates: 3, timeout_s: 150}
     - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, candidates: 2, use_markup_mask: true, timeout_s: 200}
-    # - {provider: apinex, protocol: images, model: <from-docs>}                                         # [تأیید شود] T5
+    # Benchmark candidate only (phase 0, T5); uses only the first reference (Q153). Enters a route
+    # list only after P0.3 + EvalRun (rule 12):
+    # - {provider: apinex, protocol: openai_images, model: grok-imagine-2, timeout_s: 120}
   photoshoot_detail_fix:
     - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, use_markup_mask: true}
   identity_pack_create:  # IDENTITY_PACK_CREATE

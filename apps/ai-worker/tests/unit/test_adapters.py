@@ -4,6 +4,8 @@ for both providers of OpenAIChatAdapter. No test reaches the network."""
 
 import base64
 import dataclasses
+import email.parser
+import email.policy
 import json
 from collections.abc import Callable
 from decimal import Decimal
@@ -15,6 +17,7 @@ import respx
 from ai_worker.router.adapters.anthropic_messages import AnthropicMessagesAdapter
 from ai_worker.router.adapters.base import HttpAdapter
 from ai_worker.router.adapters.openai_chat import OpenAIChatAdapter
+from ai_worker.router.adapters.openai_images import OpenAIImagesAdapter
 from ai_worker.router.adapters.openrouter_images import OpenRouterImagesAdapter
 from ai_worker.router.config import ProviderConfig
 from ai_worker.router.types import AdapterError, ErrorKind, GenerationRequest, RefImage, Route
@@ -32,7 +35,7 @@ OPENROUTER = ProviderConfig(
 APINEX = ProviderConfig(
     base_url="https://apinex.test/v1",
     api_key_env="APINEX_API_KEY",
-    protocols=("openai_chat", "anthropic_messages"),
+    protocols=("openai_chat", "anthropic_messages", "openai_images"),
 )
 REFS = (
     RefImage(b"person-bytes", "image/jpeg", "PERSON"),
@@ -97,6 +100,14 @@ CHAT_JSON_OR = Route(
 CHAT_TEXT_APINEX = Route(provider="apinex", protocol="openai_chat", model="cheap", timeout_s=5)
 ANTHROPIC_ROUTE = Route(
     provider="apinex", protocol="anthropic_messages", model="claude-sonnet-5.5", timeout_s=5
+)
+APINEX_IMAGES_ROUTE = Route(
+    provider="apinex",
+    protocol="openai_images",
+    model="grok-imagine-2",
+    timeout_s=5,
+    candidates=2,
+    use_markup_mask=True,
 )
 SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
 
@@ -190,6 +201,17 @@ CASES = [
         200,
         [{"content": [{"type": "text", "text": "plain words"}]}, {"content": "x"}],
     ),
+    Case(
+        "openai_images@apinex",
+        lambda c: OpenAIImagesAdapter("apinex", APINEX, "ax-key", c),
+        "https://apinex.test/v1/images/edits",
+        APINEX_IMAGES_ROUTE,
+        image_req(mask=b"mask-bytes"),
+        {"created": 1, "data": [{"b64_json": B64}, {"b64_json": B64}]},
+        {"error": {"code": "content_policy_violation", "message": "no"}},
+        400,
+        [{"data": [{"b64_json": "%%%not-base64%%%"}]}, {"images": []}, ["x"]],
+    ),
 ]
 
 
@@ -209,7 +231,7 @@ def test_success(case: Case, client: httpx.Client) -> None:
         assert isinstance(result.json, dict)
     else:
         assert result.text == "سلام"
-    assert result.cost is not None and result.cost_unit in ("usd", "tokens")
+    assert result.cost is not None and result.cost_unit in ("usd", "tokens", "images")
     assert result.provider_ms is not None
 
 
@@ -415,6 +437,84 @@ def test_anthropic_request_body(client: httpx.Client) -> None:
     assert body["metadata"] == {"user_id": USER_REF}
     assert result.json == {"ok": False}
     assert result.cost == Decimal(159) and result.cost_unit == "tokens"
+
+
+def _multipart(request: httpx.Request) -> tuple[dict[str, str], list[tuple[str, str, bytes]]]:
+    """Form fields and (field, content type, bytes) file parts of a multipart request."""
+    raw = b"Content-Type: " + request.headers["content-type"].encode() + b"\r\n\r\n"
+    msg = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(raw + request.content)
+    fields: dict[str, str] = {}
+    files: list[tuple[str, str, bytes]] = []
+    for part in msg.iter_parts():
+        name = str(part.get_param("name", header="content-disposition"))
+        payload = part.get_payload(decode=True)
+        assert isinstance(payload, bytes)
+        if part.get_filename():
+            files.append((name, part.get_content_type(), payload))
+        else:
+            fields[name] = payload.decode()
+    return fields, files
+
+
+def test_openai_images_edit_is_multipart(client: httpx.Client) -> None:
+    with respx.mock() as mock:
+        mock.post("https://apinex.test/v1/images/edits").mock(
+            return_value=httpx.Response(200, json={"data": [{"b64_json": B64}]})
+        )
+        result = OpenAIImagesAdapter("apinex", APINEX, "ax-key", client).run(
+            image_req(mask=b"mask-bytes"), APINEX_IMAGES_ROUTE
+        )
+        request = mock.calls.last.request
+    assert request.headers["content-type"].startswith("multipart/form-data; boundary=")
+    assert request.headers["authorization"] == "Bearer ax-key"
+    fields, files = _multipart(request)
+    assert fields["model"] == "grok-imagine-2"
+    assert fields["n"] == "2" and fields["aspect_ratio"] == "2:3"
+    assert fields["response_format"] == "b64_json" and fields["user"] == USER_REF
+    # One `image` part per reference, in the fixed role order of docs/03 §3.1, then the mask.
+    assert files == [
+        ("image", "image/jpeg", b"person-bytes"),
+        ("image", "image/png", b"garment-bytes"),
+        ("image", "image/jpeg", b"detail-bytes"),
+        ("mask", "image/png", b"mask-bytes"),
+    ]
+    # No usage field in this API: the cost is the image count, never a guessed price.
+    assert result.cost == Decimal(1) and result.cost_unit == "images"
+    assert result.provider_model == "grok-imagine-2"
+
+
+def test_openai_images_mask_only_with_the_route_option(client: httpx.Client) -> None:
+    route = APINEX_IMAGES_ROUTE.model_copy(update={"use_markup_mask": False})
+    req = GenerationRequest(prompt="p", images=REFS[1:2], user_ref=USER_REF, mask=b"m")
+    with respx.mock() as mock:
+        mock.post("https://apinex.test/v1/images/edits").mock(
+            return_value=httpx.Response(200, json={"data": [{"b64_json": B64}]})
+        )
+        OpenAIImagesAdapter("apinex", APINEX, "ax-key", client).run(req, route)
+        _, files = _multipart(mock.calls.last.request)
+    assert files == [("image", "image/png", b"garment-bytes")]
+
+
+def test_openai_images_without_references_generates(client: httpx.Client) -> None:
+    req = GenerationRequest(prompt="a studio backdrop", user_ref=USER_REF, mask=b"m")
+    with respx.mock() as mock:
+        gen = mock.post("https://apinex.test/v1/images/generations").mock(
+            return_value=httpx.Response(200, json={"data": [{"b64_json": B64}]})
+        )
+        result = OpenAIImagesAdapter("apinex", APINEX, "ax-key", client).run(
+            req, APINEX_IMAGES_ROUTE
+        )
+        body, _ = _sent(mock)
+    assert gen.called
+    assert "image" not in body and "mask" not in body
+    assert result.images == (PNG,)
+
+
+def test_openai_images_rejects_text_output(client: httpx.Client) -> None:
+    req = GenerationRequest(prompt="p", output="text", user_ref=USER_REF)
+    with pytest.raises(AdapterError) as err:
+        OpenAIImagesAdapter("apinex", APINEX, "ax-key", client).run(req, APINEX_IMAGES_ROUTE)
+    assert err.value.kind is ErrorKind.PROVIDER_ERROR
 
 
 @pytest.mark.parametrize("case", CASES, ids=repr)

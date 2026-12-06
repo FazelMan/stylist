@@ -12,6 +12,7 @@ from ai_worker.router.adapters.anthropic_messages import AnthropicMessagesAdapte
 from ai_worker.router.adapters.base import HttpAdapter
 from ai_worker.router.adapters.local_onnx import LocalOnnxAdapter
 from ai_worker.router.adapters.openai_chat import OpenAIChatAdapter
+from ai_worker.router.adapters.openai_images import OpenAIImagesAdapter
 from ai_worker.router.adapters.openrouter_images import OpenRouterImagesAdapter
 from ai_worker.router.config import (
     DEFAULT_CONFIG_DIR,
@@ -61,6 +62,7 @@ __all__ = [
 
 _PROTOCOLS: dict[str, type[HttpAdapter]] = {
     "openrouter_images": OpenRouterImagesAdapter,
+    "openai_images": OpenAIImagesAdapter,
     "openai_chat": OpenAIChatAdapter,
     "anthropic_messages": AnthropicMessagesAdapter,
 }

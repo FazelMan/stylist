@@ -10,7 +10,7 @@ from benchmark.research import RESEARCH_ADAPTERS
 RESEARCH = "research"
 # Capabilities whose output is text or JSON (docs/03 §1.2); the others make images.
 TEXT_CAPABILITIES = frozenset({"attribute_extraction", "realism_vlm_judge", "qc_vlm_judge"})
-_IMAGE_PROTOCOLS = ("openrouter_images", "openai_chat")
+_IMAGE_PROTOCOLS = ("openrouter_images", "openai_images", "openai_chat")
 
 
 class RouteError(Exception):

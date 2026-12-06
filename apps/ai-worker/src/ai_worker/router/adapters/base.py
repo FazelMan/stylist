@@ -50,13 +50,29 @@ class HttpAdapter:
         return headers
 
     def _post(
-        self, path: str, body: dict[str, Any], route: Route, headers: Mapping[str, str]
+        self,
+        path: str,
+        body: dict[str, Any],
+        route: Route,
+        headers: Mapping[str, str],
+        files: list[tuple[str, tuple[str, bytes, str]]] | None = None,
     ) -> tuple[Any, int]:
-        """POSTs JSON; returns (parsed JSON body, elapsed ms) or raises AdapterError."""
+        """POSTs JSON, or multipart form fields + files when `files` is given; returns (parsed
+        JSON body, elapsed ms) or raises AdapterError."""
         url = self.provider.base_url.rstrip("/") + path
         started = time.monotonic()
         try:
-            resp = self._client.post(url, json=body, headers=dict(headers), timeout=route.timeout_s)
+            if files is None:
+                resp = self._client.post(
+                    url, json=body, headers=dict(headers), timeout=route.timeout_s
+                )
+            else:
+                # httpx sets the multipart Content-Type with its boundary.
+                plain = {k: v for k, v in headers.items() if k.lower() != "content-type"}
+                form = {k: str(v) for k, v in body.items()}
+                resp = self._client.post(
+                    url, data=form, files=files, headers=plain, timeout=route.timeout_s
+                )
         except httpx.TimeoutException as err:
             raise AdapterError(ErrorKind.TIMEOUT, type(err).__name__) from err
         except httpx.TransportError as err:

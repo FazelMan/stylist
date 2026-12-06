@@ -7,7 +7,7 @@
 | --- | --- | --- |
 | P0.1 ابزار بنچمارک | DONE | روی همان Router (ADR 0014)، فقط با Fake و respx تست شده. گزارش: «P0.1 — گزارش»؛ تصمیم‌ها Q107 تا Q112. بعدی: M1.6 |
 | P0.2 مجموعه طلایی | TODO | کار انسانی |
-| P0.3 اجرای بنچمارک | TODO | نیاز به کلید OpenRouter و APInex |
+| P0.3 اجرای بنچمارک | IN_PROGRESS | APInex بررسی شد (T5): فقط `grok-imagine-2`، و فقط مرجع اول را به کار می‌برد (Q153). اجرای کامل کلید OpenRouter لازم دارد (Q154). گزارش: «فاز ۰ — بررسی APInex» |
 | P0.4 کالیبراسیون QC | TODO | |
 | P0.5 اعتبارسنجی بازار | TODO | کار انسانی |
 | P0.6 هزینه و زیرساخت | TODO | |
@@ -1353,6 +1353,29 @@ Q150 تا Q152 در «Open questions»؛ SCP-0005 برای `Notification` و `Ev
 - [ ] در `/admin/settings` ارائه‌دهنده `apinex` را غیرفعال کردم و دیدم Worker کار تازه را به آن نمی‌فرستد؛ سپس دوباره فعالش کردم.
 - [ ] در `/admin/review` یک خروجی استودیو را ارزیابی کردم و Precision و Recall به‌روز شد.
 
+## فاز ۰ — بررسی APInex (T5)
+
+تاریخ: ۱۴۰۵/۰۹/۱۵ (۲۰۲۶-۱۲-۰۶). کلید در Vault محلی (ADR 0016)؛ هیچ تستی به اینترنت وصل نمی‌شود.
+
+### یافته‌ها (فراخوانی واقعی، با اجازه مالک)
+- Endpointها: `POST /v1/images/generations` (JSON) و `POST /v1/images/edits`. پاسخ `{created, data:[{b64_json}]}` بدون فیلد `usage`.
+- `/v1/models` فقط ۴۹ مدل متنی دارد. از مدل‌های تصویری امتحان‌شده فقط `grok-imagine-2` جواب داد؛ `gemini-3.1-flash-image` و `gpt-image-2.6` پاسخ 404 `model_not_found` دادند (بدون هزینه).
+- خروجی: JPEG ۱۰۲۴×۱۰۲۴ با متادیتای C2PA؛ زمان حدود ۱۱ تا ۱۳ ثانیه.
+- هزینه: هر تصویر ۰٫۰۲ دلار (از تفاوت `/v1/balance`). مجموع این بررسی ۰٫۰۶ دلار (یک تولید، دو ویرایش؛ درخواست‌های 400 هزینه نداشتند).
+- چند مرجع در JSON (`image` آرایه یا `images`) و multipart با `image[]` پاسخ 400 دادند. فقط multipart با چند بخش `image` پذیرفته شد.
+- **پذیرفتن چند مرجع به معنی استفاده از آن‌ها نیست.** آزمون دوم (تیشرت قرمز + طرح شطرنجی آبی و سبز با لوزی سفید، بدون توصیف طرح در پرامپت): مدل خود تیشرتِ تصویر ۱ را روی سینه چاپ کرد و تصویر ۲ را نادیده گرفت. در آزمون اول ستاره زرد دیده شد، ولی از متن پرامپت آمده بود. نتیجه: `grok-imagine-2` در APInex عملاً تک‌مرجعی است (Q153).
+
+### چه ساخته شد
+- `apps/ai-worker/src/ai_worker/router/adapters/openai_images.py` (Protocol `openai_images`): ویرایش به‌صورت multipart، یک بخش `image` برای هر مرجع به ترتیب ثابت نقش‌ها، `mask` فقط با `use_markup_mask`؛ بدون مرجع، `/images/generations` با JSON. هزینه = تعداد تصویر با واحد `images` (مثل `tokens` در `openai_chat`)؛ قیمت از موجودی Provider.
+- `HttpAdapter._post` پارامتر اختیاری `files` برای multipart گرفت؛ رفتار JSON بدون تغییر.
+- `providers.yaml`: `openai_images` به Protocolهای APInex اضافه شد. `routing.yaml`: مسیر `apinex:grok-imagine-2` فقط به‌صورت Comment (کاندید بنچمارک)؛ وضعیت همچنان `PROVISIONAL` (قاعده ۱۲).
+- بنچمارک: `openai_images` در فهرست Protocolهای تصویری؛ `--routes apinex:grok-imagine-2` حالا همین Adapter را می‌گیرد.
+- تست‌ها (respx، بدون شبکه): موفقیت، Timeout، 5xx، 429، رد محتوا، خروجی خراب و 4xx از Case عمومی؛ بدنه multipart و ترتیب نقش‌ها، ماسک فقط با گزینه مسیر، تولید بدون مرجع، خروجی غیرتصویری.
+
+### پیامد
+- برای `garment_on_model`، `consumer_tryon` و `photoshoot_shot` (حداقل دو مرجع: فرد یا مدل + لباس) APInex فعلاً مسیر قابل‌استفاده ندارد.
+- شاید برای `model_create` (بدون مرجع) یا `product_shot` (یک مرجع) کاندید باشد؛ تصمیم فقط با P0.3 و EvalRun.
+
 ## Decisions
 
 تصمیم‌های مالک محصول روی Open questions. شماره‌ها همان شماره‌های Open questions است. ثبت: 2026-12-04.
@@ -1669,12 +1692,14 @@ M1.11 دو جدول تازه ساخت (ADR 0015 و Q15 که `EvalLabel` را ب�
 | Q150 | چه کسی ارزیابی انسانی ثبت می‌کند | `docs/06-evaluation-observability.md` بخش ۵، پذیرش M1.11 (`SUPPORT` فقط می‌خواند) | سند فقط «ادمین» می‌گوید. | ثبت برچسب فقط `SUPER_ADMIN`، بدون Step-up (یک جلسه بازبینی چند کار پشت سر هم دارد)؛ `SUPPORT` صف و معیارها را می‌بیند ولی برچسب نمی‌گذارد. | M1.11 |
 | Q151 | Rate limit گزارش تخلف | Q146 | مقدار تعیین نشده. | همان `ORDER_INTENT_LIMIT_PER_IP` و `ORDER_INTENT_WINDOW_SECONDS` با کلید جدا (`abuse-report`)؛ IP فقط به‌صورت HMAC. اگر لازم شد، متغیر env جدا. | M1.11 |
 | Q152 | گزارش‌دهنده در `AbuseReport` | Q146 | ویترین هنوز نشست خریدار ندارد. | `reporterUserId` و `reporterSessionId` فعلاً خالی می‌مانند و با نشست خریدار در M1.9 پر می‌شوند. بدنه گزارش `shopSlug` هم دارد تا هدف فقط در فروشگاه عمومی جستجو شود. | M1.11، M1.9 |
+| Q153 | مسیر تصویری APInex | T5، `docs/phases/phase-0-validation.md` P0.3 | تنها مدل تصویری APInex (`grok-imagine-2`) چند مرجع را می‌پذیرد ولی فقط اولی را به کار می‌برد (بخش «فاز ۰ — بررسی APInex»). | APInex برای قابلیت‌های چندمرجعی وارد `routing.yaml` نمی‌شود. فقط کاندید `model_create` و `product_shot` در P0.3. اگر APInex مدل تصویری دیگری اضافه کرد، همین آزمون دومرجعی تکرار شود. | فاز ۰ |
+| Q154 | P0.3 فقط با APInex | `docs/phases/phase-0-validation.md:21` | P0.3 حداقل ۵ مدل ویرایش چندمرجعی از OpenRouter می‌خواهد؛ APInex حتی یک مدل چندمرجعی ندارد. | P0.3 بدون کلید OpenRouter کامل نمی‌شود و دروازه فاز ۰ باز نمی‌ماند. تا کلید OpenRouter، فقط ابزار و مسیر APInex آماده است. | فاز ۰ |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 
 | # | Milestone | مورد | محل | پیش‌فرض پیشنهادی تا تصمیم |
 | --- | --- | --- | --- | --- |
-| T5 | M1.5 | Endpoint تصویر و شناسه مدل‌های APInex | `docs/03-ai-pipeline.md:24,51`، `docs/phases/phase-0-validation.md:44` | مسیرهای APInex فقط متنی (`openai_chat`، `anthropic_messages`) تا تأیید مستندات. |
+| T5 | M1.5 | Endpoint تصویر و شناسه مدل‌های APInex | `docs/03-ai-pipeline.md:24,51`، `docs/phases/phase-0-validation.md:44` | **بررسی شد (۱۴۰۵/۰۹/۱۵، ۲۰۲۶-۱۲-۰۶):** `/v1/images/generations` و `/v1/images/edits` سازگار با OpenAI؛ تنها مدل تصویری پاسخ‌گو `grok-imagine-2`. Protocol `openai_images` ساخته شد؛ مسیر APInex در `routing.yaml` فقط کاندید بنچمارک (Comment). تصمیم ورود به مسیرها با P0.3 و EvalRun. |
 | T6 | M1.5 | شناسه مدل‌ها (Seedream، FLUX، Gemini Flash متنی، GPT Vision) | `docs/03-ai-pipeline.md:38,44,61,65` | از `routing.yaml` حذف (Comment) تا `models-sync` و بنچمارک تأیید کند؛ فقط مسیرهای صریح سند. |
 | T7 | M1.5 | لایسنس مدل‌های محلی (Pose، Parsing، جداسازی پس‌زمینه، Embedding، چهره، OCR، NSFW) | `docs/03-ai-pipeline.md:187-193` | هر مدل با ADR لایسنس؛ پیشنهاد اولیه: MediaPipe Pose (Apache-2.0)، Tesseract (Apache-2.0)، SigLIP (Apache-2.0)؛ InsightFace وزن پیش‌آموخته ممنوع تا تأیید. |
 | T8 | M1.5 | ZDR در OpenRouter | `docs/03-ai-pipeline.md:112` | فعال برای `consumer_tryon` اگر مسیر ZDR برای مدل انتخابی وجود داشت. |
