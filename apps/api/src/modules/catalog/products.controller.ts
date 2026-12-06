@@ -18,10 +18,12 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import {
   CSV_MAX_BYTES,
   type CsvImportResult,
+  type ProductSuggestions,
   type ProductView,
   type ResponseOf,
   type SocialKit,
   catalogEndpoints,
+  enrichmentEndpoints,
   productListQuery,
 } from '@stylist/contracts';
 import type { z } from 'zod';
@@ -31,6 +33,7 @@ import { IdempotencyService } from '../../infra/idempotency.service';
 import { CurrentShop, type ShopAccess, ShopRole } from '../shops';
 import { CatalogMediaService } from './catalog-media.service';
 import { CsvImportService } from './csv-import.service';
+import { EnrichmentService } from './enrichment.service';
 import { ProductsService } from './products.service';
 
 type Body<K extends keyof typeof catalogEndpoints> = z.output<
@@ -45,6 +48,7 @@ export class ProductsController {
     @Inject(CsvImportService) private readonly csv: CsvImportService,
     @Inject(CatalogMediaService) private readonly media: CatalogMediaService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+    @Inject(EnrichmentService) private readonly enrichment: EnrichmentService,
   ) {}
 
   @Get()
@@ -63,9 +67,12 @@ export class ProductsController {
     @Body(new ZodBodyPipe(catalogEndpoints.create.request)) body: Body<'create'>,
     @Headers('idempotency-key') key: string | undefined,
   ): Promise<ProductView> {
-    return this.idempotency.run(`products.create:${access.shopId}`, key, body, () =>
-      this.products.create(access.shopId, body),
-    );
+    return this.idempotency.run(`products.create:${access.shopId}`, key, body, async () => {
+      const product = await this.products.create(access.shopId, body);
+      // M1.8 task 1: no-op until the product has an approved image.
+      await this.enrichment.trigger(access.shopId, product.id, 'created');
+      return product;
+    });
   }
 
   @Post('import-csv')
@@ -129,6 +136,46 @@ export class ProductsController {
     @Body(new ZodBodyPipe(catalogEndpoints.putMeasurements.request)) body: Body<'putMeasurements'>,
   ): Promise<ProductView> {
     return this.products.putMeasurements(access.shopId, id, body);
+  }
+
+  // ---------- AI suggestions (M1.8) ----------
+
+  @Get(':productId/suggestions')
+  @ShopRole('VIEWER')
+  suggestions(
+    @CurrentShop() access: ShopAccess,
+    @Param('productId') id: string,
+  ): Promise<ProductSuggestions> {
+    return this.enrichment.suggestions(access.shopId, id);
+  }
+
+  @Post(':productId/suggestions/refresh')
+  @HttpCode(200)
+  @ShopRole('EDITOR')
+  refresh(
+    @CurrentShop() access: ShopAccess,
+    @Param('productId') id: string,
+    @Headers('idempotency-key') key: string | undefined,
+  ): Promise<ProductSuggestions> {
+    return this.idempotency.run(`products.enrich:${access.shopId}:${id}`, key, {}, async () => {
+      await this.enrichment.schedule(access.shopId, id, 'manual', {
+        idempotencyKey: key,
+        userId: access.userId,
+      });
+      return this.enrichment.suggestions(access.shopId, id);
+    });
+  }
+
+  @Post(':productId/suggestions/decision')
+  @HttpCode(200)
+  @ShopRole('EDITOR')
+  decide(
+    @CurrentShop() access: ShopAccess,
+    @Param('productId') id: string,
+    @Body(new ZodBodyPipe(enrichmentEndpoints.decide.request))
+    body: z.output<typeof enrichmentEndpoints.decide.request>,
+  ): Promise<ProductSuggestions> {
+    return this.enrichment.decide(access.shopId, id, body, access.userId);
   }
 
   @Put(':productId/attributes')

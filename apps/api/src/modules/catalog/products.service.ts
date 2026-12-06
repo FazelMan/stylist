@@ -52,8 +52,21 @@ const isShown = (m: MediaRow) => m.status === 'APPROVED' || m.status === 'PUBLIS
 // lazily, inside forwardRef.
 type OrderIntents = InstanceType<typeof OrderIntentsService>;
 
+export interface AiAttributeDecision {
+  key: string;
+  aiValue: unknown;
+  merchantValue: unknown;
+}
+export type AiAttributeHandler = (
+  shopId: string,
+  productId: string,
+  decided: readonly AiAttributeDecision[],
+) => Promise<void>;
+
 @Injectable()
 export class ProductsService {
+  private readonly aiAttributeHandlers: AiAttributeHandler[] = [];
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(CategoriesService) private readonly categories: CategoriesService,
@@ -312,12 +325,25 @@ export class ProductsService {
     productId: string,
     attributes: Readonly<Record<string, unknown>>,
   ): Promise<ProductView> {
-    return this.prisma.forShop(shopId, async (tx) => {
+    let decided: AiAttributeDecision[] = [];
+    const view = await this.prisma.forShop(shopId, async (tx) => {
       await this.mustFind(tx, shopId, productId);
-      await this.provenance.setMerchantAttributes(tx, shopId, productId, attributes);
+      decided = await this.provenance.setMerchantAttributes(tx, shopId, productId, attributes);
       await this.touch(tx, shopId, productId);
       return this.view(tx, shopId, productId);
     });
+    // After commit: feedback on AI suggestions never blocks the merchant's save.
+    if (decided.length > 0) {
+      for (const handler of this.aiAttributeHandlers) {
+        await handler(shopId, productId, decided).catch(() => undefined);
+      }
+    }
+    return view;
+  }
+
+  /** The enrichment service records the merchant's decisions on AI values (M1.8). */
+  onAiAttributesChanged(handler: AiAttributeHandler): void {
+    this.aiAttributeHandlers.push(handler);
   }
 
   // ---------- used by the media and CSV services of this module ----------

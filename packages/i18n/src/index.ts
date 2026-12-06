@@ -29,3 +29,4 @@ export function isErrorCode(code: string): code is ErrorCode {
 export function errorMessage(code: string): string {
   return isErrorCode(code) ? fa.errors[code] : fa.errors.INTERNAL_ERROR;
 }
+export { productImageAlt } from './alt';

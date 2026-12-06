@@ -5,6 +5,8 @@
     benchmark make-sample --out samples/synthetic [--count 20]
     benchmark gate --baseline base.json --candidate evalrun.json [--gate-config gate.yaml]
     benchmark check --runs-dir eval/runs --baseline eval/baseline.json [--gate-config gate.yaml]
+    benchmark enrich-accuracy --manifest labelled/manifest.jsonl --categories categories.json \
+        --out runs/<name> [--target 0.8]
 
 `run` always writes evalrun.json (docs/06 §5); `--record` also stores it in eval_runs and the
 report in the private bucket; `--baseline` applies the offline gate (docs/06 §8, M1.13).
@@ -14,7 +16,8 @@ real adapters run with the API keys from the environment.
 
 Exit codes: 0 the run finished (provider errors and QC rejections are results, not failures);
 1 manifest, route or configuration error; 2 a research route without --research; 3 the gate
-rejected the candidate; 4 no committed result for the current configuration (rule 12)."""
+rejected the candidate (enrich-accuracy: category accuracy under the target); 4 no committed
+result for the current configuration (rule 12)."""
 
 import argparse
 import os
@@ -25,6 +28,15 @@ from pathlib import Path
 from ai_worker.log import log
 from ai_worker.router import DEFAULT_CONFIG_DIR, ConfigError
 
+from benchmark.enrich_accuracy import (
+    DEFAULT_TARGET,
+    AccuracyError,
+    load_cases,
+    load_categories,
+    run_accuracy,
+    score,
+    write_report,
+)
 from benchmark.evalrun import build_evalrun, config_key, read_evalrun, record, write_evalrun
 from benchmark.gate import gate, load_gate_config
 from benchmark.manifest import ManifestError, load_manifest
@@ -64,6 +76,12 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--baseline", type=Path, required=True)
     c.add_argument("--gate-config", type=Path)
     c.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR)
+    acc = sub.add_parser("enrich-accuracy", help="M1.8: category, fit, length_class accuracy")
+    acc.add_argument("--manifest", type=Path, required=True)
+    acc.add_argument("--categories", type=Path, required=True)
+    acc.add_argument("--out", type=Path, required=True)
+    acc.add_argument("--target", type=float, default=DEFAULT_TARGET)
+    acc.add_argument("--limit", type=int, help="only the first N cases")
     sample = sub.add_parser("make-sample", help="write a synthetic manifest (no real photo)")
     sample.add_argument("--out", type=Path, required=True)
     sample.add_argument("--count", type=int, default=20)
@@ -173,8 +191,45 @@ def _check(args: argparse.Namespace) -> int:
     return EXIT_OK if result.passed else EXIT_GATE
 
 
+def _enrich_accuracy(args: argparse.Namespace) -> int:
+    fake = _fake()
+    try:
+        cases = load_cases(args.manifest)
+        categories = load_categories(args.categories)
+        env = build_env(fake=fake, api_keys=dict(os.environ))
+    except (AccuracyError, ConfigError, ValueError) as err:
+        log("benchmark: cannot start", level="ERROR", detail=str(err))
+        return EXIT_CONFIG
+    if args.limit:
+        cases = cases[: args.limit]
+    results = run_accuracy(
+        cases, categories, args.manifest.parent, env.router, env.prompts, env.qc.config.input
+    )
+    scores = score(cases, results)
+    routes = [r.key for r in env.router.config.routing.capabilities.get("attribute_extraction", [])]
+    meta = {
+        "cases": len(cases),
+        "fake": fake,
+        "routerConfigVersion": env.router.version,
+        "routes": routes,
+        "started": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    write_report(args.out, scores, results, meta, args.target)
+    cat = scores["category"]
+    log(
+        "benchmark: enrich accuracy",
+        category=round(cat.accuracy, 4),
+        fit=round(scores["fit"].accuracy, 4),
+        lengthClass=round(scores["length_class"].accuracy, 4),
+        failed=sum(1 for r in results if r.error),
+    )
+    return EXIT_OK if cat.total > 0 and cat.accuracy >= args.target else EXIT_GATE
+
+
 def main(argv: list[str]) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "enrich-accuracy":
+        return _enrich_accuracy(args)
     if args.command == "make-sample":
         manifest = make_sample(args.out, args.count)
         log("benchmark: sample written", cases=args.count, manifest=manifest.name)

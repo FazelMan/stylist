@@ -10,6 +10,7 @@ import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { type MediaRow, ProductMediaService } from '../media';
+import { EnrichmentService } from './enrichment.service';
 import { ProductsService } from './products.service';
 
 /**
@@ -23,6 +24,7 @@ export class CatalogMediaService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ProductMediaService) private readonly media: ProductMediaService,
     @Inject(ProductsService) private readonly products: ProductsService,
+    @Inject(EnrichmentService) private readonly enrichment: EnrichmentService,
   ) {}
 
   async createUploadUrl(shopId: string, input: z.output<typeof uploadUrlBody>) {
@@ -72,6 +74,7 @@ export class CatalogMediaService {
     input: z.output<typeof patchMediaBody>,
   ): Promise<MediaView> {
     let unpublished: string[] = [];
+    const touched = new Set<string>();
     const view = await this.media.withPublishRollback(shopId, (onWritten) =>
       this.prisma.forShop(shopId, async (tx) => {
         const row = await this.mustFind(tx, shopId, mediaId);
@@ -103,10 +106,14 @@ export class CatalogMediaService {
         if (row.productId && row.productId !== productId) {
           await this.keepReady(tx, shopId, row.productId);
         }
+        if (row.productId) touched.add(row.productId);
+        if (productId) touched.add(productId);
         return this.one(tx, shopId, (await this.media.find(tx, shopId, mediaId)) ?? updated);
       }),
     );
     await this.media.deletePublicFiles(shopId, unpublished);
+    // Order or product changed: the main images may have changed (M1.8, debounced).
+    for (const productId of touched) await this.enrichment.trigger(shopId, productId, 'image');
     return view;
   }
 
@@ -129,12 +136,14 @@ export class CatalogMediaService {
   }
 
   async remove(shopId: string, mediaId: string): Promise<void> {
-    await this.prisma.forShop(shopId, async (tx) => {
+    const productId = await this.prisma.forShop(shopId, async (tx) => {
       const row = await this.mustFind(tx, shopId, mediaId);
       await this.media.remove(tx, shopId, mediaId);
       if (row.productId) await this.keepReady(tx, shopId, row.productId);
+      return row.productId;
     });
     await this.media.deleteFiles(shopId, mediaId);
+    if (productId) await this.enrichment.trigger(shopId, productId, 'image');
   }
 
   /** An ACTIVE product must keep an approved image (M1.3 rule). */

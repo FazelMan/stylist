@@ -16,3 +16,4 @@ export * from './notifications';
 export * from './admin';
 export * from './admin-ops';
 export * from './evaluation';
+export * from './enrichment';

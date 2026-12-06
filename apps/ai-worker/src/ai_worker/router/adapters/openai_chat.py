@@ -75,8 +75,13 @@ class OpenAIChatAdapter(HttpAdapter):
             for img in req.images
         ]
         messages: list[dict[str, Any]] = []
-        if req.system:
-            messages.append({"role": "system", "content": req.system})
+        system = req.system
+        if req.output == "json" and route.response_format == "json_object" and req.json_schema:
+            schema = json.dumps(req.json_schema, ensure_ascii=False, separators=(",", ":"))
+            rule = f"The answer is one JSON object valid for this JSON Schema: {schema}"
+            system = f"{system}\n{rule}" if system else rule
+        if system:
+            messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": content})
         body: dict[str, Any] = {"model": route.model, "messages": messages}
         if req.output == "image":
@@ -85,10 +90,13 @@ class OpenAIChatAdapter(HttpAdapter):
         if req.output == "json":
             if req.json_schema is None:
                 raise AdapterError(ErrorKind.PROVIDER_ERROR, "json output needs a schema")
-            body["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {"name": "output", "strict": True, "schema": req.json_schema},
-            }
+            if route.response_format == "json_object":
+                body["response_format"] = {"type": "json_object"}
+            else:
+                body["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": "output", "strict": True, "schema": req.json_schema},
+                }
         if req.user_ref:
             body["user"] = req.user_ref
         if req.seed is not None:

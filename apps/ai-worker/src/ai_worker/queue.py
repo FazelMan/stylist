@@ -12,7 +12,7 @@ from typing import Any
 import psycopg
 from psycopg.rows import dict_row
 
-# AI job types handled by ai_worker.ai (ENRICH_ATTRIBUTES arrives with M1.8).
+# AI job types handled by ai_worker.ai.
 AI_JOB_TYPES = [
     "STUDIO_DRESS",
     "STUDIO_PRODUCT_SHOT",
@@ -20,6 +20,7 @@ AI_JOB_TYPES = [
     "CONSUMER_TRYON",
     "PHOTOSHOOT_SHOT",
     "IDENTITY_PACK_CREATE",
+    "ENRICH_ATTRIBUTES",
 ]
 MEDIA_JOB_TYPES = ["MEDIA_PROCESS"]
 
@@ -44,6 +45,7 @@ WITH next AS (
   WHERE type::text = ANY(%(types)s)
     AND (status = 'QUEUED' OR (status = 'RUNNING' AND "lockedUntil" < now()))
     AND attempts < "maxAttempts"
+    AND ("runAfter" IS NULL OR "runAfter" <= now())
   ORDER BY "createdAt"
   FOR UPDATE SKIP LOCKED
   LIMIT 1

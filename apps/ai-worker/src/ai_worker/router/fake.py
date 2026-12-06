@@ -12,6 +12,7 @@ import os
 import time
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import yaml
@@ -27,6 +28,8 @@ from ai_worker.router.types import (
 
 CANVAS = (1024, 1536)
 _BACKGROUND = (200, 200, 200)
+# Free text of a fake JSON answer: Persian, as the enrichment suggestions are (M1.8, Q173).
+FAKE_TEXT = "نمونه آزمایشی"
 BEHAVIOURS = ("ok", "timeout", "5xx", "rate_limited", "refused", "malformed")
 
 
@@ -59,6 +62,29 @@ def fake_image(req: GenerationRequest) -> bytes:
     buf = io.BytesIO()
     canvas.save(buf, "PNG")
     return buf.getvalue()
+
+
+def schema_instance(schema: dict[str, Any]) -> Any:
+    """A deterministic value valid for `schema` (the subset adapters send: object, array,
+    string, number, enum, nullable types): first enum value, FAKE_TEXT for free strings, 0.9 for
+    numbers, one item per array. Lets offline flows (E2E) see a well-formed JSON answer."""
+    if "enum" in schema:
+        return next((v for v in schema["enum"] if v is not None), None)
+    kind = schema.get("type")
+    if isinstance(kind, list):
+        kind = next((k for k in kind if k != "null"), "null")
+    if kind == "object":
+        props: dict[str, Any] = schema.get("properties", {})
+        return {k: schema_instance(v) for k, v in props.items()}
+    if kind == "array":
+        return [schema_instance(schema.get("items", {}))]
+    if kind == "string":
+        return FAKE_TEXT
+    if kind in ("number", "integer"):
+        return 0.9 if kind == "number" else 1
+    if kind == "boolean":
+        return True
+    return None
 
 
 class FakeAdapter:
@@ -130,5 +156,6 @@ class FakeAdapter:
                 images=tuple(fake_image(req) for _ in range(route.candidates)), **base
             )
         if req.output == "json":
-            return GenerationResult(json={"fake": True}, text='{"fake": true}', **base)
+            value = schema_instance(req.json_schema) if req.json_schema else {"fake": True}
+            return GenerationResult(json=value, text=json.dumps(value), **base)
         return GenerationResult(text="fake", **base)

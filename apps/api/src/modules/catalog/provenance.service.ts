@@ -133,17 +133,25 @@ export class ProvenanceService {
     return true;
   }
 
-  /** Merchant confirms or corrects attributes (MERCHANT_DECLARED); null removes a key. */
+  /**
+   * Merchant confirms or corrects attributes (MERCHANT_DECLARED); null removes a key. Returns the
+   * keys that held a non-merchant (AI) value, with that value and the merchant's (null when
+   * removed): the merchant's decision on an AI suggestion (M1.8, Q172).
+   */
   async setMerchantAttributes(
     tx: TenantTx,
     shopId: string,
     productId: string,
     attributes: Readonly<Record<string, unknown>>,
-  ): Promise<void> {
+  ): Promise<{ key: string; aiValue: unknown; merchantValue: unknown }[]> {
     const now = new Date();
+    const decided: { key: string; aiValue: unknown; merchantValue: unknown }[] = [];
     for (const [key, value] of Object.entries(attributes)) {
       if (value === undefined) continue;
       const cur = await tx.productAttribute.findFirst({ where: { shopId, productId, key } });
+      if (cur && cur.source === 'AI_EXTRACTED') {
+        decided.push({ key, aiValue: cur.value, merchantValue: value });
+      }
       if (value === null) {
         if (cur) await tx.productAttribute.delete({ where: { id: cur.id, shopId } });
         continue;
@@ -161,6 +169,7 @@ export class ProvenanceService {
         await tx.productAttribute.create({ data: { shopId, productId, key, ...data } });
       }
     }
+    return decided;
   }
 
   /** An attribute from a non-merchant source (AI enrichment, M1.8); never replaces a merchant value. */

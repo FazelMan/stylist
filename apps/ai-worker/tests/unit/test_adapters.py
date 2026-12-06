@@ -8,6 +8,7 @@ import email.parser
 import email.policy
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from decimal import Decimal
 
 import httpx
@@ -389,6 +390,24 @@ def test_chat_json_request_body(client: httpx.Client) -> None:
     assert "modalities" not in body
     assert result.json == {"ok": True}
     assert result.cost == Decimal("0.002") and result.cost_unit == "usd"
+
+
+def test_chat_json_object_mode_puts_the_schema_in_the_system_message(
+    client: httpx.Client,
+) -> None:
+    """M1.8: json_object routes send the schema as an instruction, not as strict decoding."""
+    case = CASES[2]
+    route = CHAT_JSON_OR.model_copy(update={"response_format": "json_object"})
+    req = replace(case.req, system="Be careful.")
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=case.ok_body))
+        result = case.make(client).run(req, route)
+        body, _ = _sent(mock)
+    assert body["response_format"] == {"type": "json_object"}
+    system = body["messages"][0]
+    assert system["role"] == "system" and system["content"].startswith("Be careful.\n")
+    assert json.dumps(SCHEMA, ensure_ascii=False, separators=(",", ":")) in system["content"]
+    assert result.json == {"ok": True}
 
 
 def test_chat_image_request_asks_for_image_modality(client: httpx.Client) -> None:

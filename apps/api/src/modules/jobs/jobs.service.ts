@@ -9,6 +9,7 @@ import {
   type ShopRoleName,
   aiJobInputSchema,
   aiJobTypeSchema,
+  enrichInputSchema,
   mediaProcessInputSchema,
 } from '@stylist/contracts';
 import { fa, errorMessage } from '@stylist/i18n';
@@ -78,6 +79,8 @@ export interface FinishedJob {
   type: string;
   status: JobStatus;
   outputs: JobOutput[];
+  /** `job.qc` as written by the worker; each handler parses what it needs. */
+  qc?: unknown;
 }
 export type JobFinishedHandler = (job: FinishedJob) => Promise<void>;
 /** Ids of the Media rows made from a job's outputs (provided by the media module). */
@@ -91,6 +94,23 @@ export interface CreateAiJob {
   idempotencyKey?: string | undefined;
   userId?: string | undefined;
   shopperSessionId?: string | undefined;
+  /** Not claimed by the worker before this instant (enrichment debounce, M1.8). */
+  runAfter?: Date | undefined;
+}
+
+/** Input schema of each AI job type: enrichment has its own (M1.8), the rest share one. */
+function inputSchemaOf(type: AiJobType | undefined): z.ZodType {
+  return type === 'ENRICH_ATTRIBUTES' ? enrichInputSchema : aiJobInputSchema;
+}
+
+/** A job of one product (ENRICH_ATTRIBUTES), as read for the panel. */
+export interface ProductJob {
+  id: string;
+  status: JobStatus;
+  input: unknown;
+  qc: unknown;
+  createdAt: Date;
+  finishedAt: Date | null;
 }
 
 const VIEW_SELECT = {
@@ -271,7 +291,7 @@ export class JobsService {
     req: CreateAiJob,
   ): Promise<{ id: string; created: boolean }> {
     const type = aiJobTypeSchema.safeParse(req.type);
-    const input = aiJobInputSchema.safeParse(req.input);
+    const input = inputSchemaOf(type.data).safeParse(req.input);
     if (!type.success || !input.success) {
       const issues = [...(type.error?.issues ?? []), ...(input.error?.issues ?? [])];
       throw new DomainError('JOB_INPUT_INVALID', {
@@ -294,12 +314,13 @@ export class JobsService {
               id,
               shopId,
               type: type.data,
-              input: input.data,
+              input: input.data as Prisma.InputJsonValue,
               costCredits,
               maxAttempts,
               idempotencyKey: req.idempotencyKey ?? null,
               createdByUserId: req.userId ?? null,
               shopperSessionId: req.shopperSessionId ?? null,
+              runAfter: req.runAfter ?? null,
               traceparent: currentTraceparent(),
             },
           ],
@@ -422,7 +443,97 @@ export class JobsService {
       type: row.type,
       status: row.status,
       outputs: parseOutputs(row.qc),
+      qc: row.qc,
     };
+  }
+
+  // ---------- jobs of one product (attribute enrichment, M1.8) ----------
+
+  /**
+   * The QUEUED job of `type` for a product, if any. The caller holds the product row lock, so
+   * two concurrent schedules of one product see each other.
+   */
+  async queuedForProduct(
+    tx: TenantTx,
+    shopId: string,
+    type: AiJobType,
+    productId: string,
+  ): Promise<{ id: string } | null> {
+    return tx.job.findFirst({
+      where: { shopId, type, status: 'QUEUED', input: { path: ['productId'], equals: productId } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+  }
+
+  /** Input of one job of `type` (null when there is no such job). */
+  async inputOf(
+    tx: TenantTx,
+    shopId: string,
+    jobId: string,
+    type: AiJobType,
+  ): Promise<unknown> {
+    const row = await tx.job.findFirst({
+      where: { id: jobId, shopId, type },
+      select: { input: true },
+    });
+    return row?.input ?? null;
+  }
+
+  /**
+   * Debounce: a queued job gets fresh input and runs no earlier than `runAfter`. False when the
+   * job left the queue meanwhile (the worker claimed it); the caller then makes a new job.
+   */
+  async reschedule(
+    tx: TenantTx,
+    shopId: string,
+    jobId: string,
+    type: AiJobType,
+    input: unknown,
+    runAfter: Date,
+  ): Promise<boolean> {
+    const parsed = inputSchemaOf(type).safeParse(input);
+    if (!parsed.success) throw new DomainError('JOB_INPUT_INVALID');
+    const { count } = await tx.job.updateMany({
+      where: { id: jobId, shopId, status: 'QUEUED' },
+      data: { input: parsed.data as Prisma.InputJsonValue, runAfter },
+    });
+    return count === 1;
+  }
+
+  /** Newest jobs of `type` for a product (newest first). */
+  async forProduct(
+    tx: TenantTx,
+    shopId: string,
+    type: AiJobType,
+    productId: string,
+    opts: { status?: JobStatus; take?: number } = {},
+  ): Promise<ProductJob[]> {
+    return tx.job.findMany({
+      where: {
+        shopId,
+        type,
+        input: { path: ['productId'], equals: productId },
+        ...(opts.status ? { status: opts.status } : { status: { not: 'CANCELED' } }),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: opts.take ?? 1,
+      select: { id: true, status: true, input: true, qc: true, createdAt: true, finishedAt: true },
+    });
+  }
+
+  /** Distinct products with a job of `type` created since `since` (monthly cap, Q169). */
+  async productsWithJobsSince(
+    tx: TenantTx,
+    shopId: string,
+    type: AiJobType,
+    since: Date,
+  ): Promise<number> {
+    const [row] = await tx.$queryRaw<{ n: number }[]>`
+      SELECT count(DISTINCT "input"->>'productId')::int AS n FROM jobs
+      WHERE "shopId" = ${shopId} AND "type"::text = ${type} AND "createdAt" >= ${since}
+        AND "status" <> 'CANCELED'`;
+    return row?.n ?? 0;
   }
 
   // ---------- console reads (M1.11; platform-wide, guarded by the admin module) ----------
@@ -552,9 +663,7 @@ export class JobsService {
   // ---------- alert metrics (M1.13 task 10, docs/06 §9) ----------
 
   /** QC acceptance per adapter: the last day against the seven days before it. */
-  async adapterAcceptance(
-    now: Date,
-  ): Promise<
+  async adapterAcceptance(now: Date): Promise<
     {
       adapter: string;
       recentTotal: number;

@@ -6,7 +6,7 @@
 #
 # Model ids marked [تأیید شود] in docs/03 are commented out until tools/models-sync and the
 # benchmark confirm them (T5, T6).
-version: routing-2026-12-05.1
+version: routing-2026-12-07.1
 status: PROVISIONAL
 capabilities:
   garment_on_model:      # STUDIO_DRESS
@@ -35,10 +35,13 @@ capabilities:
   realism_vlm_judge:
     - {provider: openrouter, protocol: openai_chat, model: anthropic/claude-sonnet-5.5}
     - {provider: apinex, protocol: anthropic_messages, model: claude-sonnet-5.5}
-  attribute_extraction:  # ENRICH_ATTRIBUTES (M1.8)
-    - {provider: openrouter, protocol: openai_chat, model: anthropic/claude-sonnet-5.5, response_format: json_schema}
-    # - {provider: openrouter, protocol: openai_chat, model: google/gemini-<flash-latest>}             # [تأیید شود]
-    - {provider: apinex, protocol: anthropic_messages, model: claude-sonnet-5.5}
+  attribute_extraction:  # ENRICH_ATTRIBUTES (M1.8). APInex free models only (Q166). json_object, not
+    # strict json_schema: under strict decoding the free models wrote broken Persian and fewer
+    # attributes (2026-12-07, zero cost). Persian text with foreign words is dropped by the worker;
+    # a paid route for the title/description suggestion needs the owner's approval (Q174).
+    - {provider: apinex, protocol: openai_chat, model: free/claude-sonnet-4.6, response_format: json_object, timeout_s: 90}
+    - {provider: apinex, protocol: openai_chat, model: free/qwen-3.8-max, response_format: json_object, timeout_s: 60}
+    - {provider: apinex, protocol: openai_chat, model: free/gemini-3.8-flash, response_format: json_object, timeout_s: 60}
   qc_vlm_judge:          # one soft QC signal, never the only judge
     - {provider: openrouter, protocol: openai_chat, model: anthropic/claude-sonnet-5.5}
     # - {provider: openrouter, protocol: openai_chat, model: openai/<gpt-latest-vision>}               # [تأیید شود]

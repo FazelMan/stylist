@@ -108,6 +108,11 @@ export class ProductMediaService {
     return tx.media.findUnique({ where: { id_shopId: { id: mediaId, shopId } }, select: SELECT });
   }
 
+  /** The image processed by a MEDIA_PROCESS job (attribute enrichment trigger, M1.8). */
+  byJob(tx: TenantTx, shopId: string, jobId: string): Promise<MediaRow | null> {
+    return tx.media.findFirst({ where: { shopId, jobId, kind: 'ORIGINAL' }, select: SELECT });
+  }
+
   /** Size of the uploaded file, or null when the browser has not uploaded it yet. */
   uploadedSize(row: MediaRow): Promise<number | null> {
     return this.storage.size(row.storageKey);

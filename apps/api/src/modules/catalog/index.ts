@@ -2,6 +2,7 @@
 export { CatalogModule } from './catalog.module';
 export { CatalogMediaService } from './catalog-media.service';
 export { CategoriesService } from './categories.service';
+export { EnrichmentService, jalaliMonthStart } from './enrichment.service';
 export { ProductsService } from './products.service';
 export { ProvenanceService } from './provenance.service';
 export { PublicCatalogService } from './public-catalog.service';

@@ -7,7 +7,7 @@ import {
   storefrontEndpoints,
   supportsPrefilledText,
 } from '@stylist/contracts';
-import { t } from '@stylist/i18n';
+import { productImageAlt, t } from '@stylist/i18n';
 import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import { useMemo, useState } from 'react';
 
@@ -117,7 +117,13 @@ export function ProductBuy({
               src={main.w1200}
               srcSet={`${main.w400} 400w, ${main.w1200} 1200w`}
               sizes="(min-width: 768px) 50vw, 100vw"
-              alt={t('storefront.imageAlt', { title: product.title, n: toFaDigits(shown + 1) })}
+              alt={productImageAlt({
+                title: product.title,
+                categoryName: product.categoryName,
+                colorName: main.colorName,
+                attributes: product.attributes,
+                n: shown + 1,
+              })}
               width={main.width}
               height={main.height}
               fetchPriority="high"

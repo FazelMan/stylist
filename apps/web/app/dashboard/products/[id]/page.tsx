@@ -5,6 +5,7 @@ import { Button, Modal, Skeleton, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
+import { AiSuggestions } from '../../../../components/products/AiSuggestions';
 import { AttributesEditor } from '../../../../components/products/AttributesEditor';
 import { ImagesEditor } from '../../../../components/products/ImagesEditor';
 import { MeasurementsEditor } from '../../../../components/products/MeasurementsEditor';
@@ -226,12 +227,20 @@ function ProductPage() {
           <ImagesEditor product={product} shopId={shop.id} readOnly={readOnly} onChanged={reload} />
         ) : null}
         {tab === 'attributes' ? (
-          <AttributesEditor
-            product={product}
-            shopId={shop.id}
-            readOnly={readOnly}
-            onSaved={setProduct}
-          />
+          <div className="flex flex-col gap-4">
+            <AiSuggestions
+              shopId={shop.id}
+              productId={product.id}
+              readOnly={readOnly}
+              onChanged={reload}
+            />
+            <AttributesEditor
+              product={product}
+              shopId={shop.id}
+              readOnly={readOnly}
+              onSaved={setProduct}
+            />
+          </div>
         ) : null}
         {tab === 'share' ? (
           <SocialKit product={product} shopId={shop.id} shopSlug={shop.slug} />

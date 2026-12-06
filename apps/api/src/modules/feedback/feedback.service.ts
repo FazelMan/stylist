@@ -138,6 +138,35 @@ export class FeedbackService {
     return `nps-later:${shopId}:${userId}`;
   }
 
+  // ---------- merchant decisions on AI suggestions (M1.8, Q172) ----------
+
+  /**
+   * Decisions already taken on a product's AI suggestions: `key` (attribute key, or title,
+   * description, category), `outcome`, the suggested `value` (JSON text) and its job.
+   */
+  async attributeDecisions(
+    shopId: string,
+    productId: string,
+  ): Promise<{ key: string; outcome: string; value: string | null; jobId: string | null }[]> {
+    const rows = await this.prisma.forShop(shopId, (tx) =>
+      tx.feedback.findMany({
+        where: { shopId, productId, target: 'ATTRIBUTE' },
+        orderBy: { createdAt: 'desc' },
+        select: { meta: true, jobId: true },
+        take: 500,
+      }),
+    );
+    return rows.flatMap((r) => {
+      const meta = (r.meta ?? {}) as Record<string, unknown>;
+      const key = meta.key;
+      const outcome = meta.outcome;
+      if (typeof key !== 'string' || typeof outcome !== 'string') return [];
+      const value = typeof meta.aiValue === 'string' ? meta.aiValue : null;
+      const jobId = r.jobId ?? (typeof meta.jobId === 'string' ? meta.jobId : null);
+      return [{ key, outcome, value, jobId }];
+    });
+  }
+
   // ---------- reads for the console and the retention job ----------
 
   /** Feedback on the given jobs, newest first (console; comments are already scrubbed). */

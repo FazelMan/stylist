@@ -79,6 +79,9 @@ const STATUS: Record<ErrorCode, number> = {
   NPS_NOT_DUE: 409,
   FEEDBACK_INVALID: 400,
   EVAL_CASE_NOT_ALLOWED: 409,
+  ENRICH_CAP_REACHED: 429,
+  ENRICH_NO_IMAGE: 409,
+  SUGGESTION_NOT_FOUND: 404,
 };
 
 /** Domain error with a fixed code and a Persian message for the UI (CLAUDE.md coding rules). */

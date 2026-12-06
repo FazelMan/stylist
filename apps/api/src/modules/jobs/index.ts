@@ -8,6 +8,8 @@ export {
   type JobOutput,
   type MembershipLookup,
   type OutputMediaLookup,
+  type ProductJob,
+  tehranDayStart,
 } from './jobs.service';
 export { JobsDoneListener } from './jobs-done.listener';
 export {

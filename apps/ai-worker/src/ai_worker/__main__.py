@@ -1,9 +1,9 @@
 """Entry point: `uv run python -m ai_worker [--drain]`.
 
-Claims jobs from the shared Postgres queue (docs/01 §4): MEDIA_PROCESS (Decision Q60) and the AI
-job types (M1.5). Each job runs in its own thread while the main thread keeps the lock alive
-(heartbeat) and handles SIGTERM/SIGINT: no new claims, the running job gets
-WORKER_SHUTDOWN_GRACE_SECONDS, then goes back to the queue uncounted (Decision Q97).
+Claims jobs from the shared Postgres queue (docs/01 §4): MEDIA_PROCESS (Decision Q60), the AI
+job types (M1.5) and ENRICH_ATTRIBUTES (M1.8). Each job runs in its own thread while the main
+thread keeps the lock alive (heartbeat) and handles SIGTERM/SIGINT: no new claims, the running
+job gets WORKER_SHUTDOWN_GRACE_SECONDS, then goes back to the queue uncounted (Decision Q97).
 `--drain` exits when the queue is empty (tests)."""
 
 import argparse
@@ -20,6 +20,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from ai_worker import metrics, tracing
+from ai_worker.ai.enrich import handle_enrich_job
 from ai_worker.ai.job import AiDeps, handle_ai_job
 from ai_worker.ai.readiness import assert_production_ready
 from ai_worker.ai.repo import PgAiJobRepo
@@ -172,6 +173,8 @@ def run(settings: Settings, drain: bool) -> int:
             with tracing.job_span(job.id, job.type, job.traceparent):
                 if job.type in MEDIA_JOB_TYPES:
                     return handle_media_process(job, media_repo, storage)
+                if job.type == "ENRICH_ATTRIBUTES":
+                    return handle_enrich_job(job, ai)
                 return handle_ai_job(job, ai)
 
         log("ai-worker ready", env=settings.node_env, fake=settings.fake_provider, types=JOB_TYPES)

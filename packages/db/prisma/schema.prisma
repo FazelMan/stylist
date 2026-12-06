@@ -561,6 +561,7 @@ model Job {
   attempts          Int               @default(0)
   maxAttempts       Int               @default(3)
   lockedUntil       DateTime?
+  runAfter          DateTime? // not claimed before this instant (enrichment debounce, M1.8, SCP-0007)
   qc                Json?
   outputKeys        String[]
   errorCode         String?
@@ -583,6 +584,7 @@ model Job {
   @@unique([shopId, idempotencyKey])
   @@index([status, createdAt])
   @@index([status, lockedUntil])
+  @@index([shopId, type, status])
   @@map("jobs")
 }
 

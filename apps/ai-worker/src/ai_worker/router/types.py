@@ -40,7 +40,9 @@ class Route(BaseModel):
     timeout_s: float = Field(default=120, gt=0, le=600)
     candidates: int = Field(default=1, ge=1, le=8)
     use_markup_mask: bool = False
-    response_format: Literal["json_schema"] | None = None
+    # JSON output mode of openai_chat: json_schema (strict, the default) or json_object (the schema
+    # goes in the system message; some models write broken Persian under strict decoding, M1.8).
+    response_format: Literal["json_schema", "json_object"] | None = None
 
     @property
     def key(self) -> str:
