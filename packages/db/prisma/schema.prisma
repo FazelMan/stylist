@@ -305,6 +305,7 @@ model Shop {
   wooConnection     WooConnection?
   syncRuns          SyncRun[]
   webhookEvents     WebhookEvent[]
+  wooCategoryMaps   WooCategoryMap[]
   credit            CreditAccount?
   abuseReports      AbuseReport[]
 
@@ -337,41 +338,43 @@ model MessengerChannel {
 
 // ---------- catalog ----------
 model Category {
-  id                   String      @id // e.g. "bottom.trousers"
+  id                   String           @id // e.g. "bottom.trousers"
   nameFa               String
   parentId             String?
   garmentKind          GarmentKind
   consumerTryOnAllowed Boolean
   measurementKeys      String[]
-  parent               Category?   @relation("CategoryTree", fields: [parentId], references: [id])
-  children             Category[]  @relation("CategoryTree")
+  parent               Category?        @relation("CategoryTree", fields: [parentId], references: [id])
+  children             Category[]       @relation("CategoryTree")
+  wooCategoryMaps      WooCategoryMap[]
 
   @@map("categories")
 }
 
 model Product {
-  id             String               @id @default(cuid())
-  shopId         String
-  title          String
-  description    String?
-  categoryId     String
-  gender         Gender
-  ageGroup       AgeGroup             @default(ADULT)
-  status         ProductStatus        @default(DRAFT)
-  source         ProductSource        @default(NATIVE)
-  externalId     String? // id در ووکامرس
-  modelHeightCm  Int?
-  modelWearsSize String?
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
-  shop           Shop                 @relation(fields: [shopId], references: [id])
-  variants       Variant[]
-  attributes     ProductAttribute[]
-  measurements   GarmentMeasurement[]
-  media          Media[]
-  garmentPhotos  GarmentPhoto[]
-  photoshootSpec PhotoshootSpec?
-  orderIntents   OrderIntent[]
+  id                 String               @id @default(cuid())
+  shopId             String
+  title              String
+  description        String?
+  categoryId         String
+  gender             Gender
+  ageGroup           AgeGroup             @default(ADULT)
+  status             ProductStatus        @default(DRAFT)
+  source             ProductSource        @default(NATIVE)
+  externalId         String? // id در ووکامرس
+  externalModifiedAt DateTime? // last applied WooCommerce date_modified_gmt (M1.10, stale webhooks)
+  modelHeightCm      Int?
+  modelWearsSize     String?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  shop               Shop                 @relation(fields: [shopId], references: [id])
+  variants           Variant[]
+  attributes         ProductAttribute[]
+  measurements       GarmentMeasurement[]
+  media              Media[]
+  garmentPhotos      GarmentPhoto[]
+  photoshootSpec     PhotoshootSpec?
+  orderIntents       OrderIntent[]
 
   @@unique([id, shopId]) // ADR 0013
   @@unique([shopId, source, externalId])
@@ -455,6 +458,7 @@ model Media {
   aiGenerated   Boolean        @default(false)
   jobId         String?
   shotType      ShotType? // virtual photoshoot output (M1.7 الف, SCP-0008)
+  externalId    String? // WooCommerce attachment id of an imported image (M1.10, SCP-0009)
   position      Int            @default(0)
   createdAt     DateTime       @default(now())
   shop          Shop           @relation(fields: [shopId], references: [id])
@@ -464,6 +468,7 @@ model Media {
 
   @@unique([id, shopId]) // ADR 0013
   @@index([productId, status])
+  @@index([shopId, productId, externalId])
   @@index([shopId])
   @@map("media")
 }
@@ -899,31 +904,53 @@ model OrderIntent {
 
 // ---------- woocommerce ----------
 model WooConnection {
-  id                String         @id @default(cuid())
-  shopId            String         @unique
+  id                String           @id @default(cuid())
+  shopId            String           @unique
   siteUrl           String
   consumerKeyEnc    String
   consumerSecretEnc String
   webhookSecretEnc  String
-  status            ConnStatus     @default(PENDING)
+  status            ConnStatus       @default(PENDING)
   pluginVersion     String?
   lastSyncAt        DateTime?
   lastError         String?
-  shop              Shop           @relation(fields: [shopId], references: [id])
+  currency          String? // woocommerce_currency (IRT or IRR), read at connect and sync
+  healthFailures    Int              @default(0) // consecutive failed health checks (3 → ERROR)
+  shop              Shop             @relation(fields: [shopId], references: [id])
   syncRuns          SyncRun[]
   webhookEvents     WebhookEvent[]
+  categoryMaps      WooCategoryMap[]
 
   @@unique([id, shopId]) // ADR 0013
   @@map("woo_connections")
+}
+
+/// A WooCommerce category mapped to the platform Taxonomy (M1.10, SCP-0009).
+model WooCategoryMap {
+  id            String        @id @default(cuid())
+  shopId        String
+  connectionId  String
+  wooCategoryId String
+  wooName       String
+  categoryId    String
+  updatedAt     DateTime      @updatedAt
+  connection    WooConnection @relation(fields: [connectionId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop          Shop          @relation(fields: [shopId], references: [id])
+  category      Category      @relation(fields: [categoryId], references: [id])
+
+  @@unique([connectionId, wooCategoryId])
+  @@index([shopId])
+  @@map("woo_category_maps")
 }
 
 model SyncRun {
   id           String        @id @default(cuid())
   connectionId String
   shopId       String // ADR 0013: shop data carries shopId
-  type         String // FULL | INCREMENTAL
-  status       String // RUNNING | OK | FAILED
+  type         String // FULL | PRODUCT (M1.10)
+  status       String // QUEUED | RUNNING | OK | FAILED
   counts       Json
+  error        String? // why a FAILED run stopped (no personal data)
   startedAt    DateTime      @default(now())
   finishedAt   DateTime?
   connection   WooConnection @relation(fields: [connectionId, shopId], references: [id, shopId])

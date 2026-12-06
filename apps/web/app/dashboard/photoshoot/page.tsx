@@ -4,6 +4,7 @@ import {
   type IdentityPackView,
   type ResponseOf,
   photoshootEndpoints as ep,
+  wooEndpoints,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Skeleton, formatJalali, toFaDigits, useToast } from '@stylist/ui';
@@ -25,6 +26,21 @@ export default function PhotoshootPage() {
   const [packs, setPacks] = useState<IdentityPackView[] | null>(null);
   const [kit, setKit] = useState<BrandKit | null>(null);
   const [batches, setBatches] = useState<Batches | null>(null);
+  const [preselected, setPreselected] = useState<string[]>([]);
+
+  // The plugin's bulk action opens this page with ?wooIds=… (WooCommerce product ids, M1.10).
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get('wooIds') ?? '';
+    const wooIds = new Set(raw.split(',').filter((id) => /^\d{1,20}$/.test(id)));
+    if (wooIds.size === 0) return;
+    authedCall(wooEndpoints.products, undefined, { params: { shopId: shop.id } })
+      .then((r) => {
+        setPreselected(r.items.filter((i) => wooIds.has(i.externalId)).map((i) => i.productId));
+      })
+      .catch((err: unknown) => {
+        toast.show(messageOf(err), 'error');
+      });
+  }, [shop.id, toast]);
 
   const fetchAll = useCallback(async () => {
     const params = { shopId: shop.id };
@@ -83,7 +99,9 @@ export default function PhotoshootPage() {
       </div>
       <PacksSection shopId={shop.id} packs={packs} readOnly={readOnly} onChanged={load} />
       <BrandKitSection shopId={shop.id} initial={kit} readOnly={readOnly} onSaved={setKit} />
-      {readOnly ? null : <NewBatchSection shopId={shop.id} packs={packs} />}
+      {readOnly ? null : (
+        <NewBatchSection shopId={shop.id} packs={packs} preselected={preselected} />
+      )}
       <section className="flex flex-col gap-2 rounded-xl bg-white p-4 shadow-sm">
         <h2 className="font-medium">{t('photoshoot.batches.title')}</h2>
         {batches.length === 0 ? (

@@ -1,0 +1,28 @@
+{
+  "name": "fashion-ai/fashion-ai-connector",
+  "description": "WooCommerce connector of the Fashion AI platform (M1.10).",
+  "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
+  "require": {
+    "php": ">=8.1"
+  },
+  "require-dev": {
+    "brain/monkey": "2.8.0",
+    "phpunit/phpunit": "10.5.67"
+  },
+  "config": {
+    "platform": {
+      "php": "8.1.0"
+    },
+    "sort-packages": true,
+    "allow-plugins": {}
+  },
+  "autoload-dev": {
+    "classmap": [
+      "includes/"
+    ]
+  },
+  "scripts": {
+    "test": "phpunit"
+  }
+}

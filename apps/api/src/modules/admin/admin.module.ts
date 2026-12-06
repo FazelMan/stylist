@@ -10,6 +10,7 @@ import { MediaModule } from '../media';
 import { NotificationsModule } from '../notifications';
 import { ShopsModule } from '../shops';
 import { StorefrontModule } from '../storefront';
+import { WooCommerceModule } from '../integrations/woocommerce';
 import { TryonModule } from '../tryon';
 import { AdminAuthService } from './admin-auth.service';
 import { AdminBatchService } from './admin-batch.service';
@@ -42,6 +43,7 @@ import { OpsScheduler } from './ops.scheduler';
     ShopsModule,
     StorefrontModule,
     TryonModule,
+    WooCommerceModule,
   ],
   controllers: [
     AdminAuthController,

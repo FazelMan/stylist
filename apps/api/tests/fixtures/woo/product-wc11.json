@@ -1,0 +1,116 @@
+{
+  "id": 11,
+  "name": "پیراهن آزمایشی",
+  "slug": "%d9%be%db%8c%d8%b1%d8%a7%d9%87%d9%86-%d8%a2%d8%b2%d9%85%d8%a7%db%8c%d8%b4%db%8c",
+  "permalink": "http:\/\/localhost\/product\/%d9%be%db%8c%d8%b1%d8%a7%d9%87%d9%86-%d8%a2%d8%b2%d9%85%d8%a7%db%8c%d8%b4%db%8c\/",
+  "date_created": "2026-12-06T18:46:48",
+  "date_created_gmt": "2026-12-06T18:46:48",
+  "date_modified": "2026-12-06T18:46:48",
+  "date_modified_gmt": "2026-12-06T18:46:48",
+  "type": "variable",
+  "status": "publish",
+  "featured": false,
+  "catalog_visibility": "visible",
+  "description": "",
+  "short_description": "",
+  "sku": "",
+  "price": "1250000",
+  "regular_price": "",
+  "sale_price": "",
+  "date_on_sale_from": null,
+  "date_on_sale_from_gmt": null,
+  "date_on_sale_to": null,
+  "date_on_sale_to_gmt": null,
+  "on_sale": false,
+  "purchasable": true,
+  "total_sales": 0,
+  "virtual": false,
+  "downloadable": false,
+  "downloads": [],
+  "download_limit": -1,
+  "download_expiry": -1,
+  "external_url": "",
+  "button_text": "",
+  "tax_status": "taxable",
+  "tax_class": "",
+  "manage_stock": false,
+  "stock_quantity": null,
+  "backorders": "no",
+  "backorders_allowed": false,
+  "backordered": false,
+  "low_stock_amount": null,
+  "sold_individually": false,
+  "weight": "",
+  "dimensions": {
+    "length": "",
+    "width": "",
+    "height": ""
+  },
+  "shipping_required": true,
+  "shipping_taxable": true,
+  "shipping_class": "",
+  "shipping_class_id": 0,
+  "reviews_allowed": true,
+  "average_rating": "0.00",
+  "rating_count": 0,
+  "upsell_ids": [],
+  "cross_sell_ids": [],
+  "parent_id": 0,
+  "purchase_note": "",
+  "categories": [
+    {
+      "id": 16,
+      "name": "پیراهن مردانه",
+      "slug": "%d9%be%db%8c%d8%b1%d8%a7%d9%87%d9%86-%d9%85%d8%b1%d8%af%d8%a7%d9%86%d9%87"
+    }
+  ],
+  "brands": [],
+  "tags": [],
+  "images": [],
+  "attributes": [
+    {
+      "id": 0,
+      "name": "سایز",
+      "slug": "سایز",
+      "position": 0,
+      "visible": true,
+      "variation": true,
+      "options": ["M", "L"]
+    }
+  ],
+  "default_attributes": [],
+  "variations": [12, 13],
+  "grouped_products": [],
+  "menu_order": 0,
+  "price_html": "<span class=\"woocommerce-Price-amount amount\" aria-hidden=\"true\"><bdi><span class=\"woocommerce-Price-currencySymbol\" translate=\"no\" dir=\"auto\">&#36;<\/span>1,250,000.00<\/bdi><\/span> <span aria-hidden=\"true\">&ndash;<\/span> <span class=\"woocommerce-Price-amount amount\" aria-hidden=\"true\"><bdi><span class=\"woocommerce-Price-currencySymbol\" translate=\"no\" dir=\"auto\">&#36;<\/span>1,300,000.00<\/bdi><\/span><span class=\"screen-reader-text\">Price range: &#36;1,250,000.00 through &#36;1,300,000.00<\/span>",
+  "related_ids": [],
+  "meta_data": [
+    {
+      "id": 21,
+      "key": "fai_model_height",
+      "value": "180"
+    }
+  ],
+  "stock_status": "instock",
+  "has_options": true,
+  "post_password": "",
+  "global_unique_id": "",
+  "customs_commodity_code": null,
+  "customs_country_of_origin": null,
+  "customs_description": null,
+  "_links": {
+    "self": [
+      {
+        "href": "http:\/\/localhost\/wp-json\/wc\/v3\/products\/11",
+        "targetHints": {
+          "allow": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+        }
+      }
+    ],
+    "collection": [
+      {
+        "href": "http:\/\/localhost\/wp-json\/wc\/v3\/products"
+      }
+    ]
+  }
+}

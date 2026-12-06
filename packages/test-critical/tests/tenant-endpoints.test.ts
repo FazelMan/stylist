@@ -60,6 +60,20 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/me/notifications',
   'POST /v1/me/notifications/read-all',
   'POST /v1/me/notifications/:id/read',
+  // M1.10 (Q193): WooCommerce posts the new API keys here; the one-time pairing code (made by the
+  // shop's OWNER, 15 minutes) names the shop. The plugin's calls and the webhook carry no user
+  // token: each is signed with its connection's own secret, and the connection names the shop
+  // (woo-webhook.test.ts checks that one shop's secret never reaches another shop).
+  'POST /v1/integrations/woocommerce/callback',
+  'POST /v1/integrations/woocommerce/webhook',
+  'GET /v1/integrations/woocommerce/plugin/status',
+  'GET /v1/integrations/woocommerce/plugin/categories',
+  'POST /v1/integrations/woocommerce/plugin/categories/suggest',
+  'PUT /v1/integrations/woocommerce/plugin/categories',
+  'POST /v1/integrations/woocommerce/plugin/sync',
+  'POST /v1/integrations/woocommerce/plugin/photoshoot',
+  'GET /v1/integrations/woocommerce/plugin/photoshoot/:batchId',
+  'POST /v1/integrations/woocommerce/plugin/photoshoot/:batchId/publish',
 ]);
 
 let api: TestApi;

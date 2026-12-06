@@ -15,12 +15,28 @@ import { useEffect, useState } from 'react';
 import { authedCall, messageOf } from '../../lib/api';
 
 /** A new collection: products, shots and the locked pack; preflight, cost, run (docs/08 §1.3). */
-export function NewBatchSection({ shopId, packs }: { shopId: string; packs: IdentityPackView[] }) {
+export function NewBatchSection({
+  shopId,
+  packs,
+  preselected = [],
+}: {
+  shopId: string;
+  packs: IdentityPackView[];
+  /** Products chosen elsewhere (the WooCommerce plugin's bulk action, M1.10). */
+  preselected?: string[];
+}) {
   const toast = useToast();
   const router = useRouter();
   const locked = packs.filter((p) => p.status === 'LOCKED');
   const [products, setProducts] = useState<ProductListItem[]>([]);
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(preselected));
+  // New preselection (it arrives after the first render): adopt it during render.
+  const preselectedKey = preselected.join(',');
+  const [seenKey, setSeenKey] = useState(preselectedKey);
+  if (preselectedKey !== seenKey) {
+    setSeenKey(preselectedKey);
+    if (preselectedKey) setChosen(new Set(preselected));
+  }
   const [shots, setShots] = useState<Set<ShotType>>(new Set(['FRONT_FULL', 'BACK_FULL']));
   const [chosenPack, setPackId] = useState('');
   // The first locked pack until the seller picks one (packs may load after this renders).

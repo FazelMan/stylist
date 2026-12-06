@@ -8,3 +8,8 @@ CLAUDE.md
 .claude/
 # Python has its own formatter (ruff)
 apps/ai-worker/
+# PHP plugin: WordPress coding standards, not Prettier; composer.lock is generated
+apps/wp-plugin/**/vendor/
+apps/wp-plugin/**/*.php
+apps/wp-plugin/**/composer.lock
+apps/wp-plugin/**/tests/smoke/out/

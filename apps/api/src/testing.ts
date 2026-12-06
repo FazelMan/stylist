@@ -28,6 +28,16 @@ import { ProvenanceService } from './modules/catalog';
 import { CreditsService } from './modules/credits';
 import { type CreateAiJob, JobsDoneListener, JobsService } from './modules/jobs';
 import { SHOP_ROLE_KEY, ShopRoleGuard } from './modules/shops';
+import { seal } from './common/secret-box';
+import { WooSyncService } from './modules/integrations/woocommerce';
+
+export {
+  type FakeWoo,
+  type FakeWooProduct,
+  type FakeWooVariation,
+  startFakeWoo,
+} from './testing-woo';
+export { signWooRequest } from './modules/integrations/woocommerce';
 
 export interface RouteInfo {
   method: string;
@@ -86,6 +96,16 @@ export interface TestApi {
   storage: { private: MemoryPrivateStorage; shopper: MemoryPrivateStorage };
   /** JobsService.cancel (the DELETE /v1/jobs/:id path without HTTP). */
   cancelJob(shopId: string, jobId: string): Promise<unknown>;
+  /**
+   * M1.10: an ACTIVE WooCommerce connection with these keys and a known shared secret, as the
+   * wc-auth callback and handshake would leave it. Returns the connection id and secret.
+   */
+  wooConnect(
+    shopId: string,
+    site: { url: string; key: string; secret: string; currency?: string },
+  ): Promise<{ connectionId: string; secret: string }>;
+  /** Waits for background WooCommerce syncs. */
+  wooIdle(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -147,6 +167,9 @@ export async function startTestApi(options: {
     TOTP_ENC_KEY: 'critical-totp-key-0123456789abcdef0123456',
     CREDITS_SCHEDULER: 'false',
     OPS_SCHEDULER: 'false',
+    WOO_SCHEDULER: 'false',
+    WOO_ALLOW_HTTP: 'true',
+    WOO_ENC_KEY: 'test-woo-key-0123456789abcdef0123456789ab',
     ...options.env,
   });
   const app = await createApp(env);
@@ -211,6 +234,30 @@ export async function startTestApi(options: {
     settings: app.get(SettingsService),
     jobFinished: (jobId) => app.get(JobsDoneListener).handle(jobId),
     cancelJob: (shopId, jobId) => app.get(JobsService).cancel(shopId, jobId),
+    wooConnect: async (shopId, site) => {
+      const key = env.WOO_ENC_KEY ?? '';
+      const secret = randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '');
+      const data = {
+        siteUrl: site.url,
+        consumerKeyEnc: seal(site.key, key),
+        consumerSecretEnc: seal(site.secret, key),
+        webhookSecretEnc: seal(secret, key),
+        status: 'ACTIVE' as const,
+        currency: site.currency ?? 'IRT',
+        healthFailures: 0,
+        lastError: null,
+      };
+      const row = await app.get(PrismaService).forShop(shopId, (tx) =>
+        tx.wooConnection.upsert({
+          where: { shopId },
+          create: { shopId, ...data },
+          update: data,
+          select: { id: true },
+        }),
+      );
+      return { connectionId: row.id, secret };
+    },
+    wooIdle: () => app.get(WooSyncService).idle(),
     ops: app.get(OpsScheduler),
     feedback: app.get(FeedbackService),
     storage: {

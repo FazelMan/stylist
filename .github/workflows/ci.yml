@@ -125,3 +125,31 @@ jobs:
           name: playwright-report
           path: apps/web/playwright-report
           retention-days: 7
+
+  wp-plugin:
+    name: WooCommerce plugin (PHPUnit, wp-env, real WordPress smoke)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/wp-plugin/fashion-ai-connector
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: composer install (lockfile)
+        run: docker run --rm -v "$PWD":/app -w /app composer:2 composer install --no-interaction --no-progress
+      # M1.10 Requirement 6: PHP 8.1 to 8.3.
+      - name: PHPUnit on PHP 8.1, 8.2, 8.3
+        run: |
+          for v in 8.1 8.2 8.3; do
+            docker run --rm -v "$PWD":/app -w /app "php:$v-cli" vendor/bin/phpunit
+          done
+      - name: PHPUnit on wp-env (WordPress 7.1, WooCommerce 11.3, PHP 8.1)
+        run: |
+          npx --yes @wordpress/env@12.3.0 start
+          npx --yes @wordpress/env@12.3.0 run tests-cli --env-cwd=wp-content/plugins/fashion-ai-connector vendor/bin/phpunit
+          npx --yes @wordpress/env@12.3.0 run cli wp eval-file wp-content/plugins/fashion-ai-connector/tests/smoke/smoke.php
+      # WooCommerce 8 (oldest supported) on WordPress 6.8.
+      - name: Smoke on WordPress 6.8 + WooCommerce 8.9
+        run: WP_IMAGE=wordpress:6.8-php8.1-apache WC_VERSION=8.9.3 tests/smoke/run.sh

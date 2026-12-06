@@ -214,47 +214,57 @@ export class ProductsService {
   ): Promise<ProductView> {
     return this.prisma.forShop(shopId, async (tx) => {
       const product = await this.mustFind(tx, shopId, productId);
-      const existing = await tx.variant.findMany({ where: { shopId, productId } });
-      const byKey = new Map(existing.map((v) => [variantKey(v.colorName, v.size), v]));
-      const kept = new Set<string>();
-      for (const v of variants) {
-        const data = {
-          colorName: v.colorName,
-          colorHex: v.colorHex,
-          size: v.size,
-          sizeSystem: v.sizeSystem ?? sizeSystemOf(v.size),
-          priceRial: v.priceRial,
-          compareAtRial: v.compareAtRial,
-          stock: v.stock,
-          isAvailable: v.isAvailable,
-          sku: v.sku,
-        };
-        const cur = byKey.get(variantKey(v.colorName, v.size));
-        if (cur) {
-          kept.add(cur.id);
-          await tx.variant.update({ where: { id_shopId: { id: cur.id, shopId } }, data });
-        } else {
-          await tx.variant.create({ data: { ...data, shopId, productId } });
-        }
-      }
-      const removed = existing.filter((v) => !kept.has(v.id)).map((v) => v.id);
-      const referenced = await this.orderIntents.referencedVariantIds(tx, shopId, removed);
-      if (referenced.size > 0) {
-        await tx.variant.updateMany({
-          where: { shopId, id: { in: [...referenced] } },
-          data: { isAvailable: false },
-        });
-      }
-      const deletable = removed.filter((id) => !referenced.has(id));
-      if (deletable.length > 0) {
-        await tx.variant.deleteMany({ where: { shopId, id: { in: deletable } } });
-      }
+      await this.writeVariants(tx, shopId, productId, variants);
       if (product.status === 'ACTIVE' && !variants.some((v) => v.isAvailable)) {
         throw new DomainError('PRODUCT_NOT_READY');
       }
       await this.touch(tx, shopId, productId);
       return this.view(tx, shopId, productId);
     });
+  }
+
+  /** The variant matrix in the caller's transaction (putVariants and the WooCommerce import). */
+  async writeVariants(
+    tx: TenantTx,
+    shopId: string,
+    productId: string,
+    variants: readonly VariantInput[],
+  ): Promise<void> {
+    const existing = await tx.variant.findMany({ where: { shopId, productId } });
+    const byKey = new Map(existing.map((v) => [variantKey(v.colorName, v.size), v]));
+    const kept = new Set<string>();
+    for (const v of variants) {
+      const data = {
+        colorName: v.colorName,
+        colorHex: v.colorHex,
+        size: v.size,
+        sizeSystem: v.sizeSystem ?? sizeSystemOf(v.size),
+        priceRial: v.priceRial,
+        compareAtRial: v.compareAtRial,
+        stock: v.stock,
+        isAvailable: v.isAvailable,
+        sku: v.sku,
+      };
+      const cur = byKey.get(variantKey(v.colorName, v.size));
+      if (cur) {
+        kept.add(cur.id);
+        await tx.variant.update({ where: { id_shopId: { id: cur.id, shopId } }, data });
+      } else {
+        await tx.variant.create({ data: { ...data, shopId, productId } });
+      }
+    }
+    const removed = existing.filter((v) => !kept.has(v.id)).map((v) => v.id);
+    const referenced = await this.orderIntents.referencedVariantIds(tx, shopId, removed);
+    if (referenced.size > 0) {
+      await tx.variant.updateMany({
+        where: { shopId, id: { in: [...referenced] } },
+        data: { isAvailable: false },
+      });
+    }
+    const deletable = removed.filter((id) => !referenced.has(id));
+    if (deletable.length > 0) {
+      await tx.variant.deleteMany({ where: { shopId, id: { in: deletable } } });
+    }
   }
 
   /** Measurement table (task 3): keys of the current category, sizes of the product's variants. */

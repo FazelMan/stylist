@@ -28,6 +28,7 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'WooConnection',
   'SyncRun',
   'WebhookEvent',
+  'WooCategoryMap',
   'AuditLog',
   'AbuseReport',
   'EvalLabel',

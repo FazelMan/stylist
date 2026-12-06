@@ -11,6 +11,7 @@ import { CategoriesController } from './categories.controller';
 import { CategoriesService } from './categories.service';
 import { CsvImportService } from './csv-import.service';
 import { EnrichmentService } from './enrichment.service';
+import { ExternalProductsService } from './external-products.service';
 import { MediaController } from './media.controller';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
@@ -33,6 +34,7 @@ import { PublicCatalogService } from './public-catalog.service';
   ],
   controllers: [CategoriesController, ProductsController, MediaController],
   providers: [
+    ExternalProductsService,
     CategoriesService,
     CatalogSettingsService,
     ProvenanceService,
@@ -43,6 +45,7 @@ import { PublicCatalogService } from './public-catalog.service';
     PublicCatalogService,
   ],
   exports: [
+    ExternalProductsService,
     CatalogMediaService,
     EnrichmentService,
     CategoriesService,

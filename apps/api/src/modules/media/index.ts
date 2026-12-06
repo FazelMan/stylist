@@ -1,5 +1,6 @@
 // Public surface of the media module (CLAUDE.md rule 2).
 export { MediaModule } from './media.module';
+export { EXTERNAL_IMAGE_MAX_BYTES, ExternalMediaService } from './external-media.service';
 export { GeneratedMediaService } from './generated-media.service';
 export { MediaService, sniffImageType } from './media.service';
 export { StudioMediaService, type StudioMediaRow } from './studio-media.service';

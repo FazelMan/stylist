@@ -1,0 +1,271 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { type VariantInput, isInRange } from '@stylist/contracts';
+import { DomainError } from '../../common/domain-error';
+import { PrismaService } from '../../infra/prisma.service';
+import { AnalyticsService } from '../analytics';
+import { CatalogSettingsService } from './catalog-settings.service';
+import { CategoriesService } from './categories.service';
+import { ProductsService } from './products.service';
+import { ProvenanceService } from './provenance.service';
+
+/** A product read from a seller's WooCommerce store, already mapped (integrations/woocommerce). */
+export interface ExternalProduct {
+  externalId: string;
+  /** date_modified_gmt; an older or equal value than the stored one is stale (Q195). */
+  modifiedAt: Date | null;
+  title: string;
+  description: string | null;
+  categoryId: string;
+  modelHeightCm: number | null;
+  /** WooCommerce status "publish": ACTIVE when the product is ready (Q196). */
+  publish: boolean;
+  variants: VariantInput[];
+  measurements: { size: string; key: string; valueCm: number }[];
+}
+
+export interface ExternalUpsert {
+  productId: string;
+  created: boolean;
+  stale: boolean;
+  /** Measurements dropped: unknown key, unknown size or out of range. */
+  droppedMeasurements: number;
+}
+
+/**
+ * The catalog side of the WooCommerce sync (M1.10): products keyed by (source, externalId),
+ * written through the same rules as the panel (variants matrix, provenance, readiness).
+ * Measurements from WooCommerce are MERCHANT_DECLARED: the seller typed them in the plugin.
+ */
+@Injectable()
+export class ExternalProductsService {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(ProductsService) private readonly products: ProductsService,
+    @Inject(CategoriesService) private readonly categories: CategoriesService,
+    @Inject(CatalogSettingsService) private readonly settings: CatalogSettingsService,
+    @Inject(ProvenanceService) private readonly provenance: ProvenanceService,
+    @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
+  ) {}
+
+  async upsert(
+    shopId: string,
+    p: ExternalProduct,
+    opts: { skipStale: boolean },
+  ): Promise<ExternalUpsert> {
+    if (p.variants.length === 0)
+      throw new DomainError('VALIDATION_FAILED', { fields: ['variants'] });
+    const category = await this.categories.get(p.categoryId);
+    const ranges = await this.settings.measurementRanges();
+    const result = await this.prisma.forShop(shopId, async (tx) => {
+      const found = await tx.product.findFirst({
+        where: { shopId, source: 'WOOCOMMERCE', externalId: p.externalId },
+        select: { id: true },
+      });
+      let current: { id: string; status: string; externalModifiedAt: Date | null } | null = null;
+      if (found) {
+        await tx.$queryRaw`SELECT id FROM products WHERE id = ${found.id} AND "shopId" = ${shopId} FOR UPDATE`;
+        current = await tx.product.findUniqueOrThrow({
+          where: { id_shopId: { id: found.id, shopId } },
+          select: { id: true, status: true, externalModifiedAt: true },
+        });
+        if (
+          opts.skipStale &&
+          p.modifiedAt &&
+          current.externalModifiedAt &&
+          p.modifiedAt.getTime() <= current.externalModifiedAt.getTime()
+        ) {
+          return { productId: current.id, created: false, stale: true, dropped: 0, status: '' };
+        }
+      }
+      const data = {
+        title: p.title,
+        description: p.description,
+        categoryId: p.categoryId,
+        ageGroup: p.categoryId.startsWith('kids') ? ('KIDS' as const) : ('ADULT' as const),
+        modelHeightCm: p.modelHeightCm,
+        externalModifiedAt: p.modifiedAt ?? current?.externalModifiedAt ?? null,
+      };
+      let productId: string;
+      if (current) {
+        productId = current.id;
+        await tx.product.update({ where: { id_shopId: { id: productId, shopId } }, data });
+      } else {
+        const created = await tx.product.create({
+          data: {
+            ...data,
+            shopId,
+            source: 'WOOCOMMERCE',
+            externalId: p.externalId,
+            gender: 'UNISEX',
+            status: 'DRAFT',
+          },
+          select: { id: true },
+        });
+        productId = created.id;
+      }
+      await this.products.writeVariants(tx, shopId, productId, p.variants);
+      const sizes = new Set(p.variants.map((v) => v.size));
+      const valid = p.measurements.filter(
+        (m) =>
+          category.measurementKeys.includes(m.key) &&
+          sizes.has(m.size) &&
+          isInRange(ranges, m.key, m.valueCm),
+      );
+      // No measurements in WooCommerce leaves the stored ones as they are.
+      if (valid.length > 0) {
+        await this.provenance.replaceMerchantMeasurements(
+          tx,
+          shopId,
+          productId,
+          category.measurementKeys,
+          valid,
+          'MERCHANT_DECLARED',
+        );
+      }
+      await this.products.touch(tx, shopId, productId);
+      return {
+        productId,
+        created: !current,
+        stale: false,
+        dropped: p.measurements.length - valid.length,
+        status: current?.status ?? 'DRAFT',
+      };
+    });
+    if (!result.stale) {
+      await this.applyStatus(shopId, result.productId, result.status, p);
+      if (result.created) {
+        await this.analytics.track(
+          'product.created',
+          { shopId },
+          { productId: result.productId, categoryId: p.categoryId },
+        );
+      }
+    }
+    return {
+      productId: result.productId,
+      created: result.created,
+      stale: result.stale,
+      droppedMeasurements: result.dropped,
+    };
+  }
+
+  /** Q196: publish → ACTIVE when ready (else DRAFT until a later sync); otherwise DRAFT. */
+  private async applyStatus(
+    shopId: string,
+    productId: string,
+    status: string,
+    p: ExternalProduct,
+  ): Promise<void> {
+    const available = p.variants.some((v) => v.isAvailable);
+    if (p.publish && available && status !== 'ACTIVE') {
+      try {
+        await this.products.update(shopId, productId, { status: 'ACTIVE' });
+        return;
+      } catch (err) {
+        if (!(err instanceof DomainError && err.code === 'PRODUCT_NOT_READY')) throw err;
+      }
+      if (status === 'ARCHIVED') await this.products.update(shopId, productId, { status: 'DRAFT' });
+      return;
+    }
+    if ((!p.publish || !available) && status !== 'DRAFT') {
+      await this.products.update(shopId, productId, { status: 'DRAFT' });
+    }
+  }
+
+  /** Deleted or trashed in WooCommerce: soft delete (ARCHIVED). Returns false if unknown. */
+  async archive(shopId: string, externalId: string, modifiedAt: Date | null): Promise<boolean> {
+    const row = await this.find(shopId, externalId);
+    if (!row) return false;
+    if (row.status !== 'ARCHIVED') await this.products.archive(shopId, row.id);
+    if (modifiedAt) {
+      await this.prisma.forShop(shopId, (tx) =>
+        tx.product.update({
+          where: { id_shopId: { id: row.id, shopId } },
+          data: { externalModifiedAt: modifiedAt },
+        }),
+      );
+    }
+    return true;
+  }
+
+  /** After a complete full sync: products no longer in WooCommerce become ARCHIVED. */
+  async archiveMissing(shopId: string, seen: ReadonlySet<string>): Promise<number> {
+    const rows = await this.prisma.forShop(shopId, (tx) =>
+      tx.product.findMany({
+        where: { shopId, source: 'WOOCOMMERCE', status: { not: 'ARCHIVED' } },
+        select: { id: true, externalId: true },
+      }),
+    );
+    let archived = 0;
+    for (const r of rows) {
+      if (r.externalId && !seen.has(r.externalId)) {
+        await this.products.archive(shopId, r.id);
+        archived++;
+      }
+    }
+    return archived;
+  }
+
+  async find(
+    shopId: string,
+    externalId: string,
+  ): Promise<{ id: string; status: string; externalModifiedAt: Date | null } | null> {
+    return this.prisma.forShop(shopId, (tx) =>
+      tx.product.findFirst({
+        where: { shopId, source: 'WOOCOMMERCE', externalId },
+        select: { id: true, status: true, externalModifiedAt: true },
+      }),
+    );
+  }
+
+  /** WooCommerce ids → platform ids (unknown ids are left out). */
+  async productIds(shopId: string, externalIds: readonly string[]): Promise<Map<string, string>> {
+    if (externalIds.length === 0) return new Map();
+    const rows = await this.prisma.forShop(shopId, (tx) =>
+      tx.product.findMany({
+        where: { shopId, source: 'WOOCOMMERCE', externalId: { in: [...externalIds] } },
+        select: { id: true, externalId: true },
+      }),
+    );
+    return new Map(rows.flatMap((r) => (r.externalId ? [[r.externalId, r.id] as const] : [])));
+  }
+
+  /** externalId → stored date_modified of the shop's WooCommerce products (full sync, Q195). */
+  async modifiedAtMap(shopId: string): Promise<Map<string, Date | null>> {
+    const rows = await this.prisma.forShop(shopId, (tx) =>
+      tx.product.findMany({
+        where: { shopId, source: 'WOOCOMMERCE' },
+        select: { externalId: true, externalModifiedAt: true },
+      }),
+    );
+    return new Map(
+      rows.flatMap((r) => (r.externalId ? [[r.externalId, r.externalModifiedAt] as const] : [])),
+    );
+  }
+
+  /** Platform ids → WooCommerce ids (products not from WooCommerce are left out). */
+  async externalIds(shopId: string, productIds: readonly string[]): Promise<Map<string, string>> {
+    if (productIds.length === 0) return new Map();
+    const rows = await this.prisma.forShop(shopId, (tx) =>
+      tx.product.findMany({
+        where: { shopId, source: 'WOOCOMMERCE', id: { in: [...productIds] } },
+        select: { id: true, externalId: true },
+      }),
+    );
+    return new Map(rows.flatMap((r) => (r.externalId ? [[r.id, r.externalId] as const] : [])));
+  }
+
+  /** All linked products (the plugin's bulk action maps its ids with this). */
+  async links(shopId: string): Promise<{ externalId: string; productId: string }[]> {
+    const rows = await this.prisma.forShop(shopId, (tx) =>
+      tx.product.findMany({
+        where: { shopId, source: 'WOOCOMMERCE', externalId: { not: null } },
+        select: { id: true, externalId: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    );
+    return rows.flatMap((r) =>
+      r.externalId ? [{ externalId: r.externalId, productId: r.id }] : [],
+    );
+  }
+}

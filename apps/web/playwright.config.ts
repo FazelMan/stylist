@@ -38,6 +38,9 @@ const apiEnv = {
   PUBLIC_SITE_URL: 'http://localhost:3100',
   CREDITS_SCHEDULER: 'false',
   OPS_SCHEDULER: 'false',
+  WOO_SCHEDULER: 'false',
+  // M1.10: the E2E fake WooCommerce site listens on http://127.0.0.1 (refused in production).
+  WOO_ALLOW_HTTP: 'true',
   // No metrics port: a local `st run all` API already listens on the one from .env.
   API_METRICS_PORT: '',
   // Storefront view events of every page come through the Next proxy, from one address (M1.13).

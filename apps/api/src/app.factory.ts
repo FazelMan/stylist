@@ -24,6 +24,8 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(env), {
     bufferLogs: true,
+    // The WooCommerce plugin signs the exact body bytes (M1.10, Q193).
+    rawBody: true,
   });
   const logger = app.get(Logger);
   app.useLogger(logger);

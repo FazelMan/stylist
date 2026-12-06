@@ -16,6 +16,9 @@ export const alertThresholdsSchema = z.object({
   tryonRatingMinCount: z.number().int().positive().default(10),
   queueMax: z.number().int().positive().default(100),
   queueOldestMinutes: z.number().positive().default(10),
+  /** WooCommerce sync runs and webhook deliveries of the last day that failed (docs/06 §9). */
+  wooFailureRate: z.number().positive().default(0.1),
+  wooMinCount: z.number().int().positive().default(10),
 });
 export type AlertThresholds = z.output<typeof alertThresholdsSchema>;
 
@@ -32,11 +35,19 @@ export interface AlertMetrics {
   costPerApproved: { recent: number | null; base: number | null };
   tryonRating: { mean: number | null; count: number };
   queue: { queued: number; oldestMinutes: number };
+  /** Finished WooCommerce syncs and webhook deliveries of the last day (M1.10). */
+  wooSync: { total: number; failed: number };
 }
 
 export interface Alert {
   /** Rule code (notification kind suffix and dedupe key). */
-  rule: 'ACCEPTANCE_DROP' | 'REASON_SPIKE' | 'COST_RISE' | 'TRYON_RATING_LOW' | 'QUEUE_BACKLOG';
+  rule:
+    | 'ACCEPTANCE_DROP'
+    | 'REASON_SPIKE'
+    | 'COST_RISE'
+    | 'TRYON_RATING_LOW'
+    | 'QUEUE_BACKLOG'
+    | 'WOO_SYNC_FAILURES';
   /** What the alert is about (adapter, reason code), for the dedupe key. */
   key: string;
   /** Values for the Persian message. */
@@ -49,7 +60,7 @@ const pct = (n: number) => `${fa(n)}٪`;
 
 /**
  * The rules of docs/06 §9 over one hour's metrics (M1.13 task 10, Q160). Pure, so the rule set is
- * tested with synthetic numbers; the WooCommerce sync rule arrives with M1.10.
+ * tested with synthetic numbers.
  */
 export function evaluateAlerts(m: AlertMetrics, t: AlertThresholds): Alert[] {
   const out: Alert[] = [];
@@ -113,6 +124,14 @@ export function evaluateAlerts(m: AlertMetrics, t: AlertThresholds): Alert[] {
         queued: fa(m.queue.queued),
         minutes: fa(Math.round(m.queue.oldestMinutes)),
       },
+    });
+  }
+  const woo = m.wooSync;
+  if (woo.total >= t.wooMinCount && woo.failed / woo.total > t.wooFailureRate) {
+    out.push({
+      rule: 'WOO_SYNC_FAILURES',
+      key: 'all',
+      values: { rate: pct((100 * woo.failed) / woo.total), total: fa(woo.total) },
     });
   }
   return out;

@@ -87,6 +87,19 @@ export const envSchema = z
     OPS_SCHEDULER: bool.default(true),
     RETENTION_INTERVAL_MS: positiveInt.default(86_400_000),
     ALERTS_INTERVAL_MS: positiveInt.default(3_600_000),
+    /** M1.10: key that encrypts WooCommerce API keys and the plugin secret (AES-256-GCM, docs/04). */
+    WOO_ENC_KEY: secret.optional(),
+    /** M1.10 (Q193): public origin of this API, for the WooCommerce callback_url. */
+    PUBLIC_API_URL: z.url().default('http://localhost:4000'),
+    /** M1.10: http:// shop sites (development and tests only; production needs https). */
+    WOO_ALLOW_HTTP: bool.default(false),
+    /** M1.10: nightly full sync and 6-hourly health check (phase file). Off in tests. */
+    WOO_SCHEDULER: bool.default(true),
+    WOO_SYNC_INTERVAL_MS: positiveInt.default(86_400_000),
+    WOO_HEALTH_INTERVAL_MS: positiveInt.default(21_600_000),
+    /** M1.10: one request to a shop site; retries back off on 429 and 5xx. */
+    WOO_HTTP_TIMEOUT_MS: positiveInt.default(20_000),
+    WOO_HTTP_RETRIES: z.coerce.number().int().min(0).max(8).default(4),
     /** M1.13 (Q161): shopper try-on outputs are deleted after these many days. */
     TRYON_OUTPUT_RETENTION_DAYS: positiveInt.default(30),
     TRYON_OUTPUT_RETENTION_CONSENT_DAYS: positiveInt.default(365),
@@ -139,6 +152,20 @@ export const envSchema = z
         code: 'custom',
         path: ['TOTP_ENC_KEY'],
         message: 'TOTP_ENC_KEY is required when NODE_ENV=production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !env.WOO_ENC_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WOO_ENC_KEY'],
+        message: 'WOO_ENC_KEY is required when NODE_ENV=production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.WOO_ALLOW_HTTP) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WOO_ALLOW_HTTP'],
+        message: 'WOO_ALLOW_HTTP is not allowed when NODE_ENV=production',
       });
     }
     if (env.JWT_SECRET === env.OTP_HMAC_SECRET) {

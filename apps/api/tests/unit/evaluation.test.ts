@@ -55,6 +55,7 @@ const quiet: AlertMetrics = {
   costPerApproved: { recent: null, base: null },
   tryonRating: { mean: null, count: 0 },
   queue: { queued: 0, oldestMinutes: 0 },
+  wooSync: { total: 0, failed: 0 },
 };
 
 describe('evaluateAlerts (docs/06 §9)', () => {
@@ -69,6 +70,7 @@ describe('evaluateAlerts (docs/06 §9)', () => {
           costPerApproved: { recent: 0.05, base: 0.045 },
           tryonRating: { mean: 3.1, count: 40 },
           queue: { queued: 12, oldestMinutes: 2 },
+          wooSync: { total: 200, failed: 20 },
         },
         T,
       ),
@@ -143,5 +145,14 @@ describe('analytics allow-list (docs/06 §6)', () => {
       ANALYTICS_EVENTS['order_intent.clicked'].safeParse({ productId: null, channel: 'TELEGRAM' })
         .success,
     ).toBe(true);
+  });
+
+  it('WooCommerce sync failures above 10% with enough volume (M1.10)', () => {
+    const fired = evaluateAlerts({ ...quiet, wooSync: { total: 40, failed: 5 } }, T);
+    expect(fired).toEqual([expect.objectContaining({ rule: 'WOO_SYNC_FAILURES', key: 'all' })]);
+    expect(fired[0]?.values.total).toBe('۴۰');
+    // Exactly 10%, or too few: quiet.
+    expect(evaluateAlerts({ ...quiet, wooSync: { total: 40, failed: 4 } }, T)).toEqual([]);
+    expect(evaluateAlerts({ ...quiet, wooSync: { total: 5, failed: 5 } }, T)).toEqual([]);
   });
 });

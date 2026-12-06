@@ -322,7 +322,8 @@ export class JobsService {
     tx: TenantTx,
     shopId: string,
     mediaId: string,
-    userId: string,
+    /** null for an image the platform imported itself (WooCommerce sync, M1.10). */
+    userId: string | null,
   ): Promise<string> {
     const input = mediaProcessInputSchema.parse({ mediaId });
     const job = await tx.job.create({

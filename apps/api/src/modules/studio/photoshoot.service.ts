@@ -102,6 +102,13 @@ const safeName = (s: string) => s.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) 
  * that reserves the whole collection, a review grid, approve / reject / regenerate with a coded
  * reason, and publishing to the storefront or a ZIP.
  */
+/** Publishes a batch to an external target (WooCommerce, M1.10). */
+export type ExternalPublisher = (
+  shopId: string,
+  batchId: string,
+  featuredShot: ShotType | null,
+) => Promise<{ published: number; zipUrl: string | null }>;
+
 @Injectable()
 export class PhotoshootService implements OnModuleInit {
   constructor(
@@ -375,46 +382,118 @@ export class PhotoshootService implements OnModuleInit {
    * shot first, before the product's existing images. ZIP: `{sku}_{shot}.jpg` files of the
    * provider's output, provenance kept (rule 8), in shop-private behind a short signed URL.
    */
+  private externalPublisher: ExternalPublisher | null = null;
+
+  /** integrations/woocommerce registers the WOOCOMMERCE target (M1.10); none = not connected. */
+  setExternalPublisher(publisher: ExternalPublisher): void {
+    this.externalPublisher = publisher;
+  }
+
+  /** Approved images of a batch per product, in gallery order (featured shot first). */
+  private async approvedByProduct(
+    tx: TenantTx,
+    shopId: string,
+    batchId: string,
+    target: PublishBatchBody['target'],
+    featuredShot: ShotType | null,
+  ) {
+    const batch = await this.mustFindBatch(tx, shopId, batchId);
+    const items = new Map(itemsSchema.parse(batch.items).map((i) => [i.productId, i]));
+    const cells = [...cellsOf(await this.jobs.forBatch(tx, shopId, batchId)).values()];
+    const jobIds = cells.flatMap((c) => c.jobs.map(({ job }) => job.id));
+    const outputs = await this.media.outputsOf(tx, shopId, jobIds);
+    const kit = await this.brandKits.getIn(tx, shopId);
+    const byProduct = new Map<string, StudioMediaRow[]>();
+    for (const cell of cells) {
+      for (const { job } of cell.jobs) {
+        for (const row of outputs.get(job.id) ?? []) {
+          const wanted =
+            target === 'ZIP'
+              ? row.status === 'APPROVED' || row.status === 'PUBLISHED'
+              : row.status === 'APPROVED';
+          if (!wanted) continue;
+          const list = byProduct.get(cell.productId) ?? [];
+          list.push({ ...row, shotType: row.shotType ?? cell.shotType });
+          byProduct.set(cell.productId, list);
+        }
+      }
+    }
+    for (const [productId, rows] of byProduct) {
+      const kind = items.get(productId)?.garmentKind;
+      const order = shotOrder(kit, (kind ?? 'OTHER') as Parameters<typeof shotOrder>[1]);
+      const rank = (s: ShotType | null) =>
+        s === null ? 99 : s === featuredShot ? -1 : order.indexOf(s);
+      rows.sort((a, b) => rank(a.shotType) - rank(b.shotType) || a.position - b.position);
+    }
+    const count = [...byProduct.values()].reduce((n, rows) => n + rows.length, 0);
+    return { items, outputs, byProduct, count };
+  }
+
+  /**
+   * For an external target: approved images per product with short-lived URLs of the provider
+   * files (provenance kept). Nothing is changed.
+   */
+  async approvedForExternal(
+    shopId: string,
+    batchId: string,
+    featuredShot: ShotType | null,
+  ): Promise<
+    { productId: string; images: { mediaId: string; shotType: ShotType | null; url: string }[] }[]
+  > {
+    const { byProduct } = await this.prisma.forShop(shopId, (tx) =>
+      this.approvedByProduct(tx, shopId, batchId, 'WOOCOMMERCE', featuredShot),
+    );
+    const out = [];
+    for (const [productId, rows] of byProduct) {
+      const images = [];
+      for (const r of rows) {
+        images.push({ mediaId: r.id, shotType: r.shotType, url: await this.media.imageUrl(r) });
+      }
+      out.push({ productId, images });
+    }
+    return out;
+  }
+
+  /**
+   * The external target took these images: they are PUBLISHED, and the batch is DONE once every
+   * product went through (`done`).
+   */
+  async markExternallyPublished(
+    shopId: string,
+    batchId: string,
+    mediaIds: readonly string[],
+    done = true,
+  ): Promise<void> {
+    await this.prisma.forShop(shopId, async (tx) => {
+      await this.mustFindBatch(tx, shopId, batchId);
+      await this.media.markPublished(tx, shopId, mediaIds);
+      if (!done) return;
+      await tx.photoshootBatch.update({
+        where: { id_shopId: { id: batchId, shopId } },
+        data: { status: 'DONE' },
+      });
+    });
+  }
+
   async publish(
     shopId: string,
     userId: string,
     batchId: string,
     body: PublishBatchBody,
   ): Promise<{ published: number; zipUrl: string | null }> {
-    if (body.target === 'WOOCOMMERCE') throw new DomainError('WOOCOMMERCE_NOT_CONNECTED');
+    if (body.target === 'WOOCOMMERCE') {
+      if (!this.externalPublisher) throw new DomainError('WOOCOMMERCE_NOT_CONNECTED');
+      return this.externalPublisher(shopId, batchId, body.featuredShot ?? null);
+    }
     return this.prisma.forShop(shopId, async (tx) => {
       await tx.$queryRaw`SELECT id FROM photoshoot_batches WHERE id = ${batchId} AND "shopId" = ${shopId} FOR UPDATE`;
-      const batch = await this.mustFindBatch(tx, shopId, batchId);
-      const items = new Map(itemsSchema.parse(batch.items).map((i) => [i.productId, i]));
-      const cells = [...cellsOf(await this.jobs.forBatch(tx, shopId, batchId)).values()];
-      const jobIds = cells.flatMap((c) => c.jobs.map(({ job }) => job.id));
-      const outputs = await this.media.outputsOf(tx, shopId, jobIds);
-      const kit = await this.brandKits.getIn(tx, shopId);
-
-      // Approved images per product, in gallery order.
-      const byProduct = new Map<string, StudioMediaRow[]>();
-      for (const cell of cells) {
-        for (const { job } of cell.jobs) {
-          for (const row of outputs.get(job.id) ?? []) {
-            const wanted =
-              body.target === 'ZIP'
-                ? row.status === 'APPROVED' || row.status === 'PUBLISHED'
-                : row.status === 'APPROVED';
-            if (!wanted) continue;
-            const list = byProduct.get(cell.productId) ?? [];
-            list.push({ ...row, shotType: row.shotType ?? cell.shotType });
-            byProduct.set(cell.productId, list);
-          }
-        }
-      }
-      for (const [productId, rows] of byProduct) {
-        const kind = items.get(productId)?.garmentKind;
-        const order = shotOrder(kit, (kind ?? 'OTHER') as Parameters<typeof shotOrder>[1]);
-        const rank = (s: ShotType | null) =>
-          s === null ? 99 : s === body.featuredShot ? -1 : order.indexOf(s);
-        rows.sort((a, b) => rank(a.shotType) - rank(b.shotType) || a.position - b.position);
-      }
-      const count = [...byProduct.values()].reduce((n, rows) => n + rows.length, 0);
+      const { items, outputs, byProduct, count } = await this.approvedByProduct(
+        tx,
+        shopId,
+        batchId,
+        body.target,
+        body.featuredShot ?? null,
+      );
 
       if (body.target === 'ZIP') {
         if (count === 0) throw new DomainError('PHOTOSHOOT_NOTHING_APPROVED');

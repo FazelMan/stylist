@@ -13,6 +13,7 @@ import { SettingsService } from '../../infra/settings.service';
 import { AnalyticsService } from '../analytics';
 import { AuditService } from '../audit';
 import { FeedbackService } from '../feedback';
+import { WooSyncService } from '../integrations/woocommerce';
 import { JobsService } from '../jobs';
 import { ProductMediaService } from '../media';
 import { NotificationsService } from '../notifications';
@@ -47,6 +48,7 @@ export class OpsScheduler implements OnApplicationBootstrap, OnApplicationShutdo
     @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(WooSyncService) private readonly woo: WooSyncService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -116,7 +118,7 @@ export class OpsScheduler implements OnApplicationBootstrap, OnApplicationShutdo
       alertThresholdsSchema,
       alertThresholdsSchema.parse({}),
     );
-    const [adapters, fallbacks, feedbackReasons, costPerApproved, tryonRating, queue] =
+    const [adapters, fallbacks, feedbackReasons, costPerApproved, tryonRating, queue, wooSync] =
       await Promise.all([
         this.jobs.adapterAcceptance(now),
         this.jobs.fallbackReasonCounts(now),
@@ -124,6 +126,7 @@ export class OpsScheduler implements OnApplicationBootstrap, OnApplicationShutdo
         this.jobs.costPerApproved(now),
         this.feedback.tryonRating(new Date(now.getTime() - DAY_MS)),
         this.jobs.queueState(now),
+        this.woo.failureStats(new Date(now.getTime() - DAY_MS)),
       ]);
     const fired = evaluateAlerts(
       {
@@ -132,6 +135,7 @@ export class OpsScheduler implements OnApplicationBootstrap, OnApplicationShutdo
         costPerApproved,
         tryonRating,
         queue,
+        wooSync,
       },
       thresholds,
     );
