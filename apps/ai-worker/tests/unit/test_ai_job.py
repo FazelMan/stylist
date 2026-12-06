@@ -150,41 +150,41 @@ def test_success_writes_output_trace_and_qc() -> None:
     with Image.open(io.BytesIO(storage.objects[key])) as out:
         assert out.size[0] * 3 == out.size[1] * 2 and out.size[0] >= 1024
     assert fin.qc["outputs"][0]["key"] == key and fin.qc["outputs"][0]["width"] == 1024
-    assert fin.qc["promptVersion"] == "garment_on_model/default@2"
+    assert fin.qc["promptVersion"] == "garment_on_model/default@2+collage@1"
     assert fin.qc["qcConfigVersion"] == "qc-2026-12-05.1"
     (trace,) = fin.traces
     assert trace.attempt == 1 and trace.output_key == key and trace.final_verdict == "PASS"
-    assert trace.adapter.startswith("fake:openrouter/openrouter_images")
+    assert trace.adapter.startswith("fake:apinex/openai_images")
     assert any(r["check"] == "color_delta_e" for r in trace.qc_results)
     common = fin.trace_common
     assert common["workerVersion"] == "sha-test" and common["queueMs"] == 1234
     assert len(common["inputHashes"]) == 2
     assert common["structuredInput"]["details"] == "دکمه‌های صدفی"
-    assert common["experimentKey"] in ("garment_on_model:route_0", "garment_on_model:route_1")
+    assert common["experimentKey"] is None  # no experiment (ADR 0018)
     assert len(fake.calls) == 1
 
 
 def test_fallback_records_one_trace_per_attempt() -> None:
     d, fake, repo, _ = deps(
         {
-            "openrouter:google/gemini-3.1-flash-image": "timeout",
-            "openrouter:openai/gpt-image-2.6": "refused",
+            "apinex:free/nano-banana-2": "timeout",
+            "apinex:nano-banana-2": "refused",
         }
     )
-    # garment_on_model has two routes; the experiment split decides which one goes first.
+    # garment_on_model has two routes, the free one first.
     outcome = handle_ai_job(job(), d)
     assert len(fake.calls) == 2
     (fin,) = repo.finished
     assert outcome == fin.error_code and outcome in ("PROVIDER_TIMEOUT", "CONTENT_REFUSED")
     assert fin.status == "FAILED" and fin.output_keys == []
     assert len(fin.traces) == 2
-    assert fin.traces[0].fallback_reason in ("TIMEOUT", "CONTENT_REFUSED")
+    assert fin.traces[0].fallback_reason == "TIMEOUT"
     assert fin.traces[1].fallback_reason is None
     assert {t.final_verdict for t in fin.traces} == {"FAIL"}
 
 
 def test_fallback_to_second_route_succeeds() -> None:
-    d, _fake, repo, _ = deps({"*": "ok", "openrouter:google/gemini-3.1-flash-image": "timeout"})
+    d, _fake, repo, _ = deps({"*": "ok", "apinex:free/nano-banana-2": "timeout"})
     j = job(
         "CONSUMER_TRYON",
         [{"mediaId": "p1", "role": "PERSON"}, {"mediaId": "g1", "role": "GARMENT"}],
@@ -193,7 +193,7 @@ def test_fallback_to_second_route_succeeds() -> None:
     (fin,) = repo.finished
     assert [t.fallback_reason for t in fin.traces] == ["TIMEOUT", None]
     assert fin.traces[1].output_key is not None and fin.traces[0].output_key is None
-    assert fin.provider_model == "openai/gpt-image-2.6"
+    assert fin.provider_model == "nano-banana-2"
 
 
 @pytest.mark.parametrize(
@@ -271,7 +271,7 @@ def test_nsfw_is_content_blocked() -> None:
 
 
 def test_tryon_never_reaches_a_killed_provider() -> None:
-    d, fake, repo, _ = deps(providers_override={"openrouter": {"allows_personal_images": False}})
+    d, fake, repo, _ = deps(providers_override={"apinex": {"allows_personal_images": False}})
     j = job(
         "CONSUMER_TRYON",
         [{"mediaId": "p1", "role": "PERSON"}, {"mediaId": "g1", "role": "GARMENT"}],
@@ -306,7 +306,10 @@ def test_request_carries_hashed_job_id_and_role_order() -> None:
     handle_ai_job(job(), d)
     (req,) = seen
     assert req.user_ref == job_key_hash("job1")
-    assert [img.role for img in req.images] == ["PERSONA", "GARMENT"]
+    # APInex sees only the first image: the references go as one collage, in role order, and the
+    # prompt maps "Image k" to panel k (compose_refs, P0.3).
+    assert [img.role for img in req.images] == ["PERSONA"] and len(req.images) == 1
+    assert req.prompt.startswith("The input is one picture made of 2 panels")
     assert "Image 1 is the model. Image 2 is the garment." in req.prompt
     assert "دکمه‌های صدفی" in req.prompt
     assert "shop1" not in req.prompt

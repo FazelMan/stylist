@@ -1,0 +1,102 @@
+{
+  "id": "er_b14e496971a5484d99c63312",
+  "configKey": "a3288abfab954941",
+  "configSnapshot": {
+    "capability": "garment_on_model",
+    "routerConfigVersions": [
+      "routing-2026-12-07.1+b72123f38a59"
+    ],
+    "qcConfigVersions": [
+      "qc-2026-12-05.1"
+    ],
+    "promptVersions": [
+      "garment_on_model/default@2",
+      "garment_on_model/default@2+collage@1"
+    ],
+    "routes": [
+      "apinex:openai_images:free/nano-banana-2",
+      "apinex:openai_images:nano-banana-2",
+      "apinex:openai_images:seedream-5"
+    ]
+  },
+  "caseCount": 12,
+  "metrics": {
+    "overall": {
+      "accepted": 6,
+      "total": 36
+    },
+    "byTag": {
+      "CROP": {
+        "accepted": 0,
+        "total": 6
+      },
+      "DETAIL_BUTTONS": {
+        "accepted": 0,
+        "total": 3
+      },
+      "FULL_OUTFIT": {
+        "accepted": 3,
+        "total": 3
+      },
+      "HARD_CASE": {
+        "accepted": 0,
+        "total": 12
+      },
+      "LOGO": {
+        "accepted": 0,
+        "total": 6
+      },
+      "NO_LENGTH_PROMPT": {
+        "accepted": 0,
+        "total": 3
+      },
+      "NO_PERSON": {
+        "accepted": 3,
+        "total": 6
+      },
+      "PATTERN": {
+        "accepted": 6,
+        "total": 6
+      },
+      "PLAID": {
+        "accepted": 0,
+        "total": 3
+      },
+      "STRIPES": {
+        "accepted": 0,
+        "total": 6
+      },
+      "SYNTHETIC": {
+        "accepted": 6,
+        "total": 36
+      },
+      "WIDE_LEG": {
+        "accepted": 0,
+        "total": 12
+      }
+    },
+    "byRoute": {
+      "apinex:openai_images:free/nano-banana-2": {
+        "accepted": 2,
+        "total": 12
+      },
+      "apinex:openai_images:nano-banana-2": {
+        "accepted": 2,
+        "total": 12
+      },
+      "apinex:openai_images:seedream-5": {
+        "accepted": 2,
+        "total": 12
+      }
+    },
+    "cost": {
+      "images": "28"
+    },
+    "runMsP50": 21654,
+    "runMsP95": 47804
+  },
+  "passedGate": false,
+  "reportKey": "",
+  "fake": false,
+  "createdAt": "2026-12-06T11:56:42+00:00"
+}

@@ -6,6 +6,9 @@ in role order (APInex accepts several references only this way; a JSON list unde
 `images` is rejected with 400, phase 0 2026-12-06), plus an optional `mask` file. Base64 images out.
 Accepting several parts is not using them: in the phase 0 test grok-imagine-2 ignored the second
 reference (PROGRESS.md, Q153).
+APInex refuses n > 1 ("n must be 1", P0.3 2026-12-07): `route.candidates` images are asked one
+request at a time (seed + i when a seed is set). A later request that fails after an image already
+came back ends the loop with the images so far; QC then sees fewer candidates.
 The response has no usage field: the cost is reported as the number of images returned
 (unit "images", like "tokens" in OpenAIChatAdapter); the price per image comes from the provider's
 balance, read by the benchmark."""
@@ -41,21 +44,45 @@ class OpenAIImagesAdapter(HttpAdapter):
     def run(self, req: GenerationRequest, route: Route) -> GenerationResult:
         if req.output != "image":
             raise AdapterError(ErrorKind.PROVIDER_ERROR, "images endpoint returns images only")
+        images: list[bytes] = []
+        elapsed = 0
+        provider_model: str | None = None
+        for i in range(route.candidates):
+            try:
+                batch, ms, model = self._one(req, route, i)
+            except AdapterError:
+                if images:
+                    break
+                raise
+            images.extend(batch)
+            elapsed += ms
+            provider_model = provider_model or model
+        return GenerationResult(
+            images=tuple(images),
+            provider_ms=elapsed,
+            cost=Decimal(len(images)),
+            cost_unit="images",
+            provider_model=provider_model or route.model,
+        )
+
+    def _one(
+        self, req: GenerationRequest, route: Route, i: int
+    ) -> tuple[list[bytes], int, str | None]:
         body: dict[str, object] = {
             "model": route.model,
             "prompt": req.prompt,
-            "n": route.candidates,
+            "n": 1,
             "aspect_ratio": req.aspect_ratio,
             "response_format": "b64_json",
         }
         if req.user_ref:
             body["user"] = req.user_ref
         if req.seed is not None:
-            body["seed"] = req.seed
+            body["seed"] = req.seed + i
         if req.images:
             files = [
-                ("image", (f"ref{i}{_ext(img.mime)}", img.data, img.mime))
-                for i, img in enumerate(req.images, start=1)
+                ("image", (f"ref{n}{_ext(img.mime)}", img.data, img.mime))
+                for n, img in enumerate(req.images, start=1)
             ]
             if route.use_markup_mask and req.mask is not None:
                 files.append(("mask", ("mask.png", req.mask, "image/png")))
@@ -66,14 +93,7 @@ class OpenAIImagesAdapter(HttpAdapter):
         if not parsed.data:
             # No image at all: the model declined (docs/03 §1.3, CONTENT_REFUSED).
             raise AdapterError(ErrorKind.CONTENT_REFUSED, "no image returned")
-        images = tuple(decode_b64(item.b64_json) for item in parsed.data)
-        return GenerationResult(
-            images=images,
-            provider_ms=elapsed,
-            cost=Decimal(len(images)),
-            cost_unit="images",
-            provider_model=parsed.model or route.model,
-        )
+        return [decode_b64(item.b64_json) for item in parsed.data], elapsed, parsed.model
 
 
 def _ext(mime: str) -> str:

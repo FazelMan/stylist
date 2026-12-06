@@ -13,8 +13,9 @@ providers:
   apinex:
     base_url: https://api.apinex.bond/v1
     api_key_env: APINEX_API_KEY
-    # T5 (phase 0, 2026-12-06): OpenAI-compatible /images/generations and /images/edits. Of the
-    # image models tried only grok-imagine-2 answers, and it uses only the first reference (Q153);
-    # no usage field (cost unit "images").
+    # OpenAI-compatible /images/generations and /images/edits (T5, 2026-12-06). P0.3 mini
+    # (2026-12-07, ADR 0018): the models see only the first image (routes use compose_refs), n must
+    # be 1, image requests often get 502; no usage field (cost unit "images"). The only provider in
+    # routing.yaml for now (ADR 0018).
     protocols: [openai_chat, anthropic_messages, openai_images]
     allows_personal_images: true

@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai_worker.ai.collage import COLLAGE_VERSION, collage_preamble, compose
 from ai_worker.preprocess import PreparedImage, prepare_garment_image, prepare_person_image
 from ai_worker.prompts import Prompts
 from ai_worker.qc import QcInput
@@ -111,8 +112,13 @@ def build_request_for(
                 "details": spec.details,
             },
         )
+        sent = images
+        if route.compose_refs and len(images) > 1:
+            sent = (compose(images),)
+            text = collage_preamble(len(images)) + text
+            version = f"{version}+{COLLAGE_VERSION}"
         if versions is not None:
             versions[route.key] = version
-        return GenerationRequest(prompt=text, images=images, user_ref=user_ref, seed=seed)
+        return GenerationRequest(prompt=text, images=sent, user_ref=user_ref, seed=seed)
 
     return request_for

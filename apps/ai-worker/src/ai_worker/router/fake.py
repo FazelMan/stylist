@@ -55,7 +55,12 @@ def fake_image(req: GenerationRequest) -> bytes:
     )
     if ref is not None:
         with Image.open(io.BytesIO(ref.data)) as src:
-            garment = _garment_crop(src.convert("RGB"))
+            whole = src.convert("RGB")
+        # A collage (compose_refs): the garment panel, as a real model would read it.
+        box = next((p for p in ref.panels if p[0] == "GARMENT"), None)
+        if box is not None:
+            whole = whole.crop((box[1], 0, box[2], whole.height))
+        garment = _garment_crop(whole)
         w, h = CANVAS
         box = (int(w * 0.2), int(h * 0.22), int(w * 0.8), int(h * 0.8))
         canvas.paste(garment.resize((box[2] - box[0], box[3] - box[1])), box[:2])

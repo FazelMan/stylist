@@ -63,6 +63,11 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--out", type=Path, required=True)
     run.add_argument("--prompt-dir", type=Path, help="folder shaped like config/prompts")
     run.add_argument("--research", action="store_true", help="allow research:<name> routes")
+    run.add_argument(
+        "--compose-refs",
+        action="store_true",
+        help="routes outside routing.yaml get the references as one collage (ai/collage.py)",
+    )
     run.add_argument("--limit", type=int, help="only the first N cases")
     run.add_argument("--record", action="store_true", help="store in eval_runs and upload report")
     run.add_argument("--baseline", type=Path, help="evalrun.json to gate against")
@@ -101,7 +106,11 @@ def _run(args: argparse.Namespace) -> int:
         cases = load_manifest(args.manifest)
         env = build_env(fake=fake, prompts_dir=args.prompt_dir, api_keys=dict(os.environ))
         routes = resolve_routes(
-            args.routes, args.capability, env.router.config, research=args.research
+            args.routes,
+            args.capability,
+            env.router.config,
+            research=args.research,
+            compose_refs=args.compose_refs,
         )
     except ResearchNotAllowed as err:
         log("benchmark: research route refused", level="ERROR", detail=str(err))

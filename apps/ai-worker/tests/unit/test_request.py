@@ -92,3 +92,41 @@ def test_request_builder_renders_the_versioned_prompt() -> None:
 def test_request_builder_without_seed() -> None:
     build = build_request_for("garment_on_model", Prompts(), prepared(), SPEC, user_ref=None)
     assert build(ROUTE).seed is None
+
+
+COLLAGE_ROUTE = Route(
+    provider="apinex", protocol="openai_images", model="free/nano-banana-2", compose_refs=True
+)
+
+
+def test_compose_refs_sends_one_side_by_side_image() -> None:
+    versions: dict[str, str] = {}
+    build = build_request_for(
+        "garment_on_model", Prompts(), prepared(), SPEC, user_ref=None, versions=versions
+    )
+    req = build(COLLAGE_ROUTE)
+    assert len(req.images) == 1
+    image = Image.open(io.BytesIO(req.images[0].data))
+    # Two 800x1200 references → panels 683 px wide at height 1024, plus one 24 px gap.
+    assert image.format == "JPEG" and image.size == (683 * 2 + 24, 1024)
+    assert req.images[0].role == "PERSONA"
+    assert req.prompt.startswith("The input is one picture made of 2 panels side by side")
+    assert "Image 2" in req.prompt  # the template's wording, mapped to panel 2 by the preamble
+    assert versions[COLLAGE_ROUTE.key].endswith("+collage@1")
+
+
+def test_compose_refs_leaves_a_single_reference_alone() -> None:
+    one = [prepared()[1]]
+    spec = SPEC.model_copy(update={"refs": SPEC.refs[1:]})
+    versions: dict[str, str] = {}
+    req = build_request_for(
+        "garment_on_model", Prompts(), one, spec, user_ref=None, versions=versions
+    )(COLLAGE_ROUTE)
+    assert len(req.images) == 1 and req.images[0].mime == "image/png"
+    assert not req.prompt.startswith("The input is one picture")
+    assert "+collage" not in versions[COLLAGE_ROUTE.key]
+
+
+def test_compose_refs_and_markup_mask_exclude_each_other() -> None:
+    with pytest.raises(ValueError, match="exclude each other"):
+        Route(provider="apinex", model="m", compose_refs=True, use_markup_mask=True)

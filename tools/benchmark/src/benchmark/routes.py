@@ -31,8 +31,16 @@ def _protocol(config: RouterConfig, provider: str, capability: str) -> str:
 
 
 def resolve_routes(
-    spec: str, capability: str, config: RouterConfig, *, research: bool
+    spec: str,
+    capability: str,
+    config: RouterConfig,
+    *,
+    research: bool,
+    compose_refs: bool = False,
 ) -> list[Route]:
+    """`compose_refs` (--compose-refs) sends the references as one collage on the routes that are
+    not in routing.yaml (a route in routing.yaml keeps its own options): P0.3 candidates on APInex,
+    whose models see only the first image."""
     configured = config.routing.capabilities.get(capability)
     if configured is None:
         raise RouteError(f"unknown capability {capability}")
@@ -59,7 +67,10 @@ def resolve_routes(
         routes.append(
             known
             or Route(
-                provider=provider, protocol=_protocol(config, provider, capability), model=model
+                provider=provider,
+                protocol=_protocol(config, provider, capability),
+                model=model,
+                compose_refs=compose_refs and capability not in TEXT_CAPABILITIES,
             )
         )
     return routes

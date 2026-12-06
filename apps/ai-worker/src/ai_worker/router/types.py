@@ -5,7 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ErrorKind(StrEnum):
@@ -43,6 +43,16 @@ class Route(BaseModel):
     # JSON output mode of openai_chat: json_schema (strict, the default) or json_object (the schema
     # goes in the system message; some models write broken Persian under strict decoding, M1.8).
     response_format: Literal["json_schema", "json_object"] | None = None
+    # The provider's model sees only the first input image (APInex, P0.3): the request builder
+    # sends one side-by-side collage of the references instead (ai/collage.py). A markup mask
+    # belongs to one reference, so the two options exclude each other.
+    compose_refs: bool = False
+
+    @model_validator(mode="after")
+    def _mask_or_collage(self) -> "Route":
+        if self.compose_refs and self.use_markup_mask:
+            raise ValueError("compose_refs and use_markup_mask exclude each other")
+        return self
 
     @property
     def key(self) -> str:
@@ -57,6 +67,9 @@ class RefImage:
     data: bytes
     mime: str
     role: RefRole
+    # A collage (route option compose_refs): (role, x0, x1) of each panel, left to right. Local
+    # bookkeeping only (the FakeAdapter crops the garment panel); never sent to a provider.
+    panels: tuple[tuple[RefRole, int, int], ...] = ()
 
 
 @dataclass(frozen=True)

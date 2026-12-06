@@ -22,6 +22,9 @@ from benchmark.runner import build_env, run_benchmark
 
 OR_GEMINI = "openrouter:google/gemini-3.1-flash-image"
 OR_GPT = "openrouter:openai/gpt-image-2.6"
+# The garment_on_model routes of routing.yaml (ADR 0018: APInex only, the free model first).
+AX_FREE = "apinex:free/nano-banana-2"
+AX_PAID = "apinex:nano-banana-2"
 
 
 def run(manifest: Path, out: Path, *extra: str) -> int:
@@ -48,15 +51,15 @@ def test_provider_errors_are_rows_not_crashes(
     sample3: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     script = tmp_path / "fake.yaml"
-    script.write_text(yaml.safe_dump({OR_GEMINI: "timeout", OR_GPT: "refused"}))
+    script.write_text(yaml.safe_dump({AX_FREE: "timeout", AX_PAID: "refused"}))
     monkeypatch.setenv("FAKE_PROVIDER_SCRIPT", str(script))
     assert run(sample3, tmp_path / "out", "--routes", "all", "--seeds", "2") == EXIT_OK
     result = rows(tmp_path / "out")
     assert len(result) == 3 * 2 * 2
     by_route = {r["route"].split(":", 1)[1]: r["status"] for r in result}
     assert by_route == {
-        "openrouter_images:google/gemini-3.1-flash-image": "TIMEOUT",
-        "openrouter_images:openai/gpt-image-2.6": "CONTENT_REFUSED",
+        "openai_images:free/nano-banana-2": "TIMEOUT",
+        "openai_images:nano-banana-2": "CONTENT_REFUSED",
     }
     assert all(r["accepted"] == "false" and r["output"] == "" for r in result)
     assert "CONTENT_REFUSED" in (tmp_path / "out" / "report.html").read_text(encoding="utf-8")
@@ -240,7 +243,7 @@ def test_server_errors_and_malformed_output_are_rows(
     sample3: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     script = tmp_path / "fake.yaml"
-    script.write_text(yaml.safe_dump({OR_GEMINI: "5xx", OR_GPT: "malformed"}))
+    script.write_text(yaml.safe_dump({AX_FREE: "5xx", AX_PAID: "malformed"}))
     monkeypatch.setenv("FAKE_PROVIDER_SCRIPT", str(script))
     assert run(sample3, tmp_path / "out", "--routes", "all") == EXIT_OK
     assert {r["status"] for r in rows(tmp_path / "out")} == {"PROVIDER_5XX", "MALFORMED_OUTPUT"}

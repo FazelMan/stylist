@@ -6,35 +6,45 @@
 #
 # Model ids marked [تأیید شود] in docs/03 are commented out until tools/models-sync and the
 # benchmark confirm them (T5, T6).
-version: routing-2026-12-07.1
+version: routing-2026-12-07.2
 status: PROVISIONAL
+# ADR 0018: APInex is the only provider for now (owner, 2026-12-07); OpenRouter stays defined in
+# providers.yaml but no route uses it. Free models first, a paid one only where the free one is not
+# good enough. P0.3 mini benchmark (2026-12-07, synthetic set of 12 cases, PROGRESS.md "P0.3"):
+# - APInex models see only the FIRST input image (person + garment as two parts: the garment was
+#   ignored and invented). compose_refs sends one side-by-side collage instead (ai/collage.py);
+#   with it free/nano-banana-2 put the right garment on the same person in 8 of 8 answered cases.
+# - free/nano-banana-2 costs nothing but answered 502 to 4 of 12 requests; nano-banana-2 (paid,
+#   0.03 USD per image) the same quality, 502 on 5 of 12, and twice returned the collage panels.
+#   Both sometimes add a visible ✦ mark (never removed, CLAUDE.md rule 8; Q176).
+# - seedream-5 (0.02 USD) answered all 12 but mostly returned the collage itself: not routed.
+# - n must be 1: candidates are separate requests (openai_images adapter).
 capabilities:
   garment_on_model:      # STUDIO_DRESS
-    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image, timeout_s: 120}
-    - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, timeout_s: 180, use_markup_mask: true}
-    # - {provider: openrouter, protocol: openrouter_images, model: <seedream-latest>, timeout_s: 120}   # [تأیید شود]
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
   consumer_tryon:        # CONSUMER_TRYON; routes of providers with allows_personal_images=false are skipped
-    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image, timeout_s: 120}
-    - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, timeout_s: 180, use_markup_mask: true}
-  model_create:          # STUDIO_MODEL_CREATE
-    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image}
-    # - {provider: openrouter, protocol: openrouter_images, model: <flux-latest>}                      # [تأیید شود]
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+  model_create:          # STUDIO_MODEL_CREATE (no reference image)
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, timeout_s: 180}
   product_shot:          # STUDIO_PRODUCT_SHOT; the local route is skipped until a licensed model exists (Q36)
     - {provider: local, model: background_removal_onnx}
-    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image}
-  photoshoot_shot:       # PHOTOSHOOT_SHOT (docs/08)
-    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image, candidates: 3, timeout_s: 150}
-    - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, candidates: 2, use_markup_mask: true, timeout_s: 200}
-    # Benchmark candidate only (phase 0, T5); uses only the first reference (Q153). Enters a route
-    # list only after P0.3 + EvalRun (rule 12):
-    # - {provider: apinex, protocol: openai_images, model: grok-imagine-2, timeout_s: 120}
-  photoshoot_detail_fix:
-    - {provider: openrouter, protocol: openrouter_images, model: openai/gpt-image-2.6, use_markup_mask: true}
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+  photoshoot_shot:       # PHOTOSHOOT_SHOT (docs/08); candidates = separate requests (n must be 1)
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, candidates: 3, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, candidates: 2, timeout_s: 180}
+  photoshoot_detail_fix: # no markup mask on APInex yet (not benchmarked): the detail goes in the collage
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
   identity_pack_create:  # IDENTITY_PACK_CREATE
-    - {provider: openrouter, protocol: openrouter_images, model: google/gemini-3.1-flash-image}
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
   realism_vlm_judge:
-    - {provider: openrouter, protocol: openai_chat, model: anthropic/claude-sonnet-5.5}
-    - {provider: apinex, protocol: anthropic_messages, model: claude-sonnet-5.5}
+    - {provider: apinex, protocol: openai_chat, model: free/claude-sonnet-4.6, response_format: json_object, timeout_s: 90}
+    - {provider: apinex, protocol: openai_chat, model: free/gemini-3.1-pro, response_format: json_object, timeout_s: 90}
   attribute_extraction:  # ENRICH_ATTRIBUTES (M1.8). APInex free models only (Q166). json_object, not
     # strict json_schema: under strict decoding the free models wrote broken Persian and fewer
     # attributes (2026-12-07, zero cost). Persian text with foreign words is dropped by the worker;
@@ -43,12 +53,11 @@ capabilities:
     - {provider: apinex, protocol: openai_chat, model: free/qwen-3.8-max, response_format: json_object, timeout_s: 60}
     - {provider: apinex, protocol: openai_chat, model: free/gemini-3.8-flash, response_format: json_object, timeout_s: 60}
   qc_vlm_judge:          # one soft QC signal, never the only judge
-    - {provider: openrouter, protocol: openai_chat, model: anthropic/claude-sonnet-5.5}
-    # - {provider: openrouter, protocol: openai_chat, model: openai/<gpt-latest-vision>}               # [تأیید شود]
+    - {provider: apinex, protocol: openai_chat, model: free/claude-sonnet-4.6, response_format: json_object, timeout_s: 90}
+    - {provider: apinex, protocol: openai_chat, model: free/gemini-3.1-pro, response_format: json_object, timeout_s: 90}
 fallback_policy:
   # Quoted: YAML 1.1 reads a bare on as true. docs/03 §1.2 plus MALFORMED_OUTPUT (a broken response is retried elsewhere; PROGRESS.md M1.5 plan).
   "on": [TIMEOUT, PROVIDER_5XX, RATE_LIMITED, CONTENT_REFUSED, QC_HARD_FAIL, MALFORMED_OUTPUT]
   max_total_attempts: 3
   rate_limit_max_wait_s: 5
-experiments:
-  garment_on_model: {split: {route_0: 0.8, route_1: 0.2}, until: null}
+experiments: {}  # no A/B experiment while APInex is the only provider (ADR 0018)
