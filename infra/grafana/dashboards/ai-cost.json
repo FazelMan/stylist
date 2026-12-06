@@ -1,0 +1,149 @@
+{
+  "uid": "ai-cost",
+  "title": "هزینه",
+  "tags": [
+    "stylist",
+    "M1.13"
+  ],
+  "timezone": "Asia/Tehran",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": "5m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "هزینه ارائه‌دهنده در روز (به واحد گزارش‌شده)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, 1d), adapter || ' (' || coalesce(provider_cost_unit, '?') || ')' AS metric,\n       sum(provider_cost) AS value\nFROM reporting.ai_attempts WHERE $__timeFilter(created_at) AND provider_cost IS NOT NULL GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 2,
+      "title": "هزینه به ازای هر خروجی قبول‌شده",
+      "type": "table",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT adapter, provider_cost_unit AS unit, sum(provider_cost) AS cost,\n       count(*) FILTER (WHERE final_verdict = 'PASS') AS approved,\n       round(sum(provider_cost) / nullif(count(*) FILTER (WHERE final_verdict = 'PASS'), 0), 4) AS cost_per_approved\nFROM reporting.ai_attempts WHERE $__timeFilter(created_at) AND provider_cost IS NOT NULL\nGROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 3,
+      "title": "اعتبار مصرف‌شده به تفکیک نوع کار",
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT job_type, sum(cost_credits) AS credits FROM reporting.jobs\nWHERE $__timeFilter(created_at) AND status = 'SUCCEEDED' GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 4,
+      "title": "هزینه Worker از Prometheus",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (provider, unit) (increase(provider_cost_total[1h]))",
+          "legendFormat": "{{provider}} {{unit}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    }
+  ]
+}

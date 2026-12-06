@@ -8,6 +8,7 @@ import { ProductFacts, SizeTable } from '../../../../../components/storefront/Pr
 import { ReportLink } from '../../../../../components/storefront/ReportLink';
 import { ShopHeader } from '../../../../../components/storefront/ShopHeader';
 import { Suspended } from '../../../../../components/storefront/Suspended';
+import { TrackInView, TrackView } from '../../../../../components/storefront/Track';
 import { getProduct, getShop, productPath, siteUrl } from '../../../../../lib/storefront';
 
 export const revalidate = 60; // Decision Q81
@@ -72,6 +73,11 @@ export default async function ProductPage({ params }: Props) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 pb-10">
       <ShopHeader shop={shop} compact />
+      <TrackView
+        name="storefront.product_view"
+        shopSlug={shop.slug}
+        props={{ productId: product.id }}
+      />
       <main className="flex flex-col gap-6 px-4 md:grid md:grid-cols-2 md:items-start md:gap-8">
         <div className="flex flex-col gap-2">
           <Link href={`/s/${shop.slug}`} className="text-sm text-gray-700 underline">
@@ -80,7 +86,13 @@ export default async function ProductPage({ params }: Props) {
           <ProductBuy slug={shop.slug} product={product} channels={shop.channels} url={url} />
         </div>
         <div className="flex flex-col gap-6">
-          <SizeTable product={product} />
+          <TrackInView
+            name="storefront.size_table_opened"
+            shopSlug={shop.slug}
+            props={{ productId: product.id }}
+          >
+            <SizeTable product={product} />
+          </TrackInView>
           <ProductFacts product={product} />
           <ReportLink shopSlug={shop.slug} productId={product.id} />
         </div>

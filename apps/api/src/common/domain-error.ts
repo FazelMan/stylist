@@ -76,6 +76,9 @@ const STATUS: Record<ErrorCode, number> = {
   REPORT_NOT_FOUND: 404,
   REPORT_TARGET_INVALID: 400,
   REPORT_ALREADY_RESOLVED: 409,
+  NPS_NOT_DUE: 409,
+  FEEDBACK_INVALID: 400,
+  EVAL_CASE_NOT_ALLOWED: 409,
 };
 
 /** Domain error with a fixed code and a Persian message for the UI (CLAUDE.md coding rules). */

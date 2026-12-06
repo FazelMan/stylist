@@ -1,7 +1,9 @@
 """FakeAdapter (docs/03 §1.3): no network. Used whenever FAKE_PROVIDER=1 (tests, development).
 
 Behaviour per route comes from a script (Decision Q93): a mapping "provider:model" (or "*") to
-one of ok, timeout, 5xx, rate_limited, refused, malformed, slow:<ms>. Default: ok. The output
+one of ok, timeout, 5xx, rate_limited, refused, malformed, slow:<ms>. Default: ok. A key
+"prompt:<text>" applies to any request whose prompt contains <text> and wins over the route keys:
+the offline gate tests use it to stand for a deliberately bad prompt (M1.13, Q159). The output
 image is deterministic: the garment reference centred on a 1024x1536 canvas (per seed)."""
 
 import io
@@ -85,7 +87,11 @@ class FakeAdapter:
         log_path = os.environ.get("FAKE_PROVIDER_CALL_LOG")
         return cls(script, Path(log_path) if log_path else None, provider_name)
 
-    def behaviour(self, route: Route) -> str:
+    def behaviour(self, route: Route, req: GenerationRequest | None = None) -> str:
+        if req is not None:
+            for key, behaviour in self._script.items():
+                if key.startswith("prompt:") and key[len("prompt:") :] in req.prompt:
+                    return behaviour
         return self._script.get(route.key, self._script.get("*", "ok"))
 
     def _record(self, route: Route, behaviour: str) -> None:
@@ -99,7 +105,7 @@ class FakeAdapter:
                 fh.write(line + "\n")
 
     def run(self, req: GenerationRequest, route: Route) -> GenerationResult:
-        behaviour = self.behaviour(route)
+        behaviour = self.behaviour(route, req)
         self._record(route, behaviour)
         if behaviour.startswith("slow:"):
             time.sleep(int(behaviour.split(":", 1)[1]) / 1000)

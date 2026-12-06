@@ -6,11 +6,12 @@ import {
   FINAL_JOB_STATUSES,
   type JobStatus,
   type QcMetrics,
+  type QualityFailuresQuery,
   evalAnswersSchema,
   jobStatusSchema,
   qcCheckSchema,
 } from '@stylist/contracts';
-import type { Prisma } from '@stylist/db';
+import { Prisma } from '@stylist/db';
 import { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService } from '../../infra/prisma.service';
@@ -34,6 +35,40 @@ const PAGE = 50;
 const RERUN_PREFIX = 'rerun:';
 const TEHRAN_OFFSET = "interval '3 hours 30 minutes'"; // Iran has no DST since 2022 (Q124)
 
+export interface QualityFailureRow {
+  id: string;
+  jobId: string;
+  shopId: string;
+  jobType: string;
+  jobStatus: string;
+  adapter: string;
+  promptVersion: string | null;
+  experimentKey: string | null;
+  category: string | null;
+  finalVerdict: string;
+  fallbackReason: string | null;
+  createdAt: Date;
+}
+
+export interface EvalSnapshot {
+  id: string;
+  shopId: string;
+  type: string;
+  status: string;
+  errorCode: string | null;
+  input: Prisma.JsonValue;
+  attempts: {
+    adapter: string;
+    providerModel: string;
+    promptVersion: string | null;
+    routerConfigVersion: string;
+    qcConfigVersion: string;
+    finalVerdict: string;
+    fallbackReason: string | null;
+    structuredInput: Prisma.JsonValue;
+  }[];
+}
+
 export interface ConsoleJobRow {
   id: string;
   shopId: string;
@@ -53,6 +88,8 @@ export interface ConsoleJobDetail extends ConsoleJobRow {
   traces: AdminTrace[];
   canRerun: boolean;
   rerunOf: string | null;
+  /** Unsigned keys; the console controller signs them (never for a shopper try-on). */
+  outputKeys: string[];
 }
 
 export interface ReviewCandidate {
@@ -227,14 +264,15 @@ export class JobsConsoleService {
   async detail(jobId: string): Promise<ConsoleJobDetail> {
     const job = await this.db.job.findUnique({
       where: { id: jobId },
-      select: { ...ROW_SELECT, input: true, idempotencyKey: true },
+      select: { ...ROW_SELECT, input: true, idempotencyKey: true, qc: true },
     });
     if (!job) throw new DomainError('JOB_NOT_FOUND');
     const traces = await this.db.generationTrace.findMany({
       where: { jobId, shopId: job.shopId },
       orderBy: { attempt: 'asc' },
     });
-    const { input, idempotencyKey, ...rest } = job;
+    const { input, idempotencyKey, qc, ...rest } = job;
+    const prefix = `shops/${job.shopId}/jobs/${job.id}/`;
     return {
       ...row(rest),
       // A shopper try-on's input names the shopper photo: it stays out of the console (rule 7).
@@ -256,8 +294,16 @@ export class JobsConsoleService {
         providerMs: t.providerMs,
         providerCost: t.providerCost?.toFixed(4) ?? null,
         providerCostUnit: t.providerCostUnit,
+        experimentKey: t.experimentKey,
         createdAt: t.createdAt.toISOString(),
       })),
+      // Output file keys of the job's own folder; the console signs them, never for a try-on.
+      outputKeys:
+        job.type === 'CONSUMER_TRYON'
+          ? []
+          : parseOutputs(qc)
+              .map((o) => o.key)
+              .filter((k) => k.startsWith(prefix) && !k.includes('..')),
       canRerun: !NOT_RERUNNABLE.has(job.type) && FINAL_JOB_STATUSES.includes(row(rest).status),
       rerunOf: idempotencyKey?.startsWith(RERUN_PREFIX)
         ? (idempotencyKey.slice(RERUN_PREFIX.length).split(':')[0] ?? null)
@@ -482,5 +528,95 @@ export class JobsConsoleService {
       orderBy: { attempt: 'asc' },
     });
     return new Map(traces.map((t) => [t.jobId, t]));
+  }
+
+  // ---------- quality console (M1.13 task 7, docs/06 §8) ----------
+
+  /**
+   * Attempts that did not pass (QC verdict, fallback) or whose job got a negative feedback (a
+   * reason code or a rating of 2 or less), newest first. The `feedback` table is only read here,
+   * as a reporting join (ADR 0017); it is written only by FeedbackService.
+   */
+  async qualityFailures(q: QualityFailuresQuery, limit: number): Promise<QualityFailureRow[]> {
+    const where: Prisma.Sql[] = [
+      Prisma.sql`(t."finalVerdict" <> 'PASS' OR t."fallbackReason" IS NOT NULL OR EXISTS (
+        SELECT 1 FROM feedback f WHERE f."jobId" = t."jobId"
+          AND (cardinality(f."reasons") > 0 OR f."rating" <= 2)))`,
+    ];
+    if (q.reason) {
+      where.push(Prisma.sql`(t."fallbackReason" = ${q.reason} OR t."finalVerdict" = ${q.reason}
+        OR j."errorCode" = ${q.reason} OR EXISTS (
+          SELECT 1 FROM feedback f WHERE f."jobId" = t."jobId" AND ${q.reason} = ANY(f."reasons")))`);
+    }
+    if (q.category) {
+      where.push(Prisma.sql`t."structuredInput" -> 'structured' ->> 'category' = ${q.category}`);
+    }
+    if (q.adapter) where.push(Prisma.sql`t."adapter" = ${q.adapter}`);
+    if (q.promptVersion) where.push(Prisma.sql`t."promptVersion" = ${q.promptVersion}`);
+    if (q.experimentKey) where.push(Prisma.sql`t."experimentKey" = ${q.experimentKey}`);
+    if (q.from) where.push(Prisma.sql`t."createdAt" >= ${new Date(q.from)}`);
+    if (q.to) where.push(Prisma.sql`t."createdAt" < ${new Date(q.to)}`);
+    if (q.cursor) {
+      where.push(Prisma.sql`(t."createdAt", t."id") < (
+        SELECT c."createdAt", c."id" FROM generation_traces c WHERE c."id" = ${q.cursor})`);
+    }
+    return this.db.$queryRaw<QualityFailureRow[]>`
+      SELECT t."id", t."jobId", t."shopId", j."type"::text AS "jobType",
+             j."status"::text AS "jobStatus", t."adapter", t."promptVersion", t."experimentKey",
+             t."structuredInput" -> 'structured' ->> 'category' AS "category",
+             t."finalVerdict", t."fallbackReason", t."createdAt"
+      FROM generation_traces t JOIN jobs j ON j."id" = t."jobId"
+      WHERE ${Prisma.join(where, ' AND ')}
+      ORDER BY t."createdAt" DESC, t."id" DESC
+      LIMIT ${limit}`;
+  }
+
+  /** Distinct trace values since a date, for the quality console's filter selects. */
+  async qualityFacets(since: Date): Promise<{
+    fallbacks: string[];
+    categories: string[];
+    adapters: string[];
+    promptVersions: string[];
+    experimentKeys: string[];
+  }> {
+    const distinct = async (column: Prisma.Sql) =>
+      (
+        await this.db.$queryRaw<{ v: string | null }[]>`
+          SELECT DISTINCT ${column} AS v FROM generation_traces t WHERE t."createdAt" >= ${since}`
+      )
+        .flatMap((r) => (r.v ? [r.v] : []))
+        .sort();
+    const [fallbacks, categories, adapters, promptVersions, experimentKeys] = await Promise.all([
+      distinct(Prisma.sql`t."fallbackReason"`),
+      distinct(Prisma.sql`t."structuredInput" -> 'structured' ->> 'category'`),
+      distinct(Prisma.sql`t."adapter"`),
+      distinct(Prisma.sql`t."promptVersion"`),
+      distinct(Prisma.sql`t."experimentKey"`),
+    ]);
+    return { fallbacks, categories, adapters, promptVersions, experimentKeys };
+  }
+
+  /** A job with the versions of its attempts: the manifest of an evaluation case (docs/06 §8). */
+  async evalSnapshot(jobId: string): Promise<EvalSnapshot | null> {
+    const job = await this.db.job.findUnique({
+      where: { id: jobId },
+      select: { id: true, shopId: true, type: true, status: true, input: true, errorCode: true },
+    });
+    if (!job) return null;
+    const attempts = await this.db.generationTrace.findMany({
+      where: { jobId: job.id, shopId: job.shopId },
+      orderBy: { attempt: 'asc' },
+      select: {
+        adapter: true,
+        providerModel: true,
+        promptVersion: true,
+        routerConfigVersion: true,
+        qcConfigVersion: true,
+        finalVerdict: true,
+        fallbackReason: true,
+        structuredInput: true,
+      },
+    });
+    return { ...job, input: job.input ?? null, attempts };
   }
 }

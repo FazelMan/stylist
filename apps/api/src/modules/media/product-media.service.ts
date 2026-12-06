@@ -259,6 +259,14 @@ export class ProductMediaService {
     );
   }
 
+  /**
+   * Deletes every file of a job's output folder (M1.13 retention, Q161): the try-on result
+   * after its retention period. The folder is the job's own; nothing else is touched.
+   */
+  async purgeJobOutputs(shopId: string, jobId: string): Promise<void> {
+    await this.storage.deletePrefix(`shops/${shopId}/jobs/${jobId}/`);
+  }
+
   /** Thumbnail (400px) signed URL of a processed image. */
   thumbUrl(row: MediaRow): Promise<string> {
     return this.storage.presignGet(

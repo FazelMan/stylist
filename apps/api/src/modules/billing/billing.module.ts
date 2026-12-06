@@ -1,3 +1,4 @@
+import { AnalyticsModule } from '../analytics';
 import { Module } from '@nestjs/common';
 import { ENV, type Env } from '../../config/env';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
@@ -18,7 +19,14 @@ import { CreditsScheduler } from './credits.scheduler';
  * the welcome grant), so the wallet routes that need membership live here.
  */
 @Module({
-  imports: [AuditModule, CreditsModule, JobsModule, NotificationsModule, ShopsModule],
+  imports: [
+    AnalyticsModule,
+    AuditModule,
+    CreditsModule,
+    JobsModule,
+    NotificationsModule,
+    ShopsModule,
+  ],
   controllers: [CreditsController, BillingController],
   providers: [
     BillingService,

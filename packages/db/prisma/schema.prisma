@@ -933,6 +933,51 @@ model AbuseReport {
   @@map("abuse_reports")
 }
 
+// Evaluation set and offline gate runs (docs/06 §5, M1.13). Platform data, not tenant tables:
+// a case keeps the shop's file keys in `manifest`, never a shopper photo (rule 7, Q158).
+model EvalCase {
+  id        String   @id @default(cuid())
+  source    String // GOLDEN | FROM_FEEDBACK | FROM_REJECT
+  jobId     String? // no foreign key: the case outlives the job
+  manifest  Json
+  tags      String[]
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([active, createdAt])
+  @@map("eval_cases")
+}
+
+model EvalRun {
+  id             String   @id @default(cuid())
+  configSnapshot Json // router + prompt + qc versions
+  caseCount      Int
+  metrics        Json // acceptance overall and per tag, cost, time
+  passedGate     Boolean
+  reportKey      String
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("eval_runs")
+}
+
+// Product analytics (docs/06 §6). Partitioned by month on createdAt in the migration; Postgres
+// wants the partition column in the primary key (Q156). No phone or raw IP (docs/06 §4).
+model AnalyticsEvent {
+  id        BigInt   @default(autoincrement())
+  name      String
+  shopId    String?
+  userId    String?
+  sessionId String?
+  props     Json
+  createdAt DateTime @default(now())
+
+  @@id([id, createdAt])
+  @@index([name, createdAt])
+  @@index([shopId, createdAt])
+  @@map("analytics_events")
+}
+
 model AuditLog {
   id          String   @id @default(cuid())
   actorUserId String?

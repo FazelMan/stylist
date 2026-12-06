@@ -3,12 +3,18 @@
     benchmark run --manifest golden/manifest.jsonl --capability garment_on_model \\
         --routes all --seeds 3 --out runs/<name> [--prompt-dir DIR] [--research] [--limit N]
     benchmark make-sample --out samples/synthetic [--count 20]
+    benchmark gate --baseline base.json --candidate evalrun.json [--gate-config gate.yaml]
+    benchmark check --runs-dir eval/runs --baseline eval/baseline.json [--gate-config gate.yaml]
+
+`run` always writes evalrun.json (docs/06 §5); `--record` also stores it in eval_runs and the
+report in the private bucket; `--baseline` applies the offline gate (docs/06 §8, M1.13).
 
 FAKE_PROVIDER=1 (the default, as in the worker) makes no provider call. With FAKE_PROVIDER=0 the
 real adapters run with the API keys from the environment.
 
 Exit codes: 0 the run finished (provider errors and QC rejections are results, not failures);
-1 manifest, route or configuration error; 2 a research route without --research."""
+1 manifest, route or configuration error; 2 a research route without --research; 3 the gate
+rejected the candidate; 4 no committed result for the current configuration (rule 12)."""
 
 import argparse
 import os
@@ -17,8 +23,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_worker.log import log
-from ai_worker.router import ConfigError
+from ai_worker.router import DEFAULT_CONFIG_DIR, ConfigError
 
+from benchmark.evalrun import build_evalrun, config_key, read_evalrun, record, write_evalrun
+from benchmark.gate import gate, load_gate_config
 from benchmark.manifest import ManifestError, load_manifest
 from benchmark.report import write_csv, write_html
 from benchmark.routes import ResearchNotAllowed, RouteError, resolve_routes
@@ -28,6 +36,8 @@ from benchmark.sample import make_sample
 EXIT_OK = 0
 EXIT_CONFIG = 1
 EXIT_RESEARCH = 2
+EXIT_GATE = 3
+EXIT_NOT_EVALUATED = 4
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -42,6 +52,18 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--prompt-dir", type=Path, help="folder shaped like config/prompts")
     run.add_argument("--research", action="store_true", help="allow research:<name> routes")
     run.add_argument("--limit", type=int, help="only the first N cases")
+    run.add_argument("--record", action="store_true", help="store in eval_runs and upload report")
+    run.add_argument("--baseline", type=Path, help="evalrun.json to gate against")
+    run.add_argument("--gate-config", type=Path, help="hard tags and tolerance (gate.yaml)")
+    g = sub.add_parser("gate", help="compare a candidate EvalRun with the baseline")
+    g.add_argument("--baseline", type=Path, required=True)
+    g.add_argument("--candidate", type=Path, required=True)
+    g.add_argument("--gate-config", type=Path)
+    c = sub.add_parser("check", help="CI: the current configuration has a passing EvalRun")
+    c.add_argument("--runs-dir", type=Path, required=True)
+    c.add_argument("--baseline", type=Path, required=True)
+    c.add_argument("--gate-config", type=Path)
+    c.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR)
     sample = sub.add_parser("make-sample", help="write a synthetic manifest (no real photo)")
     sample.add_argument("--out", type=Path, required=True)
     sample.add_argument("--count", type=int, default=20)
@@ -85,8 +107,70 @@ def _run(args: argparse.Namespace) -> int:
         "started": started,
     }
     write_html(rows, args.out / "report.html", meta)
-    log("benchmark: done", rows=len(rows), accepted=sum(r.accepted for r in rows))
-    return EXIT_OK
+    config_dir = Path(os.environ.get("AI_CONFIG_DIR") or DEFAULT_CONFIG_DIR)
+    run = build_evalrun(
+        rows,
+        capability=args.capability,
+        config_dir=config_dir,
+        prompts_dir=args.prompt_dir,
+        fake=fake,
+    )
+    code = EXIT_OK
+    if args.baseline:
+        result = gate(read_evalrun(args.baseline), run, load_gate_config(args.gate_config))
+        run = run.model_copy(update={"passed_gate": result.passed})
+        for reason in result.reasons:
+            log("benchmark: gate", level="ERROR", detail=reason)
+        code = EXIT_OK if result.passed else EXIT_GATE
+    if args.record:
+        run = record(run, args.out / "report.html")
+    write_evalrun(run, args.out / "evalrun.json")
+    log(
+        "benchmark: done",
+        rows=len(rows),
+        accepted=sum(r.accepted for r in rows),
+        configKey=run.config_key,
+        passedGate=run.passed_gate,
+    )
+    return code
+
+
+def _gate(args: argparse.Namespace) -> int:
+    result = gate(
+        read_evalrun(args.baseline),
+        read_evalrun(args.candidate),
+        load_gate_config(args.gate_config),
+    )
+    for reason in result.reasons:
+        log("benchmark: gate", level="ERROR", detail=reason)
+    log("benchmark: gate", passed=result.passed)
+    return EXIT_OK if result.passed else EXIT_GATE
+
+
+def _check(args: argparse.Namespace) -> int:
+    """CI (Q159): the committed real-provider result of this exact configuration must exist, be
+    real (not Fake) and pass the gate against the baseline."""
+    key = config_key(args.config_dir)
+    path = args.runs_dir / f"{key}.json"
+    if not path.is_file():
+        log(
+            "benchmark: no EvalRun for this configuration (CLAUDE.md rule 12)",
+            level="ERROR",
+            configKey=key,
+            expected=str(path),
+        )
+        return EXIT_NOT_EVALUATED
+    candidate = read_evalrun(path)
+    if candidate.config_key != key or candidate.fake:
+        log("benchmark: committed EvalRun is not a real run of this configuration", level="ERROR")
+        return EXIT_NOT_EVALUATED
+    if not args.baseline.is_file():
+        log("benchmark: no baseline yet; the first real run becomes it", level="WARNING")
+        return EXIT_OK
+    result = gate(read_evalrun(args.baseline), candidate, load_gate_config(args.gate_config))
+    for reason in result.reasons:
+        log("benchmark: gate", level="ERROR", detail=reason)
+    return EXIT_OK if result.passed else EXIT_GATE
 
 
 def main(argv: list[str]) -> int:
@@ -95,6 +179,10 @@ def main(argv: list[str]) -> int:
         manifest = make_sample(args.out, args.count)
         log("benchmark: sample written", cases=args.count, manifest=manifest.name)
         return EXIT_OK
+    if args.command == "gate":
+        return _gate(args)
+    if args.command == "check":
+        return _check(args)
     return _run(args)
 
 

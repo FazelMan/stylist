@@ -10,6 +10,10 @@ case "${1:-}" in
   apps)
     for s in "${ST_SERVICES[@]}"; do st_stop_service "$s"; done
     ;;
+  obs)
+    st_log "stopping prometheus + grafana (data volumes are kept)"
+    st_compose --profile observability stop prometheus grafana
+    ;;
   deps)
     st_log "stopping postgres + redis + minio (data volumes are kept)"
     st_compose stop postgres redis minio
@@ -20,7 +24,7 @@ case "${1:-}" in
     st_compose stop postgres redis minio
     ;;
   *)
-    echo "usage: st stop <api|worker|web|apps|deps|all>" >&2
+    echo "usage: st stop <api|worker|web|apps|deps|obs|all>" >&2
     exit 1
     ;;
 esac

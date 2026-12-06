@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { jobFeedbackSchema } from './evaluation';
 import { defineEndpoint, noBody } from './endpoint';
 import { jobStatusSchema } from './jobs';
 
@@ -44,6 +45,7 @@ export const adminTraceSchema = z.object({
   providerMs: z.number().int().nullable(),
   providerCost: z.string().nullable(),
   providerCostUnit: z.string().nullable(),
+  experimentKey: z.string().nullable(),
   createdAt: z.string(),
 });
 export type AdminTrace = z.infer<typeof adminTraceSchema>;
@@ -55,6 +57,13 @@ export const adminJobDetailSchema = adminJobRowSchema.extend({
   /** A re-run makes a new job at no cost to the shop (Q144); never for a shopper try-on. */
   canRerun: z.boolean(),
   rerunOf: z.string().nullable(),
+  /** Short-lived signed URLs of the outputs (M1.13); always empty for a shopper try-on (rule 7). */
+  outputs: z.array(z.string()),
+  /** Seller, shopper and admin feedback on the job (comments are stored sanitized). */
+  feedback: z.array(jobFeedbackSchema),
+  /** The evaluation case made from this job, if any; never for a shopper try-on (Q158). */
+  evalCaseId: z.string().nullable(),
+  canAddToEval: z.boolean(),
 });
 export type AdminJobDetail = z.infer<typeof adminJobDetailSchema>;
 

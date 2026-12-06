@@ -27,7 +27,12 @@ async function main(argv: string[]): Promise<void> {
   if (!command || !values.phone) throw new Error(USAGE);
   const phone = phoneSchema.parse(values.phone);
   // No listeners or schedulers: this process only runs one command.
-  const env = loadEnv({ ...process.env, JOBS_LISTENER: 'false', CREDITS_SCHEDULER: 'false' });
+  const env = loadEnv({
+    ...process.env,
+    JOBS_LISTENER: 'false',
+    CREDITS_SCHEDULER: 'false',
+    OPS_SCHEDULER: 'false',
+  });
   // Nest types its options as a class, but documents and expects a plain object here.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
   const app = await NestFactory.createApplicationContext(AppModule.register(env), {

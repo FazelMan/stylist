@@ -11,6 +11,8 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  type ClientEventsBody,
+  clientEventsBody,
   type PublicProduct,
   type PublicShop,
   type ResponseOf,
@@ -82,5 +84,17 @@ export class StorefrontController {
   ): Promise<{ id: string }> {
     res.setHeader('Cache-Control', 'no-store');
     return this.storefront.orderIntent(body, req.ip ?? 'unknown');
+  }
+
+  /** Browser view and interaction events, batched (docs/06 §6, M1.13). */
+  @Post('events')
+  @HttpCode(204)
+  async events(
+    @Body(new ZodBodyPipe(clientEventsBody)) body: ClientEventsBody,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    res.setHeader('Cache-Control', 'no-store');
+    await this.storefront.clientEvents(body, req.ip ?? 'unknown');
   }
 }

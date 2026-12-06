@@ -1,0 +1,22 @@
+# Postgres as the read-only login role stylist_grafana_login (member of stylist_grafana: SELECT on
+# schema `reporting` only, Q162). The password comes from Vault through `st run obs`.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+  - name: Stylist reporting
+    uid: reporting
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: stylist_grafana_login
+    jsonData:
+      database: stylist
+      sslmode: disable
+      postgresVersion: 1600
+    secureJsonData:
+      password: $GRAFANA_DB_PASSWORD

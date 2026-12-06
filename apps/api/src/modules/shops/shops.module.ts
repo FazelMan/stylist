@@ -1,3 +1,4 @@
+import { AnalyticsModule } from '../analytics';
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit';
 import { CreditsModule } from '../credits';
@@ -14,7 +15,7 @@ import { ShopsService } from './shops.service';
 
 /** Shops, members and messenger channels (docs phase-1 M1.2). */
 @Module({
-  imports: [AuditModule, CreditsModule, MediaModule, JobsModule],
+  imports: [AnalyticsModule, AuditModule, CreditsModule, MediaModule, JobsModule],
   controllers: [ShopsController, MembersController, ChannelsController],
   providers: [ShopsService, MembersService, ChannelsService, ShopRoleGuard, JobsMembership],
   exports: [ShopsService, MembersService, ChannelsService, ShopRoleGuard],

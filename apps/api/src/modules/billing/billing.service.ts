@@ -6,6 +6,7 @@ import { DomainError } from '../../common/domain-error';
 import { ENV, type Env } from '../../config/env';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { SettingsService } from '../../infra/settings.service';
+import { AnalyticsService } from '../analytics';
 import { CreditsService, type WalletOwnerRef } from '../credits';
 import { PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
 
@@ -42,6 +43,7 @@ export class BillingService implements OnModuleInit {
     @Inject(CreditsService) private readonly credits: CreditsService,
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
     @Inject(ENV) private readonly env: Env,
+    @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
   ) {}
 
   onModuleInit(): void {
@@ -212,6 +214,11 @@ export class BillingService implements OnModuleInit {
         where: { id: payment.id },
         data: { authority: opened.authority },
       });
+      await this.analytics.track(
+        'payment.started',
+        'shopId' in owner ? { shopId: owner.shopId } : { userId: owner.userId },
+        { paymentId: payment.id, gateway: this.gateway.name.toUpperCase() },
+      );
       return { paymentId: payment.id, redirectUrl: opened.redirectUrl };
     } catch (err) {
       await this.prisma.client.payment.update({
@@ -244,13 +251,13 @@ export class BillingService implements OnModuleInit {
         FROM payments WHERE id = ${payment.id} FOR UPDATE`;
       const p = rows[0];
       if (!p) return null;
-      if (p.status !== 'PENDING') return p;
+      if (p.status !== 'PENDING') return { ...p, settledNow: false, previousPlan: null };
       const fail = async (reason: string) => {
         await tx.payment.update({
           where: { id: p.id },
           data: { status: 'FAILED', failureReason: reason },
         });
-        return { ...p, status: 'FAILED' as const };
+        return { ...p, status: 'FAILED' as const, settledNow: true, previousPlan: null, reason };
       };
       if (status !== 'OK') return fail('CANCELED_BY_USER');
       const verified = await this.gateway.verify({
@@ -264,9 +271,17 @@ export class BillingService implements OnModuleInit {
         credits: p.credits,
         source: p.planCode ? 'PLAN_MONTHLY' : 'PURCHASE',
       });
+      let previousPlan: string | null = null;
       if (p.planCode) {
         // Upgrade: the previous subscription ends now, without pro-rating (Q123).
         const now = new Date();
+        previousPlan =
+          (
+            await tx.subscription.findFirst({
+              where: { accountId: p.accountId, status: 'ACTIVE' },
+              select: { planCode: true },
+            })
+          )?.planCode ?? null;
         await tx.subscription.updateMany({
           where: { accountId: p.accountId, status: 'ACTIVE' },
           data: { status: 'CANCELED', endsAt: now },
@@ -285,10 +300,47 @@ export class BillingService implements OnModuleInit {
         where: { id: p.id },
         data: { status: 'PAID', refId: verified.refId, paidAt: new Date() },
       });
-      return { ...p, status: 'PAID' as const };
+      return { ...p, status: 'PAID' as const, settledNow: true, previousPlan };
     });
     if (!result) return this.returnUrl('SHOP', 'unknown', 'failed');
+    if (result.settledNow) await this.trackSettled(result);
     return this.returnUrl(result.returnTo, result.id, result.status === 'PAID' ? 'paid' : 'failed');
+  }
+
+  /** payment.succeeded or payment.failed, then credits.purchased or plan.changed (docs/06 §6). */
+  private async trackSettled(p: {
+    id: string;
+    accountId: string;
+    status: string;
+    credits: number;
+    planCode: string | null;
+    previousPlan: string | null;
+    reason?: string;
+  }): Promise<void> {
+    const owner = await this.prisma
+      .unscoped('analytics: owner of a settled payment')
+      .creditAccount.findUnique({
+        where: { id: p.accountId },
+        select: { shopId: true, userId: true },
+      });
+    const ctx = { shopId: owner?.shopId ?? null, userId: owner?.userId ?? null };
+    if (p.status !== 'PAID') {
+      const reason = p.reason
+        ?.toUpperCase()
+        .replace(/[^A-Z0-9_]/g, '_')
+        .slice(0, 40);
+      await this.analytics.track('payment.failed', ctx, {
+        paymentId: p.id,
+        ...(reason ? { reason } : {}),
+      });
+      return;
+    }
+    await this.analytics.track('payment.succeeded', ctx, { paymentId: p.id });
+    if (p.planCode) {
+      await this.analytics.track('plan.changed', ctx, { from: p.previousPlan, to: p.planCode });
+    } else {
+      await this.analytics.track('credits.purchased', ctx, { credits: p.credits, paymentId: p.id });
+    }
   }
 
   private returnUrl(returnTo: 'SHOP' | 'USER', paymentId: string, status: 'paid' | 'failed') {

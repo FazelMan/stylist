@@ -8,4 +8,9 @@ export {
   publicMediaPrefix,
   type MediaRow,
 } from './product-media.service';
-export { PRIVATE_STORAGE, type PrivateStorage } from './private-storage';
+export {
+  MemoryPrivateStorage,
+  PRIVATE_STORAGE,
+  type PrivateStorage,
+  S3PrivateStorage,
+} from './private-storage';

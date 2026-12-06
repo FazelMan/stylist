@@ -20,6 +20,7 @@ import type { Prisma } from '@stylist/db';
 import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
+import { AnalyticsService } from '../analytics';
 import { type MediaRow, ProductMediaService } from '../media';
 // Direct file import: the storefront and catalog modules import each other (forwardRef).
 import { OrderIntentsService } from '../storefront';
@@ -62,14 +63,21 @@ export class ProductsService {
     // See the note above the class.
     @Inject(forwardRef(() => OrderIntentsService))
     private readonly orderIntents: OrderIntents,
+    @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
   ) {}
 
   async create(shopId: string, input: CreateProductInput): Promise<ProductView> {
     await this.categories.get(input.categoryId);
-    return this.prisma.forShop(shopId, async (tx) => {
+    const view = await this.prisma.forShop(shopId, async (tx) => {
       const p = await tx.product.create({ data: { shopId, ...input }, select: { id: true } });
       return this.view(tx, shopId, p.id);
     });
+    await this.analytics.track(
+      'product.created',
+      { shopId },
+      { productId: view.id, categoryId: input.categoryId },
+    );
+    return view;
   }
 
   /** Number of products per status (central console shop page, M1.11). */
@@ -243,7 +251,9 @@ export class ProductsService {
     input: MeasurementsInput,
   ): Promise<ProductView> {
     const ranges = await this.settings.measurementRanges();
-    return this.prisma.forShop(shopId, async (tx) => {
+    // Assigned inside the transaction callback, which TypeScript does not follow.
+    let completedIn = null as string | null;
+    const view = await this.prisma.forShop(shopId, async (tx) => {
       const product = await this.mustFind(tx, shopId, productId);
       const category = await this.categories.get(product.categoryId);
       const sizes = new Set(
@@ -278,8 +288,22 @@ export class ProductsService {
         input.measured ? 'MERCHANT_MEASURED' : 'MERCHANT_DECLARED',
       );
       await this.touch(tx, shopId, productId);
+      // Complete = every measurement key of the category for every size (docs/06 §6).
+      const given = new Set(input.values.map((m) => `${m.key}|${m.size}`));
+      const complete =
+        sizes.size > 0 &&
+        category.measurementKeys.every((k) => [...sizes].every((sz) => given.has(`${k}|${sz}`)));
+      if (complete) completedIn = product.categoryId;
       return this.view(tx, shopId, productId);
     });
+    if (completedIn !== null) {
+      await this.analytics.track(
+        'product.measurements_completed',
+        { shopId },
+        { productId, categoryId: completedIn },
+      );
+    }
+    return view;
   }
 
   /** Merchant confirms or corrects attributes (MERCHANT_DECLARED). */

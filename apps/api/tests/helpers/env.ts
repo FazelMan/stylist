@@ -10,6 +10,7 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     STORAGE_DRIVER: 'memory',
     JOBS_LISTENER: 'false',
     CREDITS_SCHEDULER: 'false',
+    OPS_SCHEDULER: 'false',
     TOTP_ENC_KEY: 'test-totp-key-0123456789abcdef0123456789',
     ...overrides,
   });

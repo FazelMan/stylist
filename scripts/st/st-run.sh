@@ -30,6 +30,7 @@ usage: st run <target> [--bg]
   web       Next.js panel + storefront (:3000)
   apps      api + worker + web (background)
   all       deps + api + worker + web (background)
+  obs       prometheus + grafana (passwords generated into vault); needs deps
 
 Single app targets run in the foreground unless --bg.
 EOF
@@ -137,12 +138,43 @@ print_summary() {
   echo
 }
 
+# Prometheus and Grafana (M1.13, Q162). Grafana reads Postgres as stylist_grafana_login, a login
+# member of the NOLOGIN role stylist_grafana (SELECT on schema reporting only). Both passwords are
+# random, kept in vault and passed to compose through the environment, never on a command line.
+obs_up() {
+  command -v vault >/dev/null 2>&1 || st_die "vault CLI not found (brew install hashicorp/tap/vault)"
+  st_vault_up
+  st_secret_ensure_random GRAFANA_DB_PASSWORD
+  st_secret_ensure_random GRAFANA_ADMIN_PASSWORD
+  st_secrets_export
+  st_compose up -d --wait postgres >/dev/null
+  # The SQL goes on stdin; the password is hex, so it needs no quoting.
+  printf "DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stylist_grafana') THEN
+    RAISE EXCEPTION 'run st migrate first (role stylist_grafana missing)';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stylist_grafana_login') THEN
+    ALTER ROLE stylist_grafana_login LOGIN PASSWORD '%s';
+  ELSE
+    CREATE ROLE stylist_grafana_login LOGIN PASSWORD '%s' IN ROLE stylist_grafana;
+  END IF;
+END \$\$;\n" "$GRAFANA_DB_PASSWORD" "$GRAFANA_DB_PASSWORD" |
+    st_compose exec -T postgres psql -q -U stylist -d stylist -v ON_ERROR_STOP=1 >/dev/null
+  st_compose --profile observability up -d prometheus grafana
+  echo
+  printf "  %-12s %s\n" "Grafana" "http://localhost:3001  (user admin, password: st secret show GRAFANA_ADMIN_PASSWORD)"
+  printf "  %-12s %s\n" "Prometheus" "http://localhost:9090"
+  printf "  %-12s %s\n" "Metrics" "API_METRICS_PORT=9464 and WORKER_METRICS_PORT=9465 in .env"
+  echo
+}
+
 API_CMD=(pnpm --filter @stylist/api dev)
 WORKER_CMD=(pnpm --filter @stylist/ai-worker dev)
 WEB_CMD=(pnpm --filter @stylist/web dev)
 
 case "$TARGET" in
   deps) deps_up ;;
+  obs) obs_up ;;
   api)
     st_require_env_file
     load_secrets

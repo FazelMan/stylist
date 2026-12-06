@@ -5,6 +5,7 @@ import {
   type PublicShop,
   type ResponseOf,
   type StorefrontProductsQuery,
+  type ClientEventsBody,
   type orderIntentBody,
   type storefrontEndpoints,
 } from '@stylist/contracts';
@@ -14,6 +15,7 @@ import { ENV, type Env } from '../../config/env';
 import { PrismaService } from '../../infra/prisma.service';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
 // Direct file import: the storefront and catalog modules import each other (forwardRef).
+import { AnalyticsService } from '../analytics';
 import { PublicCatalogService } from '../catalog';
 import { ChannelsService, ShopsService } from '../shops';
 import { OrderIntentsService } from './order-intents.service';
@@ -41,6 +43,7 @@ export class StorefrontService {
     // See the note above the class.
     @Inject(forwardRef(() => PublicCatalogService)) private readonly catalog: PublicCatalog,
     @Inject(OrderIntentsService) private readonly orderIntents: OrderIntentsService,
+    @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
   ) {}
 
   /** ACTIVE or SUSPENDED shop; anything else is SHOP_NOT_FOUND. */
@@ -110,10 +113,35 @@ export class StorefrontService {
     if (!channels.some((c) => c.enabled && c.type === input.channel)) {
       throw new DomainError('ORDER_CHANNEL_UNAVAILABLE');
     }
-    return this.prisma.forShop(shop.id, async (tx) => {
+    const intent = await this.prisma.forShop(shop.id, async (tx) => {
       await this.catalog.assertOrderable(tx, shop.id, input.productId, input.variantId);
       return this.orderIntents.create(tx, shop.id, input);
     });
+    await this.analytics.track(
+      'order_intent.clicked',
+      { shopId: shop.id },
+      { productId: input.productId, channel: input.channel },
+    );
+    return intent;
+  }
+
+  /**
+   * Browser analytics of a storefront (docs/06 §6, M1.13): rate limited per IP (HMAC, Q151),
+   * recorded only for a visible shop. Unknown shops are ignored without revealing anything.
+   */
+  async clientEvents(body: ClientEventsBody, ip: string): Promise<void> {
+    await this.rateLimit(
+      ip,
+      'events',
+      this.env.EVENTS_LIMIT_PER_IP,
+      this.env.EVENTS_WINDOW_SECONDS,
+    );
+    const bySlug = new Map<string, ClientEventsBody['events']>();
+    for (const e of body.events) bySlug.set(e.shopSlug, [...(bySlug.get(e.shopSlug) ?? []), e]);
+    for (const [slug, events] of bySlug) {
+      const shop = await this.visible(slug).catch(() => null);
+      if (shop) await this.analytics.trackClient(shop.id, { sessionId: body.sessionId, events });
+    }
   }
 
   /**
@@ -148,13 +176,17 @@ export class StorefrontService {
   }
 
   /** Per-IP limit of public writes (order clicks, abuse reports); the IP is kept only as an HMAC. */
-  async rateLimit(ip: string, scope = 'order-intent'): Promise<void> {
+  async rateLimit(
+    ip: string,
+    scope = 'order-intent',
+    limit = this.env.ORDER_INTENT_LIMIT_PER_IP,
+    window = this.env.ORDER_INTENT_WINDOW_SECONDS,
+  ): Promise<void> {
     const id = createHmac('sha256', this.env.OTP_HMAC_SECRET).update(`ip:${ip}`).digest('hex');
     const key = `${scope}:ip:${id}`;
-    const window = this.env.ORDER_INTENT_WINDOW_SECONDS;
     const count = await this.redis.incr(key);
     await this.redis.expire(key, window, 'NX');
-    if (count > this.env.ORDER_INTENT_LIMIT_PER_IP) {
+    if (count > limit) {
       const ttl = await this.redis.ttl(key);
       throw new DomainError('RATE_LIMITED', { retryAfterSeconds: ttl > 0 ? ttl : window });
     }

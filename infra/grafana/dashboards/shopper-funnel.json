@@ -1,0 +1,151 @@
+{
+  "uid": "shopper-funnel",
+  "title": "قیف خریدار",
+  "tags": [
+    "stylist",
+    "M1.13"
+  ],
+  "timezone": "Asia/Tehran",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": "5m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "قیف: ویترین ← محصول ← جدول اندازه ← سفارش",
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT name AS step, count(DISTINCT coalesce(user_id, session_id, shop_id)) AS actors\nFROM reporting.events WHERE $__timeFilter(created_at) AND name IN ('storefront.shop_view', 'storefront.product_view', 'storefront.size_table_opened', 'order_intent.clicked')\nGROUP BY 1 ORDER BY array_position(ARRAY['storefront.shop_view', 'storefront.product_view', 'storefront.size_table_opened', 'order_intent.clicked']::text[], name)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 2,
+      "title": "قیف پرو",
+      "type": "barchart",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT name AS step, count(DISTINCT coalesce(user_id, session_id, shop_id)) AS actors\nFROM reporting.events WHERE $__timeFilter(created_at) AND name IN ('tryon.opened', 'tryon.started', 'tryon.delivered', 'tryon.feedback')\nGROUP BY 1 ORDER BY array_position(ARRAY['tryon.opened', 'tryon.started', 'tryon.delivered', 'tryon.feedback']::text[], name)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 3,
+      "title": "بازدید روزانه ویترین",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, 1d), count(DISTINCT session_id) AS value FROM reporting.events\nWHERE $__timeFilter(created_at) AND name = 'storefront.shop_view' GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 4,
+      "title": "کانال سفارش",
+      "type": "piechart",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT props ->> 'channel' AS channel, count(*) AS clicks FROM reporting.events\nWHERE $__timeFilter(created_at) AND name = 'order_intent.clicked' GROUP BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    }
+  ]
+}

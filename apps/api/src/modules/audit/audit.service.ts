@@ -40,7 +40,11 @@ export type AuditAction =
   | 'REPORT_RESOLVED'
   | 'MEDIA_REMOVED_BY_ADMIN'
   | 'EVAL_LABELED'
-  | 'ADMIN_PRIVATE_MEDIA_VIEWED';
+  | 'ADMIN_PRIVATE_MEDIA_VIEWED'
+  // M1.13 evaluation and retention
+  | 'EVAL_CASE_ADDED'
+  | 'TRYON_OUTPUT_PURGED'
+  | 'SHOPPER_PHOTO_PURGED';
 
 export interface AuditEntry {
   actorUserId: string | null;

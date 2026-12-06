@@ -623,6 +623,7 @@ describe('ProductsService', () => {
       new ProvenanceService(),
       media,
       {} as never,
+      { track: () => Promise.resolve(), trackClient: () => Promise.resolve(0) } as never,
     );
   };
 

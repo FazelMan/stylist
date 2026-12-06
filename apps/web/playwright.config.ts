@@ -37,6 +37,9 @@ const apiEnv = {
   PAYMENT_GATEWAY: 'fake',
   PUBLIC_SITE_URL: 'http://localhost:3100',
   CREDITS_SCHEDULER: 'false',
+  OPS_SCHEDULER: 'false',
+  // Storefront view events of every page come through the Next proxy, from one address (M1.13).
+  EVENTS_LIMIT_PER_IP: '100000',
 };
 
 /** The ai-worker processes uploaded images (MEDIA_PROCESS jobs, Decision Q60). */

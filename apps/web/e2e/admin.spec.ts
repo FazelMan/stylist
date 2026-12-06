@@ -1,67 +1,9 @@
-import { execFileSync } from 'node:child_process';
-import { createHmac } from 'node:crypto';
-import path from 'node:path';
 import { type Page, expect } from '@playwright/test';
+import { consoleAdmin } from './console';
 import { expectNoHorizontalScroll, login, randomPhone, test, toFa } from './helpers';
 import { activeProduct, call, seller } from './storefront-setup';
 
 /* M1.11: the central console — TOTP login, grants with confirmation, roles, batches, suspend. */
-
-const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-
-function base32Decode(s: string): Buffer {
-  let bits = '';
-  for (const c of s.replace(/[\s=]/g, '').toUpperCase()) {
-    const v = BASE32.indexOf(c);
-    if (v < 0) throw new Error('bad base32');
-    bits += v.toString(2).padStart(5, '0');
-  }
-  const bytes: number[] = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
-
-/** RFC 6238 code (SHA-1, 30 s, 6 digits), as an authenticator app would show it. */
-function totp(secret: string, at = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
-  const mac = createHmac('sha1', base32Decode(secret)).update(counter).digest();
-  const offset = (mac[mac.length - 1] ?? 0) & 0xf;
-  const n = (mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
-  return String(n).padStart(6, '0');
-}
-
-/** The operator CLI (Decision Q113) against the E2E database and Redis. */
-function setRole(phone: string, role: 'SUPPORT' | 'SUPER_ADMIN'): void {
-  const redis = new URL(process.env.REDIS_URL ?? 'redis://localhost:6379');
-  redis.pathname = '/1';
-  execFileSync(
-    'node',
-    [
-      path.resolve(import.meta.dirname, '../../api/dist/cli.js'),
-      'admin:set-role',
-      '--phone',
-      phone,
-      '--role',
-      role,
-    ],
-    { env: { ...process.env, REDIS_URL: redis.toString(), NODE_ENV: 'test' }, stdio: 'pipe' },
-  );
-}
-
-/** A new user with a platform role, signed in to the console through first-login TOTP enrollment. */
-async function consoleAdmin(page: Page, role: 'SUPPORT' | 'SUPER_ADMIN'): Promise<void> {
-  const phone = await login(page);
-  await expect(page).toHaveURL(/\/dashboard/);
-  setRole(phone.local, role);
-  await page.goto('/admin');
-  await expect(page).toHaveURL(/\/admin\/login/);
-  await page.getByTestId('enroll-start').click();
-  const secret = (await page.getByTestId('totp-secret').textContent()) ?? '';
-  await page.getByTestId('totp-code').fill(totp(secret));
-  await page.getByRole('button', { name: 'ورود', exact: true }).click();
-  await expect(page.getByTestId('admin-role')).toBeVisible();
-}
 
 const uniqueSlug = () => `ad-${Date.now().toString(36)}-${String(Math.floor(Math.random() * 1e4))}`;
 

@@ -1,0 +1,53 @@
+# Offline quality gate (docs/06 §8, CLAUDE.md rule 12, M1.13 task 8, Decision Q159). Runs on every
+# change of the prompts, routing, providers or QC configuration. No provider key and no network
+# call: the Fake benchmark checks the pipeline still runs, and the committed real-provider result
+# of this exact configuration must pass the gate against the baseline.
+name: eval-gate
+
+on:
+  pull_request:
+    paths:
+      - apps/ai-worker/config/**
+      - apps/ai-worker/eval/**
+      - apps/ai-worker/src/ai_worker/qc/**
+      - tools/benchmark/**
+  push:
+    branches: [main]
+    paths:
+      - apps/ai-worker/config/**
+      - apps/ai-worker/eval/**
+      - apps/ai-worker/src/ai_worker/qc/**
+      - tools/benchmark/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: benchmark (Fake) and EvalRun gate
+    runs-on: ubuntu-24.04
+    env:
+      FAKE_PROVIDER: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Gate tests (an intentionally bad prompt is rejected)
+        working-directory: tools/benchmark
+        run: uv run --frozen pytest -q tests/test_gate.py
+      - name: Fake benchmark on the synthetic sample (prompts render, routing loads)
+        working-directory: tools/benchmark
+        run: |
+          uv run --frozen benchmark make-sample --out "$RUNNER_TEMP/sample" --count 20
+          uv run --frozen benchmark run --manifest "$RUNNER_TEMP/sample/manifest.jsonl" \
+            --capability garment_on_model --routes all --out "$RUNNER_TEMP/run"
+      - name: The committed EvalRun of this configuration passes the gate
+        working-directory: tools/benchmark
+        run: |
+          uv run --frozen benchmark check \
+            --runs-dir ../../apps/ai-worker/eval/runs \
+            --baseline ../../apps/ai-worker/eval/baseline.json \
+            --gate-config ../../apps/ai-worker/eval/gate.yaml

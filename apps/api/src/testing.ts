@@ -7,6 +7,10 @@ import { ADMIN_SESSION_COOKIE } from '@stylist/contracts';
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { OpsScheduler } from './modules/admin/ops.scheduler';
+import { FeedbackService } from './modules/feedback';
+import { type MemoryPrivateStorage, PRIVATE_STORAGE } from './modules/media';
+import { SHOPPER_STORAGE } from './modules/tryon';
 import { createApp } from './app.factory';
 import { loadEnv } from './config/env';
 import { PrismaService, type TenantTx } from './infra/prisma.service';
@@ -74,6 +78,12 @@ export interface TestApi {
   settings: SettingsService;
   /** Runs the finished-job handlers for one job, as the jobs_done listener would. */
   jobFinished(jobId: string): Promise<void>;
+  /** M1.13 scheduled operations (retention, alerts), run on demand. */
+  ops: OpsScheduler;
+  /** The app's FeedbackService (the only writer of `feedback`). */
+  feedback: FeedbackService;
+  /** In-memory buckets (STORAGE_DRIVER=memory): shop-private and shopper-private. */
+  storage: { private: MemoryPrivateStorage; shopper: MemoryPrivateStorage };
   /** JobsService.cancel (the DELETE /v1/jobs/:id path without HTTP). */
   cancelJob(shopId: string, jobId: string): Promise<unknown>;
   close(): Promise<void>;
@@ -136,6 +146,7 @@ export async function startTestApi(options: {
     STORAGE_DRIVER: 'memory',
     TOTP_ENC_KEY: 'critical-totp-key-0123456789abcdef0123456',
     CREDITS_SCHEDULER: 'false',
+    OPS_SCHEDULER: 'false',
     ...options.env,
   });
   const app = await createApp(env);
@@ -200,6 +211,12 @@ export async function startTestApi(options: {
     settings: app.get(SettingsService),
     jobFinished: (jobId) => app.get(JobsDoneListener).handle(jobId),
     cancelJob: (shopId, jobId) => app.get(JobsService).cancel(shopId, jobId),
+    ops: app.get(OpsScheduler),
+    feedback: app.get(FeedbackService),
+    storage: {
+      private: app.get<MemoryPrivateStorage>(PRIVATE_STORAGE, { strict: false }),
+      shopper: app.get<MemoryPrivateStorage>(SHOPPER_STORAGE, { strict: false }),
+    },
     close: () => app.close(),
   };
 }

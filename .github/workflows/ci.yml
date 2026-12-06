@@ -116,6 +116,9 @@ jobs:
       - run: pnpm db:seed
       - run: pnpm --filter @stylist/web exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      # M1.13 acceptance: every AI job the E2E run left (Fake worker, synthetic data) has a complete
+      # GenerationTrace.
+      - run: pnpm db:check-traces
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

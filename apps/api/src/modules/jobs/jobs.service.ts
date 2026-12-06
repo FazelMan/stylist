@@ -12,6 +12,7 @@ import {
   mediaProcessInputSchema,
 } from '@stylist/contracts';
 import { fa, errorMessage } from '@stylist/i18n';
+import type { Prisma } from '@stylist/db';
 import { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
@@ -499,5 +500,138 @@ export class JobsService {
       createdAt: job.createdAt.toISOString(),
       finishedAt: job.finishedAt?.toISOString() ?? null,
     };
+  }
+
+  // ---------- retention (M1.13 task 4, Q161) ----------
+
+  /**
+   * Finished shopper try-ons older than `finishedBefore` that still hold output files (job keys
+   * or a trace output key).
+   */
+  async tryonOutputsDue(
+    finishedBefore: Date,
+    limit = 500,
+  ): Promise<{ id: string; shopId: string; finishedAt: Date }[]> {
+    return this.prisma.unscoped('retention: try-on outputs across shops').$queryRaw<
+      { id: string; shopId: string; finishedAt: Date }[]
+    >`
+      SELECT j."id", j."shopId", j."finishedAt" FROM jobs j
+      WHERE j."type" = 'CONSUMER_TRYON' AND j."finishedAt" < ${finishedBefore}
+        AND (cardinality(j."outputKeys") > 0 OR EXISTS (
+          SELECT 1 FROM generation_traces t WHERE t."jobId" = j."id" AND t."outputKey" IS NOT NULL))
+      ORDER BY j."finishedAt" ASC
+      LIMIT ${limit}`;
+  }
+
+  /**
+   * Forgets a try-on's output files once deleted from storage: job keys, the output list in
+   * `qc` and the traces' output keys. The text trace and the QC scores stay (docs/06 §4).
+   */
+  async markOutputsPurged(shopId: string, jobId: string): Promise<void> {
+    await this.prisma.forShop(shopId, async (tx) => {
+      const job = await tx.job.findFirst({ where: { id: jobId, shopId }, select: { qc: true } });
+      const qc = job?.qc;
+      const cleaned =
+        qc && typeof qc === 'object' && !Array.isArray(qc)
+          ? { ...(qc as Record<string, unknown>), outputs: [] }
+          : qc;
+      await tx.job.update({
+        where: { id: jobId, shopId },
+        data: {
+          outputKeys: [],
+          ...(cleaned ? { qc: cleaned as Prisma.InputJsonValue } : {}),
+        },
+      });
+      await tx.generationTrace.updateMany({
+        where: { jobId, shopId },
+        data: { outputKey: null },
+      });
+    });
+  }
+
+  // ---------- alert metrics (M1.13 task 10, docs/06 §9) ----------
+
+  /** QC acceptance per adapter: the last day against the seven days before it. */
+  async adapterAcceptance(
+    now: Date,
+  ): Promise<
+    {
+      adapter: string;
+      recentTotal: number;
+      recentPass: number;
+      baseTotal: number;
+      basePass: number;
+    }[]
+  > {
+    const day = new Date(now.getTime() - 86_400_000);
+    const week = new Date(day.getTime() - 7 * 86_400_000);
+    const rows = await this.prisma.unscoped('alerts: QC acceptance per adapter').$queryRaw<
+      { adapter: string; rt: bigint; rp: bigint; bt: bigint; bp: bigint }[]
+    >`
+      SELECT "adapter",
+        count(*) FILTER (WHERE "createdAt" >= ${day}) AS rt,
+        count(*) FILTER (WHERE "createdAt" >= ${day} AND "finalVerdict" = 'PASS') AS rp,
+        count(*) FILTER (WHERE "createdAt" < ${day}) AS bt,
+        count(*) FILTER (WHERE "createdAt" < ${day} AND "finalVerdict" = 'PASS') AS bp
+      FROM generation_traces WHERE "createdAt" >= ${week} AND "createdAt" < ${now}
+      GROUP BY "adapter"`;
+    return rows.map((r) => ({
+      adapter: r.adapter,
+      recentTotal: Number(r.rt),
+      recentPass: Number(r.rp),
+      baseTotal: Number(r.bt),
+      basePass: Number(r.bp),
+    }));
+  }
+
+  /** Fallback reasons: count in the last day and in the seven days before it. */
+  async fallbackReasonCounts(
+    now: Date,
+  ): Promise<{ reason: string; recent: number; base: number }[]> {
+    const day = new Date(now.getTime() - 86_400_000);
+    const week = new Date(day.getTime() - 7 * 86_400_000);
+    const rows = await this.prisma.unscoped('alerts: fallback reasons').$queryRaw<
+      { reason: string; recent: bigint; base: bigint }[]
+    >`
+      SELECT "fallbackReason" AS reason,
+        count(*) FILTER (WHERE "createdAt" >= ${day}) AS recent,
+        count(*) FILTER (WHERE "createdAt" < ${day}) AS base
+      FROM generation_traces
+      WHERE "fallbackReason" IS NOT NULL AND "createdAt" >= ${week} AND "createdAt" < ${now}
+      GROUP BY 1`;
+    return rows.map((r) => ({ reason: r.reason, recent: Number(r.recent), base: Number(r.base) }));
+  }
+
+  /**
+   * USD provider cost per QC-passed image, last day against the seven days before (docs/06 §9).
+   * Other cost units (tokens, image counts) are not comparable and are left out.
+   */
+  async costPerApproved(now: Date): Promise<{ recent: number | null; base: number | null }> {
+    const day = new Date(now.getTime() - 86_400_000);
+    const week = new Date(day.getTime() - 7 * 86_400_000);
+    const rows = await this.prisma.unscoped('alerts: cost per approved image').$queryRaw<
+      { rc: string | null; rp: bigint; bc: string | null; bp: bigint }[]
+    >`
+      SELECT
+        sum("providerCost") FILTER (WHERE "createdAt" >= ${day})::text AS rc,
+        count(*) FILTER (WHERE "createdAt" >= ${day} AND "finalVerdict" = 'PASS') AS rp,
+        sum("providerCost") FILTER (WHERE "createdAt" < ${day})::text AS bc,
+        count(*) FILTER (WHERE "createdAt" < ${day} AND "finalVerdict" = 'PASS') AS bp
+      FROM generation_traces
+      WHERE "providerCostUnit" = 'usd' AND "createdAt" >= ${week} AND "createdAt" < ${now}`;
+    const r = rows[0];
+    const per = (cost: string | null, n: bigint) =>
+      cost !== null && n > 0n ? Number(cost) / Number(n) : null;
+    return { recent: r ? per(r.rc, r.rp) : null, base: r ? per(r.bc, r.bp) : null };
+  }
+
+  /** Queued jobs and the age of the oldest one (docs/06 §9). */
+  async queueState(now: Date): Promise<{ queued: number; oldestMinutes: number }> {
+    const rows = await this.prisma.unscoped('alerts: queue length').$queryRaw<
+      { n: bigint; oldest: Date | null }[]
+    >`SELECT count(*) AS n, min("createdAt") AS oldest FROM jobs WHERE "status" = 'QUEUED'`;
+    const r = rows[0];
+    const oldest = r?.oldest ? (now.getTime() - r.oldest.getTime()) / 60_000 : 0;
+    return { queued: Number(r?.n ?? 0n), oldestMinutes: Math.max(0, oldest) };
   }
 }

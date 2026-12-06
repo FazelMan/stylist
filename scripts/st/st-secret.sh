@@ -5,6 +5,7 @@
 #   st secret set <NAME>             ask for the value on the terminal (hidden), store it
 #   st secret list                   names only, never values
 #   st secret rm <NAME>
+#   st secret show <NAME>            print one value to the terminal only (e.g. Grafana login)
 set -euo pipefail
 _dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
@@ -19,6 +20,7 @@ usage:
   st secret set <NAME>      e.g. st secret set APINEX_API_KEY
   st secret list
   st secret rm <NAME>
+  st secret show <NAME>     terminal only, e.g. GRAFANA_ADMIN_PASSWORD
 EOF2
   exit 1
 }
@@ -44,6 +46,11 @@ case "${1:-} ${2:-}" in
     [ -n "${3:-}" ] || usage
     st_vault_up
     st_secret_rm "$3"
+    ;;
+  "secret show")
+    [ -n "${3:-}" ] || usage
+    st_vault_up
+    st_secret_show "$3"
     ;;
   *) usage ;;
 esac

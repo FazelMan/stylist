@@ -7,6 +7,7 @@ import { type FilterState, filterQuery } from '../../../components/storefront/fi
 import { ProductGrid } from '../../../components/storefront/ProductGrid';
 import { ShopHeader } from '../../../components/storefront/ShopHeader';
 import { Suspended } from '../../../components/storefront/Suspended';
+import { TrackView } from '../../../components/storefront/Track';
 import { getProducts, getShop, siteUrl } from '../../../lib/storefront';
 
 export const revalidate = 60; // Decision Q81
@@ -74,6 +75,7 @@ export default async function ShopPage({ params, searchParams }: Props) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 pb-10">
       <ShopHeader shop={shop} />
+      <TrackView name="storefront.shop_view" shopSlug={shop.slug} />
       <main className="flex flex-col gap-4">
         <h1 className="sr-only">{shop.name}</h1>
         <Filters shop={shop} state={state} />

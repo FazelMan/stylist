@@ -43,7 +43,7 @@ export class S3PrivateStorage implements PrivateStorage {
   private readonly signer: S3Client;
   private readonly bucket: string;
 
-  constructor(env: Env) {
+  constructor(env: Env, bucket: string = env.S3_BUCKET_PRIVATE) {
     const base = {
       region: env.S3_REGION,
       forcePathStyle: true,
@@ -56,7 +56,7 @@ export class S3PrivateStorage implements PrivateStorage {
       // No SDK checksum in the URL: the browser's body is not known when signing.
       requestChecksumCalculation: 'WHEN_REQUIRED',
     });
-    this.bucket = env.S3_BUCKET_PRIVATE;
+    this.bucket = bucket;
   }
 
   async presignPut(key: string, contentType: string, bytes: number, ttlSeconds: number) {

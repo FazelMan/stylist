@@ -86,6 +86,7 @@ function setup(status: ShopStatus = 'ACTIVE', env: Record<string, string> = {}) 
     channels,
     catalog,
     new OrderIntentsService(),
+    { track: () => Promise.resolve(), trackClient: () => Promise.resolve(0) } as never,
   );
   return { service, intents, scoped, calls, redis };
 }

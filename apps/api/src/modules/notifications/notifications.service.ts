@@ -69,6 +69,15 @@ export class NotificationsService {
     return this.notify(await this.users.idsWithRole('SUPER_ADMIN'), input, opts);
   }
 
+  /** Notifies every SUPER_ADMIN and SUPPORT member (quality alerts, docs/06 §9). */
+  async notifyConsole(input: NotificationInput) {
+    const [admins, support] = await Promise.all([
+      this.users.idsWithRole('SUPER_ADMIN'),
+      this.users.idsWithRole('SUPPORT'),
+    ]);
+    return this.notify([...admins, ...support], input);
+  }
+
   async list(userId: string): Promise<NotificationList> {
     const [rows, unread] = await Promise.all([
       this.prisma.client.notification.findMany({

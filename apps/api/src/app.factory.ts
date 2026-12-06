@@ -6,6 +6,7 @@ import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/exception.filter';
 import type { Env } from './config/env';
+import { createMetrics, metricsMiddleware, serveMetrics } from './infra/metrics';
 
 /**
  * Behind nginx and the Next.js /v1 rewrite, TRUST_PROXY_HOPS=0 makes every request share one IP,
@@ -30,6 +31,12 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
   if (warning) logger.warn(warning);
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.disable('x-powered-by');
+  if (env.API_METRICS_PORT) {
+    const metrics = createMetrics();
+    app.use(metricsMiddleware(metrics));
+    const server = serveMetrics(metrics, env.API_METRICS_PORT, env.API_METRICS_HOST);
+    app.getHttpServer().once('close', () => server.close());
+  }
   app.use(cookieParser());
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableShutdownHooks();

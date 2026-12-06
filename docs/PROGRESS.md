@@ -29,7 +29,7 @@
 | M1.9 پرو خریدار | TODO | |
 | M1.10 بقیه افزونه ووکامرس | TODO | |
 | M1.11 پنل ادمین و کنسول اعتبار | DONE | گزارش: «M1.11 — گزارش بخش ۱» و «M1.11 — گزارش بخش ۲»؛ تصمیم‌ها Q138 تا Q152؛ SCP-0005 |
-| M1.13 ارزیابی و Observability | TODO | |
+| M1.13 ارزیابی و Observability | DONE | 2026-12-07. زودتر از ترتیب فاز با انتخاب مالک (Q155). گزارش: «M1.13 — گزارش». اتصال به M1.7 تا M1.10 در همان Milestoneها |
 | M1.12 آماده‌سازی انتشار | TODO | |
 
 ## M1.1 — برنامه
@@ -1353,6 +1353,137 @@ Q150 تا Q152 در «Open questions»؛ SCP-0005 برای `Notification` و `Ev
 - [ ] در `/admin/settings` ارائه‌دهنده `apinex` را غیرفعال کردم و دیدم Worker کار تازه را به آن نمی‌فرستد؛ سپس دوباره فعالش کردم.
 - [ ] در `/admin/review` یک خروجی استودیو را ارزیابی کردم و Precision و Recall به‌روز شد.
 
+## M1.13 — برنامه
+
+مرجع: `docs/phases/phase-1-mvp.md` بخش M1.13، `docs/06-evaluation-observability.md` (همه بخش‌ها)، `docs/04-security-privacy.md` (حذف عکس خریدار)، `docs/05-testing-quality.md` بخش ۴، CLAUDE.md قاعده‌های ۷، ۱۱ و ۱۲، ADR 0014.
+
+**پیش‌نیاز و ترتیب (Q155):** خط ترتیب فاز M1.13 را بعد از M1.7 تا M1.10 می‌گذارد که TODO هستند. M1.7 الف تا دروازه فاز ۰ مسدود است (ADR 0014 بند ۶)؛ مالک در گفتگو (۲۰۲۶-۱۲-۰۶) اجرای زودتر M1.13 را انتخاب کرد. هرچه به M1.7، M1.8، M1.9 و M1.10 وابسته است فقط به‌صورت سرویس و نقطه اتصال ساخته می‌شود و همان Milestone آن را وصل می‌کند.
+
+### ۱. Migration (`20261207100000_eval_analytics`)
+- `EvalCase` و `EvalRun` طبق سند 06 بخش ۵. جدول سراسری (داده پلتفرم، بدون `shopId`)؛ `EvalCase.jobId` بدون کلید خارجی (کار ممکن است حذف شود). `EvalLabel` از M1.11 موجود است.
+- `AnalyticsEvent` با پارتیشن ماهانه روی `createdAt`. Postgres کلید اصلی جدول پارتیشن‌شده را با ستون پارتیشن می‌خواهد ← `@@id([id, createdAt])` (Q156). پارتیشن پیش‌فرض + تابع `analytics_ensure_partitions(months)`؛ API روزانه سه ماه جلوتر را می‌سازد. RLS مثل `abuse_reports` (ردیف بدون `shopId` برای Tenant دیده نمی‌شود).
+- Schema `reporting` با Viewهای تجمیعی برای Grafana (بدون تلفن، نظر متنی یا کلید فایل) و نقش `stylist_grafana` (NOLOGIN، فقط SELECT روی `reporting`). کاربر ورود فقط در Compose توسعه ساخته می‌شود (Q162).
+- `TENANT_MODELS`: `AnalyticsEvent` اضافه می‌شود (EvalCase و EvalRun Tenant نیستند).
+
+### ۲. ماژول‌های تازه API (ADR 0017، طبق Q1)
+- `feedback`: `FeedbackService.record()` تنها راه نوشتن `Feedback`. پاک‌سازی PII نظر قبل از ذخیره (تلفن با ارقام فارسی و لاتین، ایمیل، آدرس با فهرست الگو: خیابان، کوچه، پلاک، واحد، کد پستی ۱۰ رقمی؛ Q165). کدهای دلیل فقط از فهرست ثابت سند 06 بخش ۳. همان تابع جایگزین `sanitizeDetails` گزارش تخلف می‌شود.
+- NPS ماهانه (تسک ۵): `GET /v1/shops/:shopId/feedback/nps` (آیا باید پرسیده شود) و `POST /v1/shops/:shopId/feedback/nps` `{score 0..10, comment?}` ← `Feedback{actor: MERCHANT, target: NPS, rating, meta:{userId}}`. حداکثر یک بار در ماه شمسی برای هر کاربر در هر فروشگاه؛ «بعداً» تا ۷ روز پنهان می‌کند (Q157). کارت NPS در داشبورد پنل.
+- `analytics`: `AnalyticsService.track(name, {shopId?, userId?, sessionId?, props})` با فهرست سفید نام‌ها (سند 06 بخش ۶) و Zod برای `props` (بدون فیلد آزاد شخصی). خطای ثبت رویداد هرگز درخواست اصلی را خراب نمی‌کند.
+  - رویدادهای سمت سرور در جریان‌های موجود: `shop.created`، `product.created`، `product.measurements_completed`، `credits.purchased`، `plan.changed`، `payment.started/succeeded/failed`، `storefront.shop_view`، `storefront.product_view`، `order_intent.clicked` (با کانال). بقیه (استودیو، پرو، ووکامرس) نام در فهرست هست و در Milestone خودشان فراخوانی می‌شوند.
+  - `POST /v1/public/events` Batch حداکثر ۲۰ رویداد، فقط نام‌های مجاز کلاینت (`storefront.size_table_opened`، `tryon.opened`، …)، Rate limit با کلید جدا روی HMAC آی‌پی، پاسخ 204. `sessionId` تصادفی در `sessionStorage` تب، بدون Cookie (Q164). کلاینت با `navigator.sendBeacon` و صف کوچک، بدون مسدود کردن UI.
+
+### ۳. Job‌های زمان‌بندی‌شده API (الگوی `credits.scheduler`)
+- **حذف (تسک ۴، Q161):** روزانه؛ خروجی کارهای `CONSUMER_TRYON` بعد از ۳۰ روز از `finishedAt` حذف از S3 و خالی شدن `outputKeys`؛ اگر `Feedback.retainConsent=true` برای همان کار، بعد از ۳۶۵ روز. همچنین `ShopperPhoto.expiresAt < now()` ← حذف فایل و `deletedAt` (سند 04). Trace متنی و امتیاز QC می‌ماند. هر حذف در Audit بدون کلید فایل.
+- **هشدارها (تسک ۱۰، Q160):** ساعتی؛ قواعد سند 06 بخش ۹ با SQL روی `generation_traces`، `feedback` و `jobs`: افت نرخ قبول QC یک Adapter بیش از ۱۰ واحد نسبت به میانگین ۷ روزه (حداقل حجم ۲۰ کار)، جهش دلیل رد بیش از ۲ برابر، افزایش هزینه هر تصویر تأییدشده بیش از ۲۰٪، میانگین امتیاز پرو زیر ۲٫۵ در ۲۴ ساعت، صف بیش از ۱۰۰ یا قدیمی‌ترین کار بیش از ۱۰ دقیقه. قاعده همگام‌سازی ووکامرس با M1.10 فعال می‌شود. خروجی: اعلان درون‌برنامه برای `SUPER_ADMIN` و `SUPPORT` + لاگ `alert.fired`؛ هر قاعده و کلید حداکثر یک بار در ۲۴ ساعت. آستانه‌ها در `settings` (`alerts.thresholds`).
+- ساخت پارتیشن‌های `AnalyticsEvent`.
+
+### ۴. کیفیت در کنسول (تسک ۷)
+- `GET /v1/admin/quality/failures` با فیلتر دلیل (`fallbackReason`، دلیل‌های `Feedback`، حکم QC)، دسته، Adapter، نسخه پرامپت، `experimentKey`، بازه زمانی؛ صفحه‌بندی Cursor.
+- `POST /v1/admin/quality/eval-cases` `{jobId, tags}` ← `EvalCase{source: FROM_FEEDBACK|FROM_REJECT}` با `manifest` از ورودی کار (کلید فایل‌های داده فروشنده). **کار `CONSUMER_TRYON` هرگز** (قاعده ۷، مثل Q145؛ Q158). `SUPER_ADMIN` + Step-up، Audit `EVAL_CASE_ADDED`.
+- صفحه `/admin/quality`: جدول خطاها با فیلترها ← کلیک روی ردیف ← همان `/admin/jobs/[jobId]` (خروجی، ورودی، QC، Trace، بازخورد) = ۲ کلیک. صفحه جزئیات کار بخش بازخورد و EvalCase می‌گیرد.
+
+### ۵. ai-worker و بنچمارک
+- **تسک ۸ (Q159):** `benchmark run --record` نتیجه را در `EvalRun` می‌نویسد (psycopg همان ai-worker، `DATABASE_URL`) و `report.html` را در Bucket خصوصی `eval/runs/<id>/` می‌گذارد. معیارها: نرخ قبول کل و به تفکیک tag، هزینه، زمان، `configSnapshot` (نسخه Router، پرامپت‌ها، QC).
+  - `benchmark gate --baseline <evalrun.json> --candidate <evalrun.json>`: رد اگر نرخ کل کم شود یا هر tag دشوار (`HARD_CASE` و فهرست پیکربندی) بیش از تحمل (پیش‌فرض ۰) افت کند. کد خروج ۳.
+  - CI: Workflow تازه روی تغییر `apps/ai-worker/config/prompts/**`، `routing.yaml` یا پیکربندی QC. (۱) بنچمارک Fake روی نمونه مصنوعی (پرامپت‌ها رندر می‌شوند و Routing بار می‌شود). (۲) دروازه: برای نسخه تازه باید فایل نتیجه `apps/ai-worker/eval/runs/<configVersion>.json` (خروجی اجرای واقعی خارج از CI، چون CI نه اینترنت دارد نه Secret تولید) وجود داشته باشد و از `gate` در برابر `eval/baseline.json` عبور کند. نبود فایل = رد (قاعده ۱۲).
+  - تست پذیرش: نتیجه‌ای با پرامپت عمداً بد (افت `HARD_CASE`) ← `gate` کد ۳ و Workflow رد.
+- **تسک ۹:** تقسیم ترافیک و `experimentKey` از M1.5 موجود است؛ فقط فیلتر در کنسول و تست اعتبارسنجی `experiments` تکمیل می‌شود.
+- **تسک ۱۱:** مسیر Trace برای قابلیت‌های متنی/JSON (`attribute_extraction` و داور VLM): ورودی (hash تصاویر، ورودی ساخت‌یافته)، نسخه پرامپت، مدل، زمان، هزینه؛ خروجی JSON در Bucket خصوصی به‌عنوان `outputKey`. با تست واحد؛ اتصال به کار `ENRICH_ATTRIBUTES` در M1.8.
+
+### ۶. Observability (تسک ۶، Q162، Q163)
+- `infra/docker-compose.yml` Profile `observability`: Prometheus و Grafana (نسخه دقیق با digest)، فقط روی 127.0.0.1. Provisioning از `infra/grafana/` (منبع داده Postgres با `stylist_grafana` و Prometheus).
+- شش داشبورد JSON در `infra/grafana/dashboards/`: کیفیت AI، هزینه، قیف فروشنده، قیف خریدار، سلامت سیستم، صدای مشتری. صدای مشتری فقط نظرهای پاک‌سازی‌شده و فقط برای Grafana داخلی.
+- API: `prom-client` (وابستگی تازه، Pin؛ دلیل: P95 و نرخ خطای HTTP برای داشبورد سلامت) روی `API_METRICS_PORT` جدا، نه روی پورت عمومی.
+- `st run all` با `ST_OBSERVABILITY=1` این Profile را هم بالا می‌آورد.
+
+### ۷. تست‌ها (اول نوشته می‌شوند)
+- **Critical (`packages/test-critical`):** `feedback-pii.test.ts` (هیچ تلفن، ایمیل یا آدرس در `Feedback.comment`، از هر مسیر نوشتن)؛ `tryon-retention.test.ts` (خروجی پرو بدون اجازه بعد از ۳۰ روز حذف، با اجازه تا ۱ سال می‌ماند، عکس خریدار منقضی حذف)؛ `eval-case-privacy.test.ts` (کار پرو به `EvalCase` نمی‌رود)؛ Analytics: هیچ تلفن یا IP خام در `AnalyticsEvent`.
+- API Unit: پاک‌سازی (ارقام فارسی، فاصله و خط تیره)، فهرست سفید رویداد، قواعد هشدار (تابع خالص)، محدودیت ماهانه NPS.
+- API Integration: Batch رویداد و Rate limit، NPS، هشدار افت نرخ قبول با داده ساختگی (پذیرش)، فیلترهای `/admin/quality`، دسترسی `SUPPORT` فقط خواندن، Audit.
+- pytest: `--record`، `gate` (پرامپت عمداً بد ← رد، پذیرش)، Trace متنی.
+- CI: کوئری کنترلی «هر کار AI در ۷ روز اخیر Trace کامل دارد» به‌صورت اسکریپت `pnpm db:check-traces` (در CI روی دیتابیس تست با داده ساختگی؛ روی Staging با M1.12).
+- E2E (Playwright، 375px و دسکتاپ): `/admin/quality` ← جزئیات کار در کمتر از ۳ کلیک؛ کارت NPS در پنل (ثبت و پنهان شدن تا ماه بعد).
+
+### ۸. فایل‌های اصلی
+`packages/db/prisma/schema.prisma` و Migration؛ `apps/api/src/modules/{feedback,analytics}/`؛ `apps/api/src/modules/admin/admin-quality.*`؛ `apps/api/src/modules/jobs/retention.scheduler.ts` و `alerts.service.ts`؛ `packages/contracts/src/{feedback,analytics,quality}.ts`؛ `apps/web/app/admin/quality/page.tsx`، کارت NPS در `apps/web/app/dashboard`، `apps/web/lib/analytics.ts`؛ `tools/benchmark/src/benchmark/{evalrun,gate}.py`؛ `.github/workflows/eval-gate.yml`؛ `infra/grafana/**`؛ `docs/adr/0017-feedback-analytics-modules.md`؛ `fa.json`.
+
+## M1.13 — گزارش
+
+وضعیت M1.13: **DONE** (2026-12-07). طبق برنامه تأییدشده اجرا شد. spec-reviewer یک بار اجرا شد و مورد WRONG در کد نداشت. موارد PARTIAL و تست‌های گم‌شده رفع شدند:
+
+- `pnpm db:check-traces` بعد از E2E در CI اجرا می‌شود (داده ساختگی Worker Fake).
+- Workflow `eval-gate` تست‌های `test_gate.py` را هم اجرا می‌کند (پرامپت عمداً بد ← رد).
+- تست `--record` (آپلود گزارش در باکت خصوصی و ردیف `eval_runs`). این تست یک ناسازگاری را پیدا کرد: `metrics` در دیتابیس snake_case بود و در فایل camelCase. حالا هر دو camelCase است.
+- اعتبارسنجی بلوک `experiments` با تست: جمع وزن‌ها ۱، کلید `route_<n>`، وزن منفی، Arm بدون مسیر، Capability ناشناخته. بررسی Arm فقط برای خود yaml است. Override ادمین ممکن است فهرست مسیر را کوتاه کند و آن‌وقت Router همان Arm را نادیده می‌گیرد، به جای اینکه همه کارها خطا بدهند (تست موجود `test_readiness` این را نشان داد).
+- مرز ماژول‌ها: پرس‌وجوی شکست‌ها و Snapshot کار از `admin` به `JobsConsoleService` رفت. `admin` فقط مالک `eval_cases` و `eval_runs` است. `EXISTS` فقط‌خواندنی روی `feedback` در ADR 0017 ثبت شد.
+- تست بحرانی «پرو هرگز EvalCase نمی‌شود» در `admin-review-privacy.test.ts` است، نه فایل جدا. ممنوعیت POST برای `SUPPORT` را تست عمومی `admin-access` روی همه مسیرها پوشش می‌دهد. مسیر تازه به تست پوشش Audit (`admin-audit`) اضافه شد.
+
+### معیارهای پذیرش
+
+- [x] Trace کامل برای هر کار AI در ۷ روز: `incompleteTraces` در `packages/db/src/checks.ts`، اسکریپت `pnpm db:check-traces` (خروج ۱ با کار ناقص)، تست یکپارچه، و اجرا در CI بعد از E2E. اجرا روی Staging با M1.12.
+- [x] کمتر از ۳ کلیک: منوی «کیفیت AI» ← ردیف ← جزئیات کار با خروجی، ورودی، QC و بازخورد. E2E در ۳۷۵ پیکسل و دسکتاپ (`e2e/evaluation.spec.ts`).
+- [x] بدون تلفن یا ایمیل در `Feedback.comment`: `scrubPii` (Q165)، تست واحد و تست بحرانی `feedback-pii.test.ts`.
+- [x] پرامپت عمداً بد در CI رد می‌شود: قاعده `prompt:` در FakeAdapter و `test_bad_prompt_is_rejected_by_the_gate` (خروج ۳). Workflow `eval-gate`.
+- [x] هشدار افت نرخ قبول با داده ساختگی: تست یکپارچه `quality alerts`، یک اعلان کنسول در ۲۴ ساعت.
+
+### چه ساخته شد
+
+- **Migration `20261207100000_eval_analytics`:** `eval_cases`، `eval_runs`، `analytics_events` با پارتیشن ماهانه و RLS روی والد و هر پارتیشن، Schema `reporting` با شش View و نقش `stylist_grafana` (NOLOGIN).
+- **ماژول‌های API (ADR 0017):**
+  - `feedback`: ثبت با پاک‌سازی، NPS ماهانه (`GET/POST /v1/shops/:shopId/feedback/nps` و `/later`).
+  - `analytics`: `track` سمت سرور در جریان‌های موجود (فروشگاه، محصول، پرداخت، سفارش) و `POST /v1/public/events` با Rate limit.
+- **Jobهای زمان‌بندی‌شده (`OpsScheduler`):**
+  - حذف خروجی پرو بعد از ۳۰ روز (۳۶۵ با رضایت) و عکس خریدار منقضی. هر دو در Audit، بدون کلید فایل.
+  - هشدارهای سند 06 بخش ۹ هر ساعت.
+  - پارتیشن‌های آینده هر روز.
+- **کنسول:**
+  - `/admin/quality` با فیلتر دلیل، دسته، Adapter، نسخه پرامپت، آزمایش و تاریخ.
+  - جزئیات کار با خروجی (Signed URL، هرگز برای پرو)، بازخورد و «افزودن به مجموعه ارزیابی».
+- **پنل و ویترین:**
+  - کارت NPS در داشبورد.
+  - `lib/analytics.ts` (sessionStorage، `sendBeacon`، بدون کوکی) برای بازدید ویترین، محصول و جدول سایز.
+- **Worker و بنچمارک:**
+  - `llm_traces` (Trace متنی؛ اتصال به `ENRICH_ATTRIBUTES` در M1.8).
+  - `benchmark run --record/--baseline/--gate-config`، `benchmark gate` و `benchmark check`.
+  - Workflow `eval-gate.yml`.
+- **Observability:**
+  - `prom-client` 15.1.3 روی `API_METRICS_PORT` جدا: P95 و خطای ۵xx، برچسب فقط الگوی مسیر.
+  - Profile `observability` در Compose: Prometheus 3.16.0 و Grafana 13.2.7 با digest، فقط روی 127.0.0.1.
+  - شش داشبورد در `infra/grafana/dashboards/`. تست یکپارچه همه پرس‌وجوهای SQL را با نقش فقط‌خواندنی اجرا می‌کند و دسترسی به جدول خام را رد شده می‌بیند.
+- **`st`:**
+  - `st run obs` گذرواژه‌های Grafana را تصادفی می‌سازد و در Vault می‌گذارد، کاربر `stylist_grafana_login` را می‌سازد و سرویس‌ها را بالا می‌آورد. گذرواژه‌ها هرگز چاپ نمی‌شوند.
+  - `st secret show <NAME>` فقط روی ترمینال چاپ می‌کند.
+  - `st stop obs`.
+
+### تست‌ها
+
+- API: ۱۶۲ تست واحد، ۱۲۰ تست یکپارچه (۸ تست M1.13).
+- بحرانی: ۱۵۶ تست (تازه: `feedback-pii`، `tryon-retention`، مسیر EvalCase در `admin-review-privacy` و `admin-audit`).
+- Python: ai-worker همه سبز (`test_llm_trace`، `prompt:`، اعتبارسنجی `experiments`). بنچمارک همه سبز (`test_gate` با `--record`).
+- E2E: ۵۴ تست سبز (۶ تست تازه در دو اندازه)، با Chromium محلی (`PW_CHROMIUM_EXECUTABLE`).
+- `pnpm lint` و `pnpm typecheck` سبز.
+- Grafana محلی بررسی شد: شش داشبورد بار شد و هر دو منبع داده سالم بود. `SELECT` روی `public.users` با `permission denied` رد شد.
+
+### تصمیم‌های پیاده‌سازی (برگشت‌پذیر)
+
+- `API_METRICS_HOST` (پیش‌فرض 127.0.0.1) کنار `API_METRICS_PORT`. Prometheus داخل Docker با `host.docker.internal` به API و Worker روی میزبان وصل می‌شود.
+- `WORKER_METRICS_PORT` در `.env.example` خالی می‌ماند. Prometheus پورت 9465 را می‌خواند؛ برای دیدن متریک Worker آن را تنظیم کنید.
+- رویداد «باز شدن جدول سایز» وقتی ثبت می‌شود که نیمی از جدول دیده شود، چون جدول همیشه باز است و دکمه ندارد.
+- ستون `comment` (پاک‌سازی‌شده) در `reporting.feedback` برای داشبورد «صدای مشتری» هست. بخش ۶ برنامه آن را مجاز کرده بود، اما بخش ۱ برنامه گفته بود Viewها «نظر متنی» ندارند. اگر مالک نمی‌خواهد، فقط آن ستون و پنل حذف می‌شود.
+
+### برای بازبینی انسانی
+
+- [ ] **دروازه CI هنوز Baseline ندارد.** `eval-gate` روی هر PR که پرامپت، Routing یا QC را عوض کند قرمز است، تا یک اجرای واقعی (`benchmark run --record` روی مجموعه طلایی، با کلید OpenRouter یا APInex، هزینه‌دار) و `eval/baseline.json` Commit شود (Q159: نبود فایل = رد). همین Commit هم آن را اجرا می‌کند و رد می‌شود. این با P0.3 گره خورده است (Q154).
+- [ ] `st run obs` را اجرا کردم، با `st secret show GRAFANA_ADMIN_PASSWORD` وارد http://localhost:3001 شدم و شش داشبورد را دیدم.
+- [ ] `/admin/quality` و جزئیات یک کار را دیدم و «افزودن به مجموعه ارزیابی» را امتحان کردم.
+- [ ] کارت NPS را در داشبورد دیدم؛ «بعداً» آن را پنهان می‌کند.
+- [ ] منطق حذف خروجی پرو و عکس خریدار (`ops.scheduler.ts`، `tryon-retention.service.ts`) را خط‌به‌خط خواندم.
+- [ ] ستون `comment` در `reporting.feedback` (تصمیم بالا) را تأیید یا رد کردم.
+- [ ] SCP-0006 را بررسی کردم.
+- [ ] تست‌های بحرانی مرتبط را خودم اجرا و خواندم.
+- [ ] جریان اصلی را روی گوشی واقعی امتحان کردم.
+- [ ] هیچ وابستگی خارجی جدید در ویترین اضافه نشده (`lib/analytics.ts` فقط به API خود سایت می‌فرستد).
+
 ## فاز ۰ — بررسی APInex (T5)
 
 تاریخ: ۱۴۰۵/۰۹/۱۵ (۲۰۲۶-۱۲-۰۶). کلید در Vault محلی (ADR 0016)؛ هیچ تستی به اینترنت وصل نمی‌شود.
@@ -1547,6 +1678,35 @@ M1.11 دو جدول تازه ساخت (ADR 0015 و Q15 که `EvalLabel` را ب�
  }
 ```
 
+### SCP-0006 — ماژول‌های `feedback` و `analytics` و کلید `AnalyticsEvent` (ADR 0017، Q1، Q156)
+
+وضعیت: **پیشنهادی، منتظر مالک.**
+
+`CLAUDE.md` قاعده ۲:
+
+```diff
+-2. **مرز ماژول‌ها در API:** `auth`، `shops`، `catalog`، `media`، `studio`، `tryon`، `jobs`، `credits`، `billing`، `storefront`، `integrations/woocommerce`، `admin`، `audit`. هر ماژول فقط از طریق Service عمومی ماژول دیگر صدا زده می‌شود؛ دسترسی مستقیم به جداول ماژول دیگر ممنوع.
++2. **مرز ماژول‌ها در API:** `auth`، `shops`، `catalog`، `media`، `studio`، `tryon`، `jobs`، `credits`، `billing`، `storefront`، `integrations/woocommerce`، `admin`، `audit`، `feedback`، `analytics` (ADR 0017). هر ماژول فقط از طریق Service عمومی ماژول دیگر صدا زده می‌شود؛ دسترسی مستقیم به جداول ماژول دیگر ممنوع.
+```
+
+`docs/06-evaluation-observability.md` بخش ۵ (جدول پارتیشن‌شده Postgres کلید اصلی را با ستون پارتیشن می‌خواهد):
+
+```diff
+ model AnalyticsEvent {
+-  id         BigInt   @id @default(autoincrement())
++  id         BigInt   @default(autoincrement())
+   name       String           // storefront.product_view, tryon.started, order_intent.clicked, studio.job_created, ...
+   shopId     String?
+   userId     String?
+   sessionId  String?
+   props      Json
+   createdAt  DateTime @default(now())
++  @@id([id, createdAt])  // پارتیشن ماهانه روی createdAt
+   @@index([name, createdAt])
+   @@index([shopId, createdAt])
+ }
+```
+
 ## Open questions (برای مالک محصول)
 
 بازبینی اولیه مشخصات: 2026-12-04. هر مورد یک «پیش‌فرض پیشنهادی» دارد تا کار متوقف نشود؛ تا پاسخ مالک، همان پیش‌فرض (ساده‌ترین گزینه برگشت‌پذیر) پیاده می‌شود. موارد تصمیم‌گرفته به بخش «Decisions» منتقل شده‌اند؛ موارد باقی‌مانده قبل از هر Milestone مرور می‌شوند.
@@ -1694,6 +1854,17 @@ M1.11 دو جدول تازه ساخت (ADR 0015 و Q15 که `EvalLabel` را ب�
 | Q152 | گزارش‌دهنده در `AbuseReport` | Q146 | ویترین هنوز نشست خریدار ندارد. | `reporterUserId` و `reporterSessionId` فعلاً خالی می‌مانند و با نشست خریدار در M1.9 پر می‌شوند. بدنه گزارش `shopSlug` هم دارد تا هدف فقط در فروشگاه عمومی جستجو شود. | M1.11، M1.9 |
 | Q153 | مسیر تصویری APInex | T5، `docs/phases/phase-0-validation.md` P0.3 | تنها مدل تصویری APInex (`grok-imagine-2`) چند مرجع را می‌پذیرد ولی فقط اولی را به کار می‌برد (بخش «فاز ۰ — بررسی APInex»). | APInex برای قابلیت‌های چندمرجعی وارد `routing.yaml` نمی‌شود. فقط کاندید `model_create` و `product_shot` در P0.3. اگر APInex مدل تصویری دیگری اضافه کرد، همین آزمون دومرجعی تکرار شود. | فاز ۰ |
 | Q154 | P0.3 فقط با APInex | `docs/phases/phase-0-validation.md:21` | P0.3 حداقل ۵ مدل ویرایش چندمرجعی از OpenRouter می‌خواهد؛ APInex حتی یک مدل چندمرجعی ندارد. | P0.3 بدون کلید OpenRouter کامل نمی‌شود و دروازه فاز ۰ باز نمی‌ماند. تا کلید OpenRouter، فقط ابزار و مسیر APInex آماده است. | فاز ۰ |
+| Q155 | اجرای M1.13 قبل از M1.7 تا M1.10 | `docs/phases/phase-1-mvp.md:8` ↔ ADR 0014 بند ۶ | ترتیب فاز M1.13 را بعد از M1.7 تا M1.10 می‌گذارد؛ M1.7 الف تا دروازه فاز ۰ مسدود است. | مالک اجرای زودتر را انتخاب کرد (۲۰۲۶-۱۲-۰۶). بخش‌های وابسته به استودیو، پرو، غنی‌سازی و ووکامرس فقط سرویس و نقطه اتصال می‌گیرند. | M1.13 |
+| Q156 | کلید اصلی `AnalyticsEvent` | `docs/06-evaluation-observability.md` بخش ۵ | جدول پارتیشن‌شده Postgres کلید اصلی بدون ستون پارتیشن را نمی‌پذیرد. | `@@id([id, createdAt])`؛ `id` همچنان BigInt خودافزا. | M1.13 |
+| Q157 | دفعات NPS | سند 06 بخش ۳ و تسک ۵ | «ماهانه» برای فروشگاه یا کاربر مشخص نیست؛ `Feedback` ستون `userId` ندارد. | یک بار در ماه شمسی برای هر کاربر در هر فروشگاه؛ `meta.userId` (شناسه داخلی). «بعداً» = ۷ روز. | M1.13 |
+| Q158 | منبع `EvalCase` | سند 06 بخش ۸ ↔ CLAUDE.md قاعده ۷ | سند می‌گوید «با اجازه نگهداری»؛ قاعده ۷ استفاده از عکس خریدار را محدود می‌کند. | فقط کارهای استودیو و عکاسی مجازی؛ هرگز `CONSUMER_TRYON`، حتی با `retainConsent` (مثل Q145). | M1.13 |
+| Q159 | دروازه CI بدون ارائه‌دهنده واقعی | تسک ۸ و پذیرش ↔ CLAUDE.md (تست بدون اینترنت)، سند 06 بخش ۱۱ (بدون Secret در CI) | CI نمی‌تواند خروجی واقعی بسازد. | اجرای واقعی خارج از CI و فایل نتیجه در Repo برای هر نسخه پیکربندی؛ CI بنچمارک Fake را اجرا می‌کند و فایل نتیجه را با `gate` در برابر Baseline می‌سنجد؛ نبود نتیجه = رد. | M1.13 |
+| Q160 | محل اجرای هشدارها | سند 06 بخش ۹ | ابزار مشخص نیست. | Scheduler ساعتی API با SQL (یک منبع منطق، قابل تست)؛ اعلان درون‌برنامه برای `SUPER_ADMIN` و `SUPPORT`. Alertmanager و قاعده Grafana نه. قاعده ووکامرس در M1.10. | M1.13 |
+| Q161 | حذف خروجی پرو | تسک ۴، سند 04 | مبدأ ۳۰ روز و جای اجازه مشخص نیست. | از `jobs.finishedAt`؛ اجازه = `Feedback.retainConsent` همان کار. حذف عکس خریدار منقضی (سند 04) هم در همین Job. | M1.13 |
+| Q162 | دسترسی Grafana به Postgres | سند 06 بخش ۷ ↔ قاعده ۳ (RLS) | خواندن بین فروشگاه‌ها لازم است. | فقط Viewهای تجمیعی Schema `reporting` با نقش `stylist_grafana`؛ بدون دسترسی به جدول‌های خام. | M1.13 |
+| Q163 | متریک API | سند 06 بخش ۷ (سلامت سیستم) | API متریک Prometheus ندارد. | `prom-client` روی پورت جدا `API_METRICS_PORT`. | M1.13 |
+| Q164 | شناسه نشست رویداد کلاینت | سند 06 بخش ۴ و ۶ | ویترین هنوز نشست خریدار ندارد (M1.9). | شناسه تصادفی در `sessionStorage`، بدون Cookie. | M1.13 |
+| Q165 | الگوهای پاک‌سازی آدرس | سند 06 بخش ۴ | فهرست الگو تعیین نشده. | واژه‌های خیابان، کوچه، بن‌بست، پلاک، واحد، طبقه و کد پستی ۱۰ رقمی ← تا پایان عبارت با `[آدرس حذف شد]`؛ تلفن ← `[شماره حذف شد]`؛ ایمیل ← `[ایمیل حذف شد]`. | M1.13 |
 
 ### ب) موارد [تأیید شود] و تصمیم مالک محصول (به تفکیک Milestone)
 

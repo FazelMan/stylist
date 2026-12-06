@@ -18,7 +18,8 @@
     "format:check": "prettier --check .",
     "db:up": "docker compose -f infra/docker-compose.yml up -d --wait postgres redis minio && docker compose -f infra/docker-compose.yml run --rm createbuckets",
     "db:migrate": "pnpm --filter ./packages/db migrate:deploy",
-    "db:seed": "pnpm --filter ./packages/db seed"
+    "db:seed": "pnpm --filter ./packages/db seed",
+    "db:check-traces": "pnpm --filter ./packages/db check-traces"
   },
   "devDependencies": {
     "prettier": "3.10.2",

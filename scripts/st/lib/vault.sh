@@ -118,6 +118,32 @@ st_secret_set() {
   st_log "$name stored in vault (secret/$ST_VAULT_PATH)"
 }
 
+# Stores a random value under NAME unless one is there (passwords of local services, M1.13). The
+# value goes from openssl to vault on a pipe; it is never printed.
+st_secret_ensure_random() {
+  local name="$1"
+  [[ "$name" =~ $ST_SECRET_NAME_RE ]] || st_die "secret names look like APINEX_API_KEY"
+  local names
+  names="$(st_secret_names)"
+  if printf '%s\n' "$names" | grep -qx "$name"; then return 0; fi
+  if [ -n "$names" ]; then
+    openssl rand -hex 24 | tr -d '\n' | st_vault_cli kv patch -mount=secret "$ST_VAULT_PATH" "$name=-" >/dev/null
+  else
+    openssl rand -hex 24 | tr -d '\n' | st_vault_cli kv put -mount=secret "$ST_VAULT_PATH" "$name=-" >/dev/null
+  fi
+  st_log "$name generated and stored in vault"
+}
+
+# Prints one value to the terminal only (/dev/tty), never to stdout or a pipe.
+st_secret_show() {
+  local name="$1"
+  [[ "$name" =~ $ST_SECRET_NAME_RE ]] || st_die "secret names look like APINEX_API_KEY"
+  [ -w /dev/tty ] || st_die "st secret show needs a terminal"
+  st_vault_cli kv get -mount=secret -field="$name" "$ST_VAULT_PATH" >/dev/tty 2>/dev/null ||
+    st_die "$name is not in vault"
+  printf '\n' >/dev/tty
+}
+
 st_secret_rm() {
   local name="$1"
   [[ "$name" =~ $ST_SECRET_NAME_RE ]] || st_die "secret names look like APINEX_API_KEY"

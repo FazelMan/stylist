@@ -2,14 +2,14 @@
 #
 #   source ~/Documents/repos/stylist/scripts/st/st.zsh
 #
-#   st run <deps|api|worker|web|apps|all> [--bg]   start (single app targets in the foreground)
-#   st stop <api|worker|web|apps|deps|all>
+#   st run <deps|api|worker|web|apps|all|obs> [--bg]   start (single app targets in the foreground)
+#   st stop <api|worker|web|apps|deps|obs|all>
 #   st status | st doctor
 #   st logs [-f] <api|worker|web>
 #   st seed | st migrate                             pnpm db:seed / db:migrate
 #   st open <web|api|minio>
 #   st vault <up|status>                             local secrets store (ADR 0016)
-#   st secret <set|list|rm> [NAME]                   e.g. st secret set APINEX_API_KEY
+#   st secret <set|list|rm|show> [NAME]              e.g. st secret set APINEX_API_KEY
 
 if [[ -z "${_st_scripts:-}" ]]; then
   typeset -g _st_scripts="${${(%):-%x}:A:h}"
@@ -38,8 +38,8 @@ st() {
       cat <<'EOF'
 st — local Stylist CLI
 
-  st run <deps|api|worker|web|apps|all> [--bg]   single app targets run in the foreground
-  st stop <api|worker|web|apps|deps|all>
+  st run <deps|api|worker|web|apps|all|obs> [--bg]   single app targets run in the foreground
+  st stop <api|worker|web|apps|deps|obs|all>
   st status                                       what is running
   st doctor                                       status + tools, engine, .env
   st logs [-f] <api|worker|web>
@@ -47,6 +47,7 @@ st — local Stylist CLI
   st open <web|api|minio>
   st vault <up|status>                            local Vault (keys in the Keychain)
   st secret set <NAME> | list | rm <NAME>         value asked on the terminal, never echoed
+  st secret show <NAME>                           one value, to the terminal only
 EOF
       ;;
     run) bash "$scripts/st-run.sh" "${@:2}" ;;
@@ -95,7 +96,7 @@ _st() {
         'seed:seed the database'
         'open:open a local URL'
         'vault:local secrets store'
-        'secret:set, list or remove a secret'
+        'secret:set, list, show or remove a secret'
         'help:show help'
       )
       _describe 'action' items
@@ -110,12 +111,13 @@ _st() {
             'api:NestJS API :4000'
             'worker:Python ai-worker'
             'web:Next.js :3000'
+            'obs:prometheus + grafana :3001'
           )
           _describe 'target' items
           ;;
         logs) items=('-f:follow' 'api' 'worker' 'web'); _describe 'service' items ;;
         vault) items=('up:start and unseal' 'status:state'); _describe 'vault' items ;;
-        secret) items=('set:store a value (asked on the terminal)' 'list:names only' 'rm:remove one'); _describe 'secret' items ;;
+        secret) items=('set:store a value (asked on the terminal)' 'list:names only' 'rm:remove one' 'show:print one value on the terminal'); _describe 'secret' items ;;
         open) items=('web:http://localhost:3000' 'api:http://localhost:4000' 'minio:console :9001'); _describe 'url' items ;;
       esac
       ;;

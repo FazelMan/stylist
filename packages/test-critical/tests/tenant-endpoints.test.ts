@@ -37,6 +37,9 @@ const NOT_SHOP_SCOPED = new Set([
   // M1.11 (Q146): a public abuse report names a shop by its public slug; it only writes a report
   // row (read by the console) and returns its id, never shop data.
   'POST /v1/reports',
+  // M1.13 (docs/06 §6, ADR 0017): browser analytics of a public storefront, by its public slug.
+  // Writes allow-listed events only (ids and codes), returns nothing, rate limited per IP.
+  'POST /v1/public/events',
   // M1.5 (Decision Q87): a job is addressed by its id; the API resolves the job's shop and
   // answers 404 JOB_NOT_FOUND to anyone who is not a member of it. Checked below.
   'GET /v1/jobs/:jobId',

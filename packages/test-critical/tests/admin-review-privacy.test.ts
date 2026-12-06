@@ -115,12 +115,24 @@ describe('console review privacy (rule 7, Q145)', () => {
     expect(await db.evalLabel.count({ where: { jobId: tryonId } })).toBe(0);
   });
 
+  it('a try-on never becomes an evaluation case (Q158)', async () => {
+    const res = await call('POST', '/v1/admin/quality/eval-cases', { jobId: tryonId, tags: [] });
+    expect(res.status).toBe(409);
+    expect(await db.evalCase.count({ where: { jobId: tryonId } })).toBe(0);
+    const failures = await call('GET', '/v1/admin/quality/failures');
+    const rows = (failures.body.items ?? []) as { jobId: string; canAddToEval: boolean }[];
+    for (const r of rows.filter((x) => x.jobId === tryonId)) expect(r.canAddToEval).toBe(false);
+  });
+
   it('a try-on detail hides its input and cannot be re-run', async () => {
     const detail = await call('GET', `/v1/admin/jobs/${tryonId}`);
     expect(detail.status).toBe(200);
     expect(detail.body.input).toBeNull();
     expect(detail.body.canRerun).toBe(false);
+    // No signed output of a try-on in the console either (M1.13 job detail).
+    expect(detail.body.outputs).toEqual([]);
     expect(JSON.stringify(detail.body)).not.toContain('shopper/secret.jpg');
+    expect(JSON.stringify(detail.body)).not.toContain(`jobs/${tryonId}/out.webp`);
     const rerun = await call('POST', `/v1/admin/jobs/${tryonId}/rerun`);
     expect(rerun.status).toBe(409);
   });

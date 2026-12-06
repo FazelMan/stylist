@@ -1,0 +1,221 @@
+{
+  "uid": "ai-quality",
+  "title": "کیفیت AI",
+  "tags": [
+    "stylist",
+    "M1.13"
+  ],
+  "timezone": "Asia/Tehran",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": "5m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "نرخ قبول QC به تفکیک Adapter",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, 1d), adapter AS metric,\n       avg(CASE WHEN final_verdict = 'PASS' THEN 1.0 ELSE 0 END) AS value\nFROM reporting.ai_attempts WHERE $__timeFilter(created_at) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 2,
+      "title": "نرخ قبول به تفکیک نسخه پرامپت",
+      "type": "barchart",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT coalesce(prompt_version, '-') AS prompt_version,\n       avg(CASE WHEN final_verdict = 'PASS' THEN 1.0 ELSE 0 END) AS acceptance, count(*) AS attempts\nFROM reporting.ai_attempts WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 3,
+      "title": "دلیل‌های Fallback",
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT fallback_reason, count(*) AS attempts FROM reporting.ai_attempts\nWHERE $__timeFilter(created_at) AND fallback_reason IS NOT NULL GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 4,
+      "title": "کدهای دلیل بازخورد",
+      "type": "barchart",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT r AS reason, count(*) AS feedbacks FROM reporting.feedback, unnest(reasons) r\nWHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 5,
+      "title": "نرخ قبول به تفکیک دسته",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT coalesce(category, '-') AS category, count(*) AS attempts,\n       round(avg(CASE WHEN final_verdict = 'PASS' THEN 1.0 ELSE 0 END), 3) AS acceptance\nFROM reporting.ai_attempts WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 6,
+      "title": "نتیجه آزمایش‌ها (experimentKey)",
+      "type": "table",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT experiment_key, adapter, count(*) AS attempts,\n       round(avg(CASE WHEN final_verdict = 'PASS' THEN 1.0 ELSE 0 END), 3) AS acceptance\nFROM reporting.ai_attempts WHERE $__timeFilter(created_at) AND experiment_key IS NOT NULL\nGROUP BY 1, 2 ORDER BY 1, 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import { Prisma } from '@stylist/db';
 import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService } from '../../infra/prisma.service';
+import { AnalyticsService } from '../analytics';
 import { AuditService } from '../audit';
 import { CreditsService } from '../credits';
 import { MediaService } from '../media';
@@ -82,6 +83,7 @@ export class ShopsService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(MediaService) private readonly media: MediaService,
     @Inject(CreditsService) private readonly credits: CreditsService,
+    @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
   ) {}
 
   private view(shop: ShopRow, role: ShopRoleName): ShopView {
@@ -112,6 +114,7 @@ export class ShopsService {
         await this.credits.applyAutoGrant(tx, 'SHOP_CREATED', { shopId: created.id });
         return created;
       });
+      await this.analytics.track('shop.created', { shopId: shop.id, userId }, {});
       return this.view(shop, 'OWNER');
     } catch (err) {
       if (isSlugConflict(err)) throw new DomainError('SHOP_SLUG_TAKEN');

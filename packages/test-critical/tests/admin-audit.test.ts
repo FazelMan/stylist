@@ -246,6 +246,13 @@ const CASES: Record<string, Case> = {
     action: 'JOB_RERUN',
     setup: async () => ({ path: `/v1/admin/jobs/${await finishedJob()}/rerun`, body: {} }),
   },
+  'POST /v1/admin/quality/eval-cases': {
+    action: 'EVAL_CASE_ADDED',
+    setup: async () => ({
+      path: '/v1/admin/quality/eval-cases',
+      body: { jobId: await finishedJob(), tags: ['AUDIT'] },
+    }),
+  },
   'POST /v1/admin/review/:jobId': {
     action: 'EVAL_LABELED',
     setup: async () => ({

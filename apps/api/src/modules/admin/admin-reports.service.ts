@@ -5,6 +5,7 @@ import { DomainError } from '../../common/domain-error';
 import { PrismaService } from '../../infra/prisma.service';
 import { AuditService } from '../audit';
 import { CatalogMediaService } from '../catalog';
+import { scrubPii } from '../feedback';
 import { type AdminRequestMeta, auditRequest } from '../credits';
 import { ShopsService } from '../shops';
 import { StorefrontService } from '../storefront';
@@ -22,21 +23,12 @@ const ACTION_OF = {
 const oneOf = <T extends string>(list: readonly T[], v: string, fallback: T): T =>
   list.find((x) => x === v) ?? fallback;
 
-/** Persian and Arabic-Indic digits to ASCII, so a phone written in any script is caught. */
-const ascii = (s: string) =>
-  s.replace(/[۰-۹٠-٩]/g, (d) => String((d.charCodeAt(0) - (d >= '۰' ? 0x06f0 : 0x0660)) % 10));
-
 /**
- * Removes phone numbers and email addresses from a report's free text (Q146): a report never
- * stores the reporter's or anyone else's contact data.
+ * A report's free text without the reporter's or anyone else's contact data (Q146): the shared
+ * scrubber of the feedback module (ADR 0017, Q165).
  */
 export function sanitizeDetails(text: string | undefined): string | null {
-  if (!text) return null;
-  const clean = ascii(text)
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[…]')
-    .replace(/(\+?\d[\d\s-]{6,}\d)/g, '[…]')
-    .trim();
-  return clean.length > 0 ? clean.slice(0, 500) : null;
+  return scrubPii(text);
 }
 
 type Row = {

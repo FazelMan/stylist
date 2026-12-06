@@ -307,6 +307,7 @@ describe('ShopsService', () => {
       new AuditService(prisma),
       media,
       new CreditsService(prisma, new AuditService(prisma)),
+      { track: () => Promise.resolve(), trackClient: () => Promise.resolve(0) } as never,
     );
     await expect(svc.create('u1', { name: 'x', slug: 'abc' })).rejects.toMatchObject({
       code: 'SHOP_SLUG_TAKEN',
@@ -330,6 +331,7 @@ describe('ShopsService', () => {
       new AuditService(prisma),
       media,
       new CreditsService(prisma, new AuditService(prisma)),
+      { track: () => Promise.resolve(), trackClient: () => Promise.resolve(0) } as never,
     );
     expect(await svc.slugAvailability(' Free-One ')).toEqual({
       slug: 'free-one',

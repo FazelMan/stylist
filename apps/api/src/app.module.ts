@@ -9,7 +9,9 @@ import { AuditModule } from './modules/audit';
 import { AuthModule } from './modules/auth';
 import { BillingModule } from './modules/billing';
 import { CatalogModule } from './modules/catalog';
+import { AnalyticsModule } from './modules/analytics';
 import { CreditsModule } from './modules/credits';
+import { FeedbackModule } from './modules/feedback';
 import { WooCommerceModule } from './modules/integrations/woocommerce';
 import { JobsModule } from './modules/jobs';
 import { MediaModule } from './modules/media';
@@ -42,6 +44,8 @@ export class AppModule {
         AdminModule,
         NotificationsModule,
         AuditModule,
+        FeedbackModule,
+        AnalyticsModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

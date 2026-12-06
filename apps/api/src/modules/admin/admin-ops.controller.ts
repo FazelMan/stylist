@@ -12,6 +12,7 @@ import {
   Req,
 } from '@nestjs/common';
 import {
+  type AddEvalCaseBody,
   type AdminCosts,
   type AdminJobDetail,
   type AdminJobRow,
@@ -19,13 +20,17 @@ import {
   type Features,
   type ProviderOverrides,
   type QcMetrics,
+  type QualityFailures,
+  type QualityFailuresQuery,
   type ReviewItem,
+  addEvalCaseBody,
   adminPlansBody,
   createReportBody,
   evalLabelBody,
   featuresSchema,
   jobStatusSchema,
   providerOverridesSchema,
+  qualityFailuresQuery,
   resolveReportBody,
 } from '@stylist/contracts';
 import type { Request } from 'express';
@@ -38,9 +43,11 @@ import { AuditService } from '../audit';
 import { type AccessClaims, CurrentAuth } from '../auth';
 import { BillingService } from '../billing';
 import { auditRequest } from '../credits';
-import { JobsConsoleService, costsByAdapter, qcMetrics } from '../jobs';
+import { FeedbackService } from '../feedback';
+import { JobsConsoleService, REVIEWABLE_TYPES, costsByAdapter, qcMetrics } from '../jobs';
 import { ProductMediaService } from '../media';
 import { ShopsService } from '../shops';
+import { AdminQualityService } from './admin-quality.service';
 import { AdminReportsService } from './admin-reports.service';
 import { queryDate, requestMeta } from './admin-http';
 import { AdminChange, AdminRead, SuperAdminOnly } from './admin.guards';
@@ -84,6 +91,8 @@ export class AdminOpsController {
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+    @Inject(FeedbackService) private readonly feedback: FeedbackService,
+    @Inject(AdminQualityService) private readonly quality: AdminQualityService,
   ) {}
 
   // ---------- jobs ----------
@@ -114,10 +123,39 @@ export class AdminOpsController {
 
   @Get('jobs/:jobId')
   @AdminRead()
-  async job(@Param('jobId') jobId: string): Promise<AdminJobDetail> {
-    const job = await this.jobs.detail(jobId);
-    const names = await this.shops.namesOf([job.shopId]);
-    return { ...job, shopName: names.get(job.shopId)?.name ?? job.shopId };
+  async job(
+    @CurrentAuth() auth: AccessClaims,
+    @Param('jobId') jobId: string,
+  ): Promise<AdminJobDetail> {
+    const { outputKeys, ...job } = await this.jobs.detail(jobId);
+    const [names, feedback, evalCaseId] = await Promise.all([
+      this.shops.namesOf([job.shopId]),
+      this.feedback.forJobs([job.id]),
+      this.quality.evalCaseOf(job.id),
+    ]);
+    // The service never returns try-on keys; the check stays here too (rule 7).
+    const outputs =
+      job.type === 'CONSUMER_TRYON'
+        ? []
+        : await this.media.signedJobOutputs(job.shopId, job.id, outputKeys);
+    if (outputs.length > 0) {
+      await this.audit.record({
+        actorUserId: auth.sub,
+        shopId: job.shopId,
+        action: 'ADMIN_PRIVATE_MEDIA_VIEWED',
+        targetType: 'Job',
+        targetId: job.id,
+        meta: { files: outputs.length, purpose: 'job-detail' },
+      });
+    }
+    return {
+      ...job,
+      shopName: names.get(job.shopId)?.name ?? job.shopId,
+      outputs,
+      feedback: feedback.get(job.id) ?? [],
+      evalCaseId,
+      canAddToEval: REVIEWABLE_TYPES.includes(job.type as never),
+    };
   }
 
   /** A new job with the same input at no cost to the shop (Q144); audited as JOB_RERUN. */
@@ -231,6 +269,28 @@ export class AdminOpsController {
     @Req() req: Request,
   ) {
     return this.reports.resolve(reportId, body, auth.sub, requestMeta(req));
+  }
+
+  // ---------- quality (M1.13 task 7) ----------
+
+  @Get('quality/failures')
+  @AdminRead()
+  qualityFailures(
+    @Query(new ZodBodyPipe(qualityFailuresQuery)) query: QualityFailuresQuery,
+  ): Promise<QualityFailures> {
+    return this.quality.failures(query);
+  }
+
+  /** Adds a studio or photoshoot job to the evaluation set; never a shopper try-on (Q158). */
+  @Post('quality/eval-cases')
+  @HttpCode(200)
+  @AdminChange()
+  addEvalCase(
+    @CurrentAuth() auth: AccessClaims,
+    @Body(new ZodBodyPipe(addEvalCaseBody)) body: AddEvalCaseBody,
+    @Req() req: Request,
+  ) {
+    return this.quality.addEvalCase(body, auth.sub, requestMeta(req));
   }
 
   // ---------- settings ----------

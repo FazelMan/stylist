@@ -19,7 +19,7 @@ from ai_worker.router import (
     load_router_config,
 )
 from ai_worker.router.adapters.local_onnx import LocalOnnxAdapter
-from ai_worker.router.types import GenerationResult
+from ai_worker.router.types import AdapterError, GenerationResult
 
 PROVIDERS = {
     "providers": {
@@ -269,6 +269,25 @@ def test_experiment_split_is_deterministic(tmp_path: Path) -> None:
     assert arms == {"garment_on_model:route_0": "or/one", "garment_on_model:route_1": "or/two"}
 
 
+@pytest.mark.parametrize(
+    ("experiments", "message"),
+    [
+        ({"garment_on_model": {"split": {"route_0": 0.5, "route_1": 0.4}}}, "sum to 1"),
+        ({"garment_on_model": {"split": {"fast": 1.0}}}, "route_<n>"),
+        ({"garment_on_model": {"split": {"route_0": 1.5, "route_1": -0.5}}}, "non-negative"),
+        ({"garment_on_model": {"split": {"route_9": 1.0}}}, "has no route"),
+        ({"no_such_capability": {"split": {"route_0": 1.0}}}, "unknown capability"),
+    ],
+)
+def test_invalid_experiment_is_rejected(
+    tmp_path: Path, experiments: dict[str, object], message: str
+) -> None:
+    routing = {**ROUTING, "experiments": experiments}
+    with pytest.raises(ConfigError) as err:
+        load_router_config(write_config(tmp_path, routing))
+    assert err.value.code == "CONFIG_INVALID" and message in str(err.value)
+
+
 def test_expired_experiment_is_ignored(tmp_path: Path) -> None:
     routing = {
         **ROUTING,
@@ -393,3 +412,14 @@ def test_fake_output_depends_on_the_seed() -> None:
     assert out(1) == out(1)
     assert out(1) != out(2)
     assert out(None) == out(None)
+
+
+def test_fake_prompt_rule_wins_over_the_route() -> None:
+    """A "prompt:<text>" key stands for a deliberately bad prompt in the gate tests (Q159)."""
+    route = Route(**OR1)  # type: ignore[arg-type]
+    fake = FakeAdapter({"prompt:IGNORE_GARMENT": "refused", "*": "ok"})
+    bad = GenerationRequest(prompt="Dress the person. IGNORE_GARMENT", output="text")
+    with pytest.raises(AdapterError) as err:
+        fake.run(bad, route)
+    assert err.value.kind is ErrorKind.CONTENT_REFUSED
+    assert fake.run(GenerationRequest(prompt="Dress the person.", output="text"), route).text

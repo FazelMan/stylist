@@ -208,3 +208,12 @@ export function tehranDay(day: string, end = false): string {
 
 /** Persian label of a job status (console job pages). */
 export const jobStatusLabel = (s: string): string => t(`admin.jobs.status${s}` as MessageKey);
+
+/** Persian label of a feedback reason code; other codes (QC verdicts, fallbacks) stay as they are. */
+export function reasonLabel(code: string): string {
+  try {
+    return t(`feedbackReasons.${code}` as MessageKey);
+  } catch {
+    return code;
+  }
+}

@@ -39,6 +39,8 @@ export const envSchema = z
     S3_BUCKET_PUBLIC: z.string().min(3).default('public-media'),
     /** docs/04 §3: original product images, only through short-lived signed URLs. */
     S3_BUCKET_PRIVATE: z.string().min(3).default('shop-private'),
+    /** Shopper photos (CLAUDE.md rule 7): a separate bucket, read by the try-on module only. */
+    S3_BUCKET_SHOPPER: z.string().min(3).default('shopper-private'),
     /** S3 endpoint as browsers reach it, for signed URLs (defaults to S3_ENDPOINT; our own host). */
     S3_PUBLIC_ENDPOINT: z.url().optional(),
     /** docs/04 §3: signed URLs live at most 10 minutes. */
@@ -78,6 +80,23 @@ export const envSchema = z
     CREDITS_SCHEDULER: bool.default(true),
     CREDITS_EXPIRE_INTERVAL_MS: positiveInt.default(3_600_000),
     CREDITS_RECONCILE_INTERVAL_MS: positiveInt.default(86_400_000),
+    /** M1.13: client analytics batches per IP per window (POST /v1/public/events). */
+    EVENTS_LIMIT_PER_IP: positiveInt.default(60),
+    EVENTS_WINDOW_SECONDS: positiveInt.default(60),
+    /** M1.13 scheduled jobs: retention daily, alerts hourly, analytics partitions daily. Off in tests. */
+    OPS_SCHEDULER: bool.default(true),
+    RETENTION_INTERVAL_MS: positiveInt.default(86_400_000),
+    ALERTS_INTERVAL_MS: positiveInt.default(3_600_000),
+    /** M1.13 (Q161): shopper try-on outputs are deleted after these many days. */
+    TRYON_OUTPUT_RETENTION_DAYS: positiveInt.default(30),
+    TRYON_OUTPUT_RETENTION_CONSENT_DAYS: positiveInt.default(365),
+    /** M1.13 (Q163): Prometheus metrics on a separate, non-public port; unset = off. */
+    API_METRICS_PORT: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.coerce.number().int().min(1).max(65535).optional(),
+    ),
+    /** Bind address of the metrics port; 0.0.0.0 only where a private network reaches it. */
+    API_METRICS_HOST: z.string().default('127.0.0.1'),
     /** OpenTelemetry export (Decision Q90): unset = no export. */
     // Empty (`OTEL_EXPORTER_OTLP_ENDPOINT=` in .env.example) means tracing export is off (Q90).
     OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess(

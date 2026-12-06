@@ -11,7 +11,9 @@ export {
 } from './jobs.service';
 export { JobsDoneListener } from './jobs-done.listener';
 export {
+  type EvalSnapshot,
   JobsConsoleService,
+  type QualityFailureRow,
   REVIEWABLE_TYPES,
   costsByAdapter,
   qcMetrics,

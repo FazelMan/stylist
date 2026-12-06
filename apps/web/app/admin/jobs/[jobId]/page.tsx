@@ -1,7 +1,7 @@
 'use client';
-import { adminOpsEndpoints } from '@stylist/contracts';
-import { t } from '@stylist/i18n';
-import { Button, Modal, Skeleton, formatJalali, toFaDigits } from '@stylist/ui';
+import { adminOpsEndpoints, qualityEndpoints } from '@stylist/contracts';
+import { type MessageKey, t } from '@stylist/i18n';
+import { Button, Input, Modal, Skeleton, formatJalali, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
@@ -11,6 +11,7 @@ import {
   faN,
   jobStatusLabel,
   newIdempotencyKey,
+  reasonLabel,
   useAdmin,
   useAdminData,
 } from '../../../../lib/admin';
@@ -23,7 +24,10 @@ export default function JobPage() {
     () => call(adminOpsEndpoints.job, undefined, { params: { jobId } }),
     [call, jobId],
   );
-  const { data: job, error: loadError } = useAdminData(fetcher);
+  const { data: job, error: loadError, setData } = useAdminData(fetcher);
+  const [tags, setTags] = useState('');
+  const [evalBusy, setEvalBusy] = useState(false);
+  const [evalError, setEvalError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +57,26 @@ export default function JobPage() {
       setError(messageOf(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function addToEval() {
+    if (!job) return;
+    setEvalBusy(true);
+    setEvalError(null);
+    try {
+      const res = await call(qualityEndpoints.addEvalCase, {
+        jobId,
+        tags: tags
+          .split(/\s+/)
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean),
+      });
+      setData({ ...job, evalCaseId: res.id });
+    } catch (err) {
+      setEvalError(messageOf(err));
+    } finally {
+      setEvalBusy(false);
     }
   }
 
@@ -128,6 +152,89 @@ export default function JobPage() {
         )}
       </Section>
 
+      <Section title={t('admin.jobs.outputs')} testId="job-outputs">
+        {job.type === 'CONSUMER_TRYON' ? (
+          <p className="text-sm text-gray-500">{t('admin.jobs.outputsHidden')}</p>
+        ) : job.outputs.length === 0 ? (
+          <p className="text-sm text-gray-500">{t('admin.jobs.noOutputs')}</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            {job.outputs.map((url) => (
+              // Short-lived signed URL of our own storage (rule 7); next/image cannot cache it.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={url}
+                src={url}
+                alt={t('admin.jobs.outputAlt')}
+                className="aspect-[3/4] w-full rounded object-cover"
+              />
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title={t('admin.jobs.feedback')} testId="job-feedback">
+        {job.feedback.length === 0 ? (
+          <p className="text-sm text-gray-500">{t('admin.jobs.noFeedback')}</p>
+        ) : (
+          <ul className="flex flex-col gap-2 text-sm">
+            {job.feedback.map((f, i) => (
+              <li key={`${f.createdAt}-${String(i)}`} className="border-t border-gray-100 pt-2">
+                <p>
+                  {t(`admin.jobs.actor${f.actor}` as MessageKey)}
+                  {f.rating !== null
+                    ? ` · ${t('admin.quality.rating')} ${toFaDigits(f.rating)}`
+                    : ''}
+                  {' · '}
+                  {formatJalali(new Date(f.createdAt), true)}
+                </p>
+                {f.reasons.length > 0 ? (
+                  <p className="text-xs text-gray-600">{f.reasons.map(reasonLabel).join('، ')}</p>
+                ) : null}
+                {f.comment ? (
+                  <p className="text-xs text-gray-600" dir="auto">
+                    {f.comment}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {job.evalCaseId ? (
+          <p className="text-sm text-green-700" data-testid="job-eval-added">
+            {t('admin.jobs.evalAdded')}
+          </p>
+        ) : job.canAddToEval ? (
+          canChange ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <Input
+                label={t('admin.jobs.evalTags')}
+                value={tags}
+                dir="ltr"
+                onChange={(e) => {
+                  setTags(e.target.value);
+                }}
+              />
+              <Button
+                variant="secondary"
+                loading={evalBusy}
+                onClick={() => void addToEval()}
+                data-testid="job-add-eval"
+              >
+                {t('admin.jobs.addEval')}
+              </Button>
+            </div>
+          ) : null
+        ) : (
+          <p className="text-xs text-gray-500">{t('admin.jobs.evalNotAllowed')}</p>
+        )}
+        {evalError ? (
+          <p role="alert" className="text-sm text-red-700">
+            {evalError}
+          </p>
+        ) : null}
+      </Section>
+
       <Section title={t('admin.jobs.traces')}>
         {job.traces.length === 0 ? (
           <p className="text-sm text-gray-500">{t('admin.jobs.noTraces')}</p>
@@ -142,8 +249,9 @@ export default function JobPage() {
               #{tr.attempt} {tr.adapter} / {tr.providerModel} — {tr.finalVerdict}
             </p>
             <p className="text-xs text-gray-500" dir="ltr">
-              router {tr.routerConfigVersion} · qc {tr.qcConfigVersion} · prompt{' '}
-              {tr.promptVersion ?? '—'} · worker {tr.workerVersion}
+              {tr.experimentKey ? `experiment ${tr.experimentKey} · ` : ''}router{' '}
+              {tr.routerConfigVersion} · qc {tr.qcConfigVersion} · prompt {tr.promptVersion ?? '—'}{' '}
+              · worker {tr.workerVersion}
             </p>
             <p className="text-xs text-gray-500">
               {t('admin.jobs.timing')}: {toFaDigits(tr.queueMs)} / {toFaDigits(tr.runMs)} ms ·{' '}

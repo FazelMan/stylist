@@ -1,0 +1,151 @@
+{
+  "uid": "seller-funnel",
+  "title": "قیف فروشنده",
+  "tags": [
+    "stylist",
+    "M1.13"
+  ],
+  "timezone": "Asia/Tehran",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": "5m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "ثبت‌نام روزانه",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT day AS time, users AS value FROM reporting.signups WHERE $__timeFilter(day) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 2,
+      "title": "قیف: فروشگاه ← محصول ← اندازه ← خرید اعتبار",
+      "type": "barchart",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT name AS step, count(DISTINCT coalesce(user_id, session_id, shop_id)) AS actors\nFROM reporting.events WHERE $__timeFilter(created_at) AND name IN ('shop.created', 'product.created', 'product.measurements_completed', 'credits.purchased')\nGROUP BY 1 ORDER BY array_position(ARRAY['shop.created', 'product.created', 'product.measurements_completed', 'credits.purchased']::text[], name)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 3,
+      "title": "رویدادهای استودیو",
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT name AS step, count(DISTINCT coalesce(user_id, session_id, shop_id)) AS actors\nFROM reporting.events WHERE $__timeFilter(created_at) AND name IN ('studio.job_created', 'studio.job_finished', 'studio.approved', 'studio.published')\nGROUP BY 1 ORDER BY array_position(ARRAY['studio.job_created', 'studio.job_finished', 'studio.approved', 'studio.published']::text[], name)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    },
+    {
+      "id": 4,
+      "title": "پرداخت‌ها",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "reporting"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, 1d), name AS metric, count(*) AS value FROM reporting.events\nWHERE $__timeFilter(created_at) AND name LIKE 'payment.%' GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "reporting"
+      }
+    }
+  ]
+}

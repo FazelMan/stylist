@@ -152,6 +152,16 @@ def load_router_config(
                 raise ConfigError(
                     "CONFIG_INVALID", f"{cap}: {route.provider} has no protocol {route.protocol}"
                 )
+    # An experiment arm names a route of its capability by position (M1.13 task 9). Checked for
+    # the reviewed yaml only: an admin override may shorten a route list during an experiment, and
+    # the Router then skips an arm without a route instead of failing every job.
+    for cap, exp in config.routing.experiments.items() if not routing_override else ():
+        routes = config.routing.capabilities.get(cap)
+        if routes is None:
+            raise ConfigError("CONFIG_INVALID", f"experiment for unknown capability {cap}")
+        for arm in exp.split:
+            if int(arm.removeprefix("route_")) >= len(routes):
+                raise ConfigError("CONFIG_INVALID", f"{cap}: experiment arm {arm} has no route")
     return config
 
 

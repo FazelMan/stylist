@@ -14,3 +14,4 @@ export type {
   TypeMap,
   TypeMapCb,
 } from './generated/prisma/internal/prismaNamespace';
+export { type IncompleteTrace, incompleteTraces } from './checks';

@@ -1,0 +1,5 @@
+# Offline gate (docs/06 §8 step 4, M1.13 task 8, Q159). A candidate EvalRun is rejected when the
+# overall acceptance or the acceptance of any hard tag falls below the baseline by more than the
+# tolerance. Changing this file is itself a quality change (CLAUDE.md rule 12).
+hard_tags: [HARD_CASE, WIDE_LEG, CROP_ON_MALE, BLACK, STRIPES]
+tolerance: 0.0
