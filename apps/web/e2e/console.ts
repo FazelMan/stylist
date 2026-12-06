@@ -56,6 +56,7 @@ export async function consoleAdmin(page: Page, role: 'SUPPORT' | 'SUPER_ADMIN'):
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/admin\/login/);
   await page.getByTestId('enroll-start').click();
+  await expect(page.getByTestId('totp-qr')).toBeVisible();
   const secret = (await page.getByTestId('totp-secret').textContent()) ?? '';
   await page.getByTestId('totp-code').fill(totp(secret));
   await page.getByRole('button', { name: 'ورود', exact: true }).click();

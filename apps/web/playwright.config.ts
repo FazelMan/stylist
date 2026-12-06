@@ -38,6 +38,8 @@ const apiEnv = {
   PUBLIC_SITE_URL: 'http://localhost:3100',
   CREDITS_SCHEDULER: 'false',
   OPS_SCHEDULER: 'false',
+  // No metrics port: a local `st run all` API already listens on the one from .env.
+  API_METRICS_PORT: '',
   // Storefront view events of every page come through the Next proxy, from one address (M1.13).
   EVENTS_LIMIT_PER_IP: '100000',
 };
@@ -47,6 +49,7 @@ const workerEnv = {
   ...process.env,
   NODE_ENV: 'test',
   FAKE_PROVIDER: 'true',
+  WORKER_METRICS_PORT: '',
   WORKER_POLL_INTERVAL: '0.2',
 };
 

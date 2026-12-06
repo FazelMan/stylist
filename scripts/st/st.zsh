@@ -2,7 +2,7 @@
 #
 #   source ~/Documents/repos/stylist/scripts/st/st.zsh
 #
-#   st run <deps|api|worker|web|apps|all|obs> [--bg]   start (single app targets in the foreground)
+#   st run <deps|api|worker|web|apps|all|obs> [--bg]   all = everything (grafana, console admin too)
 #   st stop <api|worker|web|apps|deps|obs|all>
 #   st status | st doctor
 #   st logs [-f] <api|worker|web>
@@ -105,7 +105,7 @@ _st() {
       case ${words[2]} in
         run | stop)
           items=(
-            'all:deps + api + worker + web (background)'
+            'all:everything: deps + grafana + console admin + api + worker + web'
             'apps:api + worker + web (background)'
             'deps:postgres + redis + minio'
             'api:NestJS API :4000'

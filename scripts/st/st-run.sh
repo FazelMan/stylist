@@ -29,8 +29,8 @@ usage: st run <target> [--bg]
   worker    Python ai-worker (FAKE_PROVIDER from .env)
   web       Next.js panel + storefront (:3000)
   apps      api + worker + web (background)
-  all       deps + api + worker + web (background)
-  obs       prometheus + grafana (passwords generated into vault); needs deps
+  all       everything: deps + prometheus/grafana + console admin + api + worker + web
+  obs       prometheus + grafana only (passwords generated into vault); needs deps
 
 Single app targets run in the foreground unless --bg.
 EOF
@@ -90,6 +90,11 @@ load_secrets() {
     return 0
   fi
   st_vault_up
+  # The console TOTP key (M1.6): a .env made before it existed has none, and the console then
+  # cannot set up two-step login. Generated once into vault; a key already in .env is kept.
+  if ! grep -q '^TOTP_ENC_KEY=.' "$ST_REPO_ROOT/.env" 2>/dev/null; then
+    st_secret_ensure_random TOTP_ENC_KEY
+  fi
   st_secrets_export
   local n
   n="$(st_secret_names | grep -c . || true)"
@@ -114,6 +119,8 @@ print_summary() {
     printf "  %-12s %s\n" "Redis" "localhost:6379"
     printf "  %-12s %s\n" "MinIO" "http://localhost:9000  (console: http://localhost:9001)"
     printf "  %-12s %s\n" "Vault" "$ST_VAULT_ADDR  (secrets: st secret list)"
+    printf "  %-12s %s\n" "Grafana" "http://localhost:3001  (admin / st secret show GRAFANA_ADMIN_PASSWORD)"
+    printf "  %-12s %s\n" "Prometheus" "http://localhost:9090"
     echo
   fi
   for name in api worker web; do
@@ -131,7 +138,7 @@ print_summary() {
   printf "  %-12s %s\n" "Panel" "$web/dashboard"
   printf "  %-12s %s\n" "Storefront" "$web/s/<shop-slug>"
   printf "  %-12s %s\n" "Wallet" "$web/account/credits"
-  printf "  %-12s %s\n" "Admin" "$web/admin"
+  printf "  %-12s %s\n" "Admin" "$web/admin  (sign in at /login with ADMIN_PHONE, then TOTP)"
   echo
   echo "  tail logs:  st logs -f <api|worker|web>"
   echo "  stop:       st stop $scope"
@@ -168,6 +175,30 @@ END \$\$;\n" "$GRAFANA_DB_PASSWORD" "$GRAFANA_DB_PASSWORD" |
   echo
 }
 
+# The console admin (M1.11: SUPER_ADMIN only through the CLI). The phone is asked once on the
+# terminal, kept in vault as ADMIN_PHONE, and given to the CLI through the environment; the CLI
+# creates the user if needed and changes nothing when the role is already there.
+ensure_admin() {
+  if ! st_secret_names | grep -qx ADMIN_PHONE; then
+    if [ ! -r /dev/tty ]; then
+      st_log "no ADMIN_PHONE in vault and no terminal — console admin skipped"
+      return 0
+    fi
+    local phone
+    printf 'console admin phone (09xxxxxxxxx), kept in vault: ' >/dev/tty
+    IFS= read -r phone </dev/tty
+    phone="${phone//[[:space:]]/}"
+    [[ "$phone" =~ ^09[0-9]{9}$ ]] || st_die "the phone looks like 09121234567"
+    printf %s "$phone" | st_secret_put_stdin ADMIN_PHONE
+    phone=""
+    st_log "ADMIN_PHONE stored in vault"
+    st_secrets_export
+  fi
+  (cd "$ST_REPO_ROOT" && pnpm -s --filter @stylist/api cli admin:set-role --role SUPER_ADMIN \
+    --create-user) >/dev/null || st_die "could not give the console role (pnpm --filter @stylist/api cli …)"
+  st_log "console admin ready (SUPER_ADMIN; first visit to /admin sets up TOTP)"
+}
+
 API_CMD=(pnpm --filter @stylist/api dev)
 WORKER_CMD=(pnpm --filter @stylist/ai-worker dev)
 WEB_CMD=(pnpm --filter @stylist/web dev)
@@ -195,6 +226,12 @@ case "$TARGET" in
     [[ "$TARGET" == all ]] && deps_up
     load_secrets
     build_libs
+    if [[ "$TARGET" == all ]]; then
+      # Metrics ports for Prometheus (infra/prometheus/prometheus.yml); the env wins over .env.
+      export API_METRICS_PORT="${API_METRICS_PORT:-9464}" WORKER_METRICS_PORT="${WORKER_METRICS_PORT:-9465}"
+      ensure_admin
+      obs_up >/dev/null
+    fi
     start_bg api "${API_CMD[@]}"
     start_bg worker "${WORKER_CMD[@]}"
     start_bg web "${WEB_CMD[@]}"

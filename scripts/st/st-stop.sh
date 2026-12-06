@@ -20,8 +20,8 @@ case "${1:-}" in
     ;;
   all)
     for s in "${ST_SERVICES[@]}"; do st_stop_service "$s"; done
-    st_log "stopping postgres + redis + minio (data volumes are kept)"
-    st_compose stop postgres redis minio
+    st_log "stopping postgres + redis + minio + prometheus + grafana (data volumes are kept)"
+    st_compose --profile observability stop prometheus grafana postgres redis minio
     ;;
   *)
     echo "usage: st stop <api|worker|web|apps|deps|obs|all>" >&2

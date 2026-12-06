@@ -4,6 +4,7 @@ import { t } from '@stylist/i18n';
 import { Button, Input } from '@stylist/ui';
 import { useRouter } from 'next/navigation';
 import { type SubmitEvent, useState } from 'react';
+import { TotpQr } from '../../../components/admin/TotpQr';
 import { authedCall, messageOf } from '../../../lib/api';
 import { toLatinDigits } from '../../../lib/admin';
 import { useAdminStatus } from '../../../lib/admin-status';
@@ -75,6 +76,8 @@ export default function AdminLoginPage() {
           {enroll ? (
             <div className="flex flex-col gap-2 rounded-lg bg-gray-50 p-3 text-sm">
               <p className="text-gray-700">{t('admin.login.enrollIntro')}</p>
+              <p className="text-gray-700">{t('admin.login.qr')}</p>
+              <TotpQr uri={enroll.uri} />
               <p className="font-medium">{t('admin.login.secret')}</p>
               <div className="flex items-center gap-2">
                 <code dir="ltr" className="break-all font-mono" data-testid="totp-secret">

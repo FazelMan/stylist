@@ -134,6 +134,17 @@ st_secret_ensure_random() {
   st_log "$name generated and stored in vault"
 }
 
+# Stores the value read from stdin under NAME (create or patch). Never in argv.
+st_secret_put_stdin() {
+  local name="$1"
+  [[ "$name" =~ $ST_SECRET_NAME_RE ]] || st_die "secret names look like APINEX_API_KEY"
+  if [ -n "$(st_secret_names)" ]; then
+    st_vault_cli kv patch -mount=secret "$ST_VAULT_PATH" "$name=-" >/dev/null
+  else
+    st_vault_cli kv put -mount=secret "$ST_VAULT_PATH" "$name=-" >/dev/null
+  fi
+}
+
 # Prints one value to the terminal only (/dev/tty), never to stdout or a pipe.
 st_secret_show() {
   local name="$1"
