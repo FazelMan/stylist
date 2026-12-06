@@ -2,6 +2,7 @@
 export { JobsModule } from './jobs.module';
 export {
   JobsService,
+  type BatchJob,
   type CreateAiJob,
   type FinishedJob,
   type JobFinishedHandler,
@@ -9,6 +10,7 @@ export {
   type MembershipLookup,
   type OutputMediaLookup,
   type ProductJob,
+  isFinal,
   tehranDayStart,
 } from './jobs.service';
 export { JobsDoneListener } from './jobs-done.listener';

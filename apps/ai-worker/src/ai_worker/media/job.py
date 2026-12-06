@@ -30,6 +30,7 @@ class MediaRecord:
     shop_id: str
     status: str
     storage_key: str
+    ai_generated: bool = False
 
 
 @dataclass(frozen=True)
@@ -84,7 +85,7 @@ def handle_media_process(job: Job, repo: MediaRepo, storage: Storage) -> str:
             repo.reject(job, media.id, FAILED)
             return "missing-upload"
         try:
-            image = process_image(raw)
+            image = process_image(raw, keep_provenance=media.ai_generated)
         except MediaRejected as rejected:
             storage.delete([media.storage_key])
             repo.reject(job, media.id, rejected.code)
@@ -147,7 +148,7 @@ class PgMediaRepo:
     def load(self, shop_id: str, media_id: str) -> MediaRecord | None:
         with self._conn.transaction():
             row = self._conn.execute(
-                'SELECT id, "shopId", status::text, "storageKey" FROM media '
+                'SELECT id, "shopId", status::text, "storageKey", "aiGenerated" FROM media '
                 'WHERE id = %s AND "shopId" = %s',
                 (media_id, shop_id),
             ).fetchone()

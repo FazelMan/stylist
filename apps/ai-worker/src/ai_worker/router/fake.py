@@ -9,6 +9,7 @@ image is deterministic: the garment reference centred on a 1024x1536 canvas (per
 import io
 import json
 import os
+import struct
 import time
 from decimal import Decimal
 from pathlib import Path
@@ -30,7 +31,10 @@ CANVAS = (1024, 1536)
 _BACKGROUND = (200, 200, 200)
 # Free text of a fake JSON answer: Persian, as the enrichment suggestions are (M1.8, Q173).
 FAKE_TEXT = "نمونه آزمایشی"
-BEHAVIOURS = ("ok", "timeout", "5xx", "rate_limited", "refused", "malformed")
+BEHAVIOURS = ("ok", "timeout", "5xx", "rate_limited", "refused", "malformed", "provenance")
+# What "provenance" puts in its JPEG, like a provider that signs its outputs (rule 8 tests).
+FAKE_XMP = b"http://ns.adobe.com/xap/1.0/\x00<x:xmpmeta>fake-provider</x:xmpmeta>"
+FAKE_JUMBF = b"JP\x00\x01\x00\x00\x00\x01\x00\x00\x00\x18jumbfake-c2pa-manifest!"
 
 
 def _garment_crop(image: Image.Image) -> Image.Image:
@@ -67,6 +71,19 @@ def fake_image(req: GenerationRequest) -> bytes:
     buf = io.BytesIO()
     canvas.save(buf, "PNG")
     return buf.getvalue()
+
+
+def fake_signed_image(req: GenerationRequest) -> bytes:
+    """fake_image as a JPEG carrying an XMP (APP1) and a C2PA/JUMBF (APP11) segment."""
+    with Image.open(io.BytesIO(fake_image(req))) as img:
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=90)
+    jpeg = buf.getvalue()
+    segs = b"".join(
+        b"\xff" + bytes([m]) + struct.pack(">H", len(p) + 2) + p
+        for m, p in ((0xE1, FAKE_XMP), (0xEB, FAKE_JUMBF))
+    )
+    return jpeg[:2] + segs + jpeg[2:]
 
 
 def schema_instance(schema: dict[str, Any]) -> Any:
@@ -157,8 +174,9 @@ class FakeAdapter:
             "provider_model": route.model,
         }
         if req.output == "image":
+            make = fake_signed_image if behaviour == "provenance" else fake_image
             return GenerationResult(
-                images=tuple(fake_image(req) for _ in range(route.candidates)), **base
+                images=tuple(make(req) for _ in range(route.candidates)), **base
             )
         if req.output == "json":
             value = schema_instance(req.json_schema) if req.json_schema else {"fake": True}

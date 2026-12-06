@@ -64,9 +64,12 @@ export async function login(page: Page, phone = randomPhone()): Promise<typeof p
   return phone;
 }
 
+/**
+ * The page is no wider than the device. With mobile emulation the layout viewport (innerWidth)
+ * grows with overflowing content, so the width is compared with the emulated viewport instead.
+ */
 export async function expectNoHorizontalScroll(page: Page): Promise<void> {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  const device = page.viewportSize()?.width ?? 0;
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width - device, 'page wider than the viewport').toBeLessThanOrEqual(0);
 }

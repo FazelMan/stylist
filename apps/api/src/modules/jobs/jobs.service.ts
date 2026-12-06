@@ -10,6 +10,8 @@ import {
   aiJobInputSchema,
   aiJobTypeSchema,
   enrichInputSchema,
+  identityPackJobInputSchema,
+  photoshootShotInputSchema,
   mediaProcessInputSchema,
 } from '@stylist/contracts';
 import { fa, errorMessage } from '@stylist/i18n';
@@ -96,11 +98,25 @@ export interface CreateAiJob {
   shopperSessionId?: string | undefined;
   /** Not claimed by the worker before this instant (enrichment debounce, M1.8). */
   runAfter?: Date | undefined;
+  /** Collection shots -1: claimed after single jobs (docs/08 §3, SCP-0008). */
+  priority?: number | undefined;
+  photoshootBatchId?: string | undefined;
+  /** No charge (a free regeneration with a fidelity reason, docs/08 §4, Q184). */
+  free?: boolean | undefined;
 }
 
 /** Input schema of each AI job type: enrichment has its own (M1.8), the rest share one. */
 function inputSchemaOf(type: AiJobType | undefined): z.ZodType {
-  return type === 'ENRICH_ATTRIBUTES' ? enrichInputSchema : aiJobInputSchema;
+  switch (type) {
+    case 'ENRICH_ATTRIBUTES':
+      return enrichInputSchema;
+    case 'PHOTOSHOOT_SHOT':
+      return photoshootShotInputSchema; // M1.7 الف
+    case 'IDENTITY_PACK_CREATE':
+      return identityPackJobInputSchema; // M1.7 الف
+    default:
+      return aiJobInputSchema;
+  }
 }
 
 /** A job of one product (ENRICH_ATTRIBUTES), as read for the panel. */
@@ -124,6 +140,48 @@ const VIEW_SELECT = {
   createdAt: true,
   finishedAt: true,
 } as const;
+
+/** A job as the studio reads it (shot cells, identity packs). */
+export interface BatchJob {
+  id: string;
+  type: string;
+  status: JobStatus;
+  input: unknown;
+  errorCode: string | null;
+  costCredits: number;
+  photoshootBatchId: string | null;
+  createdAt: Date;
+  finishedAt: Date | null;
+  checks: { check: string; verdict: 'PASS' | 'BORDERLINE' | 'FAIL' | 'SKIPPED' }[];
+}
+const BATCH_JOB_SELECT = {
+  id: true,
+  type: true,
+  status: true,
+  input: true,
+  qc: true,
+  errorCode: true,
+  costCredits: true,
+  photoshootBatchId: true,
+  createdAt: true,
+  finishedAt: true,
+} as const;
+function batchJobOf(row: {
+  id: string;
+  type: string;
+  status: JobStatus;
+  input: unknown;
+  qc: unknown;
+  errorCode: string | null;
+  costCredits: number;
+  photoshootBatchId: string | null;
+  createdAt: Date;
+  finishedAt: Date | null;
+}): BatchJob {
+  const { qc, ...rest } = row;
+  const parsed = qcSchema.safeParse(qc ?? {});
+  return { ...rest, checks: parsed.success ? (parsed.data.checks ?? []) : [] };
+}
 
 export function isFinal(status: string): boolean {
   return (FINAL_JOB_STATUSES as readonly string[]).includes(status);
@@ -301,7 +359,7 @@ export class JobsService {
     const costs = await this.settings.get('credits.costs', costsSchema, DEFAULT_COSTS, tx);
     const base = costs[type.data] ?? DEFAULT_COSTS[type.data];
     const payerAccountId = await this.payer(tx, shopId, type.data, req);
-    const costCredits = await this.credits.costFor(tx, payerAccountId, base);
+    const costCredits = req.free ? 0 : await this.credits.costFor(tx, payerAccountId, base);
     const maxAttempts = await this.settings.get('jobs.maxAttempts', maxAttemptsSchema, 3, tx);
     const id = randomUUID();
     const tracer = trace.getTracer('stylist-api');
@@ -321,6 +379,8 @@ export class JobsService {
               createdByUserId: req.userId ?? null,
               shopperSessionId: req.shopperSessionId ?? null,
               runAfter: req.runAfter ?? null,
+              priority: req.priority ?? 0,
+              photoshootBatchId: req.photoshootBatchId ?? null,
               traceparent: currentTraceparent(),
             },
           ],
@@ -467,12 +527,7 @@ export class JobsService {
   }
 
   /** Input of one job of `type` (null when there is no such job). */
-  async inputOf(
-    tx: TenantTx,
-    shopId: string,
-    jobId: string,
-    type: AiJobType,
-  ): Promise<unknown> {
+  async inputOf(tx: TenantTx, shopId: string, jobId: string, type: AiJobType): Promise<unknown> {
     const row = await tx.job.findFirst({
       where: { id: jobId, shopId, type },
       select: { input: true },
@@ -611,6 +666,48 @@ export class JobsService {
       createdAt: job.createdAt.toISOString(),
       finishedAt: job.finishedAt?.toISOString() ?? null,
     };
+  }
+
+  // ---------- virtual photoshoot (M1.7 الف) ----------
+
+  /** Cost of one job of `type` for the shop's wallet after its plan discount (preflight, Q27). */
+  async shopCost(tx: TenantTx, shopId: string, type: AiJobType): Promise<number> {
+    const costs = await this.settings.get('credits.costs', costsSchema, DEFAULT_COSTS, tx);
+    const base = costs[type] ?? DEFAULT_COSTS[type];
+    const account = await this.credits.accountFor({ shopId }, tx);
+    return this.credits.costFor(tx, account, base);
+  }
+
+  /** Jobs of a photoshoot batch, oldest first (shot cells and their regenerations). */
+  async forBatch(tx: TenantTx, shopId: string, batchId: string): Promise<BatchJob[]> {
+    const rows = await tx.job.findMany({
+      where: { shopId, photoshootBatchId: batchId },
+      orderBy: { createdAt: 'asc' },
+      select: BATCH_JOB_SELECT,
+    });
+    return rows.map(batchJobOf);
+  }
+
+  /** One job of the shop, with its batch; null when it does not exist in this shop. */
+  async batchJob(tx: TenantTx, shopId: string, jobId: string): Promise<BatchJob | null> {
+    const row = await tx.job.findFirst({ where: { id: jobId, shopId }, select: BATCH_JOB_SELECT });
+    return row ? batchJobOf(row) : null;
+  }
+
+  /** Latest job of a type whose input field equals `value` (an identity pack's creation job). */
+  async latestByInput(
+    tx: TenantTx,
+    shopId: string,
+    type: AiJobType,
+    field: string,
+    value: string,
+  ): Promise<BatchJob | null> {
+    const row = await tx.job.findFirst({
+      where: { shopId, type, input: { path: [field], equals: value } },
+      orderBy: { createdAt: 'desc' },
+      select: BATCH_JOB_SELECT,
+    });
+    return row ? batchJobOf(row) : null;
   }
 
   // ---------- retention (M1.13 task 4, Q161) ----------

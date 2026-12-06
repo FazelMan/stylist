@@ -74,11 +74,30 @@ class InputThresholds(_Strict):
     brightness_warn_max: float
 
 
+class Ranking(_Strict):
+    """Combined score of a photoshoot candidate (docs/08 §2 step 7): garment fidelity checks
+    and naturalness checks, each the mean of PASS=1, BORDERLINE=0.5, FAIL=0."""
+
+    fidelity: float = 0.7
+    naturalness: float = 0.3
+    fidelity_checks: tuple[str, ...] = (
+        "color_delta_e",
+        "garment_similarity",
+        "top_length",
+        "leg_shape",
+        "logo_text",
+    )
+    naturalness_checks: tuple[str, ...] = ("output_valid", "face_preservation", "safety")
+    # Soft checks whose BORDERLINE triggers the one detail pass (docs/08 §2 step 5).
+    detail_checks: tuple[str, ...] = ("logo_text", "garment_similarity")
+
+
 class QcConfig(_Strict):
     version: str
     status: Literal["PROVISIONAL", "APPROVED"]
     checks: Checks
     input: InputThresholds
+    ranking: Ranking = Ranking()
 
 
 def load_qc_config(config_dir: Path = DEFAULT_CONFIG_DIR) -> QcConfig:

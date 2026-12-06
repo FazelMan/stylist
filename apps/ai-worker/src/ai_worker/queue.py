@@ -46,7 +46,7 @@ WITH next AS (
     AND (status = 'QUEUED' OR (status = 'RUNNING' AND "lockedUntil" < now()))
     AND attempts < "maxAttempts"
     AND ("runAfter" IS NULL OR "runAfter" <= now())
-  ORDER BY "createdAt"
+  ORDER BY priority DESC, "createdAt"  -- collection shots (-1) after single jobs (SCP-0008)
   FOR UPDATE SKIP LOCKED
   LIMIT 1
 )

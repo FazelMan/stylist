@@ -191,7 +191,8 @@ export class EnrichmentService implements OnModuleInit {
   /** Main images (Q168): up to 3 approved originals, by position. */
   private async mainImages(tx: TenantTx, shopId: string, productId: string) {
     return (await this.media.listForProducts(tx, shopId, [productId]))
-      .filter((m) => m.status === 'APPROVED' || m.status === 'PUBLISHED')
+      // A photoshoot image (aiGenerated) is not evidence of the real garment (Q186).
+      .filter((m) => (m.status === 'APPROVED' || m.status === 'PUBLISHED') && !m.aiGenerated)
       .slice(0, ENRICH_MAX_IMAGES);
   }
 

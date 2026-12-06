@@ -1,8 +1,16 @@
-{# version: photoshoot_shot/default@1 #}
+{# version: photoshoot_shot/default@2 #}
+{# docs/08 §2 step 3: photoshoot block, structured garment data, geometry sentence, Brand Kit. #}
+{# @2: shot type, geometry plan, brand background and light, knit and thickness, regeneration hint. #}
 {% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
-Photorealistic catalogue photo: the model of Image 1 wearing the garment of Image 2.
-{{ category }}. Keep exact garment silhouette: {{ length_class or "same length" }}, {{ fit or "same fit" }}, {{ leg_shape or "same leg shape" }}.
-{% if length_cm and model_height_cm %}Garment total length {{ length_cm }} cm on a {{ model_height_cm }} cm model.{% endif %}
-Preserve color, fabric texture, knit pattern, logos, buttons, pockets and stitching exactly.
-{% if details %}Important details: {{ details }}.{% endif %}
-Do not change the model's face, body shape or skin tone.
+{% set model = roles.index("model") + 1 if "model" in roles else none %}
+{% set garment = roles.index("garment") + 1 if "garment" in roles else none %}
+Professional e-commerce catalogue photograph{% if model %} of the model of Image {{ model }}{% endif %} wearing the garment of Image {{ garment }}.
+Shot: {{ shot_phrase }}.
+{{ category }}. Keep the exact garment silhouette: {{ length_class or "same length" }}, {{ fit or "same fit" }}, {{ leg_shape or "same leg shape" }}{% if neckline %}, {{ neckline }} neckline{% endif %}{% if sleeve_type %}, {{ sleeve_type }} sleeves{% endif %}.
+{% if geometry %}{{ geometry }}{% endif %}
+Fabric: {{ knit }} knit, {{ thickness }} thickness{% if stretch %}, {{ stretch }} stretch{% endif %}{% if pattern %}, {{ pattern }} pattern{% endif %}; natural drape and folds for this fabric.
+Preserve color, fabric texture and pattern scale, logos, buttons, pockets and stitching exactly. Do not add or remove any garment detail.
+{% if model %}Keep the model's face, body shape, skin tone and hair exactly as in Image {{ model }}.{% endif %}
+Background: {{ background }}. Lighting: {{ lighting }}. Full garment visible, nothing cropped, {{ headroom }}% headroom above the head.
+Natural skin, realistic hands with five fingers, no text, no watermark added.
+{% if fix %}Correction requested: {{ fix }}.{% endif %}

@@ -79,7 +79,7 @@ const sleep = (ms: number) =>
  */
 export async function uploadImage(
   shopId: string,
-  productId: string,
+  productId: string | null,
   file: File,
   onUpdate: (media: MediaView) => void,
 ): Promise<MediaView> {

@@ -19,8 +19,8 @@ export function CreditBadge({ wallet, href }: { wallet: CreditSummary | null; hr
       data-testid="credit-badge"
       className={
         low || wallet.frozen
-          ? 'flex flex-col rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs text-amber-900'
-          : 'flex flex-col rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs text-gray-700 hover:bg-gray-50'
+          ? 'flex max-w-36 flex-col rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs text-amber-900 sm:max-w-56'
+          : 'flex max-w-36 flex-col rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs text-gray-700 hover:bg-gray-50 sm:max-w-56'
       }
     >
       <span className="text-sm font-bold" data-testid="credit-available">

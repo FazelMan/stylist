@@ -5,6 +5,7 @@ import { GeneratedMediaService } from './generated-media.service';
 import { MediaService } from './media.service';
 import { MemoryPrivateStorage, PRIVATE_STORAGE, S3PrivateStorage } from './private-storage';
 import { ProductMediaService } from './product-media.service';
+import { StudioMediaService } from './studio-media.service';
 import { MemoryPublicStorage, PUBLIC_STORAGE, S3PublicStorage } from './storage';
 
 /** Media (CLAUDE.md rule 2): other modules call MediaService and ProductMediaService only. */
@@ -14,6 +15,7 @@ import { MemoryPublicStorage, PUBLIC_STORAGE, S3PublicStorage } from './storage'
     MediaService,
     ProductMediaService,
     GeneratedMediaService,
+    StudioMediaService,
     {
       provide: PUBLIC_STORAGE,
       inject: [ENV],
@@ -27,6 +29,6 @@ import { MemoryPublicStorage, PUBLIC_STORAGE, S3PublicStorage } from './storage'
         env.STORAGE_DRIVER === 'memory' ? new MemoryPrivateStorage() : new S3PrivateStorage(env),
     },
   ],
-  exports: [MediaService, ProductMediaService, GeneratedMediaService],
+  exports: [MediaService, ProductMediaService, GeneratedMediaService, StudioMediaService],
 })
 export class MediaModule {}

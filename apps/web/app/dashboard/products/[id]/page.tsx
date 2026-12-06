@@ -9,6 +9,7 @@ import { AiSuggestions } from '../../../../components/products/AiSuggestions';
 import { AttributesEditor } from '../../../../components/products/AttributesEditor';
 import { ImagesEditor } from '../../../../components/products/ImagesEditor';
 import { MeasurementsEditor } from '../../../../components/products/MeasurementsEditor';
+import { PhotoshootTab } from '../../../../components/photoshoot/PhotoshootTab';
 import { SocialKit } from '../../../../components/products/SocialKit';
 import { ProductForm } from '../../../../components/products/ProductForm';
 import { VariantsEditor } from '../../../../components/products/VariantsEditor';
@@ -16,7 +17,15 @@ import { authedCall, messageOf } from '../../../../lib/api';
 import { categoryLabel, useCategories } from '../../../../lib/catalog';
 import { useShop } from '../../../../lib/dashboard-context';
 
-const TABS = ['info', 'variants', 'measurements', 'images', 'attributes', 'share'] as const;
+const TABS = [
+  'info',
+  'variants',
+  'measurements',
+  'images',
+  'attributes',
+  'photoshoot',
+  'share',
+] as const;
 type Tab = (typeof TABS)[number];
 
 function HealthCard({ product }: { product: ProductView }) {
@@ -241,6 +250,9 @@ function ProductPage() {
               onSaved={setProduct}
             />
           </div>
+        ) : null}
+        {tab === 'photoshoot' ? (
+          <PhotoshootTab product={product} shopId={shop.id} readOnly={readOnly} />
         ) : null}
         {tab === 'share' ? (
           <SocialKit product={product} shopId={shop.id} shopSlug={shop.slug} />

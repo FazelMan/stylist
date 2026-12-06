@@ -17,3 +17,4 @@ export * from './admin';
 export * from './admin-ops';
 export * from './evaluation';
 export * from './enrichment';
+export * from './photoshoot';

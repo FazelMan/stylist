@@ -12,8 +12,8 @@ export class CategoriesService {
 
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  async all(): Promise<CategoryView[]> {
-    if (this.cache && Date.now() - this.cache.at < TTL_MS) return this.cache.list;
+  async all(fresh = false): Promise<CategoryView[]> {
+    if (!fresh && this.cache && Date.now() - this.cache.at < TTL_MS) return this.cache.list;
     const rows = await this.prisma.client.category.findMany({ orderBy: { id: 'asc' } });
     const parents = new Set(rows.flatMap((r) => (r.parentId ? [r.parentId] : [])));
     const list = rows.map((r) => ({
@@ -29,8 +29,10 @@ export class CategoriesService {
     return list;
   }
 
+  /** A miss re-reads the table once: a category added since the cache was filled is found. */
   async find(id: string): Promise<CategoryView | undefined> {
-    return (await this.all()).find((c) => c.id === id);
+    const cached = (await this.all()).find((c) => c.id === id);
+    return cached ?? (await this.all(true)).find((c) => c.id === id);
   }
 
   async get(id: string): Promise<CategoryView> {

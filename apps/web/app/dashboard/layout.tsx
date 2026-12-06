@@ -16,6 +16,7 @@ const ONBOARDING = '/dashboard/onboarding';
 const NAV = [
   { href: '/dashboard', label: 'dashboard.title' },
   { href: '/dashboard/products', label: 'dashboard.products' },
+  { href: '/dashboard/photoshoot', label: 'dashboard.photoshoot' },
   { href: '/dashboard/credits', label: 'dashboard.credits' },
   { href: '/dashboard/settings/shop', label: 'dashboard.settingsShop' },
   { href: '/dashboard/settings/channels', label: 'dashboard.settingsChannels' },
@@ -93,10 +94,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 p-4 sm:p-6">
       <header className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-bold">{value?.shop?.name ?? t('common.appName')}</p>
           {value ? (
-            <p className="text-sm text-gray-500" data-testid="me" dir="rtl">
+            <p className="truncate text-sm text-gray-500" data-testid="me" dir="rtl">
               {t('dashboard.yourPhone', { phone: formatPhoneFa(value.me.phone) })}
             </p>
           ) : null}

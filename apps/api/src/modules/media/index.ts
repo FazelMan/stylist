@@ -2,6 +2,8 @@
 export { MediaModule } from './media.module';
 export { GeneratedMediaService } from './generated-media.service';
 export { MediaService, sniffImageType } from './media.service';
+export { StudioMediaService, type StudioMediaRow } from './studio-media.service';
+export { buildZip, type ZipEntry } from './zip';
 export {
   ProductMediaService,
   mediaPrefix,

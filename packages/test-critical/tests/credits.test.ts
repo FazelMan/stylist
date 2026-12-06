@@ -153,7 +153,7 @@ describe('job cycle (docs/05 §2.1)', () => {
 
   it('the plan discount is applied at reservation (decision Q27)', async () => {
     const shopId = await newShop();
-    await grant({ shopId }, 20);
+    await grant({ shopId }, 30);
     await db.plan.upsert({
       where: { code: 'PRO' },
       create: {
@@ -179,8 +179,24 @@ describe('job cycle (docs/05 §2.1)', () => {
     const job = await api.createAiJob(shopId, { type: 'STUDIO_DRESS', input });
     const row = await db.job.findUniqueOrThrow({ where: { id: job.id } });
     expect(row.costCredits).toBe(7); // ceil(7 × 0.9) = 7
-    const shot = await api.createAiJob(shopId, { type: 'PHOTOSHOOT_SHOT', input });
-    expect((await db.job.findUniqueOrThrow({ where: { id: shot.id } })).costCredits).toBe(9);
+    // Each AI type has its own input schema (M1.7 الف): an identity pack job, base cost 20.
+    const pack = await api.createAiJob(shopId, {
+      type: 'IDENTITY_PACK_CREATE',
+      input: {
+        packId: 'pack-1',
+        description: {
+          gender: 'FEMALE',
+          ageBand: '26_35',
+          heightCm: 170,
+          bodyShape: 'AVERAGE',
+          skinTone: 'MEDIUM',
+          hair: 'LONG_WAVY',
+        },
+        text: null,
+        count: 6,
+      },
+    });
+    expect((await db.job.findUniqueOrThrow({ where: { id: pack.id } })).costCredits).toBe(18);
   });
 });
 

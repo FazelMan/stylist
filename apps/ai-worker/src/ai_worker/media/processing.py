@@ -7,6 +7,14 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 
+from ai_worker.ai.photo_finish import (
+    insert_segments,
+    jumbf_from_app11,
+    provenance_segments,
+    webp_with_c2pa,
+    xmp_packet,
+)
+
 MAX_BYTES = 15 * 1024 * 1024
 MIN_SHORT_SIDE = 512
 # Far above any product photo; refuses decompression bombs before decoding.
@@ -79,11 +87,18 @@ def _flatten(image: Image.Image, keep_alpha: bool) -> Image.Image:
     return image
 
 
-def process_image(data: bytes) -> ProcessedImage:
+def process_image(data: bytes, keep_provenance: bool = False) -> ProcessedImage:
     """Validates and re-encodes an upload: orientation applied, EXIF dropped (the ICC color profile
-    is kept so garment colors stay true), WebP copies at 400 and 1200 px width (never upscaled)."""
+    is kept so garment colors stay true), WebP copies at 400 and 1200 px width (never upscaled).
+
+    `keep_provenance` (AI-generated media only, CLAUDE.md rule 8): the provider's XMP and C2PA
+    are copied into every output: JPEG segments as they were, XMP and a "C2PA" chunk in WebP.
+    A seller's own photo never keeps its metadata (it may hold a location or a name)."""
     if len(data) > MAX_BYTES:
         raise MediaRejected("IMAGE_TOO_LARGE")
+    segments = provenance_segments(data) if keep_provenance else []
+    xmp = xmp_packet(segments)
+    jumbf = jumbf_from_app11(segments)
     image = _open(data)
     fmt = image.format or ""
     icc = image.info.get("icc_profile")
@@ -96,15 +111,27 @@ def process_image(data: bytes) -> ProcessedImage:
         raise MediaRejected("IMAGE_TOO_SMALL")
 
     extension, content_type = _FORMATS[fmt]
-    extra = {"icc_profile": icc} if icc else {}
+    extra: dict[str, bytes] = {"icc_profile": icc} if icc else {}
+    webp_extra = {**extra, "xmp": xmp} if xmp else extra
+
+    def signed_jpeg(jpeg: bytes) -> bytes:
+        return insert_segments(jpeg, segments)
+
+    def signed_webp(webp: bytes) -> bytes:
+        return webp_with_c2pa(webp, jumbf)
+
     buf = io.BytesIO()
     if fmt == "JPEG":
         _flatten(image, keep_alpha=False).save(buf, "JPEG", quality=95, optimize=True, **extra)
     elif fmt == "PNG":
         _flatten(image, keep_alpha=True).save(buf, "PNG", optimize=True, **extra)
     else:
-        _flatten(image, keep_alpha=True).save(buf, "WEBP", quality=95, method=4, **extra)
+        _flatten(image, keep_alpha=True).save(buf, "WEBP", quality=95, method=4, **webp_extra)
     original = buf.getvalue()
+    if fmt == "JPEG":
+        original = signed_jpeg(original)
+    elif fmt == "WEBP":
+        original = signed_webp(original)
 
     derivatives: dict[int, Derivative] = {}
     source = _flatten(image, keep_alpha=True)
@@ -115,10 +142,13 @@ def process_image(data: bytes) -> ProcessedImage:
         else:
             copy = source
         out = io.BytesIO()
-        copy.save(out, "WEBP", quality=85, method=4, **extra)
-        derivatives[target] = Derivative(copy.width, copy.height, out.getvalue())
+        copy.save(out, "WEBP", quality=85, method=4, **webp_extra)
+        derivatives[target] = Derivative(copy.width, copy.height, signed_webp(out.getvalue()))
 
-    social = {name: _social(source, size) for name, size in SOCIAL_SIZES.items()}
+    social = {}
+    for name, size in SOCIAL_SIZES.items():
+        crop = _social(source, size)
+        social[name] = Derivative(crop.width, crop.height, signed_jpeg(crop.data))
 
     return ProcessedImage(
         extension=extension,

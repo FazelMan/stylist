@@ -138,8 +138,30 @@ describe('JobsService.createAiJob', () => {
   it('falls back to the documented costs when the setting is missing or invalid', async () => {
     const { jobs } = service({ 'credits.costs': 'oops' });
     const { rows, tx } = jobTx();
-    await jobs.createAiJob(tx, 's1', { type: 'PHOTOSHOOT_SHOT', input: VALID_INPUT });
-    expect(rows[0]).toMatchObject({ costCredits: 10, maxAttempts: 3 });
+    // Each AI type is validated by its own input schema (M1.7 الف): an identity pack input.
+    const input = {
+      packId: 'p1',
+      description: {
+        gender: 'FEMALE',
+        ageBand: '26_35',
+        heightCm: 170,
+        bodyShape: 'AVERAGE',
+        skinTone: 'MEDIUM',
+        hair: 'LONG_WAVY',
+      },
+      text: null,
+      count: 6,
+    };
+    await jobs.createAiJob(tx, 's1', { type: 'IDENTITY_PACK_CREATE', input });
+    expect(rows[0]).toMatchObject({ costCredits: 20, maxAttempts: 3 });
+  });
+
+  it('rejects a photoshoot shot whose input is not the photoshoot schema', async () => {
+    const { jobs } = service();
+    const { tx } = jobTx();
+    await expect(
+      jobs.createAiJob(tx, 's1', { type: 'PHOTOSHOOT_SHOT', input: VALID_INPUT }),
+    ).rejects.toMatchObject({ code: 'JOB_INPUT_INVALID' });
   });
 
   it('returns the first job for a repeated idempotency key and reserves once', async () => {

@@ -26,6 +26,8 @@ export interface PrivateStorage {
   size(key: string): Promise<number | null>;
   /** Bytes of a stored object, or null when it does not exist. */
   read(key: string): Promise<Buffer | null>;
+  /** Writes an object (a published photoshoot image, a collection ZIP; M1.7 الف). */
+  put(key: string, body: Buffer, contentType: string): Promise<void>;
   /** Deletes every object under `prefix` (one media item). */
   deletePrefix(prefix: string): Promise<void>;
 }
@@ -103,6 +105,12 @@ export class S3PrivateStorage implements PrivateStorage {
     }
   }
 
+  async put(key: string, body: Buffer, contentType: string): Promise<void> {
+    await this.s3.send(
+      new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }),
+    );
+  }
+
   async deletePrefix(prefix: string): Promise<void> {
     const list = await this.s3.send(
       new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix }),
@@ -136,6 +144,11 @@ export class MemoryPrivateStorage implements PrivateStorage {
 
   read(key: string): Promise<Buffer | null> {
     return Promise.resolve(this.objects.get(key) ?? null);
+  }
+
+  put(key: string, body: Buffer): Promise<void> {
+    this.objects.set(key, body);
+    return Promise.resolve();
   }
 
   deletePrefix(prefix: string): Promise<void> {

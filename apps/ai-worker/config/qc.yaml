@@ -2,7 +2,7 @@
 #
 # status: PROVISIONAL (ADR 0014): the defaults of docs/03, not yet calibrated against human labels
 # (phase 0, P0.4). With NODE_ENV=production the worker refuses to start while this is PROVISIONAL.
-version: qc-2026-12-05.1
+version: qc-2026-12-08.1  # .1 → photoshoot ranking weights (M1.7 الف)
 status: PROVISIONAL
 checks:
   output_valid:        # hard: decodable image, short side at least min_short_side, width/height in range
@@ -37,3 +37,9 @@ input:                 # docs/03 §2 preprocessing
   brightness_hard_max: 245
   brightness_warn_min: 50
   brightness_warn_max: 220
+ranking:               # docs/08 §2 step 7: combined score of photoshoot candidates [PROVISIONAL]
+  fidelity: 0.7
+  naturalness: 0.3
+  fidelity_checks: [color_delta_e, garment_similarity, top_length, leg_shape, logo_text]
+  naturalness_checks: [output_valid, face_preservation, safety]
+  detail_checks: [logo_text, garment_similarity]   # BORDERLINE here → one detail pass (step 5)

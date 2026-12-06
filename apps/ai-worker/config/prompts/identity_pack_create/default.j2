@@ -1,4 +1,9 @@
-{# version: identity_pack_create/default@1 #}
-{% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
-Another photo of exactly the same fictional person as Image 1: same face, body shape, skin tone and hair. Plain light grey studio background.
-{% if details %}{{ details }}.{% endif %}
+{# version: identity_pack_create/default@2 #}
+{# docs/08 §1.2: a fictional brand model from a structured description, then the same person again. #}
+{# @2: first image from text only; the rest keep the identity of Image 1 with a new pose. #}
+{% if roles %}{% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
+Another studio photograph of exactly the same fictional person as Image 1: same face, body shape, skin tone and hair. {{ pose }}.
+{% else %}Studio photograph of a fictional adult fashion model who does not resemble any real or famous person: {{ person }}. {{ pose }}.
+{% endif %}
+Plain light grey seamless background, soft even studio light, neutral fitted grey t-shirt and dark trousers, natural skin, realistic hands, no text, no watermark added.
+{% if notes %}Notes: {{ notes }}.{% endif %}

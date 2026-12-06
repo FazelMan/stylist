@@ -4,7 +4,19 @@
     {
       "name": "stylist-dev",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "export PATH=\"$HOME/.nvm/versions/node/v24.13.1/bin:$PATH\" && pnpm dev"],
+      "runtimeArgs": [
+        "-c",
+        "export PATH=\"$HOME/.nvm/versions/node/v24.13.1/bin:$PATH\" && pnpm dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "stylist-web",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "export PATH=\"$HOME/.nvm/versions/node/v24.13.1/bin:$PATH\" && pnpm --filter @stylist/web dev"
+      ],
       "port": 3000
     }
   ]

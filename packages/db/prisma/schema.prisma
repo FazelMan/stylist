@@ -115,6 +115,23 @@ enum ShotType {
   DETAIL_CLOSEUP
 }
 
+// Virtual photoshoot inputs (M1.7 الف, Q179, SCP-0008).
+enum KnitType {
+  PLAIN
+  RIB
+  CABLE
+  JACQUARD
+  FLEECE
+  WOVEN
+  OTHER
+}
+
+enum FabricThickness {
+  THIN
+  MEDIUM
+  THICK
+}
+
 enum GarmentPhotoRole {
   FRONT
   BACK
@@ -279,6 +296,7 @@ model Shop {
   personas          ModelPersona[]
   identityPacks     IdentityPack[]
   brandKit          BrandKit?
+  photoshootSpecs   PhotoshootSpec[]
   garmentPhotos     GarmentPhoto[]
   photoshootBatches PhotoshootBatch[]
   jobs              Job[]
@@ -352,6 +370,7 @@ model Product {
   measurements   GarmentMeasurement[]
   media          Media[]
   garmentPhotos  GarmentPhoto[]
+  photoshootSpec PhotoshootSpec?
   orderIntents   OrderIntent[]
 
   @@unique([id, shopId]) // ADR 0013
@@ -435,6 +454,7 @@ model Media {
   sha256        String
   aiGenerated   Boolean        @default(false)
   jobId         String?
+  shotType      ShotType? // virtual photoshoot output (M1.7 الف, SCP-0008)
   position      Int            @default(0)
   createdAt     DateTime       @default(now())
   shop          Shop           @relation(fields: [shopId], references: [id])
@@ -511,6 +531,21 @@ model BrandKit {
   @@map("brand_kits")
 }
 
+model PhotoshootSpec {
+  id        String          @id @default(cuid())
+  shopId    String
+  productId String
+  knitType  KnitType
+  thickness FabricThickness
+  updatedAt DateTime        @updatedAt
+  shop      Shop            @relation(fields: [shopId], references: [id])
+  product   Product         @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+
+  @@unique([productId, shopId]) // one per product; the 1:1 relation needs the composite key
+  @@index([shopId])
+  @@map("photoshoot_specs")
+}
+
 model GarmentPhoto {
   id          String           @id @default(cuid())
   shopId      String
@@ -536,6 +571,9 @@ model PhotoshootBatch {
   shotTypes      ShotType[]
   status         PhotoshootBatchStatus @default(DRAFT) // Decision Q16
   preflight      Json?
+  items          Json                  @default("[]") // [{productId, colorName}] (SCP-0008)
+  idempotencyKey String?
+  zipKey         String?
   createdBy      String
   createdAt      DateTime              @default(now())
   shop           Shop                  @relation(fields: [shopId], references: [id])
@@ -543,6 +581,7 @@ model PhotoshootBatch {
   jobs           Job[]
 
   @@unique([id, shopId]) // ADR 0013
+  @@unique([shopId, idempotencyKey])
   @@index([shopId])
   @@map("photoshoot_batches")
 }
@@ -558,6 +597,7 @@ model Job {
   providerModel     String?
   providerJobId     String?
   costCredits       Int
+  priority          Int               @default(0) // collection shots -1: claimed after single jobs (docs/08 §3, SCP-0008)
   attempts          Int               @default(0)
   maxAttempts       Int               @default(3)
   lockedUntil       DateTime?
