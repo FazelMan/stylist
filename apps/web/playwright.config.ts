@@ -45,6 +45,8 @@ const apiEnv = {
   API_METRICS_PORT: '',
   // Storefront view events of every page come through the Next proxy, from one address (M1.13).
   EVENTS_LIMIT_PER_IP: '100000',
+  // Dev panel (ADR 0023): one fixed test phone; the developer's own list never reaches E2E.
+  DEV_PANEL_PHONES: '09350000777,09350000778', // one per project (they run in parallel)
 };
 
 /** The ai-worker processes uploaded images (MEDIA_PROCESS jobs, Decision Q60). */
@@ -111,6 +113,9 @@ export default defineConfig({
         API_INTERNAL_URL: 'http://localhost:4100',
         // Canonical URLs, Open Graph and the sitemap (Decision Q82).
         PUBLIC_SITE_URL: 'http://localhost:3100',
+        // The /dev page in this production build (its API exists because the E2E API is not
+        // production); a real deployment never sets it (ADR 0023).
+        DEV_PANEL_WEB: '1',
       },
       reuseExistingServer: false,
       timeout: 180_000,

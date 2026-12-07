@@ -76,6 +76,19 @@ export const envSchema = z
           .map((s) => s.trim())
           .filter((s) => s.length > 0),
       ),
+    /**
+     * Dev panel (ADR 0023): comma-separated phones that may switch their own roles at /dev.
+     * Development only: refused when NODE_ENV=production, and the module is not even loaded there.
+     */
+    DEV_PANEL_PHONES: z
+      .string()
+      .default('')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0),
+      ),
     /** M1.6 scheduled jobs (Q119): lot expiry hourly, reconciliation nightly. Off in tests. */
     CREDITS_SCHEDULER: bool.default(true),
     CREDITS_EXPIRE_INTERVAL_MS: positiveInt.default(3_600_000),
@@ -167,6 +180,13 @@ export const envSchema = z
         code: 'custom',
         path: ['PAYMENT_GATEWAY'],
         message: 'PAYMENT_GATEWAY=fake is not allowed when NODE_ENV=production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.DEV_PANEL_PHONES.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEV_PANEL_PHONES'],
+        message: 'DEV_PANEL_PHONES is not allowed when NODE_ENV=production',
       });
     }
     if (env.NODE_ENV === 'production' && !env.TOTP_ENC_KEY) {

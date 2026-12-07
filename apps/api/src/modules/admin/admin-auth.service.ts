@@ -6,7 +6,7 @@ import { ENV, type Env } from '../../config/env';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
 import { AuditService } from '../audit';
 import { UsersService } from '../auth';
-import { base32, decryptSecret, encryptSecret, newTotpSecret, verifyTotp } from './totp';
+import { base32, decryptSecret, encryptSecret, newTotpSecret, totp, verifyTotp } from './totp';
 
 export type PlatformRoleName = 'USER' | 'SUPPORT' | 'SUPER_ADMIN';
 
@@ -100,6 +100,19 @@ export class AdminAuthService {
       targetId: userId,
     });
     return { secret, uri: this.otpUri(secret, label) };
+  }
+
+  /**
+   * Dev panel only (ADR 0023): the caller's current TOTP code, so a tester can log in to the
+   * console without an authenticator app. Enrolls a secret first if there is none (audited).
+   */
+  async devTotpCode(userId: string, label: string): Promise<{ code: string; secondsLeft: number }> {
+    const stored = await this.users.totpSecretEnc(userId);
+    const secret = stored
+      ? decryptSecret(stored, this.encKey())
+      : (await this.enroll(userId, label)).secret;
+    const now = Date.now();
+    return { code: totp(secret, now), secondsLeft: 30 - Math.floor((now / 1000) % 30) };
   }
 
   /**

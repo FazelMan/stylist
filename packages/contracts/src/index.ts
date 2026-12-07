@@ -24,3 +24,4 @@ export * from './tryon';
 export * from './search';
 export * from './visual';
 export * from './sizing';
+export * from './dev';

@@ -27,6 +27,16 @@ describe('env config', () => {
     expect(() => testEnv({ OTEL_EXPORTER_OTLP_ENDPOINT: 'not a url' })).toThrow(/OTEL/);
   });
 
+  it('refuses the dev panel in production (ADR 0023)', () => {
+    expect(testEnv({ DEV_PANEL_PHONES: '09120000000, 09350000901' }).DEV_PANEL_PHONES).toEqual([
+      '09120000000',
+      '09350000901',
+    ]);
+    expect(() =>
+      testEnv({ NODE_ENV: 'production', SMS_PROVIDER: 'fake', DEV_PANEL_PHONES: '09120000000' }),
+    ).toThrow(/DEV_PANEL_PHONES/);
+  });
+
   it('refuses the fake SMS provider in production', () => {
     expect(() => testEnv({ NODE_ENV: 'production', SMS_PROVIDER: 'fake' })).toThrow(/SMS_PROVIDER/);
   });

@@ -121,4 +121,38 @@ export class MembersService {
       );
     });
   }
+
+  /**
+   * Dev panel only (ADR 0023; the dev module exists only outside production): sets the caller's
+   * own role in the dev test shop to any role, OWNER included, or removes it (null). Audited.
+   */
+  async devSetOwnRole(shopId: string, userId: string, role: ShopRoleName | null): Promise<void> {
+    await this.prisma.forShop(shopId, async (tx) => {
+      const existing = await tx.shopMember.findUnique({
+        where: { shopId_userId: { shopId, userId } },
+        select: { role: true },
+      });
+      if ((existing?.role ?? null) === role) return;
+      if (role === null) {
+        await tx.shopMember.delete({ where: { shopId_userId: { shopId, userId } } });
+      } else {
+        await tx.shopMember.upsert({
+          where: { shopId_userId: { shopId, userId } },
+          create: { shopId, userId, role },
+          update: { role },
+        });
+      }
+      await this.audit.record(
+        {
+          actorUserId: userId,
+          shopId,
+          action: 'DEV_PANEL_SHOP_ROLE',
+          targetType: 'User',
+          targetId: userId,
+          meta: { role, previousRole: existing?.role ?? null },
+        },
+        tx,
+      );
+    });
+  }
 }

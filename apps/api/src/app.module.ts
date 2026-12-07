@@ -11,6 +11,7 @@ import { BillingModule } from './modules/billing';
 import { CatalogModule } from './modules/catalog';
 import { AnalyticsModule } from './modules/analytics';
 import { CreditsModule } from './modules/credits';
+import { DevModule } from './modules/dev';
 import { FeedbackModule } from './modules/feedback';
 import { WooCommerceModule } from './modules/integrations/woocommerce';
 import { JobsModule } from './modules/jobs';
@@ -48,6 +49,7 @@ export class AppModule {
         FeedbackModule,
         AnalyticsModule,
         SearchModule,
+        DevModule.register(env),
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],
