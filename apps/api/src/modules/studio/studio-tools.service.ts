@@ -384,7 +384,7 @@ export class StudioToolsService implements OnModuleInit {
           issue('BRAND_PERSONA_MISSING');
           break;
         }
-        const p = await this.personas.forJob(tx, shopId, personaId);
+        const p = await this.personas.forJob(tx, shopId, personaId, { libraryPhoto: true });
         if (!p) issue('PERSONA_NOT_FOUND');
         else if (p.consentExpired) issue('PERSONA_CONSENT_EXPIRED');
         else if (!p.ready) issue('PERSONA_NOT_READY');

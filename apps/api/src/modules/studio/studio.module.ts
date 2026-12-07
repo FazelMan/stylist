@@ -8,6 +8,7 @@ import { ShopsModule } from '../shops';
 import { BrandKitService } from './brand-kit.service';
 import { GarmentSpecService } from './garment-spec.service';
 import { IdentityPackService } from './identity-pack.service';
+import { LibraryPersonasController } from './library-personas.controller';
 import { PhotoshootController } from './photoshoot.controller';
 import { PhotoshootService } from './photoshoot.service';
 import { PersonaService } from './persona.service';
@@ -24,7 +25,7 @@ import { StudioToolsService } from './studio-tools.service';
  */
 @Module({
   imports: [CatalogModule, CreditsModule, FeedbackModule, JobsModule, MediaModule, ShopsModule],
-  controllers: [PhotoshootController, StudioController],
+  controllers: [PhotoshootController, StudioController, LibraryPersonasController],
   providers: [
     GarmentSpecService,
     BrandKitService,

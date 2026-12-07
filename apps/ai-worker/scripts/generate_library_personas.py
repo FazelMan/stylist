@@ -2,8 +2,9 @@
 
 One full-length studio photo per persona from its coded description (the same `model_create`
 prompt as «ساخت مدل اختصاصی»), through the Model Router (CLAUDE.md rule 1) and ONLY on the free
-APInex route: a paid route is never called here. Output: apps/web/public/personas/{id}.webp,
-served as static files by the web app (no external runtime dependency, rule 9).
+APInex route: a paid route is never called here. Output:
+apps/api/src/modules/studio/library-personas/{id}.webp, bundled with the API (no external runtime
+dependency, rule 9): shown in the library and sent as the PERSONA reference of studio jobs.
 
 Run from apps/ai-worker (the key comes from the environment, never from this file):
     uv run --env-file ../../.env python scripts/generate_library_personas.py [--only ID ...]
@@ -27,7 +28,9 @@ from ai_worker.router import GenerationRequest, build_router, load_router_config
 
 CAPABILITY = "model_create"
 FREE_MODEL = "free/nano-banana-2"
-OUT_DIR = Path(__file__).resolve().parents[2] / "web" / "public" / "personas"
+OUT_DIR = (
+    Path(__file__).resolve().parents[2] / "api" / "src" / "modules" / "studio" / "library-personas"
+)
 TRIES = 8  # ~30-40% of APInex image requests fail with a 502
 
 # Same formula as PERSONA_SEED in packages/db/src/seed-data.ts.

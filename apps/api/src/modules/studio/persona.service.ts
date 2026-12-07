@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type CreatePersonaBody,
@@ -53,15 +55,21 @@ export interface PersonaForJob {
 /** Library placeholders have no file yet (Q211). */
 const hasImage = (key: string) => key !== '' && !key.startsWith('placeholder/');
 /**
- * A library persona's photo is a static file of the web app (`apps/web/public/personas`), made
- * once from its description on the free route (owner request 2026-12-08). Display only: the
- * studio still describes a library persona in words.
+ * A library persona's photo ships with the API (`library-personas/{id}.webp`), made once from its
+ * description on the free route (owner decision 2026-12-08). It is shown in the library and sent
+ * as the PERSONA reference of a studio job, so the output shows the model the seller chose.
  */
 const LIBRARY_PREFIX = 'library/';
-const libraryImageUrl = (key: string): string | null =>
-  key.startsWith(LIBRARY_PREFIX) && /^[a-z0-9-]+\.webp$/.test(key.slice(LIBRARY_PREFIX.length))
-    ? `/personas/${key.slice(LIBRARY_PREFIX.length)}`
-    : null;
+const LIBRARY_DIR = path.join(__dirname, 'library-personas');
+const LIBRARY_FILE = /^[a-z0-9-]+\.webp$/;
+const libraryFile = (key: string): string | null => {
+  const file = key.startsWith(LIBRARY_PREFIX) ? key.slice(LIBRARY_PREFIX.length) : '';
+  return LIBRARY_FILE.test(file) ? file : null;
+};
+const libraryImageUrl = (key: string): string | null => {
+  const file = libraryFile(key);
+  return file ? `/v1/public/personas/${file}` : null;
+};
 const usable = (r: StudioMediaRow | undefined) =>
   r !== undefined && (r.status === 'APPROVED' || r.status === 'PUBLISHED');
 
@@ -218,8 +226,26 @@ export class PersonaService {
     await tx.modelPersona.updateMany({ where: { id: personaId, shopId }, data: { imageKey: key } });
   }
 
-  /** A persona of the library or of this shop, as a studio job uses it. */
-  async forJob(tx: TenantTx, shopId: string, personaId: string): Promise<PersonaForJob | null> {
+  /** The bytes of a library persona's photo (`public-persona-f1.webp`), or null. */
+  async libraryImage(file: string): Promise<Buffer | null> {
+    if (!LIBRARY_FILE.test(file)) return null;
+    try {
+      return await readFile(path.join(LIBRARY_DIR, file));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * A persona of the library or of this shop, as a job uses it. With `libraryPhoto`, a library
+   * persona's photo is copied into the shop's media once and becomes the job's PERSONA reference.
+   */
+  async forJob(
+    tx: TenantTx,
+    shopId: string,
+    personaId: string,
+    opts: { libraryPhoto: boolean } = { libraryPhoto: false },
+  ): Promise<PersonaForJob | null> {
     const own = await tx.modelPersona.findFirst({
       where: { id: personaId, shopId },
       select: SELECT,
@@ -235,6 +261,10 @@ export class PersonaService {
     if (row.shopId !== null && hasImage(row.imageKey)) {
       const media = (await this.media.byKeys(tx, shopId, [row.imageKey])).find(usable);
       imageMediaId = media?.id ?? null;
+    } else if (row.shopId === null && opts.libraryPhoto) {
+      const file = libraryFile(row.imageKey);
+      const bytes = file ? await this.libraryImage(file) : null;
+      if (file && bytes) imageMediaId = (await this.media.libraryCopy(tx, shopId, file, bytes))?.id ?? null;
     }
     const consentExpired =
       row.consentExpiresAt !== null && row.consentExpiresAt.getTime() <= Date.now();
@@ -244,7 +274,8 @@ export class PersonaService {
       imageMediaId,
       description,
       heightCm: row.heightCm,
-      // A library persona is described in words; a shop persona needs its own image.
+      // A library persona works from its photo or, without one, its description; a shop persona
+      // needs its own image.
       ready: row.shopId === null ? description !== null : imageMediaId !== null,
       consentExpired,
     };

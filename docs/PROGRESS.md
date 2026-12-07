@@ -54,9 +54,9 @@
 
 - **عکس ۱۲ مدل عمومی کتابخانه (اصلاح Q211):**
   - یک بار با Router و فقط مسیر رایگان `free/nano-banana-2` ساخته شد. موجودی APInex قبل و بعد ۳٫۰۳۸۵۶ دلار ماند.
-  - اسکریپت: `apps/ai-worker/scripts/generate_library_personas.py`. فایل‌ها: `apps/web/public/personas/{id}.webp` (۵۱۲×۷۶۸).
-  - Seed حالا `imageKey = library/{id}.webp` دارد و API برای Persona عمومی `imageUrl = /personas/{id}.webp` برمی‌گرداند.
-  - **محدودیت:** عکس فقط برای نمایش است. کار «لباس روی مدل» برای مدل عمومی هنوز با توصیف کلامی ساخته می‌شود، پس چهره خروجی با عکس یکی نیست. پیشنهاد: عکس کتابخانه مرجع `PERSONA` شود (Open question).
+  - اسکریپت: `apps/ai-worker/scripts/generate_library_personas.py`. فایل‌ها همراه API هستند: `apps/api/src/modules/studio/library-personas/{id}.webp` (۵۱۲×۷۶۸).
+  - Seed حالا `imageKey = library/{id}.webp` دارد. API عکس را در `GET /v1/public/personas/:file` سرو می‌کند (عمومی، کش یک‌روزه).
+  - **تصمیم (واگذارشده به من توسط مالک، حرفه‌ای‌ترین گزینه):** عکس مدل کتابخانه مرجع `PERSONA` کار «لباس روی مدل» است، تا خروجی همان مدلی باشد که فروشنده دیده. اولین بار یک کپی در پوشه خود فروشگاه ساخته می‌شود (`shops/{shopId}/personas/library/…`، ردیف `media` با `aiGenerated`). پرو خریدار («مدل شبیه من») هنوز از توصیف استفاده می‌کند.
 - **انتخاب مدل با عکس:** `PersonaPicker` در استودیو و دسته‌ای استودیو، به‌صورت پنجره با عکس همه مدل‌ها و جستجو در نام یا قد.
 - **جستجو در همه دراپ‌داون‌ها:** `Select` در `@stylist/ui` از بیش از ۸ گزینه به بعد به Combobox با جستجو تبدیل می‌شود. جستجو حروف عربی و فارسی، اعداد و نیم‌فاصله را یکی می‌کند. E2E از کمکی `choose` استفاده می‌کند.
 - **عکس خاکستری «مدل تست»:** خطای کد نبود. worker محلی با `FAKE_PROVIDER=1` اجرا شده بود (Trace: `fake:apinex/openai_images`).

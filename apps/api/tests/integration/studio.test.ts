@@ -11,6 +11,7 @@ import type {
   StudioJobView,
   StudioPrecheck,
 } from '@stylist/contracts';
+import { PERSONA_SEED } from '@stylist/db/seed-data';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -174,14 +175,20 @@ afterAll(async () => {
 });
 
 describe('persona library (task 3)', () => {
-  it('lists the 12 public synthetic personas with a description and no photo', async () => {
+  it('lists every public synthetic persona with a description and a photo', async () => {
     const s = await newSeller('studio-lib');
     const res = await http().get(`/v1/shops/${s.shopId}/personas`).set(bearer(s.token)).expect(200);
     const list = res.body as PersonaView[];
     const pub = list.filter((p) => p.public);
-    expect(pub).toHaveLength(12);
+    expect(pub).toHaveLength(PERSONA_SEED.length);
     expect(pub.every((p) => p.description !== null && p.status === 'READY')).toBe(true);
-    expect(pub.filter((p) => p.gender === 'FEMALE')).toHaveLength(6);
+    for (const p of pub) expect(p.imageUrl).toBe(`/v1/public/personas/${p.id}.webp`);
+    // The photo is a public, cacheable platform asset; nothing else is served from that folder.
+    const photo = await http().get(pub[0]?.imageUrl ?? '').expect(200);
+    expect(photo.headers['content-type']).toBe('image/webp');
+    expect(photo.headers['cache-control']).toContain('public');
+    await http().get('/v1/public/personas/..%2F..%2Fpersona.service.ts').expect(404);
+    await http().get('/v1/public/personas/nobody.webp').expect(404);
   });
 
   it('a real model needs a signed consent form', async () => {
@@ -265,13 +272,26 @@ describe('dress on a model (STUDIO_DRESS)', () => {
     expect((await wallet(s)).reserved).toBe(7);
 
     const input = (await db.job.findUniqueOrThrow({ where: { id: job.id } })).input as {
-      refs: { role: string }[];
+      refs: { role: string; mediaId: string }[];
       persona: { gender: string } | null;
       studio: { productId: string };
     };
-    expect(input.refs.map((r) => r.role)).toEqual(['GARMENT']);
-    expect(input.persona?.gender).toBe('FEMALE');
+    // The library model's photo is the PERSONA reference (owner decision 2026-12-08): a copy in
+    // this shop's own folder, made once and reused by later jobs.
+    expect(input.refs.map((r) => r.role)).toEqual(['PERSONA', 'GARMENT']);
+    expect(input.persona).toBeNull();
     expect(input.studio.productId).toBe(p.id);
+    const copy = await db.media.findUniqueOrThrow({ where: { id: input.refs[0]?.mediaId ?? '' } });
+    expect(copy).toMatchObject({
+      shopId: s.shopId,
+      productId: null,
+      kind: 'GENERATED',
+      aiGenerated: true,
+      status: 'APPROVED',
+      storageKey: `shops/${s.shopId}/personas/library/public-persona-f3.webp`,
+      width: 512,
+      height: 768,
+    });
 
     const done = await finished(s, job.id);
     expect(['SUCCEEDED', 'NEEDS_REVIEW']).toContain(done.status);

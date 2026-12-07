@@ -83,5 +83,5 @@ export async function proxy(request: NextRequest) {
 
 // Pages only: the /v1 rewrite carries the API's own headers, static assets need none.
 export const config = {
-  matcher: ['/((?!v1/|_next/static|_next/image|fonts/|personas/|favicon.ico|robots.txt|sitemap.xml).*)'],
+  matcher: ['/((?!v1/|_next/static|_next/image|fonts/|favicon.ico|robots.txt|sitemap.xml).*)'],
 };

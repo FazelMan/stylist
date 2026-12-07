@@ -12,7 +12,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node -e \"require('node:fs').cpSync('src/modules/search/synonyms.fa.txt', 'dist/modules/search/synonyms.fa.txt')\"",
+    "build": "tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.cpSync('src/modules/search/synonyms.fa.txt','dist/modules/search/synonyms.fa.txt');fs.cpSync('src/modules/studio/library-personas','dist/modules/studio/library-personas',{recursive:true})\"",
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",

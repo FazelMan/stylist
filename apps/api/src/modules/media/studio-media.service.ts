@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { ShotType } from '@stylist/contracts';
 import { ENV, type Env } from '../../config/env';
@@ -30,6 +30,24 @@ const SELECT = {
 export type StudioMediaRow = MediaRow & { shotType: ShotType | null };
 type DecidableStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
+/** Width and height of a WebP file (lossy VP8, lossless VP8L or extended VP8X), or null. */
+export function webpSize(b: Buffer): { width: number; height: number } | null {
+  if (b.length < 30 || b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WEBP')
+    return null;
+  const chunk = b.toString('ascii', 12, 16);
+  if (chunk === 'VP8 ') {
+    return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+  }
+  if (chunk === 'VP8L') {
+    const bits = b.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  if (chunk === 'VP8X') {
+    return { width: b.readUIntLE(24, 3) + 1, height: b.readUIntLE(27, 3) + 1 };
+  }
+  return null;
+}
+
 /**
  * Media rows and files of the virtual photoshoot (M1.7 الف). The studio module owns batches,
  * packs and garment photos; the `media` rows and the files stay with this module (rule 2).
@@ -55,6 +73,40 @@ export class StudioMediaService {
   byKeys(tx: TenantTx, shopId: string, keys: readonly string[]): Promise<StudioMediaRow[]> {
     if (keys.length === 0) return Promise.resolve([]);
     return tx.media.findMany({ where: { shopId, storageKey: { in: [...keys] } }, select: SELECT });
+  }
+
+  /**
+   * The shop's own copy of a platform library persona's photo (owner decision 2026-12-08): a
+   * studio job sends it as the PERSONA reference like a shop persona's photo. Copied once into
+   * the shop's folder, so no shop's purge or deletion ever touches another shop's file.
+   */
+  async libraryCopy(
+    tx: TenantTx,
+    shopId: string,
+    file: string,
+    bytes: Buffer,
+  ): Promise<StudioMediaRow | null> {
+    const size = webpSize(bytes);
+    if (!size || !/^[a-z0-9-]+\.webp$/.test(file)) return null;
+    const key = `shops/${shopId}/personas/library/${file}`;
+    const [found] = await this.byKeys(tx, shopId, [key]);
+    if (found) return found;
+    await this.storage.put(key, bytes, 'image/webp');
+    return tx.media.create({
+      data: {
+        shopId,
+        kind: 'GENERATED',
+        status: 'APPROVED',
+        storageKey: key,
+        width: size.width,
+        height: size.height,
+        bytes: bytes.length,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        // Made by AI (rule 8), once for the platform library; not an output of this shop's jobs.
+        aiGenerated: true,
+      },
+      select: SELECT,
+    });
   }
 
   /** Generated outputs of jobs, best first (the worker's rank is the position). */
