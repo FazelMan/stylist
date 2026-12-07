@@ -22,7 +22,11 @@ export default function BatchesPage() {
       <CreditsNav />
       {canChange ? <NewBatch /> : null}
       <Section title={t('admin.credits.batches')} testId="batch-list">
-        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : null}
         {data && data.items.length === 0 ? (
           <p className="text-sm text-gray-500">{t('admin.credits.batchesEmpty')}</p>
         ) : null}
@@ -43,7 +47,9 @@ export default function BatchesPage() {
                     {t('admin.credits.recipientsCount', { n: faN(b.recipients) })}
                   </span>
                 </span>
-                <span className="shrink-0">{t(`admin.credits.status${b.status}` as MessageKey)}</span>
+                <span className="shrink-0">
+                  {t(`admin.credits.status${b.status}` as MessageKey)}
+                </span>
               </Link>
             </li>
           ))}
@@ -122,7 +128,11 @@ function NewBatch() {
 
   return (
     <Section title={t('admin.credits.batchNew')}>
-      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="batch-form">
+      <form
+        onSubmit={(e) => void submit(e)}
+        className="flex flex-col gap-3"
+        data-testid="batch-form"
+      >
         <Input
           label={t('admin.credits.batchName')}
           value={name}
@@ -160,7 +170,11 @@ function NewBatch() {
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span>{t('admin.credits.csvFile')}</span>
-              <input type="file" accept=".csv,text/csv,text/plain" onChange={(e) => void readFile(e)} />
+              <input
+                type="file"
+                accept=".csv,text/csv,text/plain"
+                onChange={(e) => void readFile(e)}
+              />
             </label>
           </>
         ) : (
@@ -262,7 +276,11 @@ function NewBatch() {
             setNote(e.target.value);
           }}
         />
-        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : null}
         <Button type="submit" loading={busy} data-testid="batch-create">
           {t('admin.credits.create')}
         </Button>

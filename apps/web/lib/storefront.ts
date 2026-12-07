@@ -2,6 +2,7 @@ import {
   type Endpoint,
   type ResponseOf,
   buildPath,
+  directoryEndpoints,
   storefrontEndpoints,
   wooEndpoints,
 } from '@stylist/contracts';
@@ -19,16 +20,18 @@ export function siteUrl(path = ''): string {
 
 /**
  * Server-side GET of a public endpoint, cached by Next for REVALIDATE_SECONDS. Returns null on 404
- * (unknown or unpublished shop, product not public); other failures throw (error page).
+ * (unknown or unpublished shop, product not public); other failures throw (error page). `fresh`
+ * skips the cache (the directory: a shop that was just published shows at once).
  */
 async function get<E extends Endpoint>(
   endpoint: E,
   params: Record<string, string>,
   query?: Record<string, string>,
+  fresh = false,
 ): Promise<ResponseOf<E> | null> {
   const res = await fetch(`${apiUrl}${buildPath(endpoint.path, params, query)}`, {
     headers: { accept: 'application/json' },
-    next: { revalidate: REVALIDATE_SECONDS },
+    ...(fresh ? { cache: 'no-store' as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`storefront API ${String(res.status)} for ${endpoint.path}`);
@@ -58,3 +61,13 @@ export const getSitemap = (slug: string) => get(storefrontEndpoints.sitemap, { s
 /** Path of a product page. */
 export const productPath = (slug: string, productId: string) =>
   `/s/${encodeURIComponent(slug)}/p/${encodeURIComponent(productId)}`;
+
+/** M2.6: the public directory of ACTIVE shops and a shop's public profile. */
+export function getDirectory(query: { city?: string; cursor?: string }) {
+  const q: Record<string, string> = {};
+  if (query.city) q.city = query.city;
+  if (query.cursor) q.cursor = query.cursor;
+  return get(directoryEndpoints.list, {}, q, true);
+}
+
+export const getShopProfile = (slug: string) => get(directoryEndpoints.profile, { slug });

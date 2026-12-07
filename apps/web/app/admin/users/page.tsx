@@ -74,14 +74,21 @@ export default function UsersPage() {
         />
         <Button type="submit">{t('admin.credits.search')}</Button>
       </form>
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
       {items && items.length === 0 ? (
         <p className="text-sm text-gray-500">{t('admin.credits.noResults')}</p>
       ) : null}
       <ul className="flex flex-col divide-y divide-gray-100" data-testid="user-results">
         {(items ?? []).map((u) => (
           <li key={u.id}>
-            <Link href={`/admin/users/${u.id}`} className="flex justify-between gap-2 py-2 hover:bg-gray-50">
+            <Link
+              href={`/admin/users/${u.id}`}
+              className="flex justify-between gap-2 py-2 hover:bg-gray-50"
+            >
               <span className="min-w-0">
                 <span className="block truncate font-medium" dir="auto">
                   {u.name ?? formatPhoneFa(u.phone)}

@@ -58,6 +58,15 @@ export const envSchema = z
     PUBLIC_SITE_URL: z.url().default('http://localhost:3000'),
     /** M1.6: payment gateway (Q117). `fake` is for development and tests only. */
     PAYMENT_GATEWAY: z.enum(['fake', 'none']).default('fake'),
+    /**
+     * M2.6 (ADR 0025, T16): online payment of storefront orders through a licensed payment
+     * facilitator. Off by default; `fake` is for development and tests only.
+     */
+    ORDER_PAYMENTS: z.enum(['off', 'fake']).default('off'),
+    /** M2.6: the facilitator's fee on an online order, in basis points [پیکربندی]. */
+    ORDER_FEE_BPS: z.coerce.number().int().min(0).max(10_000).default(0),
+    /** M2.6: shops get `{slug}.{root}` storefronts; empty = path storefronts only (ADR 0009). */
+    STOREFRONT_ROOT_DOMAIN: z.string().trim().default(''),
     /** M1.6: key that encrypts admin TOTP secrets at rest (AES-256-GCM; Q113). */
     TOTP_ENC_KEY: secret.optional(),
     /** M1.6: a TOTP step-up stays valid this long (docs/07 §6: 10 minutes). */
@@ -180,6 +189,13 @@ export const envSchema = z
         code: 'custom',
         path: ['PAYMENT_GATEWAY'],
         message: 'PAYMENT_GATEWAY=fake is not allowed when NODE_ENV=production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.ORDER_PAYMENTS === 'fake') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ORDER_PAYMENTS'],
+        message: 'ORDER_PAYMENTS=fake is not allowed when NODE_ENV=production',
       });
     }
     if (env.NODE_ENV === 'production' && env.DEV_PANEL_PHONES.length > 0) {

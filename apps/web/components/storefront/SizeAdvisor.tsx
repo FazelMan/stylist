@@ -1,5 +1,6 @@
 'use client';
 import {
+  buyerEndpoints,
   type BodyKey,
   type PublicProduct,
   SIZE_PROFILE_GENDERS,
@@ -17,8 +18,13 @@ import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Modal, cn, toFaDigits } from '@stylist/ui';
 import { useState } from 'react';
 import { track } from '../../lib/analytics';
+import { authedCall } from '../../lib/api';
+import { useSignedIn } from '../../lib/buyer';
 
-/** ADR 0022: the profile lives only in this browser; nothing here is ever sent to a server. */
+/**
+ * ADR 0022: the profile lives in this browser. Only a signed-in buyer who ticks «ذخیره در حسابم»
+ * sends it to their account (owner decision, ADR 0025); otherwise nothing here reaches a server.
+ */
 function loadProfile(): SizeProfile {
   try {
     const raw = window.localStorage.getItem(SIZE_PROFILE_STORAGE_KEY);
@@ -111,6 +117,8 @@ export function SizeAdvisor({
   const [advice, setAdvice] = useState<SizeAdvice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const signedIn = useSignedIn();
+  const [toAccount, setToAccount] = useState(false);
 
   if (!sizingGroup(product.categoryId) || product.measurements.length === 0) return null;
   const garmentKeys = product.measurementKeys.filter((k) =>
@@ -119,6 +127,23 @@ export function SizeAdvisor({
 
   function openSheet() {
     const p = loadProfile();
+    fill(p);
+    setNote(null);
+    setOpen(true);
+    // A buyer who saved the profile on the account gets it on a new device too.
+    if (signedIn && Object.keys(p).length === 0) {
+      authedCall(buyerEndpoints.sizeProfile)
+        .then((r) => {
+          if (r.profile) {
+            fill(r.profile);
+            setToAccount(true);
+          }
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  function fill(p: SizeProfile) {
     if (p.gender) setGender(p.gender);
     setBody(Object.fromEntries(BODY_FIELDS.map((f) => [f, show(p[f])])));
     if (p.reference?.kind === 'SIZE') {
@@ -130,8 +155,6 @@ export function SizeAdvisor({
       );
       setTab('GARMENT');
     }
-    setNote(null);
-    setOpen(true);
   }
 
   function submit() {
@@ -162,6 +185,13 @@ export function SizeAdvisor({
     }
     setError(null);
     saveProfile(parsed.data);
+    if (signedIn && toAccount) {
+      authedCall(buyerEndpoints.sizeProfileSave, { consent: true, profile: parsed.data })
+        .then(() => {
+          setNote(t('buyer.sizeSaved'));
+        })
+        .catch(() => undefined);
+    }
     const result = adviseSize(product, parsed.data);
     setAdvice(result);
     if (result.ok) {
@@ -329,6 +359,23 @@ export function SizeAdvisor({
             <p role="alert" className="text-sm text-red-700">
               {error}
             </p>
+          ) : null}
+          {signedIn ? (
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-5"
+                checked={toAccount}
+                onChange={(e) => {
+                  setToAccount(e.target.checked);
+                }}
+                data-testid="size-save-account"
+              />
+              <span className="flex flex-col gap-1">
+                <span className="font-medium">{t('buyer.sizeSaveToAccount')}</span>
+                <span className="text-xs text-gray-600">{t('buyer.sizeSaveHint')}</span>
+              </span>
+            </label>
           ) : null}
           <div className="flex gap-2">
             <Button className="h-12 flex-1" onClick={submit} data-testid="size-advice-submit">

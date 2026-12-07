@@ -76,7 +76,13 @@ export default function AccountPage() {
     return (
       <div className="flex flex-col gap-4">
         <CreditsNav />
-        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : <Skeleton className="h-40" />}
+        {error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : (
+          <Skeleton className="h-40" />
+        )}
       </div>
     );
   }
@@ -95,7 +101,9 @@ export default function AccountPage() {
         <dl className="grid grid-cols-3 gap-2 text-center">
           <div>
             <dt className="text-xs text-gray-500">{t('admin.credits.balance')}</dt>
-            <dd className="text-lg font-bold" data-testid="account-balance">{faN(account.balance)}</dd>
+            <dd className="text-lg font-bold" data-testid="account-balance">
+              {faN(account.balance)}
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-gray-500">{t('admin.credits.reservedAll')}</dt>
@@ -107,7 +115,10 @@ export default function AccountPage() {
           </div>
         </dl>
         {account.frozen ? (
-          <p className="rounded bg-amber-50 p-2 text-sm text-amber-800" data-testid="account-frozen">
+          <p
+            className="rounded bg-amber-50 p-2 text-sm text-amber-800"
+            data-testid="account-frozen"
+          >
             {t('admin.credits.frozen')}
           </p>
         ) : null}
@@ -117,7 +128,9 @@ export default function AccountPage() {
               <Button
                 variant="secondary"
                 loading={busy}
-                onClick={() => void run(() => call(adminCreditEndpoints.unfreeze, undefined, params))}
+                onClick={() =>
+                  void run(() => call(adminCreditEndpoints.unfreeze, undefined, params))
+                }
                 data-testid="account-unfreeze"
               >
                 {t('admin.credits.unfreeze')}
@@ -135,7 +148,11 @@ export default function AccountPage() {
             )}
           </div>
         ) : null}
-        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : null}
       </Section>
 
       {canChange ? (
@@ -160,7 +177,8 @@ export default function AccountPage() {
             {account.lots.map((l) => (
               <li key={l.id} className="flex justify-between gap-2 py-2">
                 <span>
-                  {t(`credits.sources.${l.source}` as MessageKey)} · {faN(l.remaining)} / {faN(l.amount)}
+                  {t(`credits.sources.${l.source}` as MessageKey)} · {faN(l.remaining)} /{' '}
+                  {faN(l.amount)}
                 </span>
                 <span className="text-gray-500">
                   {l.expiresAt
@@ -219,7 +237,9 @@ export default function AccountPage() {
                   </span>
                   <span className="block text-xs text-gray-500" dir="auto">
                     {date(g.createdAt)} · {g.reasonText}
-                    {g.remaining !== null ? ` · ${t('admin.credits.remaining', { n: faN(g.remaining) })}` : ''}
+                    {g.remaining !== null
+                      ? ` · ${t('admin.credits.remaining', { n: faN(g.remaining) })}`
+                      : ''}
                   </span>
                 </span>
                 {g.reversedAt ? (
@@ -260,7 +280,11 @@ export default function AccountPage() {
             }}
             data-testid="freeze-reason"
           />
-          {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+          ) : null}
           <Button
             loading={busy}
             disabled={reason.trim().length < 3}
@@ -298,7 +322,11 @@ export default function AccountPage() {
                 setReason(e.target.value);
               }}
             />
-            {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+            {error ? (
+              <p role="alert" className="text-sm text-red-700">
+                {error}
+              </p>
+            ) : null}
             <Button
               loading={busy}
               disabled={reason.trim().length < 3}
@@ -369,7 +397,9 @@ function Ledger({ accountId }: { accountId: string }) {
             <li key={e.id} className="flex justify-between gap-2 py-2">
               <span className="min-w-0">
                 <span className="block">{t(`credits.kinds.${e.kind}`)}</span>
-                <span className="block text-xs text-gray-500">{formatJalali(new Date(e.createdAt), true)}</span>
+                <span className="block text-xs text-gray-500">
+                  {formatJalali(new Date(e.createdAt), true)}
+                </span>
               </span>
               <span className="shrink-0 text-end">
                 <span className="block" dir="ltr">

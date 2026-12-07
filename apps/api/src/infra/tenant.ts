@@ -35,6 +35,11 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'AnalyticsEvent',
   'SearchOutbox',
   'ProductClusterMember',
+  'Order',
+  'OrderItem',
+  'WishlistItem',
+  'ShopRating',
+  'ShopDomain',
 ]);
 
 /** The shop of the current PrismaService.forShop() transaction, if any. */

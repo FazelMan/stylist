@@ -110,6 +110,31 @@ const NOT_SHOP_SCOPED = new Set([
   // page), and a feedback write with ids and codes only.
   'GET /v1/public/shops/:slug/products/:productId/outfits',
   'POST /v1/public/outfit-feedback',
+  // M2.6 (ADR 0025): the directory and public profile (ACTIVE shops, public facts only), the
+  // payment facilitator's return (the authority names the order), and the host → shop lookup
+  // for the web proxy and Caddy's TLS `ask` (slug only).
+  'GET /v1/public/shops',
+  'GET /v1/public/shops/:slug/profile',
+  'GET /v1/public/orders/payments/callback',
+  'GET /v1/public/domains',
+  // M2.6 buyer account: the caller's own orders, wishlist, size profile and try-on history, by
+  // the user id of the token; another buyer's order is 404 (storefront-orders.test.ts).
+  'POST /v1/me/shops/:slug/orders',
+  'GET /v1/me/orders',
+  'GET /v1/me/orders/:orderId',
+  'POST /v1/me/orders/:orderId/pay',
+  'POST /v1/me/orders/:orderId/cancel',
+  'POST /v1/me/orders/:orderId/rating',
+  'GET /v1/me/wishlist',
+  'GET /v1/me/wishlist/ids',
+  'POST /v1/me/wishlist',
+  'DELETE /v1/me/wishlist/:productId',
+  'GET /v1/me/size-profile',
+  'PUT /v1/me/size-profile',
+  'DELETE /v1/me/size-profile',
+  'GET /v1/me/tryon-history',
+  'POST /v1/me/tryon-history/claim',
+  'DELETE /v1/me/tryon-history',
 ]);
 
 let api: TestApi;
@@ -201,6 +226,8 @@ async function snapshot(shopId: string) {
     }),
     media: await db.media.findMany({ where: { shopId }, orderBy: { id: 'asc' } }),
     jobs: await db.job.count({ where: { shopId } }),
+    orders: await db.order.findMany({ where: { shopId }, orderBy: { id: 'asc' } }),
+    domain: await db.shopDomain.findMany({ where: { shopId } }),
   };
 }
 

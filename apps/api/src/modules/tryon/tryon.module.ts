@@ -8,6 +8,8 @@ import { MediaModule, MemoryPrivateStorage, S3PrivateStorage } from '../media';
 import { ShopsModule } from '../shops';
 import { StudioModule } from '../studio';
 import { TryonController, TryonShopController } from './tryon.controller';
+import { TryonHistoryController } from './tryon-history.controller';
+import { TryonHistoryService } from './tryon-history.service';
 import { SHOPPER_STORAGE, TryonRetentionService } from './tryon-retention.service';
 import { TryonSessionService } from './tryon-session.service';
 import { TryonService } from './tryon.service';
@@ -28,11 +30,12 @@ import { TryonService } from './tryon.service';
     ShopsModule,
     StudioModule,
   ],
-  controllers: [TryonController, TryonShopController],
+  controllers: [TryonController, TryonShopController, TryonHistoryController],
   providers: [
     TryonRetentionService,
     TryonSessionService,
     TryonService,
+    TryonHistoryService,
     {
       provide: SHOPPER_STORAGE,
       inject: [ENV],

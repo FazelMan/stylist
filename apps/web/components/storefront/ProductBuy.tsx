@@ -11,9 +11,11 @@ import {
 import { productImageAlt, t } from '@stylist/i18n';
 import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import { type ReactNode, useMemo, useState } from 'react';
+import { addToCart } from '../../lib/cart';
 import { Outfits } from './Outfits';
 import { SizeAdvisor } from './SizeAdvisor';
 import { TryOn } from './TryOn';
+import { WishButton } from './WishButton';
 
 /** Records the click (task 2). keepalive: the request survives the page opening the messenger. */
 function recordIntent(body: {
@@ -53,11 +55,14 @@ export function ProductBuy({
   product,
   channels,
   url,
+  checkout = { enabled: false, onlinePayment: false },
 }: {
   slug: string;
   product: PublicProduct;
   channels: PublicChannel[];
   url: string;
+  /** M2.6: the shop takes orders on the site (cart). */
+  checkout?: { enabled: boolean; onlinePayment: boolean };
 }) {
   const toast = useToast();
   const firstColor =
@@ -152,6 +157,26 @@ export function ProductBuy({
         </Button>
       ),
     );
+
+  /** M2.6: the chosen variant into this shop's cart (the server re-reads price and stock). */
+  function toCart() {
+    if (!variant?.available) {
+      toast.show(t('orders.chooseSizeFirst'), 'error');
+      return;
+    }
+    const image = images.find((i) => i.colorName === variant.colorName) ?? images[0];
+    const ok = addToCart(slug, {
+      productId: product.id,
+      variantId: variant.id,
+      quantity: 1,
+      title: product.title,
+      colorName: variant.colorName,
+      size: variant.size,
+      priceRial: variant.priceRial,
+      image: image?.w400 ?? null,
+    });
+    toast.show(ok ? t('orders.added') : t('orders.unavailableLines'), ok ? 'success' : 'error');
+  }
 
   async function share() {
     if (typeof navigator.share === 'function') {
@@ -310,6 +335,12 @@ export function ProductBuy({
       </fieldset>
 
       <section aria-label={t('storefront.orderTitle')} className="flex flex-col gap-2">
+        {checkout.enabled ? (
+          <Button className="h-12" onClick={toCart} data-testid="add-to-cart">
+            {t('orders.addToCart')}
+          </Button>
+        ) : null}
+        <WishButton shopSlug={slug} productId={product.id} />
         {channels.length === 0 ? (
           <p className="text-sm text-gray-600">{t('storefront.noChannels')}</p>
         ) : (

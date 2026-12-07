@@ -88,7 +88,7 @@ export class OrderIntentsService {
     return { ...rest, size: variant?.size ?? null };
   }
 
-  /** Variants that an order intent refers to: they are deactivated, never deleted (Decision Q68). */
+  /** Variants that an order intent or an order line refers to: they are deactivated, never deleted (Decision Q68). */
   async referencedVariantIds(
     tx: TenantTx,
     shopId: string,
@@ -100,6 +100,15 @@ export class OrderIntentsService {
       select: { variantId: true },
       distinct: ['variantId'],
     });
-    return new Set(rows.flatMap((r) => (r.variantId ? [r.variantId] : [])));
+    // M2.6: a variant on an order line is kept too (the line keeps its foreign key).
+    const ordered = await tx.orderItem.findMany({
+      where: { shopId, variantId: { in: variantIds } },
+      select: { variantId: true },
+      distinct: ['variantId'],
+    });
+    return new Set([
+      ...rows.flatMap((r) => (r.variantId ? [r.variantId] : [])),
+      ...ordered.map((r) => r.variantId),
+    ]);
   }
 }

@@ -74,14 +74,21 @@ export default function ShopsPage() {
         />
         <Button type="submit">{t('admin.credits.search')}</Button>
       </form>
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
       {items && items.length === 0 ? (
         <p className="text-sm text-gray-500">{t('admin.credits.noResults')}</p>
       ) : null}
       <ul className="flex flex-col divide-y divide-gray-100" data-testid="shop-results">
         {(items ?? []).map((s) => (
           <li key={s.id}>
-            <Link href={`/admin/shops/${s.id}`} className="flex justify-between gap-2 py-2 hover:bg-gray-50">
+            <Link
+              href={`/admin/shops/${s.id}`}
+              className="flex justify-between gap-2 py-2 hover:bg-gray-50"
+            >
               <span className="min-w-0">
                 <span className="block truncate font-medium" dir="auto">
                   {s.name}
@@ -92,7 +99,9 @@ export default function ShopsPage() {
               </span>
               <span className="shrink-0 text-end text-sm">
                 <span className="block">{t(`admin.shops.status${s.status}`)}</span>
-                <span className="block text-xs text-gray-500">{formatJalali(new Date(s.createdAt))}</span>
+                <span className="block text-xs text-gray-500">
+                  {formatJalali(new Date(s.createdAt))}
+                </span>
               </span>
             </Link>
           </li>

@@ -1,6 +1,7 @@
 import type { PublicShop } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import Link from 'next/link';
+import { CartLink } from './CartLink';
 import { ShopperWallet } from './ShopperWallet';
 
 /** Logo, name, bio and the shop's order channels (task 1). */
@@ -34,9 +35,17 @@ export function ShopHeader({ shop, compact = false }: { shop: PublicShop; compac
             {shop.city ? <span className="text-sm text-gray-600">{shop.city}</span> : null}
           </span>
         </Link>
-        <ShopperWallet />
+        <div className="flex shrink-0 items-center gap-2">
+          {shop.checkout.enabled ? <CartLink slug={shop.slug} /> : null}
+          <ShopperWallet />
+        </div>
       </div>
       {!compact && shop.bio ? <p className="text-sm text-gray-700">{shop.bio}</p> : null}
+      {!compact ? (
+        <Link href={`/s/${shop.slug}/about`} className="self-start text-sm text-gray-700 underline">
+          {t('directory.profile')}
+        </Link>
+      ) : null}
       {!compact && shop.channels.length > 0 ? (
         <nav aria-label={t('storefront.contact')} className="flex flex-wrap gap-2">
           {shop.channels.map((c) => (

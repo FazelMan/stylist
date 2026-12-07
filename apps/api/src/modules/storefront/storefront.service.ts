@@ -24,6 +24,7 @@ import { FeedbackService } from '../feedback';
 import { PublicCatalogService } from '../catalog';
 import { ChannelsService, ShopsService } from '../shops';
 import { OrderIntentsService } from './order-intents.service';
+import { OrdersService } from './orders.service';
 
 type LiveShop = NonNullable<Awaited<ReturnType<ShopsService['findBySlug']>>>;
 
@@ -50,6 +51,7 @@ export class StorefrontService {
     @Inject(OrderIntentsService) private readonly orderIntents: OrderIntentsService,
     @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
     @Inject(FeedbackService) private readonly feedback: FeedbackService,
+    @Inject(OrdersService) private readonly orders: OrdersService,
   ) {}
 
   /** ACTIVE or SUSPENDED shop; anything else is SHOP_NOT_FOUND. */
@@ -75,6 +77,11 @@ export class StorefrontService {
       brandColor: shop.brandColor,
       bio: shop.bio,
       city: shop.city,
+      checkout: {
+        enabled: shop.status === 'ACTIVE' && shop.checkoutEnabled,
+        onlinePayment:
+          shop.status === 'ACTIVE' && shop.checkoutEnabled && this.orders.onlinePayment,
+      },
     };
     if (shop.status === 'SUSPENDED') {
       return { ...base, status: 'SUSPENDED', channels: [], categories: [], colors: [], sizes: [] };

@@ -80,17 +80,33 @@ export default function AccountsPage() {
               ]}
             />
             <label className="flex h-11 items-center gap-2">
-              <input type="checkbox" checked={frozen} onChange={(e) => { setFrozen(e.target.checked); }} />
+              <input
+                type="checkbox"
+                checked={frozen}
+                onChange={(e) => {
+                  setFrozen(e.target.checked);
+                }}
+              />
               {t('admin.credits.frozenOnly')}
             </label>
             <label className="flex h-11 items-center gap-2">
-              <input type="checkbox" checked={low} onChange={(e) => { setLow(e.target.checked); }} />
+              <input
+                type="checkbox"
+                checked={low}
+                onChange={(e) => {
+                  setLow(e.target.checked);
+                }}
+              />
               {t('admin.credits.lowOnly')}
             </label>
             <Button type="submit">{t('admin.credits.search')}</Button>
           </div>
         </form>
-        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : null}
         {items && items.length === 0 ? (
           <p className="text-sm text-gray-500">{t('admin.credits.noResults')}</p>
         ) : null}

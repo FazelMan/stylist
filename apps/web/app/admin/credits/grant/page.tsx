@@ -3,7 +3,11 @@ import { t } from '@stylist/i18n';
 import { Button } from '@stylist/ui';
 import { useState } from 'react';
 import { CreditsNav, Section } from '../../../../components/admin/CreditsNav';
-import { type GrantRecipient, GrantForm, RecipientPicker } from '../../../../components/admin/GrantForm';
+import {
+  type GrantRecipient,
+  GrantForm,
+  RecipientPicker,
+} from '../../../../components/admin/GrantForm';
 import { faN, useAdmin } from '../../../../lib/admin';
 
 /** Manual grant or deduct to any shop or user, wallet or not (docs/07 §5.1 item 4). */

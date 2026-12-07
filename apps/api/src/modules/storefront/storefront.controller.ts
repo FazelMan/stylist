@@ -22,12 +22,16 @@ import {
   outfitFeedbackBody,
   outfitsQuery,
   type PublicOutfit,
+  directoryEndpoints,
+  shopsDirectoryQuery,
 } from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { readTryonSession } from '../../common/tryon-cookie';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { ENV, type Env } from '../../config/env';
+import { DirectoryService } from './directory.service';
+import { OrdersService } from './orders.service';
 import { StorefrontService } from './storefront.service';
 
 /** Decision Q81: public reads are cacheable for a minute, then served stale while refreshed. */
@@ -42,7 +46,40 @@ export class StorefrontController {
   constructor(
     @Inject(ENV) private readonly env: Env,
     @Inject(StorefrontService) private readonly storefront: StorefrontService,
+    @Inject(DirectoryService) private readonly directory: DirectoryService,
+    @Inject(OrdersService) private readonly orders: OrdersService,
   ) {}
+
+  /** «فروشگاه‌ها» (M2.6): ACTIVE shops, newest first; no paid ranking. */
+  @Get('shops')
+  shops(
+    @Query(new ZodBodyPipe(shopsDirectoryQuery)) query: z.output<typeof shopsDirectoryQuery>,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ResponseOf<typeof directoryEndpoints.list>> {
+    res.setHeader('Cache-Control', CACHE);
+    return this.directory.list(query);
+  }
+
+  /** Public shop profile with rating (M2.6). */
+  @Get('shops/:slug/profile')
+  profile(
+    @Param('slug') slug: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ResponseOf<typeof directoryEndpoints.profile>> {
+    res.setHeader('Cache-Control', CACHE);
+    return this.directory.profile(slug);
+  }
+
+  /** The payment facilitator sends the browser here (M2.6); we redirect to the order page. */
+  @Get('orders/payments/callback')
+  async paymentCallback(
+    @Query('Authority') authority: string | undefined,
+    @Query('Status') status: string | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, await this.orders.callback(authority, status));
+  }
 
   @Get('shops/:slug')
   shop(

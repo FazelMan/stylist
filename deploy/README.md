@@ -26,6 +26,11 @@ One server, Docker Compose. Not run by CI; the owner deploys.
 7. **Model list sync:** daily `models-sync` from host cron (command above the service in the
    compose file); a non-zero exit means a routed model was removed: check `/admin` and routing.
 8. **Load test before launch:** `tools/load/README.md`.
+9. **Storefront domains (M2.6, ADR 0025):** set `STOREFRONT_ROOT_DOMAIN`, point `*.<root>` (A or
+   CNAME) at the server, and use `deploy/Caddyfile` (on-demand TLS whose `ask` hook is
+   `GET /v1/public/domains?domain=`; the API must be reachable on `127.0.0.1:4000` for it, e.g.
+   publish `127.0.0.1:4000:4000` on the `api` service). A shop's own domain is served only after
+   its TXT record is verified in the panel.
 
 Images: `deploy/node.Dockerfile` (targets `api` and `web`) and `deploy/worker.Dockerfile`. Base
 images are pinned by digest; update them only by PR (supply-chain rule, docs/06 §11).

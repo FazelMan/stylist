@@ -50,7 +50,13 @@ export default function BatchPage() {
     return (
       <div className="flex flex-col gap-4">
         <CreditsNav />
-        {loadError ? <p role="alert" className="text-sm text-red-700">{loadError}</p> : <Skeleton className="h-40" />}
+        {loadError ? (
+          <p role="alert" className="text-sm text-red-700">
+            {loadError}
+          </p>
+        ) : (
+          <Skeleton className="h-40" />
+        )}
       </div>
     );
   }
@@ -62,7 +68,9 @@ export default function BatchPage() {
       <Section title={batch.name} testId="batch-detail">
         <dl className="grid grid-cols-2 gap-2 text-sm">
           <dt className="text-gray-500">{t('admin.credits.batchStatus')}</dt>
-          <dd data-testid="batch-status">{t(`admin.credits.status${batch.status}` as MessageKey)}</dd>
+          <dd data-testid="batch-status">
+            {t(`admin.credits.status${batch.status}` as MessageKey)}
+          </dd>
           <dt className="text-gray-500">{t('admin.credits.source')}</dt>
           <dd>{t(`admin.credits.source${batch.source}` as MessageKey)}</dd>
           <dt className="text-gray-500">{t('admin.credits.reasonCode')}</dt>
@@ -89,18 +97,31 @@ export default function BatchPage() {
         ) : null}
         {batch.status === 'RUNNING' || batch.status === 'DONE' || batch.status === 'FAILED' ? (
           <p className="text-sm" data-testid="batch-progress">
-            {t('admin.credits.progress', { done: faN(batch.doneCount), total: faN(batch.recipients) })}
+            {t('admin.credits.progress', {
+              done: faN(batch.doneCount),
+              total: faN(batch.recipients),
+            })}
           </p>
         ) : null}
-        {result ? <p role="status" className="text-sm text-green-700">{result}</p> : null}
-        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+        {result ? (
+          <p role="status" className="text-sm text-green-700">
+            {result}
+          </p>
+        ) : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : null}
         {canChange ? (
           <div className="flex flex-wrap gap-2">
             {batch.status === 'DRAFT' || batch.status === 'PREVIEWED' ? (
               <Button
                 variant="secondary"
                 loading={busy}
-                onClick={() => void act(() => call(adminCreditEndpoints.previewBatch, undefined, params))}
+                onClick={() =>
+                  void act(() => call(adminCreditEndpoints.previewBatch, undefined, params))
+                }
                 data-testid="batch-preview-button"
               >
                 {t('admin.credits.preview')}

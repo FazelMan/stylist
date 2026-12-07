@@ -30,6 +30,7 @@ interface ShopRow {
   tryOnEnabled: boolean;
   tryOnMonthlyCap: number;
   tryOnShowCount: boolean;
+  checkoutEnabled: boolean;
 }
 
 const SHOP_SELECT = {
@@ -45,6 +46,7 @@ const SHOP_SELECT = {
   tryOnEnabled: true,
   tryOnMonthlyCap: true,
   tryOnShowCount: true,
+  checkoutEnabled: true,
 } as const;
 
 const ADMIN_SHOP_SELECT = {
@@ -318,6 +320,40 @@ export class ShopsService {
     if (!shop) return null;
     const { logoKey, ...rest } = shop;
     return { ...rest, logoUrl: this.media.publicUrl(logoKey) };
+  }
+
+  /** ACTIVE shops for the public directory (M2.6): newest first, optional city; no paid order. */
+  async activeDirectory(q: {
+    city?: string | undefined;
+    cursor?: string | undefined;
+    take: number;
+  }): Promise<
+    {
+      id: string;
+      slug: string;
+      name: string;
+      logoUrl: string | null;
+      city: string | null;
+      bio: string | null;
+    }[]
+  > {
+    const rows = await this.prisma.client.shop.findMany({
+      where: { status: 'ACTIVE', ...(q.city ? { city: q.city } : {}) },
+      select: { id: true, slug: true, name: true, logoKey: true, city: true, bio: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: q.take,
+      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    });
+    return rows.map(({ logoKey, ...r }) => ({ ...r, logoUrl: this.media.publicUrl(logoKey) }));
+  }
+
+  async createdAt(shopId: string): Promise<Date> {
+    const s = await this.prisma.client.shop.findUnique({
+      where: { id: shopId },
+      select: { createdAt: true },
+    });
+    if (!s) throw new DomainError('SHOP_NOT_FOUND');
+    return s.createdAt;
   }
 
   /** A shop by id, without the caller's role (the try-on settings of the seller, M1.9). */

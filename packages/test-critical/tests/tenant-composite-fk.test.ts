@@ -17,6 +17,8 @@ interface Parents {
   batchId: string;
   jobId: string;
   connectionId: string;
+  userId: string;
+  orderId: string;
 }
 let A: Parents;
 let B: Parents;
@@ -90,7 +92,51 @@ async function createParents(slug: string): Promise<Parents> {
       },
     })
   ).id;
-  return { shopId, productId, variantId, mediaId, identityPackId, batchId, jobId, connectionId };
+  const userId = (
+    await prisma.user.create({ data: { phone: `+98912${String(++seq).padStart(7, '0')}` } })
+  ).id;
+  const orderId = (await newOrder(shopId, userId)).id;
+  return {
+    shopId,
+    productId,
+    variantId,
+    mediaId,
+    identityPackId,
+    batchId,
+    jobId,
+    connectionId,
+    userId,
+    orderId,
+  };
+}
+
+function newUser(): Promise<{ id: string }> {
+  return prisma.user.create({
+    data: { phone: `+98912${String(++seq).padStart(7, '0')}` },
+    select: { id: true },
+  });
+}
+
+/** An M2.6 storefront order of `shopId` (ADR 0025). */
+function newOrder(shopId: string, userId: string): Promise<{ id: string }> {
+  return prisma.order.create({
+    data: {
+      shopId,
+      userId,
+      code: uniq().toUpperCase().padEnd(8, 'X'),
+      status: 'DELIVERED',
+      paymentMethod: 'ARRANGE',
+      itemsRial: 1n,
+      totalRial: 1n,
+      recipientName: 'R',
+      phone: '+989120000000',
+      province: 'P',
+      city: 'C',
+      address: 'address line',
+      postalCode: '1234567890',
+    },
+    select: { id: true },
+  });
 }
 
 /**
@@ -251,6 +297,47 @@ const relations: Relation[] = [
         data: { shopId, productId: p.productId, variantId: p.variantId, channel: 'TELEGRAM' },
       }),
     move: (id, shopId) => prisma.orderIntent.update({ where: { id }, data: { shopId } }),
+  },
+  {
+    name: 'OrderItem → Order',
+    create: (p, shopId) =>
+      prisma.orderItem.create({
+        data: {
+          shopId,
+          orderId: p.orderId,
+          productId: p.productId,
+          variantId: p.variantId,
+          title: 'T',
+          colorName: 'مشکی',
+          size: 'M',
+          unitPriceRial: 1n,
+          quantity: 1,
+        },
+      }),
+    move: (id, shopId) => prisma.orderItem.update({ where: { id }, data: { shopId } }),
+  },
+  {
+    name: 'WishlistItem → Product',
+    // One row per user and product: each child gets a fresh buyer.
+    create: async (p, shopId) =>
+      prisma.wishlistItem.create({
+        data: { shopId, userId: (await newUser()).id, productId: p.productId },
+      }),
+    move: (id, shopId) => prisma.wishlistItem.update({ where: { id }, data: { shopId } }),
+  },
+  {
+    name: 'ShopRating → Order',
+    // One rating per order: each child gets a fresh order of the parent shop.
+    create: async (p, shopId) =>
+      prisma.shopRating.create({
+        data: {
+          shopId,
+          orderId: (await newOrder(p.shopId, p.userId)).id,
+          userId: p.userId,
+          stars: 5,
+        },
+      }),
+    move: (id, shopId) => prisma.shopRating.update({ where: { id }, data: { shopId } }),
   },
   {
     name: 'SyncRun → WooConnection',

@@ -32,7 +32,12 @@ import { CreditsService, type WalletOwnerRef } from '../credits';
 import { CurrentShop, type ShopAccess, ShopRole, ShopsService } from '../shops';
 import { BillingService } from './billing.service';
 import { CreditsChangedListener } from './credits-changed.listener';
-import { FakeGateway, PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
+import {
+  FakeGateway,
+  ORDER_FACILITATOR,
+  PAYMENT_GATEWAY,
+  type PaymentGateway,
+} from './payment-gateway';
 
 const SSE_HEARTBEAT_MS = 15_000;
 
@@ -160,6 +165,7 @@ export class BillingController {
     @Inject(BillingService) private readonly billing: BillingService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
+    @Inject(ORDER_FACILITATOR) private readonly facilitator: PaymentGateway,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -222,11 +228,14 @@ export class BillingController {
     return this.fake().complete(authority, body.result);
   }
 
-  /** The fake gateway's own endpoints exist only when it is the active gateway (never in prod). */
+  /**
+   * The fake gateway's own endpoints exist only when the credits gateway or the order facilitator
+   * is the fake (never in prod). Both fakes keep their state in the same Redis keys.
+   */
   private fake(): FakeGateway {
-    if (this.env.NODE_ENV === 'production' || !(this.gateway instanceof FakeGateway)) {
-      throw new DomainError('NOT_FOUND');
-    }
-    return this.gateway;
+    if (this.env.NODE_ENV === 'production') throw new DomainError('NOT_FOUND');
+    if (this.gateway instanceof FakeGateway) return this.gateway;
+    if (this.facilitator instanceof FakeGateway) return this.facilitator;
+    throw new DomainError('NOT_FOUND');
   }
 }

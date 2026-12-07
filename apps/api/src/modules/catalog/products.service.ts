@@ -358,6 +358,16 @@ export class ProductsService {
 
   // ---------- used by the media and CSV services of this module ----------
 
+  /** Titles of some products of this shop (try-on history, M2.6). */
+  async titles(tx: TenantTx, shopId: string, ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await tx.product.findMany({
+      where: { shopId, id: { in: [...ids] } },
+      select: { id: true, title: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.title]));
+  }
+
   async mustFind(tx: TenantTx, shopId: string, productId: string) {
     const p = await tx.product.findUnique({
       where: { id_shopId: { id: productId, shopId } },

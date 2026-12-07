@@ -35,6 +35,8 @@ const apiEnv = {
   STORAGE_DRIVER: 's3',
   // Payments go to the fake gateway page of the E2E web server and come back to it (M1.6, Q117).
   PAYMENT_GATEWAY: 'fake',
+  // M2.6 (ADR 0025): storefront orders pay through the fake facilitator (off by default elsewhere).
+  ORDER_PAYMENTS: 'fake',
   PUBLIC_SITE_URL: 'http://localhost:3100',
   CREDITS_SCHEDULER: 'false',
   OPS_SCHEDULER: 'false',

@@ -26,7 +26,11 @@ export default function PricingPage() {
   return (
     <div className="flex flex-col gap-4">
       <CreditsNav />
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
       {data ? <PricingForm initial={data} /> : null}
     </div>
   );
@@ -183,7 +187,8 @@ function PricingForm({ initial }: { initial: Pricing }) {
               variant="secondary"
               onClick={() => {
                 const id = newShop.trim();
-                if (id && !byShop.some(([s]) => s === id)) setByShop((rows) => [...rows, [id, 'USER']]);
+                if (id && !byShop.some(([s]) => s === id))
+                  setByShop((rows) => [...rows, [id, 'USER']]);
                 setNewShop('');
               }}
             >
@@ -230,8 +235,16 @@ function PricingForm({ initial }: { initial: Pricing }) {
         </ul>
       </Section>
       <p className="text-xs text-gray-500">{t('admin.credits.pricingNote')}</p>
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
-      {saved ? <p role="status" className="text-sm text-green-700">{t('admin.credits.saved')}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      {saved ? (
+        <p role="status" className="text-sm text-green-700">
+          {t('admin.credits.saved')}
+        </p>
+      ) : null}
       {canChange ? (
         <Button type="submit" loading={busy} data-testid="pricing-save">
           {t('admin.credits.save')}

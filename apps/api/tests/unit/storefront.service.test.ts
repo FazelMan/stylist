@@ -88,6 +88,7 @@ function setup(status: ShopStatus = 'ACTIVE', env: Record<string, string> = {}) 
     new OrderIntentsService(prisma),
     { track: () => Promise.resolve(), trackClient: () => Promise.resolve(0) } as never,
     { record: () => Promise.resolve({ id: 'f1' }) } as never,
+    { onlinePayment: false } as never,
   );
   return { service, intents, scoped, calls, redis };
 }

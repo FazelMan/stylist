@@ -39,6 +39,8 @@ export const shopSchema = z.object({
   tryOnEnabled: z.boolean(),
   tryOnMonthlyCap: z.number().int(),
   tryOnShowCount: z.boolean(),
+  /** M2.6: cart and order on the storefront (ADR 0025). */
+  checkoutEnabled: z.boolean(),
   /** Role of the calling user in this shop. */
   role: shopRoleSchema,
 });
@@ -57,6 +59,7 @@ export const updateShopBody = z
     tryOnEnabled: z.boolean(),
     tryOnMonthlyCap: z.number().int().min(0).max(100_000),
     tryOnShowCount: z.boolean(),
+    checkoutEnabled: z.boolean(),
   })
   .partial();
 

@@ -1,3 +1,4 @@
+import { classifyHost, storefrontRewritePath } from '@stylist/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
 import { securityHeaders } from './lib/security-headers';
 
@@ -27,13 +28,49 @@ async function embedAncestors(pathname: string): Promise<string> {
   return "'none'";
 }
 
+const HOST_TTL_MS = 60_000;
+const hostCache = new Map<string, { slug: string | null; until: number }>();
+
+/**
+ * M2.6 (ADR 0025): the shop a request's host serves. A subdomain of STOREFRONT_ROOT_DOMAIN names
+ * the shop itself (an unknown slug ends on the storefront's 404); any other host is looked up as
+ * a verified custom domain, cached for a minute.
+ */
+async function shopForHost(host: string): Promise<string | null> {
+  const kind = classifyHost(host, process.env.STOREFRONT_ROOT_DOMAIN);
+  if (kind.kind === 'platform') return null;
+  if (kind.kind === 'subdomain') return kind.slug;
+  const cached = hostCache.get(kind.hostname);
+  if (cached && cached.until > Date.now()) return cached.slug;
+  let slug: string | null = null;
+  try {
+    const res = await fetch(
+      `${apiUrl}/v1/public/domains?domain=${encodeURIComponent(kind.hostname)}`,
+      { headers: { accept: 'application/json' } },
+    );
+    if (res.ok) {
+      const body = (await res.json()) as { slug?: unknown };
+      if (typeof body.slug === 'string') slug = body.slug;
+    }
+  } catch {
+    // API down: serve the platform pages
+  }
+  if (hostCache.size > 1000) hostCache.clear();
+  hostCache.set(kind.hostname, { slug, until: Date.now() + HOST_TTL_MS });
+  return slug;
+}
+
 /** docs/04 §9 and M1.12 task 4: security headers on every page (CSP without outside sources). */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const frameAncestors = pathname.startsWith(EMBED_PREFIX)
     ? await embedAncestors(pathname)
     : "'none'";
-  const response = NextResponse.next();
+  const slug = await shopForHost(request.headers.get('host') ?? '');
+  const target = slug ? storefrontRewritePath(pathname, slug) : null;
+  const response = target
+    ? NextResponse.rewrite(new URL(`${target}${request.nextUrl.search}`, request.url))
+    : NextResponse.next();
   const headers = securityHeaders({
     frameAncestors,
     mediaOrigins: process.env.CSP_MEDIA_ORIGINS ?? 'http://localhost:9000',

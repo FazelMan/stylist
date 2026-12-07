@@ -10,7 +10,7 @@ import { ShopsModule } from '../shops';
 import { BillingController, CreditsController } from './billing.controller';
 import { BillingService } from './billing.service';
 import { CreditsChangedListener } from './credits-changed.listener';
-import { FakeGateway, NoGateway, PAYMENT_GATEWAY } from './payment-gateway';
+import { FakeGateway, NoGateway, ORDER_FACILITATOR, PAYMENT_GATEWAY } from './payment-gateway';
 import { CreditsScheduler } from './credits.scheduler';
 
 /**
@@ -38,7 +38,13 @@ import { CreditsScheduler } from './credits.scheduler';
       useFactory: (env: Env, redis: RedisLike) =>
         env.PAYMENT_GATEWAY === 'fake' ? new FakeGateway(redis, env) : new NoGateway(),
     },
+    {
+      provide: ORDER_FACILITATOR,
+      inject: [ENV, REDIS],
+      useFactory: (env: Env, redis: RedisLike) =>
+        env.ORDER_PAYMENTS === 'fake' ? new FakeGateway(redis, env) : new NoGateway(),
+    },
   ],
-  exports: [BillingService, CreditsChangedListener],
+  exports: [BillingService, CreditsChangedListener, ORDER_FACILITATOR],
 })
 export class BillingModule {}

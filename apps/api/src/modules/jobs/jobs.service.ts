@@ -933,7 +933,11 @@ export class JobsService {
     batch?: 'only' | 'exclude',
   ): Promise<number> {
     const priority =
-      batch === 'only' ? { priority: { lt: 0 } } : batch === 'exclude' ? { priority: { gte: 0 } } : {};
+      batch === 'only'
+        ? { priority: { lt: 0 } }
+        : batch === 'exclude'
+          ? { priority: { gte: 0 } }
+          : {};
     return tx.job.count({
       where: {
         shopId,
@@ -972,6 +976,19 @@ export class JobsService {
       .job.findFirst({
         where: { id: jobId, shopperSessionId: sessionId, type: 'CONSUMER_TRYON' },
         select: TRYON_JOB_SELECT,
+      });
+  }
+
+  /** Try-ons of the buyer's linked shopper sessions, newest first (M2.6 try-on history). */
+  async tryonsOfSessions(sessionIds: readonly string[], limit: number): Promise<TryonJobRow[]> {
+    if (sessionIds.length === 0) return [];
+    return this.prisma
+      .unscoped("try-on history: the buyer's own linked shopper sessions, all shops (M2.6)")
+      .job.findMany({
+        where: { shopperSessionId: { in: [...sessionIds] }, type: 'CONSUMER_TRYON' },
+        select: TRYON_JOB_SELECT,
+        orderBy: { createdAt: 'desc' },
+        take: limit,
       });
   }
 

@@ -83,7 +83,13 @@ export default async function ProductPage({ params }: Props) {
           <Link href={`/s/${shop.slug}`} className="text-sm text-gray-700 underline">
             {t('storefront.backToShop')}
           </Link>
-          <ProductBuy slug={shop.slug} product={product} channels={shop.channels} url={url} />
+          <ProductBuy
+            slug={shop.slug}
+            product={product}
+            channels={shop.channels}
+            url={url}
+            checkout={shop.checkout}
+          />
         </div>
         <div className="flex flex-col gap-6">
           <TrackInView

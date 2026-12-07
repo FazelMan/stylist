@@ -44,7 +44,11 @@ export default function CreditsOverviewPage() {
   return (
     <div className="flex flex-col gap-4">
       <CreditsNav />
-      {error ? <p role="alert" className="text-red-700">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-red-700">
+          {error}
+        </p>
+      ) : null}
       {!data ? (
         <Skeleton className="h-40 w-full" />
       ) : (
@@ -68,7 +72,9 @@ export default function CreditsOverviewPage() {
                 <tbody>
                   {FLOW_ROWS.map((k) => (
                     <tr key={k} className="border-t border-gray-100">
-                      <th className="p-2 text-start font-medium">{t(`admin.credits.${k}` as MessageKey)}</th>
+                      <th className="p-2 text-start font-medium">
+                        {t(`admin.credits.${k}` as MessageKey)}
+                      </th>
                       <td className="p-2">{faN(data.windows.day[k])}</td>
                       <td className="p-2">{faN(data.windows.week[k])}</td>
                       <td className="p-2">{faN(data.windows.month[k])}</td>
@@ -96,7 +102,10 @@ export default function CreditsOverviewPage() {
               <ol className="flex flex-col divide-y divide-gray-100 text-sm">
                 {data.topWallets.map((w) => (
                   <li key={w.accountId} className="flex justify-between gap-2 py-2">
-                    <Link href={`/admin/credits/accounts/${w.accountId}`} className="text-brand-700 hover:underline">
+                    <Link
+                      href={`/admin/credits/accounts/${w.accountId}`}
+                      className="text-brand-700 hover:underline"
+                    >
                       {w.label}
                     </Link>
                     <span>{faN(w.consumed)}</span>
@@ -162,8 +171,24 @@ function ExportForm() {
   return (
     <Section title={t('admin.credits.export')}>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <Input type="date" label={t('admin.credits.from')} value={from} onChange={(e) => { setFrom(e.target.value); }} dir="ltr" />
-        <Input type="date" label={t('admin.credits.to')} value={to} onChange={(e) => { setTo(e.target.value); }} dir="ltr" />
+        <Input
+          type="date"
+          label={t('admin.credits.from')}
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+          }}
+          dir="ltr"
+        />
+        <Input
+          type="date"
+          label={t('admin.credits.to')}
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+          }}
+          dir="ltr"
+        />
         <Select
           label={t('admin.credits.kind')}
           value={kind}
@@ -172,12 +197,24 @@ function ExportForm() {
           }}
           options={[
             { value: '', label: t('admin.credits.allKinds') },
-            ...ledgerKindSchema.options.map((k) => ({ value: k, label: t(`credits.kinds.${k}` as MessageKey) })),
+            ...ledgerKindSchema.options.map((k) => ({
+              value: k,
+              label: t(`credits.kinds.${k}` as MessageKey),
+            })),
           ]}
         />
       </div>
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
-      <Button variant="secondary" loading={busy} onClick={() => void download()} data-testid="export-csv">
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <Button
+        variant="secondary"
+        loading={busy}
+        onClick={() => void download()}
+        data-testid="export-csv"
+      >
         {t('admin.credits.download')}
       </Button>
     </Section>

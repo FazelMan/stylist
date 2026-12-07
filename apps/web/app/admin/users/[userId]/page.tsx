@@ -22,7 +22,13 @@ export default function UserPage() {
   const [busy, setBusy] = useState(false);
 
   if (!user) {
-    return loadError ? <p role="alert" className="text-sm text-red-700">{loadError}</p> : <Skeleton className="h-40" />;
+    return loadError ? (
+      <p role="alert" className="text-sm text-red-700">
+        {loadError}
+      </p>
+    ) : (
+      <Skeleton className="h-40" />
+    );
   }
 
   async function setRole(role: 'USER' | 'SUPPORT') {
@@ -63,11 +69,17 @@ export default function UserPage() {
               onClick={() => void setRole(user.platformRole === 'SUPPORT' ? 'USER' : 'SUPPORT')}
               data-testid="user-toggle-support"
             >
-              {user.platformRole === 'SUPPORT' ? t('admin.users.removeSupport') : t('admin.users.makeSupport')}
+              {user.platformRole === 'SUPPORT'
+                ? t('admin.users.removeSupport')
+                : t('admin.users.makeSupport')}
             </Button>
           </div>
         ) : null}
-        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : null}
       </Section>
 
       <Section title={t('admin.users.shops')}>
@@ -77,7 +89,10 @@ export default function UserPage() {
           <ul className="flex flex-col divide-y divide-gray-100 text-sm">
             {user.shops.map((s) => (
               <li key={s.shopId}>
-                <Link href={`/admin/shops/${s.shopId}`} className="flex justify-between gap-2 py-2 hover:bg-gray-50">
+                <Link
+                  href={`/admin/shops/${s.shopId}`}
+                  className="flex justify-between gap-2 py-2 hover:bg-gray-50"
+                >
                   <span dir="auto">{s.name}</span>
                   <span className="text-gray-500">{t(`roles.${s.role}` as MessageKey)}</span>
                 </Link>
@@ -94,7 +109,10 @@ export default function UserPage() {
               {t('admin.credits.balance')}: {faN(user.wallet.balance)}
               {user.wallet.frozen ? ` · ${t('admin.credits.frozen')}` : ''}
             </span>
-            <Link href={`/admin/credits/accounts/${user.wallet.accountId}`} className="text-brand-700">
+            <Link
+              href={`/admin/credits/accounts/${user.wallet.accountId}`}
+              className="text-brand-700"
+            >
               {t('admin.users.openWallet')}
             </Link>
           </div>

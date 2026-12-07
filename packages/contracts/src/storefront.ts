@@ -26,6 +26,8 @@ export const publicShopSchema = z.object({
   bio: z.string().nullable(),
   city: z.string().nullable(),
   channels: z.array(publicChannelSchema),
+  /** M2.6 (ADR 0025): the shop takes orders on the site; online payment is a platform switch. */
+  checkout: z.object({ enabled: z.boolean(), onlinePayment: z.boolean() }),
   /** Facets for the filter: only values that an active, available product has. */
   categories: z.array(z.object({ id: z.string(), nameFa: z.string() })),
   colors: z.array(z.string()),

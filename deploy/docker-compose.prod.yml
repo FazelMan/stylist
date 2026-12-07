@@ -150,6 +150,8 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
       CSP_MEDIA_ORIGINS: ${CSP_MEDIA_ORIGINS:?}
       HSTS_ENABLED: 'true'
+      # M2.6 (ADR 0025): {slug}.<root> storefronts and verified custom domains; empty = off.
+      STOREFRONT_ROOT_DOMAIN: ${STOREFRONT_ROOT_DOMAIN:-}
     ports: ['127.0.0.1:3000:3000']
     depends_on:
       api: { condition: service_healthy }

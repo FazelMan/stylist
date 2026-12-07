@@ -1,0 +1,27 @@
+# M2.6 (ADR 0025): example reverse proxy for storefront subdomains and custom domains with
+# automatic TLS. Replace stylist.example with the platform domain (STOREFRONT_ROOT_DOMAIN).
+#
+# - The platform domain and its www get a normal certificate.
+# - Every other host gets a certificate on demand, but only after the API says the host is a
+#   visible shop's subdomain or a verified custom domain (GET /v1/public/domains?domain=...);
+#   any other host is refused, so nobody can make the server request certificates at will.
+# - The web app maps the host to the shop (apps/web/proxy.ts); /v1 is proxied by the web app.
+#
+# Subdomains can alternatively use one wildcard certificate (DNS challenge plugin of your DNS
+# provider); on-demand issuance needs nothing but ports 80 and 443.
+{
+	on_demand_tls {
+		ask http://127.0.0.1:4000/v1/public/domains
+	}
+}
+
+stylist.example, www.stylist.example {
+	reverse_proxy 127.0.0.1:3000
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:3000
+}

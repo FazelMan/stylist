@@ -6,6 +6,8 @@ import { type SubmitEvent, useState } from 'react';
 import { LogoField } from '../../../../components/LogoField';
 import { SlugField, slugUsable, useSlugStatus } from '../../../../components/SlugField';
 import { StorefrontCard } from '../../../../components/StorefrontCard';
+import { CheckoutSettings } from '../../../../components/settings/CheckoutSettings';
+import { DomainSettings } from '../../../../components/settings/DomainSettings';
 import { TryOnSettings } from '../../../../components/settings/TryOnSettings';
 import { authedCall, messageOf } from '../../../../lib/api';
 import { useShop } from '../../../../lib/dashboard-context';
@@ -124,6 +126,8 @@ export default function ShopSettingsPage() {
         </form>
       </section>
       <TryOnSettings shop={shop} canEdit={canEdit} onChange={shop.setShop} />
+      <CheckoutSettings shop={shop} canEdit={canEdit} onChange={shop.setShop} />
+      <DomainSettings shop={shop} canEdit={canEdit} />
     </div>
   );
 }

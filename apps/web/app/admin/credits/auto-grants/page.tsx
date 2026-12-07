@@ -17,7 +17,11 @@ export default function AutoGrantsPage() {
     <div className="flex flex-col gap-4">
       <CreditsNav />
       <Section title={t('admin.credits.rules')} testId="auto-grants">
-        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : null}
         {(data?.rules ?? []).map((r) => (
           <RuleForm key={`${r.id}-${r.updatedAt}`} rule={r} onSaved={() => void reload()} />
         ))}
@@ -109,7 +113,11 @@ function RuleForm({ rule, onSaved }: { rule: AutoGrantRuleView; onSaved: () => v
         {t('admin.credits.active')}
       </label>
       <p className="text-xs text-gray-500">{formatJalali(new Date(rule.updatedAt), true)}</p>
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
       {canChange ? (
         <Button type="submit" loading={busy}>
           {t('admin.credits.save')}

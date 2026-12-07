@@ -394,4 +394,104 @@ export class PublicCatalogService {
       if (!v) throw new DomainError('VALIDATION_FAILED', { fields: ['variantId'] });
     }
   }
+
+  /**
+   * The variants a cart names (M2.6, ADR 0025): ACTIVE product of this shop, the variant of that
+   * product, its current price and whether it can be ordered in that quantity. Prices come from
+   * here, never from the browser.
+   */
+  async orderLines(
+    tx: TenantTx,
+    shopId: string,
+    lines: readonly { productId: string; variantId: string; quantity: number }[],
+  ): Promise<
+    {
+      productId: string;
+      variantId: string;
+      title: string;
+      colorName: string;
+      size: string;
+      unitPriceRial: bigint;
+      quantity: number;
+      orderable: boolean;
+    }[]
+  > {
+    const variants = await tx.variant.findMany({
+      where: { shopId, id: { in: lines.map((l) => l.variantId) } },
+      select: {
+        id: true,
+        productId: true,
+        colorName: true,
+        size: true,
+        priceRial: true,
+        isAvailable: true,
+        stock: true,
+        product: { select: { title: true, status: true } },
+      },
+    });
+    const byId = new Map(variants.map((v) => [v.id, v]));
+    return lines.map((l) => {
+      const v = byId.get(l.variantId);
+      if (!v || v.productId !== l.productId || v.product.status !== 'ACTIVE') {
+        throw new DomainError('PRODUCT_NOT_FOUND');
+      }
+      return {
+        productId: v.productId,
+        variantId: v.id,
+        title: v.product.title,
+        colorName: v.colorName,
+        size: v.size,
+        unitPriceRial: v.priceRial,
+        quantity: l.quantity,
+        orderable: v.isAvailable && (v.stock === null || v.stock >= l.quantity),
+      };
+    });
+  }
+
+  /** Cards of some products of this shop (wishlist, M2.6); non-ACTIVE ones come back unavailable. */
+  async cardsByIds(
+    tx: TenantTx,
+    shopId: string,
+    ids: readonly string[],
+  ): Promise<
+    Map<
+      string,
+      { title: string; minPriceRial: string | null; image: PublicImage | null; active: boolean }
+    >
+  > {
+    if (ids.length === 0) return new Map();
+    const [products, images, variants] = await Promise.all([
+      tx.product.findMany({
+        where: { shopId, id: { in: [...ids] } },
+        select: { id: true, title: true, status: true },
+      }),
+      this.publishedImages(tx, shopId, [...ids]),
+      tx.variant.findMany({
+        where: { shopId, productId: { in: [...ids] } },
+        select: { productId: true, priceRial: true, isAvailable: true, stock: true },
+      }),
+    ]);
+    const out = new Map<
+      string,
+      { title: string; minPriceRial: string | null; image: PublicImage | null; active: boolean }
+    >();
+    for (const p of products) {
+      const prices = variants
+        .filter((v) => v.productId === p.id && isAvailable(v))
+        .map((v) => v.priceRial);
+      const min = prices.reduce<bigint | null>((a, b) => (a === null || b < a ? b : a), null);
+      out.set(p.id, {
+        title: p.title,
+        minPriceRial: min === null ? null : min.toString(),
+        image: images.get(p.id)?.[0] ?? null,
+        active: p.status === 'ACTIVE' && min !== null,
+      });
+    }
+    return out;
+  }
+
+  /** Number of ACTIVE products per shop (directory, M2.6). */
+  async activeCount(tx: TenantTx, shopId: string): Promise<number> {
+    return tx.product.count({ where: { shopId, status: 'ACTIVE' } });
+  }
 }

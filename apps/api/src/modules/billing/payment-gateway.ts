@@ -21,6 +21,12 @@ export interface PaymentGateway {
   }): Promise<{ ok: true; refId: string } | { ok: false; reason: string }>;
 }
 export const PAYMENT_GATEWAY = Symbol('PAYMENT_GATEWAY');
+/**
+ * The licensed payment facilitator for storefront orders (M2.6, T16, ADR 0025): the platform
+ * collects and settles to the seller. Same contract as a gateway; only the fake exists so far,
+ * behind ORDER_PAYMENTS (off by default).
+ */
+export const ORDER_FACILITATOR = Symbol('ORDER_FACILITATOR');
 
 const TTL_SECONDS = 24 * 3600;
 const stateSchema = z.object({

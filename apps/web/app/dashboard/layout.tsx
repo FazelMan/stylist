@@ -16,6 +16,7 @@ const ONBOARDING = '/dashboard/onboarding';
 const NAV = [
   { href: '/dashboard', label: 'dashboard.title' },
   { href: '/dashboard/products', label: 'dashboard.products' },
+  { href: '/dashboard/orders', label: 'orders.seller.title' },
   { href: '/dashboard/studio', label: 'dashboard.studio' },
   { href: '/dashboard/photoshoot', label: 'dashboard.photoshoot' },
   { href: '/dashboard/credits', label: 'dashboard.credits' },

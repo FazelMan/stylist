@@ -24,7 +24,13 @@ export default function ShopPage() {
   const [busy, setBusy] = useState(false);
 
   if (!shop) {
-    return loadError ? <p role="alert" className="text-sm text-red-700">{loadError}</p> : <Skeleton className="h-40" />;
+    return loadError ? (
+      <p role="alert" className="text-sm text-red-700">
+        {loadError}
+      </p>
+    ) : (
+      <Skeleton className="h-40" />
+    );
   }
   const suspended = shop.status === 'SUSPENDED';
 
@@ -55,7 +61,13 @@ export default function ShopPage() {
           <dd data-testid="shop-status">{t(`admin.shops.status${shop.status}`)}</dd>
           <dt className="text-gray-500">{t('admin.shops.storefront')}</dt>
           <dd>
-            <a href={`/s/${shop.slug}`} target="_blank" rel="noreferrer" className="text-brand-700" dir="ltr">
+            <a
+              href={`/s/${shop.slug}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-brand-700"
+              dir="ltr"
+            >
               {shop.slug}
             </a>
           </dd>
@@ -89,7 +101,10 @@ export default function ShopPage() {
           <ul className="flex flex-col divide-y divide-gray-100 text-sm">
             {shop.members.map((m) => (
               <li key={m.userId}>
-                <Link href={`/admin/users/${m.userId}`} className="flex justify-between gap-2 py-2 hover:bg-gray-50">
+                <Link
+                  href={`/admin/users/${m.userId}`}
+                  className="flex justify-between gap-2 py-2 hover:bg-gray-50"
+                >
                   <span dir="auto">{m.name ?? formatPhoneFa(m.phone)}</span>
                   <span className="text-gray-500">{t(`roles.${m.role}` as MessageKey)}</span>
                 </Link>
@@ -103,11 +118,14 @@ export default function ShopPage() {
         {shop.wallet ? (
           <div className="flex items-center justify-between gap-2 text-sm">
             <span>
-              {t('admin.credits.balance')}: {faN(shop.wallet.balance)} · {t('admin.credits.reservedAll')}:{' '}
-              {faN(shop.wallet.reserved)}
+              {t('admin.credits.balance')}: {faN(shop.wallet.balance)} ·{' '}
+              {t('admin.credits.reservedAll')}: {faN(shop.wallet.reserved)}
               {shop.wallet.frozen ? ` · ${t('admin.credits.frozen')}` : ''}
             </span>
-            <Link href={`/admin/credits/accounts/${shop.wallet.accountId}`} className="text-brand-700">
+            <Link
+              href={`/admin/credits/accounts/${shop.wallet.accountId}`}
+              className="text-brand-700"
+            >
               {t('admin.shops.openWallet')}
             </Link>
           </div>
@@ -136,7 +154,11 @@ export default function ShopPage() {
             }}
             data-testid="shop-reason"
           />
-          {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+          ) : null}
           <Button
             loading={busy}
             disabled={reason.trim().length < 3}
