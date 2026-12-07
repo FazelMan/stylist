@@ -39,8 +39,13 @@ export function DevPanel() {
         if (live) setState(s);
       })
       .catch((err: unknown) => {
-        // Not signed in (401) is the normal start; other errors are shown.
-        if (live && !(err instanceof ApiError && err.status === 401)) setError(messageOf(err));
+        // Not signed in (401) is the normal start; signed in with another phone gets a hint.
+        if (!live || (err instanceof ApiError && err.status === 401)) return;
+        setError(
+          err instanceof ApiError && err.code === 'DEV_PANEL_FORBIDDEN'
+            ? t('devPanel.otherAccount')
+            : messageOf(err),
+        );
       });
     return () => {
       live = false;
