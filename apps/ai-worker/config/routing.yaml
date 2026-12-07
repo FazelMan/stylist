@@ -6,7 +6,7 @@
 #
 # Model ids marked [تأیید شود] in docs/03 are commented out until tools/models-sync and the
 # benchmark confirm them (T5, T6).
-version: routing-2026-12-11.1
+version: routing-2026-12-15.1  # .1 → M2.5 capabilities garment_extract, restyle, rack_layout
 status: PROVISIONAL
 # ADR 0018: APInex is the only provider for now (owner, 2026-12-07); OpenRouter stays defined in
 # providers.yaml but no route uses it. Free models first, a paid one only where the free one is not
@@ -40,6 +40,16 @@ capabilities:
     - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
     - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
   identity_pack_create:  # IDENTITY_PACK_CREATE
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+  # M2.5 (ADR 0024): same APInex routes as the other studio image tools, not benchmarked yet.
+  garment_extract:       # STUDIO_GARMENT_EXTRACT
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, timeout_s: 180}
+  restyle:               # STUDIO_RESTYLE
+    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-2, timeout_s: 180}
+  rack_layout:           # STUDIO_RACK; 2 to 5 garments in one side-by-side collage
     - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
     - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
   person_photo_check:    # SHOPPER_PHOTO_CHECK (M1.9): a personal image; free vision models first (ADR 0018)

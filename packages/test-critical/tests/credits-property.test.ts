@@ -21,7 +21,16 @@ const input = {
 type Op =
   | { op: 'grant'; amount: number; expiresInDays: number | null }
   | { op: 'deduct'; amount: number }
-  | { op: 'job'; type: 'STUDIO_DRESS' | 'STUDIO_PRODUCT_SHOT' }
+  | {
+      op: 'job';
+      type:
+        | 'STUDIO_DRESS'
+        | 'STUDIO_PRODUCT_SHOT'
+        // M2.5 (ADR 0024): the new studio tools follow the same reserve → capture → release.
+        | 'STUDIO_GARMENT_EXTRACT'
+        | 'STUDIO_RESTYLE'
+        | 'STUDIO_RACK';
+    }
   | { op: 'finish'; pick: number; outcome: 'SUCCEEDED' | 'FAILED' | 'NEEDS_REVIEW' | 'CANCEL' }
   | { op: 'reverse'; pick: number }
   | { op: 'expire'; days: number };
@@ -35,7 +44,13 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
   fc.record({ op: fc.constant('deduct' as const), amount: fc.integer({ min: 1, max: 15 }) }),
   fc.record({
     op: fc.constant('job' as const),
-    type: fc.constantFrom('STUDIO_DRESS' as const, 'STUDIO_PRODUCT_SHOT' as const),
+    type: fc.constantFrom(
+      'STUDIO_DRESS' as const,
+      'STUDIO_PRODUCT_SHOT' as const,
+      'STUDIO_GARMENT_EXTRACT' as const,
+      'STUDIO_RESTYLE' as const,
+      'STUDIO_RACK' as const,
+    ),
   }),
   fc.record({
     op: fc.constant('finish' as const),

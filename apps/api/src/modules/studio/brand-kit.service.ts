@@ -11,6 +11,7 @@ import type { Prisma } from '@stylist/db';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { StudioMediaService } from '../media';
+import { IdentityPackService } from './identity-pack.service';
 
 const backgroundSchema = brandKitSchema.shape.background;
 const shotListSchema = brandKitSchema.shape.shotList;
@@ -27,6 +28,7 @@ export class BrandKitService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(StudioMediaService) private readonly media: StudioMediaService,
+    @Inject(IdentityPackService) private readonly packs: IdentityPackService,
   ) {}
 
   get(shopId: string): Promise<BrandKit> {
@@ -49,7 +51,22 @@ export class BrandKitService {
       styleRefMediaIds: row.styleRefKeys.flatMap((k) => idByKey.get(k) ?? []),
       // Kinds the shop never set keep the default list.
       shotList: { ...DEFAULT_SHOT_LIST, ...(stored.success ? stored.data : {}) },
+      identityPackId: row.identityPackId,
     };
+  }
+
+  /**
+   * The persona of the shop's «Persona برند» (M2.5, ADR 0024): the default model of every studio
+   * tool. null when none is set or the pack is no longer usable (unlocked or consent expired).
+   */
+  async brandPersonaId(tx: TenantTx, shopId: string): Promise<string | null> {
+    const row = await tx.brandKit.findUnique({
+      where: { shopId },
+      select: { identityPackId: true },
+    });
+    if (!row?.identityPackId) return null;
+    const pack = await this.packs.forShoot(tx, shopId, row.identityPackId);
+    return pack.locked && !pack.consentExpired ? pack.personaId : null;
   }
 
   async put(shopId: string, body: BrandKit): Promise<BrandKit> {
@@ -61,6 +78,12 @@ export class BrandKitService {
       );
       if (ok.length !== ids.length) throw new DomainError('MEDIA_NOT_FOUND');
       const keyById = new Map(ok.map((r) => [r.id, r.storageKey]));
+      if (body.identityPackId !== null) {
+        // «Persona برند» (M2.5): only a locked pack whose consent is still valid (ADR 0024).
+        const pack = await this.packs.forShoot(tx, shopId, body.identityPackId);
+        if (!pack.locked) throw new DomainError('IDENTITY_PACK_NOT_READY');
+        if (pack.consentExpired) throw new DomainError('IDENTITY_PACK_CONSENT_REQUIRED');
+      }
       const data = {
         background: body.background as Prisma.InputJsonValue,
         lighting: body.lighting,
@@ -70,6 +93,7 @@ export class BrandKitService {
         grainLevel: body.grainLevel,
         styleRefKeys: ids.flatMap((id) => keyById.get(id) ?? []),
         shotList: body.shotList as Prisma.InputJsonValue,
+        identityPackId: body.identityPackId,
       };
       await tx.brandKit.upsert({
         where: { shopId },

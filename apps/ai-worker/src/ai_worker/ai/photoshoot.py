@@ -385,7 +385,7 @@ def handle_photoshoot_shot(job: Job, deps: AiDeps) -> str:
         lengthCm=spec.measurements.get("length"),
         modelHeightCm=spec.model_height_cm,
     )
-    qc_in = qc_input(prepared, structured, "studio")
+    qc_in = qc_input(prepared, structured, "studio", SHOT_CAPABILITY)
 
     # Step 2: geometry plan.
     t0 = time.monotonic()

@@ -2,6 +2,7 @@
 import {
   type ProductView,
   SOCIAL_PLATFORMS,
+  type ShopView,
   type SocialKit as Kit,
   type SocialPlatform,
   socialKitEndpoint,
@@ -12,6 +13,7 @@ import { t } from '@stylist/i18n';
 import { Button, Skeleton, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import { useEffect, useState } from 'react';
 import { authedCall, messageOf } from '../../lib/api';
+import { SocialTemplateEditor } from './SocialTemplateEditor';
 
 /**
  * Social kit (M1.4 task 5): the worker's 1:1 and 9:16 crops of each image (Decision Q74) and
@@ -21,10 +23,13 @@ export function SocialKit({
   product,
   shopId,
   shopSlug,
+  shop,
 }: {
   product: ProductView;
   shopId: string;
   shopSlug: string;
+  /** M2.5: name and brand colour on the social templates. */
+  shop: Pick<ShopView, 'name' | 'brandColor'>;
 }) {
   const toast = useToast();
   const [kit, setKit] = useState<Kit | null>(null);
@@ -112,6 +117,7 @@ export function SocialKit({
           ))}
         </ul>
       )}
+      <SocialTemplateEditor product={product} shop={shop} />
       <div className="flex flex-col gap-2">
         <div role="tablist" aria-label={t('social.text')} className="flex flex-wrap gap-2">
           {SOCIAL_PLATFORMS.map((p) => (

@@ -157,6 +157,8 @@ export const IDENTITY_PACK_STATUSES = [
 
 export const identityPackViewSchema = z.object({
   id: z.string(),
+  /** The persona of the pack (M2.5: the brand persona is the studio's default model). */
+  personaId: z.string(),
   name: z.string(),
   kind: z.enum(['SYNTHETIC', 'UPLOADED_CONSENTED']),
   status: z.enum(IDENTITY_PACK_STATUSES),
@@ -195,6 +197,8 @@ export const brandKitSchema = z
     grainLevel: z.number().int().min(0).max(5),
     styleRefMediaIds: z.array(z.string().min(1).max(64)).max(5),
     shotList: z.record(garmentKindSchema, z.array(shotTypeSchema).min(1).max(5)),
+    /** M2.5 «Persona برند»: a locked identity pack, the default model everywhere (ADR 0024). */
+    identityPackId: z.string().min(1).max(64).nullable().default(null),
   })
   .strict();
 export type BrandKit = z.infer<typeof brandKitSchema>;
@@ -208,6 +212,7 @@ export const DEFAULT_BRAND_KIT: BrandKit = {
   grainLevel: 2,
   styleRefMediaIds: [],
   shotList: DEFAULT_SHOT_LIST,
+  identityPackId: null,
 };
 
 // ---------- PHOTOSHOOT_SHOT job input (self-contained, Q20) ----------
@@ -246,7 +251,7 @@ export const photoshootShotInputSchema = z.object({
   measurements: z.record(z.string(), z.number().positive().max(300)),
   modelSize: z.string().max(20),
   modelHeightCm: z.number().int().min(150).max(200),
-  brand: brandKitSchema.omit({ styleRefMediaIds: true, shotList: true }),
+  brand: brandKitSchema.omit({ styleRefMediaIds: true, shotList: true, identityPackId: true }),
   colorTarget: z
     .string()
     .regex(/^#[0-9A-F]{6}$/)

@@ -4,14 +4,25 @@ import { defineEndpoint, noBody } from './endpoint';
 import { feedbackComment, feedbackReason } from './evaluation';
 import {
   type AiJobType,
+  garmentExtractStyleSchema,
   jobStatusSchema,
   personaDescriptionSchema,
   qcCheckSummarySchema,
+  studioPoseSchema,
+  studioSceneSchema,
 } from './jobs';
 
 // Simple studio tools (docs/phases/phase-1-mvp.md M1.7 ب).
 
-export const STUDIO_TOOLS = ['DRESS', 'MODEL_CREATE', 'PRODUCT_SHOT'] as const;
+export const STUDIO_TOOLS = [
+  'DRESS',
+  'MODEL_CREATE',
+  'PRODUCT_SHOT',
+  // M2.5 (ADR 0024)
+  'GARMENT_EXTRACT',
+  'RESTYLE',
+  'RACK',
+] as const;
 export const studioToolSchema = z.enum(STUDIO_TOOLS);
 export type StudioTool = z.infer<typeof studioToolSchema>;
 
@@ -19,12 +30,21 @@ export const STUDIO_TOOL_JOB: Record<StudioTool, AiJobType> = {
   DRESS: 'STUDIO_DRESS',
   MODEL_CREATE: 'STUDIO_MODEL_CREATE',
   PRODUCT_SHOT: 'STUDIO_PRODUCT_SHOT',
+  GARMENT_EXTRACT: 'STUDIO_GARMENT_EXTRACT',
+  RESTYLE: 'STUDIO_RESTYLE',
+  RACK: 'STUDIO_RACK',
 };
 export const STUDIO_JOB_TOOL: Partial<Record<AiJobType, StudioTool>> = {
   STUDIO_DRESS: 'DRESS',
   STUDIO_MODEL_CREATE: 'MODEL_CREATE',
   STUDIO_PRODUCT_SHOT: 'PRODUCT_SHOT',
+  STUDIO_GARMENT_EXTRACT: 'GARMENT_EXTRACT',
+  STUDIO_RESTYLE: 'RESTYLE',
+  STUDIO_RACK: 'RACK',
 };
+/** Products on one rack image (M2.5). */
+export const RACK_MIN = 2;
+export const RACK_MAX = 5;
 
 /** Shop personas a shop may keep (phase file M1.7 ب task 3). */
 export const SHOP_PERSONA_LIMIT = 20;
@@ -47,7 +67,8 @@ export const createStudioJobBody = z.discriminatedUnion('tool', [
       mediaId: id.nullable().default(null),
       /** Asked only for a free image (task 2): the product's category decides otherwise. */
       garmentKind: garmentKindSchema.nullable().default(null),
-      personaId: id,
+      /** null = the shop's «Persona برند» (M2.5, ADR 0024). */
+      personaId: id.nullable().default(null),
       details: text,
     })
     .strict(),
@@ -66,6 +87,41 @@ export const createStudioJobBody = z.discriminatedUnion('tool', [
       colorName: z.string().trim().min(1).max(40).nullable().default(null),
       mediaId: id.nullable().default(null),
       background: studioBackgroundKindSchema,
+    })
+    .strict(),
+  // ---------- M2.5 (ADR 0024) ----------
+  z
+    .object({
+      tool: z.literal('GARMENT_EXTRACT'),
+      productId: id.nullable().default(null),
+      colorName: z.string().trim().min(1).max(40).nullable().default(null),
+      /** An on-model image; null with a product = its front photo of that colour. */
+      mediaId: id.nullable().default(null),
+      garmentKind: garmentKindSchema.nullable().default(null),
+      style: garmentExtractStyleSchema,
+    })
+    .strict(),
+  z
+    .object({
+      tool: z.literal('RESTYLE'),
+      productId: id.nullable().default(null),
+      colorName: z.string().trim().min(1).max(40).nullable().default(null),
+      /** An approved image of a model wearing the garment (product photo or studio output). */
+      mediaId: id,
+      pose: studioPoseSchema.nullable().default(null),
+      /** A plain background (WHITE, GRAY, BRAND) or a scene. */
+      background: z.union([studioBackgroundKindSchema, studioSceneSchema]).nullable().default(null),
+    })
+    .strict(),
+  z
+    .object({
+      tool: z.literal('RACK'),
+      productIds: z
+        .array(id)
+        .min(RACK_MIN)
+        .max(RACK_MAX)
+        .refine((ids) => new Set(ids).size === ids.length, { error: 'duplicate product' }),
+      background: z.union([studioBackgroundKindSchema, studioSceneSchema]),
     })
     .strict(),
 ]);
@@ -88,6 +144,11 @@ export const STUDIO_ISSUES = [
   'PERSONA_LIMIT',
   'TOO_MANY_RUNNING',
   'CREDITS_INSUFFICIENT',
+  // M2.5
+  'NOTHING_TO_CHANGE',
+  'BATCH_RUNNING',
+  /** No model chosen and the shop has no usable «Persona برند». */
+  'BRAND_PERSONA_MISSING',
 ] as const;
 export const studioIssueCode = z.enum(STUDIO_ISSUES);
 export type StudioIssueCode = z.infer<typeof studioIssueCode>;
@@ -171,6 +232,72 @@ export const modelCreateJobInputSchema = z
   })
   .strict();
 export type ModelCreateJobInput = z.infer<typeof modelCreateJobInputSchema>;
+
+// ---------- studio batches (M2.5, ADR 0024) ----------
+
+/** Products in one studio batch. */
+export const STUDIO_BATCH_MAX = 30;
+export const STUDIO_BATCH_TOOLS = ['PRODUCT_SHOT', 'GARMENT_EXTRACT', 'DRESS'] as const;
+const batchProducts = z
+  .array(id)
+  .min(1)
+  .max(STUDIO_BATCH_MAX)
+  .refine((ids) => new Set(ids).size === ids.length, { error: 'duplicate product' });
+
+export const studioBatchBody = z.discriminatedUnion('tool', [
+  z
+    .object({
+      tool: z.literal('PRODUCT_SHOT'),
+      productIds: batchProducts,
+      background: studioBackgroundKindSchema,
+    })
+    .strict(),
+  z
+    .object({
+      tool: z.literal('GARMENT_EXTRACT'),
+      productIds: batchProducts,
+      style: garmentExtractStyleSchema,
+    })
+    .strict(),
+  z
+    .object({
+      tool: z.literal('DRESS'),
+      productIds: batchProducts,
+      /** null = the shop's «Persona برند». */
+      personaId: id.nullable().default(null),
+    })
+    .strict(),
+]);
+export type StudioBatchBody = z.infer<typeof studioBatchBody>;
+
+export const studioBatchPrecheckSchema = z.object({
+  /** True when at least one product can run and nothing blocks the batch itself. */
+  ok: z.boolean(),
+  /** Batch-wide problems (BATCH_RUNNING, CREDITS_INSUFFICIENT). */
+  issues: z.array(studioIssueSchema),
+  items: z.array(
+    z.object({
+      productId: z.string(),
+      ok: z.boolean(),
+      issues: z.array(studioIssueSchema),
+      cost: z.number().int(),
+    }),
+  ),
+  /** Cost of the products that can run. */
+  cost: z.number().int(),
+  available: z.number().int(),
+});
+export type StudioBatchPrecheck = z.infer<typeof studioBatchPrecheckSchema>;
+
+export const studioBatchViewSchema = z.object({
+  id: z.string(),
+  tool: studioToolSchema,
+  jobs: z.array(studioJobViewSchema),
+  /** Products left out at creation (an input problem). */
+  skipped: z.array(z.string()),
+  done: z.boolean(),
+});
+export type StudioBatchView = z.infer<typeof studioBatchViewSchema>;
 
 // ---------- personas (task 3) ----------
 
@@ -267,6 +394,37 @@ export const studioEndpoints = {
     path: `${shop}/studio/jobs/:jobId/regenerate`,
     request: regenerateStudioJobBody,
     response: studioJobViewSchema,
+    auth: true,
+  }),
+  // M2.5: a tool over a collection with one confirmation and a group approval (ADR 0024).
+  batchPrecheck: defineEndpoint({
+    method: 'POST',
+    path: `${shop}/studio/batches/precheck`,
+    request: studioBatchBody,
+    response: studioBatchPrecheckSchema,
+    auth: true,
+  }),
+  /** Accepts Idempotency-Key. */
+  batchCreate: defineEndpoint({
+    method: 'POST',
+    path: `${shop}/studio/batches`,
+    request: studioBatchBody,
+    response: studioBatchViewSchema,
+    auth: true,
+  }),
+  batchGet: defineEndpoint({
+    method: 'GET',
+    path: `${shop}/studio/batches/:batchId`,
+    request: noBody,
+    response: studioBatchViewSchema,
+    auth: true,
+  }),
+  /** Approves every SUCCEEDED job of the batch; NEEDS_REVIEW jobs stay for one-by-one review. */
+  batchApproveAll: defineEndpoint({
+    method: 'POST',
+    path: `${shop}/studio/batches/:batchId/approve-all`,
+    request: z.object({}).strict(),
+    response: studioBatchViewSchema,
     auth: true,
   }),
   personaList: defineEndpoint({

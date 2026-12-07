@@ -255,7 +255,7 @@ function ProductPage() {
           <PhotoshootTab product={product} shopId={shop.id} readOnly={readOnly} />
         ) : null}
         {tab === 'share' ? (
-          <SocialKit product={product} shopId={shop.id} shopSlug={shop.slug} />
+          <SocialKit product={product} shopId={shop.id} shopSlug={shop.slug} shop={shop} />
         ) : null}
       </div>
       <Modal

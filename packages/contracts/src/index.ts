@@ -26,3 +26,4 @@ export * from './visual';
 export * from './sizing';
 export * from './dev';
 export * from './outfits';
+export * from './social-template';

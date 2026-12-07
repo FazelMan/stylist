@@ -12,6 +12,10 @@ export const AI_JOB_TYPES = [
   'ENRICH_ATTRIBUTES',
   'PHOTOSHOOT_SHOT',
   'IDENTITY_PACK_CREATE',
+  // M2.5 (ADR 0024)
+  'STUDIO_GARMENT_EXTRACT',
+  'STUDIO_RESTYLE',
+  'STUDIO_RACK',
 ] as const;
 export const aiJobTypeSchema = z.enum(AI_JOB_TYPES);
 export type AiJobType = z.infer<typeof aiJobTypeSchema>;
@@ -92,6 +96,28 @@ export const studioBackgroundSchema = z
   .strict();
 export type StudioBackground = z.infer<typeof studioBackgroundSchema>;
 
+/** Standing poses only (docs/08: no pose that hides or reshapes the garment). M2.5 RESTYLE. */
+export const STUDIO_POSES = ['FRONT', 'THREE_QUARTER', 'SIDE', 'WALKING'] as const;
+export const studioPoseSchema = z.enum(STUDIO_POSES);
+export type StudioPose = z.infer<typeof studioPoseSchema>;
+/** Scene backgrounds by code, never free text (M2.5 RESTYLE and RACK). */
+export const STUDIO_SCENES = ['STREET', 'CAFE', 'NATURE', 'LOFT', 'BOUTIQUE'] as const;
+export const studioSceneSchema = z.enum(STUDIO_SCENES);
+export type StudioScene = z.infer<typeof studioSceneSchema>;
+export const GARMENT_EXTRACT_STYLES = ['GHOST', 'FLAT'] as const;
+export const garmentExtractStyleSchema = z.enum(GARMENT_EXTRACT_STYLES);
+export type GarmentExtractStyle = z.infer<typeof garmentExtractStyleSchema>;
+
+/** What the M2.5 tools change; codes only (the worker turns them into prompt words). */
+export const studioEditSchema = z
+  .object({
+    pose: studioPoseSchema.nullable().default(null),
+    scene: studioSceneSchema.nullable().default(null),
+    extractStyle: garmentExtractStyleSchema.nullable().default(null),
+  })
+  .strict();
+export type StudioEdit = z.infer<typeof studioEditSchema>;
+
 /** What the studio needs back from a job of its simple tools (M1.7 ب); the worker ignores it. */
 export const studioJobMetaSchema = z
   .object({
@@ -102,6 +128,10 @@ export const studioJobMetaSchema = z
     noReferenceAngle: z.boolean(),
     /** The job this one makes again (implicit negative signal, docs/06 §3). */
     regenerateOf: z.string().max(64).nullable(),
+    /** M2.5: the studio batch this job belongs to (ADR 0024). */
+    batchId: z.string().max(64).nullable().default(null),
+    /** M2.5 RACK: every product on the rack (productId is the first). */
+    productIds: z.array(z.string().max(64)).max(5).default([]),
   })
   .strict();
 export type StudioJobMeta = z.infer<typeof studioJobMetaSchema>;
@@ -132,6 +162,8 @@ export const aiJobInputSchema = z
     persona: personaDescriptionSchema.nullable().default(null),
     /** Product shot background (M1.7 ب). */
     background: studioBackgroundSchema.nullable().default(null),
+    /** M2.5: pose, scene or extraction style (ADR 0024). */
+    edit: studioEditSchema.nullable().default(null),
     /** Studio bookkeeping of the simple tools (M1.7 ب). */
     studio: studioJobMetaSchema.nullable().default(null),
     /** Shopper try-on bookkeeping (M1.9). */

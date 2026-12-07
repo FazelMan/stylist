@@ -18,6 +18,7 @@ import {
   type StudioJobMeta,
   type StudioJobView,
   type StudioPrecheck,
+  type StudioScene,
   aiJobInputSchema,
   modelCreateJobInputSchema,
 } from '@stylist/contracts';
@@ -39,6 +40,9 @@ export const STUDIO_TOOL_TYPES: readonly AiJobType[] = [
   'STUDIO_DRESS',
   'STUDIO_MODEL_CREATE',
   'STUDIO_PRODUCT_SHOT',
+  'STUDIO_GARMENT_EXTRACT',
+  'STUDIO_RESTYLE',
+  'STUDIO_RACK',
 ];
 const PRODUCING = new Set(['SUCCEEDED', 'NEEDS_REVIEW']);
 /** Reject reasons that give part of the cost back when QC was borderline (business rule). */
@@ -46,7 +50,7 @@ const REFUND_REASONS: readonly FeedbackReason[] = ['SHAPE_CHANGED', 'COLOR_WRONG
 const BACKGROUND_HEX = { WHITE: '#FFFFFF', GRAY: '#EDEDED' } as const;
 const HEX = /^#[0-9A-F]{6}$/;
 
-interface Plan {
+export interface Plan {
   issues: StudioIssue[];
   cost: number;
   available: number;
@@ -70,6 +74,8 @@ export function metaOf(type: string, input: unknown): StudioJobMeta | null {
           personaId: parsed.data.personaId,
           noReferenceAngle: false,
           regenerateOf: parsed.data.regenerateOf,
+          batchId: null,
+          productIds: [],
         }
       : null;
   }
@@ -175,7 +181,19 @@ export class StudioToolsService implements OnModuleInit {
     return this.get(shopId, jobId);
   }
 
-  private throwFor(issues: StudioIssue[]): void {
+  /** Single studio jobs waiting or running reached `studio.maxConcurrentJobsPerShop`. */
+  private async atCap(tx: TenantTx, shopId: string): Promise<boolean> {
+    const max = await this.settings.get(
+      'studio.maxConcurrentJobsPerShop',
+      z.number().int().min(1).max(50),
+      3,
+      tx,
+    );
+    // Batch jobs (priority < 0) have their own limit (ADR 0024).
+    return (await this.jobs.countActive(tx, shopId, STUDIO_TOOL_TYPES, 'exclude')) >= max;
+  }
+
+  throwFor(issues: StudioIssue[]): void {
     const errors = issues.filter(isError);
     if (errors.length === 0) return;
     const codes = errors.map((i) => i.code);
@@ -187,25 +205,26 @@ export class StudioToolsService implements OnModuleInit {
     throw new DomainError('STUDIO_INPUT_INVALID', { issues: codes });
   }
 
-  private async plan(tx: TenantTx, shopId: string, body: CreateStudioJobBody): Promise<Plan> {
+  /**
+   * Issues, cost and job input of one studio job. `batch` (M2.5): the single-job cap and the
+   * balance are checked for the whole batch instead (StudioBatchService).
+   */
+  async plan(
+    tx: TenantTx,
+    shopId: string,
+    body: CreateStudioJobBody,
+    opts: { batch?: boolean } = {},
+  ): Promise<Plan> {
     const issues: StudioIssue[] = [];
     const issue = (code: StudioIssue['code'], severity: StudioIssue['severity'] = 'ERROR') =>
       issues.push({ code, severity });
     const type = STUDIO_TOOL_JOB[body.tool];
 
-    const max = await this.settings.get(
-      'studio.maxConcurrentJobsPerShop',
-      z.number().int().min(1).max(50),
-      3,
-      tx,
-    );
-    if ((await this.jobs.countActive(tx, shopId, STUDIO_TOOL_TYPES)) >= max) {
-      issue('TOO_MANY_RUNNING');
-    }
+    if (!opts.batch && (await this.atCap(tx, shopId))) issue('TOO_MANY_RUNNING');
     const cost = await this.jobs.shopCost(tx, shopId, type);
     const wallet = await this.credits.get(await this.credits.accountFor({ shopId }, tx));
     const available = Math.max(0, wallet.balance - wallet.reserved);
-    if (cost > available || wallet.frozen) issue('CREDITS_INSUFFICIENT');
+    if (!opts.batch && (cost > available || wallet.frozen)) issue('CREDITS_INSUFFICIENT');
 
     let input: unknown;
     if (body.tool === 'MODEL_CREATE') {
@@ -219,42 +238,39 @@ export class StudioToolsService implements OnModuleInit {
     return { issues, cost, available, type, input: issues.some(isError) ? null : input };
   }
 
-  /** DRESS and PRODUCT_SHOT: product, image, persona and background → job input. */
-  private async garmentJob(
+  /** The product of a job (null = a free image) or an issue when it does not exist. */
+  private async productOf(
     tx: TenantTx,
     shopId: string,
-    body: Exclude<CreateStudioJobBody, { tool: 'MODEL_CREATE' }>,
-    issue: (code: StudioIssue['code'], severity?: StudioIssue['severity']) => void,
-  ): Promise<AiJobInput | null> {
-    let product: ProductView | null = null;
-    if (body.productId !== null) {
-      product = await this.products.view(tx, shopId, body.productId).catch((err: unknown) => {
-        if (err instanceof DomainError && err.code === 'PRODUCT_NOT_FOUND') return null;
-        throw err;
-      });
-      if (!product) {
-        issue('PRODUCT_NOT_FOUND');
-        return null;
-      }
-    }
-    const category = product ? await this.categories.get(product.categoryId) : null;
-    const colors = product ? [...new Set(product.variants.map((v) => v.colorName))] : [];
-    const colorName =
-      body.colorName !== null && colors.includes(body.colorName)
-        ? body.colorName
-        : (colors[0] ?? null);
+    productId: string | null,
+  ): Promise<ProductView | null | 'missing'> {
+    if (productId === null) return null;
+    const product = await this.products.view(tx, shopId, productId).catch((err: unknown) => {
+      if (err instanceof DomainError && err.code === 'PRODUCT_NOT_FOUND') return null;
+      throw err;
+    });
+    return product ?? 'missing';
+  }
 
-    // The garment image: the one chosen, else the product's front photo of that colour.
+  /** The garment image: the one chosen, else the product's front photo of that colour. */
+  private async garmentImage(
+    tx: TenantTx,
+    shopId: string,
+    product: ProductView | null,
+    colorName: string | null,
+    mediaId: string | null,
+    issue: (code: StudioIssue['code'], severity?: StudioIssue['severity']) => void,
+  ): Promise<{ image: StudioMediaRow; noReferenceAngle: boolean } | null> {
     let image: StudioMediaRow | undefined;
     let noReferenceAngle = false;
     const photos = product ? await this.specs.photosOf(tx, shopId, product.id) : [];
-    if (body.mediaId !== null) {
-      image = (await this.media.rows(tx, shopId, [body.mediaId]))[0];
+    if (mediaId !== null) {
+      image = (await this.media.rows(tx, shopId, [mediaId]))[0];
       if (image && !usable(image)) {
         issue('IMAGE_NOT_READY');
         return null;
       }
-      const role = photos.find((p) => p.mediaId === body.mediaId)?.role;
+      const role = photos.find((p) => p.mediaId === mediaId)?.role;
       noReferenceAngle = role === 'BACK' || role === 'DETAIL';
     } else if (product) {
       const fronts = photos.filter((p) => p.role === 'FRONT' && p.usable);
@@ -282,11 +298,57 @@ export class StudioToolsService implements OnModuleInit {
     }
     if (longSide(image) < PHOTO_MIN_PX) issue('IMAGE_TOO_SMALL');
     else if (longSide(image) < PHOTO_GOOD_PX) issue('IMAGE_SMALL', 'WARNING');
+    return { image, noReferenceAngle };
+  }
+
+  /** A plain background (WHITE, GRAY, BRAND) as a colour, or null with an issue. */
+  private async plainBackground(
+    tx: TenantTx,
+    shopId: string,
+    kind: 'WHITE' | 'GRAY' | 'BRAND',
+    issue: (code: StudioIssue['code'], severity?: StudioIssue['severity']) => void,
+  ): Promise<StudioBackground | null> {
+    if (kind !== 'BRAND') return { kind, hex: BACKGROUND_HEX[kind] };
+    const kit = await this.brandKits.getIn(tx, shopId);
+    const hex = kit.background.value.toUpperCase();
+    if (kit.background.type !== 'COLOR' || !HEX.test(hex)) {
+      issue('BRAND_COLOR_MISSING');
+      return null;
+    }
+    return { kind: 'BRAND', hex };
+  }
+
+  /** Every tool but MODEL_CREATE: product, image, persona and background → job input. */
+  private async garmentJob(
+    tx: TenantTx,
+    shopId: string,
+    body: Exclude<CreateStudioJobBody, { tool: 'MODEL_CREATE' }>,
+    issue: (code: StudioIssue['code'], severity?: StudioIssue['severity']) => void,
+  ): Promise<AiJobInput | null> {
+    if (body.tool === 'RACK') return this.rackJob(tx, shopId, body, issue);
+    const found = await this.productOf(tx, shopId, body.productId);
+    if (found === 'missing') {
+      issue('PRODUCT_NOT_FOUND');
+      return null;
+    }
+    const product = found;
+    const category = product ? await this.categories.get(product.categoryId) : null;
+    const colors = product ? [...new Set(product.variants.map((v) => v.colorName))] : [];
+    const colorName =
+      body.colorName !== null && colors.includes(body.colorName)
+        ? body.colorName
+        : (colors[0] ?? null);
+
+    const picked = await this.garmentImage(tx, shopId, product, colorName, body.mediaId, issue);
+    if (!picked) return null;
+    const { image, noReferenceAngle } = picked;
 
     const kids =
       product !== null && (product.ageGroup === 'KIDS' || product.categoryId.startsWith('kids'));
     let garmentKind = category?.garmentKind ?? null;
-    if (body.tool === 'DRESS' && !product) garmentKind = body.garmentKind;
+    if ((body.tool === 'DRESS' || body.tool === 'GARMENT_EXTRACT') && !product) {
+      garmentKind = body.garmentKind;
+    }
 
     const structured: AiJobInput['structured'] = {
       category: product?.categoryId ?? (garmentKind ?? 'garment').toLowerCase(),
@@ -302,53 +364,137 @@ export class StudioToolsService implements OnModuleInit {
       personaId: null,
       noReferenceAngle,
       regenerateOf: null,
+      batchId: null,
+      productIds: [],
     };
     const refs: AiJobInput['refs'] = [];
     let persona: AiJobInput['persona'] = null;
     let background: StudioBackground | null = null;
+    let edit: AiJobInput['edit'] = null;
+    let imageRole: 'GARMENT' | 'PERSONA' = 'GARMENT';
 
-    if (body.tool === 'DRESS') {
-      if (!product && body.garmentKind === null) issue('GARMENT_KIND_REQUIRED');
-      // A kids' product only on a synthetic kids' model; the library has none yet (Q212).
-      if (kids) issue('KIDS_PERSONA_REQUIRED');
-      const p = await this.personas.forJob(tx, shopId, body.personaId);
-      if (!p) issue('PERSONA_NOT_FOUND');
-      else if (p.consentExpired) issue('PERSONA_CONSENT_EXPIRED');
-      else if (!p.ready) issue('PERSONA_NOT_READY');
-      if (p?.imageMediaId) refs.push({ mediaId: p.imageMediaId, role: 'PERSONA' });
-      else persona = p?.description ?? null;
-      meta.personaId = body.personaId;
-      if (p?.heightCm) structured.modelHeightCm = p.heightCm;
-      if (product) {
-        const size = product.modelWearsSize;
-        const length = product.measurements.find(
-          (m) => m.key === 'length' && (size === null || m.size === size),
-        );
-        structured.lengthCm = length?.valueCm ?? null;
-        const keys = category?.measurementKeys ?? [];
-        const have = new Set(
-          product.measurements.filter((m) => size === null || m.size === size).map((m) => m.key),
-        );
-        if (keys.some((k) => !have.has(k))) issue('MEASUREMENTS_MISSING', 'WARNING');
+    switch (body.tool) {
+      case 'DRESS': {
+        if (!product && body.garmentKind === null) issue('GARMENT_KIND_REQUIRED');
+        // A kids' product only on a synthetic kids' model; the library has none yet (Q212).
+        if (kids) issue('KIDS_PERSONA_REQUIRED');
+        // No model chosen: the shop's «Persona برند» (M2.5, ADR 0024).
+        const personaId = body.personaId ?? (await this.brandKits.brandPersonaId(tx, shopId));
+        if (personaId === null) {
+          issue('BRAND_PERSONA_MISSING');
+          break;
+        }
+        const p = await this.personas.forJob(tx, shopId, personaId);
+        if (!p) issue('PERSONA_NOT_FOUND');
+        else if (p.consentExpired) issue('PERSONA_CONSENT_EXPIRED');
+        else if (!p.ready) issue('PERSONA_NOT_READY');
+        if (p?.imageMediaId) refs.push({ mediaId: p.imageMediaId, role: 'PERSONA' });
+        else persona = p?.description ?? null;
+        meta.personaId = personaId;
+        if (p?.heightCm) structured.modelHeightCm = p.heightCm;
+        if (product) {
+          const size = product.modelWearsSize;
+          const length = product.measurements.find(
+            (m) => m.key === 'length' && (size === null || m.size === size),
+          );
+          structured.lengthCm = length?.valueCm ?? null;
+          const keys = category?.measurementKeys ?? [];
+          const have = new Set(
+            product.measurements
+              .filter((m) => size === null || m.size === size)
+              .map((m) => m.key),
+          );
+          if (keys.some((k) => !have.has(k))) issue('MEASUREMENTS_MISSING', 'WARNING');
+        }
+        break;
       }
-    } else {
-      if (body.background === 'BRAND') {
-        const kit = await this.brandKits.getIn(tx, shopId);
-        const hex = kit.background.value.toUpperCase();
-        if (kit.background.type !== 'COLOR' || !HEX.test(hex)) issue('BRAND_COLOR_MISSING');
-        else background = { kind: 'BRAND', hex };
-      } else {
-        background = { kind: body.background, hex: BACKGROUND_HEX[body.background] };
+      case 'PRODUCT_SHOT':
+        background = await this.plainBackground(tx, shopId, body.background, issue);
+        break;
+      case 'GARMENT_EXTRACT':
+        // Only the garment, no person: kids' products are fine (M2.5).
+        if (!product && body.garmentKind === null) issue('GARMENT_KIND_REQUIRED');
+        background = { kind: 'WHITE', hex: BACKGROUND_HEX.WHITE };
+        edit = { pose: null, scene: null, extractStyle: body.style };
+        break;
+      case 'RESTYLE': {
+        // The image shows a model wearing the garment: it is both the face and the garment
+        // reference, so face QC compares the output with it (ADR 0024).
+        if (kids) issue('KIDS_PERSONA_REQUIRED');
+        if (body.pose === null && body.background === null) issue('NOTHING_TO_CHANGE');
+        imageRole = 'PERSONA';
+        let scene: StudioScene | null = null;
+        if (body.background === 'WHITE' || body.background === 'GRAY' || body.background === 'BRAND') {
+          background = await this.plainBackground(tx, shopId, body.background, issue);
+        } else if (body.background !== null) {
+          scene = body.background;
+        }
+        edit = { pose: body.pose, scene, extractStyle: null };
+        break;
       }
     }
-    refs.push({ mediaId: image.id, role: 'GARMENT' });
+    refs.push({ mediaId: image.id, role: imageRole });
     return {
       refs,
       structured,
       details: body.tool === 'DRESS' ? body.details : null,
       persona,
       background,
+      edit,
       studio: meta,
+      tryon: null,
+    };
+  }
+
+  /** RACK: the front photo of each product, hung on one rack (M2.5). */
+  private async rackJob(
+    tx: TenantTx,
+    shopId: string,
+    body: Extract<CreateStudioJobBody, { tool: 'RACK' }>,
+    issue: (code: StudioIssue['code'], severity?: StudioIssue['severity']) => void,
+  ): Promise<AiJobInput | null> {
+    const refs: AiJobInput['refs'] = [];
+    for (const productId of body.productIds) {
+      const product = await this.productOf(tx, shopId, productId);
+      if (product === null || product === 'missing') {
+        issue('PRODUCT_NOT_FOUND');
+        return null;
+      }
+      const color = product.variants.find((v) => v.isAvailable)?.colorName ?? null;
+      const picked = await this.garmentImage(tx, shopId, product, color, null, issue);
+      if (!picked) return null;
+      refs.push({ mediaId: picked.image.id, role: 'GARMENT' });
+    }
+    let background: StudioBackground | null = null;
+    let scene: StudioScene | null = null;
+    if (body.background === 'WHITE' || body.background === 'GRAY' || body.background === 'BRAND') {
+      background = await this.plainBackground(tx, shopId, body.background, issue);
+    } else {
+      scene = body.background;
+    }
+    return {
+      refs,
+      structured: {
+        category: 'rack',
+        lengthClass: null,
+        fit: null,
+        legShape: null,
+        lengthCm: null,
+        modelHeightCm: null,
+      },
+      details: null,
+      persona: null,
+      background,
+      edit: { pose: null, scene, extractStyle: null },
+      studio: {
+        productId: body.productIds[0] ?? null,
+        colorName: null,
+        personaId: null,
+        noReferenceAngle: false,
+        regenerateOf: null,
+        batchId: null,
+        productIds: body.productIds,
+      },
       tryon: null,
     };
   }
@@ -381,7 +527,7 @@ export class StudioToolsService implements OnModuleInit {
     return view;
   }
 
-  private async views(tx: TenantTx, shopId: string, jobs: BatchJob[]): Promise<StudioJobView[]> {
+  async views(tx: TenantTx, shopId: string, jobs: BatchJob[]): Promise<StudioJobView[]> {
     const ids = jobs.map((j) => j.id);
     const outputs = await this.media.outputsOf(tx, shopId, ids);
     const refunds = await this.credits.refunds(tx, ids);
@@ -565,21 +711,17 @@ export class StudioToolsService implements OnModuleInit {
       }
       const type = job.type as AiJobType;
       const issues: StudioIssue[] = [];
-      const max = await this.settings.get(
-        'studio.maxConcurrentJobsPerShop',
-        z.number().int().min(1).max(50),
-        3,
-        tx,
-      );
-      if ((await this.jobs.countActive(tx, shopId, STUDIO_TOOL_TYPES)) >= max) {
-        issues.push({ code: 'TOO_MANY_RUNNING', severity: 'ERROR' });
-      }
+      if (await this.atCap(tx, shopId)) issues.push({ code: 'TOO_MANY_RUNNING', severity: 'ERROR' });
       this.throwFor(issues);
       const meta = metaOf(type, job.input);
       const input =
         type === 'STUDIO_MODEL_CREATE'
           ? { ...(job.input as object), regenerateOf: jobId }
-          : { ...(job.input as object), studio: meta ? { ...meta, regenerateOf: jobId } : null };
+          : {
+              ...(job.input as object),
+              // A regeneration is a single job (normal priority), outside any batch (ADR 0024).
+              studio: meta ? { ...meta, regenerateOf: jobId, batchId: null } : null,
+            };
       const created = await this.jobs.createAiJob(tx, shopId, {
         type,
         input,

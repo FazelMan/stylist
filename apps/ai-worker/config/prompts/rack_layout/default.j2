@@ -1,0 +1,7 @@
+{# version: rack_layout/default@1 #}
+{# M2.5 (ADR 0024): the garments of the images hung side by side on one clothing rack. #}
+{% for role in roles %}Image {{ loop.index }} is a garment. {% endfor %}
+Photograph all {{ roles | length }} garments hanging side by side on one simple metal clothing rack, on wooden hangers, each garment fully visible, front facing, in the order of the images.
+Background: {{ scene or background }}{% if scene %}, natural light that matches the scene{% else %}, soft even studio light{% endif %}.
+No person, no extra garments, no text.
+Preserve every garment's color, fabric texture, logos, buttons, pockets, stitching, shape and length exactly.

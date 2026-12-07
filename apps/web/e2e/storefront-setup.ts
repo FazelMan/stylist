@@ -5,7 +5,8 @@ import { API, lastCodeFor, randomPhone } from './helpers';
 
 /* Seller setup through the API, shared by the storefront and Lighthouse specs (phase-1 M1.4). */
 
-const fixture = (name: string) => readFileSync(path.join(import.meta.dirname, 'fixtures', name));
+export const fixture = (name: string) =>
+  readFileSync(path.join(import.meta.dirname, 'fixtures', name));
 export const uniqueSlug = () =>
   `sf-${Date.now().toString(36)}-${String(Math.floor(Math.random() * 1e4))}`;
 
@@ -91,10 +92,12 @@ export async function activeProduct(
   request: APIRequestContext,
   s: Seller,
   body: { title: string; categoryId: string; description?: string; modelHeightCm?: number },
-  variants: { colorName: string; size: string; priceRial: string }[],
+  variants: { colorName: string; size: string; priceRial: string; compareAtRial?: string }[],
   measurements: { size: string; key: string; valueCm: number }[] = [],
   /** Own PNG images instead of the JPEG fixtures (visual search, M2.2). */
   pngImages?: Buffer[],
+  /** Own JPEG images (M2.5: the studio needs at least 1024 px). */
+  jpegImages?: Buffer[],
 ): Promise<string> {
   const p = await call<{ id: string }>(request, s.token, 'POST', `/v1/shops/${s.shopId}/products`, {
     gender: 'FEMALE',
@@ -111,7 +114,8 @@ export async function activeProduct(
     });
   }
   const colors = [...new Set(variants.map((v) => v.colorName))];
-  const files = pngImages ?? [fixture('garment-blue.jpg'), fixture('garment-black.jpg')];
+  const files = pngImages ??
+    jpegImages ?? [fixture('garment-blue.jpg'), fixture('garment-black.jpg')];
   for (const [i, color] of colors.entries()) {
     const file = files[i % files.length];
     if (!file) throw new Error('unreachable');

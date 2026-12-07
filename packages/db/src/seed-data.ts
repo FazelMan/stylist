@@ -136,6 +136,10 @@ export const SETTING_SEED: Readonly<Record<string, unknown>> = {
     ENRICH_ATTRIBUTES: 0,
     PHOTOSHOOT_SHOT: 10,
     IDENTITY_PACK_CREATE: 20,
+    // M2.5 (ADR 0024) [پیکربندی]
+    STUDIO_GARMENT_EXTRACT: 5,
+    STUDIO_RESTYLE: 6,
+    STUDIO_RACK: 6,
   },
   'credits.cacheHitCost': 1,
   'credits.enrichMonthlyCap': 500,

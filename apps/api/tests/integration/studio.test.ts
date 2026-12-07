@@ -4,7 +4,13 @@
 // refund, regenerate, the concurrency cap, the persona library and «ساخت مدل اختصاصی».
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { PersonaView, StudioJobView, StudioPrecheck } from '@stylist/contracts';
+import type {
+  PersonaView,
+  StudioBatchPrecheck,
+  StudioBatchView,
+  StudioJobView,
+  StudioPrecheck,
+} from '@stylist/contracts';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -651,5 +657,202 @@ describe('more rules (spec review)', () => {
     expect(signal.reasons).toEqual([]);
     expect((signal.meta as { decision: string }).decision).toBe('REGENERATED');
     await drainWorker(dbUrl(), s3());
+  });
+});
+
+describe('studio v2 tools (M2.5, ADR 0024)', () => {
+  const precheck = async (s: Seller, body: object) =>
+    (await http().post(studio(s, '/precheck')).set(bearer(s.token)).send(body).expect(200))
+      .body as StudioPrecheck;
+
+  it('garment extraction: priced, coded style in the input, approved into the gallery', async () => {
+    const s = await newSeller('studio-extract');
+    const p = await product(s);
+    const start = await wallet(s);
+    const job = await create(s, { tool: 'GARMENT_EXTRACT', productId: p.id, style: 'GHOST' });
+    expect(job).toMatchObject({ tool: 'GARMENT_EXTRACT', costCredits: 5 });
+    const input = (await db.job.findUniqueOrThrow({ where: { id: job.id } })).input as {
+      refs: { role: string }[];
+      edit: { extractStyle: string };
+      background: { kind: string };
+    };
+    expect(input.refs.map((r) => r.role)).toEqual(['GARMENT']);
+    expect(input.edit.extractStyle).toBe('GHOST');
+    expect(input.background.kind).toBe('WHITE');
+    const done = await finished(s, job.id);
+    expect(['SUCCEEDED', 'NEEDS_REVIEW']).toContain(done.status);
+    expect(await wallet(s)).toMatchObject({ balance: start.balance - 5, reserved: 0 });
+    expect(await db.generationTrace.count({ where: { jobId: job.id } })).toBeGreaterThan(0);
+    await http().post(studio(s, `/jobs/${job.id}/approve`)).set(bearer(s.token)).send({}).expect(200);
+    expect(
+      await db.media.count({ where: { productId: p.id, kind: 'ORIGINAL', aiGenerated: true } }),
+    ).toBe(1);
+
+    // A kids' product is fine: no person in the output.
+    const kids = await product(s, 'kids.tshirt');
+    expect(
+      (await precheck(s, { tool: 'GARMENT_EXTRACT', productId: kids.id, style: 'FLAT' })).ok,
+    ).toBe(true);
+    // A free image needs its garment kind.
+    const free = await upload(s, null);
+    expect(
+      (await precheck(s, { tool: 'GARMENT_EXTRACT', mediaId: free, style: 'FLAT' })).issues,
+    ).toContainEqual({ code: 'GARMENT_KIND_REQUIRED', severity: 'ERROR' });
+  });
+
+  it('restyle: pose and scene by code only; something must change; the photo is the face reference', async () => {
+    const s = await newSeller('studio-restyle');
+    const p = await product(s);
+    expect(
+      (await precheck(s, { tool: 'RESTYLE', productId: p.id, mediaId: p.image })).issues,
+    ).toContainEqual({ code: 'NOTHING_TO_CHANGE', severity: 'ERROR' });
+    await http()
+      .post(studio(s, '/precheck'))
+      .set(bearer(s.token))
+      .send({ tool: 'RESTYLE', mediaId: p.image, pose: 'SITTING' })
+      .expect(400);
+    const job = await create(s, {
+      tool: 'RESTYLE',
+      productId: p.id,
+      mediaId: p.image,
+      pose: 'WALKING',
+      background: 'CAFE',
+    });
+    expect(job.costCredits).toBe(6);
+    const input = (await db.job.findUniqueOrThrow({ where: { id: job.id } })).input as {
+      refs: { role: string; mediaId: string }[];
+      edit: { pose: string; scene: string };
+      background: unknown;
+    };
+    expect(input.refs).toEqual([{ mediaId: p.image, role: 'PERSONA' }]);
+    expect(input.edit).toMatchObject({ pose: 'WALKING', scene: 'CAFE' });
+    expect(input.background).toBeNull();
+    const done = await finished(s, job.id);
+    expect(['SUCCEEDED', 'NEEDS_REVIEW']).toContain(done.status);
+    // Face QC runs in the studio now; without a licensed face model it is SKIPPED (ADR 0024).
+    expect(done.qc).toContainEqual({ check: 'face_preservation', verdict: 'SKIPPED' });
+    // A kids' product is never restyled on a person.
+    const kids = await product(s, 'kids.tshirt');
+    expect(
+      (await precheck(s, { tool: 'RESTYLE', productId: kids.id, mediaId: kids.image, pose: 'SIDE' }))
+        .issues,
+    ).toContainEqual({ code: 'KIDS_PERSONA_REQUIRED', severity: 'ERROR' });
+  });
+
+  it('rack: 2 to 5 distinct products, every garment a reference, first product owns the image', async () => {
+    const s = await newSeller('studio-rack');
+    const a = await product(s);
+    const b = await product(s);
+    await http()
+      .post(studio(s, '/precheck'))
+      .set(bearer(s.token))
+      .send({ tool: 'RACK', productIds: [a.id], background: 'WHITE' })
+      .expect(400);
+    await http()
+      .post(studio(s, '/precheck'))
+      .set(bearer(s.token))
+      .send({ tool: 'RACK', productIds: [a.id, a.id], background: 'WHITE' })
+      .expect(400);
+    const job = await create(s, { tool: 'RACK', productIds: [a.id, b.id], background: 'BOUTIQUE' });
+    expect(job).toMatchObject({ tool: 'RACK', costCredits: 6, productId: a.id });
+    const input = (await db.job.findUniqueOrThrow({ where: { id: job.id } })).input as {
+      refs: { role: string; mediaId: string }[];
+      studio: { productIds: string[] };
+    };
+    expect(input.refs).toEqual([
+      { mediaId: a.image, role: 'GARMENT' },
+      { mediaId: b.image, role: 'GARMENT' },
+    ]);
+    expect(input.studio.productIds).toEqual([a.id, b.id]);
+    const done = await finished(s, job.id);
+    expect(['SUCCEEDED', 'NEEDS_REVIEW']).toContain(done.status);
+  });
+});
+
+describe('studio batches (M2.5, ADR 0024)', () => {
+  it('per-product check, one confirmation, low priority, one batch at a time, approve all', async () => {
+    const s = await newSeller('studio-batch');
+    const a = await product(s);
+    const b = await product(s);
+    // A product without any photo is left out, not the whole batch.
+    const bare = (
+      await http()
+        .post(`/v1/shops/${s.shopId}/products`)
+        .set(bearer(s.token))
+        .send({ title: 'بدون عکس', categoryId: 'top.shirt', gender: 'FEMALE' })
+        .expect(201)
+    ).body as { id: string };
+    const body = { tool: 'PRODUCT_SHOT', productIds: [a.id, b.id, bare.id], background: 'WHITE' };
+    const check = (
+      await http().post(studio(s, '/batches/precheck')).set(bearer(s.token)).send(body).expect(200)
+    ).body as StudioBatchPrecheck;
+    expect(check.ok).toBe(true);
+    expect(check.cost).toBe(8);
+    expect(check.items.find((i) => i.productId === bare.id)).toMatchObject({ ok: false });
+    expect(check.items.find((i) => i.productId === bare.id)?.issues).toContainEqual({
+      code: 'IMAGE_MISSING',
+      severity: 'ERROR',
+    });
+
+    const start = await wallet(s);
+    const created = (
+      await http()
+        .post(studio(s, '/batches'))
+        .set(bearer(s.token))
+        .set('Idempotency-Key', 'batch-1')
+        .send(body)
+        .expect(201)
+    ).body as StudioBatchView;
+    expect(created.jobs).toHaveLength(2);
+    expect(created.skipped).toEqual([bare.id]);
+    expect(await wallet(s)).toMatchObject({ reserved: 8 });
+    const rows = await db.job.findMany({ where: { id: { in: created.jobs.map((j) => j.id) } } });
+    expect(rows.every((r) => r.priority < 0)).toBe(true);
+    // Same key: same batch, nothing new reserved.
+    await http()
+      .post(studio(s, '/batches'))
+      .set(bearer(s.token))
+      .set('Idempotency-Key', 'batch-1')
+      .send(body)
+      .expect(201);
+    expect((await wallet(s)).reserved).toBe(8);
+    // Only one batch at a time; a single job still runs (the batch has its own limit).
+    await http()
+      .post(studio(s, '/batches'))
+      .set(bearer(s.token))
+      .send({ tool: 'GARMENT_EXTRACT', productIds: [a.id], style: 'FLAT' })
+      .expect(409);
+    await create(s, { tool: 'PRODUCT_SHOT', productId: a.id, background: 'GRAY' });
+
+    await drainWorker(dbUrl(), s3());
+    const done = await until(
+      'batch done',
+      async () =>
+        (await http().get(studio(s, `/batches/${created.id}`)).set(bearer(s.token)).expect(200))
+          .body as StudioBatchView,
+      (v) => v.done && v.jobs.every((j) => j.status === 'FAILED' || j.output !== null),
+    );
+    const approved = (
+      await http()
+        .post(studio(s, `/batches/${created.id}/approve-all`))
+        .set(bearer(s.token))
+        .send({})
+        .expect(200)
+    ).body as StudioBatchView;
+    for (const job of approved.jobs) {
+      if (job.status === 'SUCCEEDED') expect(job.decision).toBe('APPROVED');
+      if (job.status === 'NEEDS_REVIEW') expect(job.decision).toBe('PENDING');
+    }
+    const charged = done.jobs
+      .filter((j) => j.status !== 'FAILED')
+      .reduce((n, j) => n + j.costCredits, 0);
+    expect((await wallet(s)).balance).toBe(start.balance - charged - 4);
+
+    // Another shop sees nothing of it.
+    const other = await newSeller('studio-batch-other');
+    await http()
+      .get(`/v1/shops/${other.shopId}/studio/batches/${created.id}`)
+      .set(bearer(other.token))
+      .expect(404);
   });
 });

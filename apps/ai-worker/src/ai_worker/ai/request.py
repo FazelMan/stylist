@@ -120,6 +120,30 @@ CELEBRITY_DETAILS = re.compile(
 )
 
 
+POSE_WORDS = {
+    "FRONT": "standing, facing the camera",
+    "THREE_QUARTER": "standing, body turned three-quarters to the camera",
+    "SIDE": "standing, side profile",
+    "WALKING": "walking towards the camera, natural stride",
+}
+SCENE_WORDS = {
+    "STREET": "a quiet city street with blurred buildings",
+    "CAFE": "a bright modern cafe interior, softly blurred",
+    "NATURE": "an outdoor park with soft greenery, softly blurred",
+    "LOFT": "a minimal loft studio with large windows",
+    "BOUTIQUE": "a clean minimal clothing boutique interior",
+}
+
+
+class Edit(BaseModel):
+    """M2.5 (ADR 0024): same shape as studioEditSchema in @stylist/contracts (codes only)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    pose: Literal["FRONT", "THREE_QUARTER", "SIDE", "WALKING"] | None = None
+    scene: Literal["STREET", "CAFE", "NATURE", "LOFT", "BOUTIQUE"] | None = None
+    extract_style: Literal["GHOST", "FLAT"] | None = Field(default=None, alias="extractStyle")
+
+
 class AiJobInput(BaseModel):
     """Same shape as aiJobInputSchema in @stylist/contracts."""
 
@@ -131,6 +155,8 @@ class AiJobInput(BaseModel):
     # the studio's own bookkeeping (not used here).
     persona: PersonaDescription | None = None
     background: Background | None = None
+    # M2.5: pose, scene or garment extraction style.
+    edit: Edit | None = None
     studio: dict[str, Any] | None = None
     # M1.9: try-on bookkeeping (product, photo or persona); not used for the request.
     tryon: dict[str, Any] | None = None
@@ -154,12 +180,28 @@ def prepare_refs(
     return out
 
 
-def qc_input(refs: Sequence[PreparedRef], structured: Structured, mode: Mode) -> QcInput:
-    garment = next((r.prepared.image for r in refs if r.role == "GARMENT"), None)
+# M2.5: capabilities whose output keeps the person of a PERSONA image, so its face is checked.
+FACE_CAPABILITIES = frozenset({"garment_on_model", "restyle", "consumer_tryon", "photoshoot_shot"})
+
+
+def qc_input(
+    refs: Sequence[PreparedRef],
+    structured: Structured,
+    mode: Mode,
+    capability: str | None = None,
+) -> QcInput:
+    garments = [r.prepared.image for r in refs if r.role == "GARMENT"]
     person = next((r.prepared.image for r in refs if r.role in ("PERSON", "PERSONA")), None)
+    # A rack holds several garments: no single garment to compare colours with.
+    garment = garments[0] if len(garments) == 1 else None
+    if capability == "restyle":
+        # The model photo is also the garment reference (the garment is worn in it).
+        garment = person
+    # Try-on always; the studio when a model image is the reference (ADR 0024: brand persona).
+    keeps_face = mode == "tryon" or (capability in FACE_CAPABILITIES)
     return QcInput(
         garment=garment,
-        person=person if mode == "tryon" else None,
+        person=person if keeps_face else None,
         structured=structured.model_dump(by_alias=True),
         mode=mode,
     )
@@ -196,6 +238,11 @@ def build_request_for(
                 "details": spec.details,
                 "person": describe_person(spec.persona) if spec.persona else None,
                 "background": describe_background(spec.background),
+                # M2.5 (ADR 0024)
+                "background_changed": spec.background is not None,
+                "pose": POSE_WORDS[spec.edit.pose] if spec.edit and spec.edit.pose else None,
+                "scene": SCENE_WORDS[spec.edit.scene] if spec.edit and spec.edit.scene else None,
+                "extract_style": spec.edit.extract_style if spec.edit else None,
             },
         )
         sent = images

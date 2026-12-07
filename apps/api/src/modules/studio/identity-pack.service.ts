@@ -19,6 +19,7 @@ const PRODUCING = new Set(['SUCCEEDED', 'NEEDS_REVIEW']);
 
 interface PackRow {
   id: string;
+  personaId: string;
   name: string;
   kind: 'SYNTHETIC' | 'UPLOADED_CONSENTED';
   refImageKeys: string[];
@@ -29,6 +30,7 @@ interface PackRow {
 }
 const PACK_SELECT = {
   id: true,
+  personaId: true,
   name: true,
   kind: true,
   refImageKeys: true,
@@ -41,6 +43,7 @@ const PACK_SELECT = {
 /** A pack as the photoshoot reads it (preflight, shot inputs). */
 export interface PackForShoot {
   id: string;
+  personaId: string;
   heightCm: number;
   locked: boolean;
   consentExpired: boolean;
@@ -216,6 +219,7 @@ export class IdentityPackService implements OnModuleInit {
     );
     return {
       id: pack.id,
+      personaId: pack.personaId,
       heightCm: pack.heightCm,
       locked: pack.lockedAt !== null,
       consentExpired:
@@ -297,6 +301,7 @@ export class IdentityPackService implements OnModuleInit {
             : 'FAILED';
     return {
       id: pack.id,
+      personaId: pack.personaId,
       name: pack.name,
       kind: pack.kind,
       status,

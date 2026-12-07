@@ -106,6 +106,9 @@ enum JobType {
   IDENTITY_PACK_CREATE
   MEDIA_PROCESS // Decision Q60 (SCP-0003): not an AI job, no credits, no Model Router
   SHOPPER_PHOTO_CHECK // M1.9: shopper photo check before any credit (cost 0)
+  STUDIO_GARMENT_EXTRACT // M2.5 (ADR 0024)
+  STUDIO_RESTYLE // M2.5
+  STUDIO_RACK // M2.5
 }
 
 /// M1.9: a shopper photo is usable for try-on only when APPROVED.
@@ -531,6 +534,7 @@ model IdentityPack {
   shop             Shop              @relation(fields: [shopId], references: [id])
   persona          ModelPersona      @relation(fields: [personaId], references: [id])
   batches          PhotoshootBatch[]
+  brandKits        BrandKit[]
 
   @@unique([id, shopId]) // ADR 0013
   @@index([shopId])
@@ -538,18 +542,21 @@ model IdentityPack {
 }
 
 model BrandKit {
-  id            String   @id @default(cuid())
-  shopId        String   @unique
-  styleRefKeys  String[]
-  background    Json // {type: COLOR|SCENE, value}
-  lighting      String // SOFT_STUDIO | DAYLIGHT
-  aspectRatio   String // "4:5" | "2:3" | ...
-  outputWidthPx Int      @default(2000)
-  headroomPct   Int      @default(8)
-  grainLevel    Int      @default(2)
-  shotList      Json // per category: [ShotType + pose]
-  updatedAt     DateTime @updatedAt
-  shop          Shop     @relation(fields: [shopId], references: [id])
+  id             String        @id @default(cuid())
+  shopId         String        @unique
+  styleRefKeys   String[]
+  background     Json // {type: COLOR|SCENE, value}
+  lighting       String // SOFT_STUDIO | DAYLIGHT
+  aspectRatio    String // "4:5" | "2:3" | ...
+  outputWidthPx  Int           @default(2000)
+  headroomPct    Int           @default(8)
+  grainLevel     Int           @default(2)
+  shotList       Json // per category: [ShotType + pose]
+  // M2.5 «Persona برند»: a locked identity pack of this shop (ADR 0024, composite FK ADR 0013)
+  identityPackId String?
+  updatedAt      DateTime      @updatedAt
+  shop           Shop          @relation(fields: [shopId], references: [id])
+  identityPack   IdentityPack? @relation(fields: [identityPackId, shopId], references: [id, shopId], onDelete: Restrict)
 
   @@map("brand_kits")
 }
@@ -914,22 +921,22 @@ model ShopperPhoto {
 
 // ---------- storefront ----------
 model OrderIntent {
-  id            String    @id @default(cuid())
-  shopId        String
-  productId     String
-  variantId     String?
-  channel       Messenger
-  sessionId     String?
-  afterTryOn    Boolean   @default(false)
-  fitToken      String?   @unique // M1.9 task 8: «سایز مناسب بود؟» link
-  fitAnsweredAt DateTime?
+  id               String    @id @default(cuid())
+  shopId           String
+  productId        String
+  variantId        String?
+  channel          Messenger
+  sessionId        String?
+  afterTryOn       Boolean   @default(false)
+  fitToken         String?   @unique // M1.9 task 8: «سایز مناسب بود؟» link
+  fitAnsweredAt    DateTime?
   // M2.3: size the advisor suggested and its confidence (HIGH | MEDIUM | LOW); never the body.
   adviceSize       String?
   adviceConfidence String?
-  createdAt     DateTime  @default(now())
-  shop          Shop      @relation(fields: [shopId], references: [id])
-  product       Product   @relation(fields: [productId, shopId], references: [id, shopId])
-  variant       Variant?  @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
+  createdAt        DateTime  @default(now())
+  shop             Shop      @relation(fields: [shopId], references: [id])
+  product          Product   @relation(fields: [productId, shopId], references: [id, shopId])
+  variant          Variant?  @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
 
   @@index([shopId, createdAt])
   @@map("order_intents")

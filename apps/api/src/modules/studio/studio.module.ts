@@ -13,6 +13,7 @@ import { PhotoshootService } from './photoshoot.service';
 import { PersonaService } from './persona.service';
 import { PreflightService } from './preflight.service';
 import { StudioController } from './studio.controller';
+import { StudioBatchService } from './studio-batch.service';
 import { StudioToolsService } from './studio-tools.service';
 
 /**
@@ -32,6 +33,7 @@ import { StudioToolsService } from './studio-tools.service';
     PhotoshootService,
     PersonaService,
     StudioToolsService,
+    StudioBatchService,
   ],
   exports: [GarmentSpecService, IdentityPackService, PhotoshootService, PersonaService],
 })

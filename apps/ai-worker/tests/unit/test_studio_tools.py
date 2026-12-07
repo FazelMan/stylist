@@ -4,7 +4,7 @@ merchant's background. FakeAdapter only (no network)."""
 
 from typing import Any
 
-from test_ai_job import GARMENT, MemRepo, MemStorage, deps
+from test_ai_job import GARMENT, Licensed, MemRepo, MemStorage, deps
 from test_photoshoot import shot_job
 
 from ai_worker.ai.job import RefRow, handle_ai_job
@@ -150,3 +150,76 @@ def test_dress_details_with_an_ordinary_comparison_still_run() -> None:
     d, _, _, _ = garment_deps()
     job = shot_job(studio_input(details="یقه مثل عکس دوم است"), "STUDIO_DRESS")
     assert handle_ai_job(job, d) == "SUCCEEDED"
+
+
+# ---------- M2.5 (ADR 0024) ----------
+
+
+def test_garment_extract_asks_for_the_garment_alone() -> None:
+    d, fake, repo, _ = garment_deps()
+    seen = capture(fake)
+    job = shot_job(
+        studio_input(
+            background={"kind": "WHITE", "hex": "#FFFFFF"},
+            edit={"pose": None, "scene": None, "extractStyle": "FLAT"},
+        ),
+        "STUDIO_GARMENT_EXTRACT",
+    )
+    assert handle_ai_job(job, d) == "SUCCEEDED"
+    prompt = seen[0].prompt
+    assert "flat lay seen from above" in prompt
+    assert "nothing of the person may remain" in prompt
+    assert repo.finished[0].qc["promptVersion"] == "garment_extract/default@1"
+    assert repo.finished[0].trace_common["structuredInput"]["capability"] == "garment_extract"
+
+
+def test_restyle_changes_only_pose_and_scene_and_checks_the_face() -> None:
+    # The model photo is the face reference: a licensed face model that sees another face
+    # rejects every candidate (hard), so the job fails instead of publishing a new face.
+    inp = studio_input(
+        refs=[{"mediaId": "p1", "role": "PERSONA"}],
+        edit={"pose": "WALKING", "scene": "CAFE", "extractStyle": None},
+    )
+    d, fake, repo, _ = deps(None)
+    seen = capture(fake)
+    assert handle_ai_job(shot_job(inp, "STUDIO_RESTYLE"), d) == "SUCCEEDED"
+    prompt = seen[0].prompt
+    assert "walking towards the camera" in prompt
+    assert "a bright modern cafe interior" in prompt
+    assert "Do not change the person's face" in prompt
+    checks = {c["check"]: c["verdict"] for c in repo.finished[0].qc["checks"]}
+    assert checks["face_preservation"] == "SKIPPED"  # no licensed face model yet (ADR 0024)
+
+    d, _, repo, _ = deps(None, backends={"face_preservation": Licensed(0.2)})
+    assert handle_ai_job(shot_job(inp, "STUDIO_RESTYLE"), d) == "QC_FAILED"
+    assert repo.finished[0].output_keys == []
+
+
+def test_dress_with_a_persona_photo_checks_the_face_in_the_studio() -> None:
+    inp = studio_input(
+        refs=[{"mediaId": "p1", "role": "PERSONA"}, {"mediaId": "g1", "role": "GARMENT"}]
+    )
+    d, _, repo, _ = deps(None, backends={"face_preservation": Licensed(0.9)})
+    assert handle_ai_job(shot_job(inp, "STUDIO_DRESS"), d) == "SUCCEEDED"
+    checks = {c["check"]: c["verdict"] for c in repo.finished[0].qc["checks"]}
+    assert checks["face_preservation"] == "PASS"
+    d, _, _, _ = deps(None, backends={"face_preservation": Licensed(0.1)})
+    assert handle_ai_job(shot_job(inp, "STUDIO_DRESS"), d) == "QC_FAILED"
+
+
+def test_rack_sends_every_garment_in_one_collage() -> None:
+    repo = MemRepo({f"g{i}": RefRow(f"g{i}", f"shops/shop1/g{i}.png") for i in range(1, 4)})
+    storage = MemStorage({f"shops/shop1/g{i}.png": GARMENT for i in range(1, 4)})
+    d, fake, repo, _ = deps(None, repo=repo, storage=storage)
+    seen = capture(fake)
+    inp = studio_input(
+        refs=[{"mediaId": f"g{i}", "role": "GARMENT"} for i in range(1, 4)],
+        structured={"category": "rack"},
+        edit={"pose": None, "scene": "BOUTIQUE", "extractStyle": None},
+    )
+    assert handle_ai_job(shot_job(inp, "STUDIO_RACK"), d) == "SUCCEEDED"
+    assert len(seen[0].images) == 1  # compose_refs: one side-by-side collage
+    assert "all 3 garments hanging side by side" in seen[0].prompt
+    assert "clothing boutique" in seen[0].prompt
+    checks = {c["check"] for c in repo.finished[0].qc["checks"]}
+    assert "face_preservation" not in checks

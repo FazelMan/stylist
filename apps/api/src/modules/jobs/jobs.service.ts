@@ -35,6 +35,10 @@ const DEFAULT_COSTS: Record<AiJobType, number> = {
   ENRICH_ATTRIBUTES: 0,
   PHOTOSHOOT_SHOT: 10,
   IDENTITY_PACK_CREATE: 20,
+  // M2.5 (ADR 0024) [پیکربندی]
+  STUDIO_GARMENT_EXTRACT: 5,
+  STUDIO_RESTYLE: 6,
+  STUDIO_RACK: 6,
 };
 const costsSchema = z.record(z.string(), z.number().int().min(0));
 /** M1.9 (Q219): a try-on result not received within a day is released, not charged. */
@@ -883,7 +887,13 @@ export class JobsService {
     tx: TenantTx,
     shopId: string,
     types: readonly AiJobType[],
-    opts: { status?: JobStatus | undefined; ids?: readonly string[] | undefined; limit?: number },
+    opts: {
+      status?: JobStatus | undefined;
+      ids?: readonly string[] | undefined;
+      limit?: number;
+      /** M2.5: jobs of one studio batch (`input.studio.batchId`). */
+      studioBatchId?: string | undefined;
+    },
   ): Promise<BatchJob[]> {
     const rows = await tx.job.findMany({
       where: {
@@ -891,6 +901,9 @@ export class JobsService {
         type: { in: [...types] },
         ...(opts.status ? { status: opts.status } : {}),
         ...(opts.ids ? { id: { in: [...opts.ids] } } : {}),
+        ...(opts.studioBatchId
+          ? { input: { path: ['studio', 'batchId'], equals: opts.studioBatchId } }
+          : {}),
       },
       orderBy: { createdAt: 'desc' },
       take: opts.limit ?? 100,
@@ -909,9 +922,25 @@ export class JobsService {
   }
 
   /** Jobs of the given types still waiting or running (the concurrency cap). */
-  countActive(tx: TenantTx, shopId: string, types: readonly AiJobType[]): Promise<number> {
+  /**
+   * Waiting or running jobs of these types. `batch`: only the low-priority jobs of a batch
+   * (priority < 0), or only the others (M2.5: a studio batch does not use the single-job cap).
+   */
+  countActive(
+    tx: TenantTx,
+    shopId: string,
+    types: readonly AiJobType[],
+    batch?: 'only' | 'exclude',
+  ): Promise<number> {
+    const priority =
+      batch === 'only' ? { priority: { lt: 0 } } : batch === 'exclude' ? { priority: { gte: 0 } } : {};
     return tx.job.count({
-      where: { shopId, type: { in: [...types] }, status: { in: ['QUEUED', 'RUNNING'] } },
+      where: {
+        shopId,
+        type: { in: [...types] },
+        status: { in: ['QUEUED', 'RUNNING'] },
+        ...priority,
+      },
     });
   }
 

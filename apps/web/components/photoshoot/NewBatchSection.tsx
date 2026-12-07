@@ -19,10 +19,13 @@ import { authedCall, messageOf } from '../../lib/api';
 export function NewBatchSection({
   shopId,
   packs,
+  brandPackId = null,
   preselected = [],
 }: {
   shopId: string;
   packs: IdentityPackView[];
+  /** «Persona برند» (M2.5): the default pack when it is still locked. */
+  brandPackId?: string | null;
   /** Products chosen elsewhere (the WooCommerce plugin's bulk action, M1.10). */
   preselected?: string[];
 }) {
@@ -40,8 +43,10 @@ export function NewBatchSection({
   }
   const [shots, setShots] = useState<Set<ShotType>>(new Set(['FRONT_FULL', 'BACK_FULL']));
   const [chosenPack, setPackId] = useState('');
-  // The first locked pack until the seller picks one (packs may load after this renders).
-  const packId = chosenPack || (locked[0]?.id ?? '');
+  // The brand persona, else the first locked pack, until the seller picks one (packs may load
+  // after this renders).
+  const brand = locked.find((p) => p.id === brandPackId);
+  const packId = chosenPack || (brand?.id ?? locked[0]?.id ?? '');
   const [result, setResult] = useState<PreflightResult | null>(null);
   const [busy, setBusy] = useState(false);
   const ai = useAiStatus();

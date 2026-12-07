@@ -43,6 +43,10 @@ CAPABILITIES = {
     "STUDIO_PRODUCT_SHOT": "product_shot",
     "PHOTOSHOOT_SHOT": "photoshoot_shot",
     "IDENTITY_PACK_CREATE": "identity_pack_create",
+    # M2.5 (ADR 0024)
+    "STUDIO_GARMENT_EXTRACT": "garment_extract",
+    "STUDIO_RESTYLE": "restyle",
+    "STUDIO_RACK": "rack_layout",
 }
 # The shopper's own photo goes out only with this type (Decision Q94).
 PERSONAL_IMAGE_TYPES = frozenset({"CONSUMER_TRYON"})
@@ -173,7 +177,7 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
     router = deps.router_for()
     mode: Literal["studio", "tryon"] = "tryon" if job.type in PERSONAL_IMAGE_TYPES else "studio"
     structured = spec.structured.model_dump(by_alias=True)
-    qc_in = qc_input(prepared, spec.structured, mode)
+    qc_in = qc_input(prepared, spec.structured, mode, capability)
     prompt_versions: dict[str, str] = {}
     request_for = build_request_for(
         capability,

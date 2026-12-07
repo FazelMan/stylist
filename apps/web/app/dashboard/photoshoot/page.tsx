@@ -101,9 +101,20 @@ export default function PhotoshootPage() {
         <AiUnavailableBanner status={ai} />
       </div>
       <PacksSection shopId={shop.id} packs={packs} readOnly={readOnly} onChanged={load} />
-      <BrandKitSection shopId={shop.id} initial={kit} readOnly={readOnly} onSaved={setKit} />
+      <BrandKitSection
+        shopId={shop.id}
+        initial={kit}
+        packs={packs}
+        readOnly={readOnly}
+        onSaved={setKit}
+      />
       {readOnly ? null : (
-        <NewBatchSection shopId={shop.id} packs={packs} preselected={preselected} />
+        <NewBatchSection
+          shopId={shop.id}
+          packs={packs}
+          brandPackId={kit.identityPackId}
+          preselected={preselected}
+        />
       )}
       <section className="flex flex-col gap-2 rounded-xl bg-white p-4 shadow-sm">
         <h2 className="font-medium">{t('photoshoot.batches.title')}</h2>

@@ -30,7 +30,8 @@ describe('job meta', () => {
       structured: { category: 'top.shirt' },
       studio,
     };
-    expect(metaOf('STUDIO_DRESS', input)).toEqual(studio);
+    // A job stored before M2.5 reads with the new fields' defaults (no batch, one product).
+    expect(metaOf('STUDIO_DRESS', input)).toEqual({ ...studio, batchId: null, productIds: [] });
     expect(metaOf('STUDIO_DRESS', { ...input, studio: undefined })).toBeNull();
     expect(metaOf('STUDIO_DRESS', { nonsense: true })).toBeNull();
   });

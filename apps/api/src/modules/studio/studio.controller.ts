@@ -17,6 +17,7 @@ import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { IdempotencyService } from '../../infra/idempotency.service';
 import { CurrentShop, type ShopAccess, ShopRole } from '../shops';
 import { PersonaService } from './persona.service';
+import { StudioBatchService } from './studio-batch.service';
 import { StudioToolsService } from './studio-tools.service';
 
 type Req<K extends keyof typeof ep> = z.output<(typeof ep)[K]['request']>;
@@ -30,6 +31,7 @@ type Res<K extends keyof typeof ep> = Promise<ResponseOf<(typeof ep)[K]>>;
 export class StudioController {
   constructor(
     @Inject(StudioToolsService) private readonly tools: StudioToolsService,
+    @Inject(StudioBatchService) private readonly batches: StudioBatchService,
     @Inject(PersonaService) private readonly personas: PersonaService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
@@ -102,6 +104,47 @@ export class StudioController {
     return this.idempotency.run(`studio.regenerate:${a.shopId}:${jobId}`, key, body, () =>
       this.tools.regenerate(a.shopId, a.userId, jobId, body, key),
     );
+  }
+
+  // ---------- batches (M2.5, ADR 0024) ----------
+
+  @Post('studio/batches/precheck')
+  @HttpCode(200)
+  @ShopRole('EDITOR')
+  batchPrecheck(
+    @CurrentShop() a: ShopAccess,
+    @Body(new ZodBodyPipe(ep.batchPrecheck.request)) body: Req<'batchPrecheck'>,
+  ): Res<'batchPrecheck'> {
+    return this.batches.precheck(a.shopId, body);
+  }
+
+  @Post('studio/batches')
+  @ShopRole('EDITOR')
+  batchCreate(
+    @CurrentShop() a: ShopAccess,
+    @Body(new ZodBodyPipe(ep.batchCreate.request)) body: Req<'batchCreate'>,
+    @Headers('idempotency-key') key: string | undefined,
+  ): Res<'batchCreate'> {
+    return this.idempotency.run(`studio.batch:${a.shopId}`, key, body, () =>
+      this.batches.create(a.shopId, a.userId, body, key),
+    );
+  }
+
+  @Get('studio/batches/:batchId')
+  @ShopRole('VIEWER')
+  batchGet(@CurrentShop() a: ShopAccess, @Param('batchId') batchId: string): Res<'batchGet'> {
+    return this.batches.get(a.shopId, batchId);
+  }
+
+  @Post('studio/batches/:batchId/approve-all')
+  @HttpCode(200)
+  @ShopRole('EDITOR')
+  batchApproveAll(
+    @CurrentShop() a: ShopAccess,
+    @Param('batchId') batchId: string,
+  ): Res<'batchApproveAll'> {
+    // The request body is an empty object; nothing in it is read.
+    return this.batches.approveAll(a.shopId, a.userId, batchId);
   }
 
   // ---------- personas ----------

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import type { BatchView, IdentityPackView, PreflightResult } from '@stylist/contracts';
+import type { BatchView, BrandKit, IdentityPackView, PreflightResult } from '@stylist/contracts';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -681,6 +681,82 @@ describe('M1.7 الف tasks 2, 5, 6: preflight, batch, review, publish', () => {
     await http()
       .get(`/v1/shops/${s.shopId}/photoshoot/batches/${batch.id}`)
       .set(bearer(other.token))
+      .expect(404);
+  });
+});
+
+describe('«Persona برند» (M2.5, ADR 0024)', () => {
+  it('only a locked pack of this shop; it is the brand kit default and cannot be another shop’s', async () => {
+    const s = await newSeller('brand-persona');
+    const other = await newSeller('brand-persona-other');
+    const kit = (
+      await http().get(`/v1/shops/${s.shopId}/brand-kit`).set(bearer(s.token)).expect(200)
+    ).body as BrandKit;
+    expect(kit.identityPackId).toBeNull();
+
+    // An unlocked pack is refused.
+    const open = await http()
+      .post(`/v1/shops/${s.shopId}/identity-packs`)
+      .set(bearer(s.token))
+      .send({
+        kind: 'SYNTHETIC',
+        name: 'باز',
+        description: {
+          gender: 'FEMALE',
+          ageBand: '26_35',
+          heightCm: 168,
+          bodyShape: 'AVERAGE',
+          skinTone: 'MEDIUM',
+          hair: 'SHORT',
+        },
+      })
+      .expect(201);
+    await http()
+      .put(`/v1/shops/${s.shopId}/brand-kit`)
+      .set(bearer(s.token))
+      .send({ ...kit, identityPackId: (open.body as IdentityPackView).id })
+      .expect(409);
+
+    const pack = await lockedPack(s);
+    const saved = (
+      await http()
+        .put(`/v1/shops/${s.shopId}/brand-kit`)
+        .set(bearer(s.token))
+        .send({ ...kit, identityPackId: pack.id })
+        .expect(200)
+    ).body as BrandKit;
+    expect(saved.identityPackId).toBe(pack.id);
+    expect(pack.personaId).toBeTruthy();
+
+    // The studio's default model is the brand persona, on the server too (no personaId sent).
+    const p = await readyProduct(s);
+    const job = (
+      await http()
+        .post(`/v1/shops/${s.shopId}/studio/jobs`)
+        .set(bearer(s.token))
+        .send({ tool: 'DRESS', productId: p.id })
+        .expect(201)
+    ).body as { id: string; personaId: string | null };
+    expect(job.personaId).toBe(pack.personaId);
+    // A shop without a brand persona must choose a model.
+    const q = await readyProduct(other);
+    const check = (
+      await http()
+        .post(`/v1/shops/${other.shopId}/studio/precheck`)
+        .set(bearer(other.token))
+        .send({ tool: 'DRESS', productId: q.id })
+        .expect(200)
+    ).body as { issues: { code: string }[] };
+    expect(check.issues.map((i) => i.code)).toContain('BRAND_PERSONA_MISSING');
+
+    // Another shop cannot point its brand kit at this pack.
+    const otherKit = (
+      await http().get(`/v1/shops/${other.shopId}/brand-kit`).set(bearer(other.token)).expect(200)
+    ).body as BrandKit;
+    await http()
+      .put(`/v1/shops/${other.shopId}/brand-kit`)
+      .set(bearer(other.token))
+      .send({ ...otherKit, identityPackId: pack.id })
       .expect(404);
   });
 });

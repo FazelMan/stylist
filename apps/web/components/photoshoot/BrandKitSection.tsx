@@ -1,6 +1,7 @@
 'use client';
 import {
   type BrandKit,
+  type IdentityPackView,
   SHOT_TYPES,
   type ShotType,
   brandKitSchema,
@@ -18,11 +19,14 @@ const GARMENT_KINDS = garmentKindSchema.options;
 export function BrandKitSection({
   shopId,
   initial,
+  packs,
   readOnly,
   onSaved,
 }: {
   shopId: string;
   initial: BrandKit;
+  /** Locked packs can be the «Persona برند» (M2.5, ADR 0024). */
+  packs: IdentityPackView[];
   readOnly: boolean;
   onSaved: (kit: BrandKit) => void;
 }) {
@@ -80,6 +84,22 @@ export function BrandKitSection({
       data-testid="brand-kit"
     >
       <h2 className="font-medium">{t('photoshoot.brand.title')}</h2>
+      <Select
+        label={t('studio.brandPersona')}
+        disabled={readOnly}
+        value={kit.identityPackId ?? ''}
+        onChange={(e) => {
+          setKit({ ...kit, identityPackId: e.target.value || null });
+        }}
+        options={[
+          { value: '', label: t('photoshoot.brand.noBrandPersona') },
+          ...packs
+            .filter((p) => p.status === 'LOCKED' || p.id === kit.identityPackId)
+            .map((p) => ({ value: p.id, label: p.name })),
+        ]}
+        data-testid="brand-persona"
+      />
+      <p className="text-xs text-gray-600">{t('studio.brandPersonaHint')}</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <Input
           label={t('photoshoot.brand.backgroundColor')}

@@ -1,0 +1,10 @@
+{# version: garment_extract/default@1 #}
+{# M2.5 (ADR 0024): only the garment of the photo, no person; ghost mannequin or flat lay on white. #}
+Image 1 shows the {{ category }} worn by a person or laid out.
+{% if extract_style == "FLAT" %}Show only this garment as a neat flat lay seen from above, on {{ background }}.
+{% else %}Show only this garment on an invisible ghost mannequin, front view, natural 3D shape, hollow neck opening, on {{ background }}.
+{% endif %}
+Remove the person, skin, hair, hands and accessories completely; nothing of the person may remain.
+Keep exact garment silhouette: {{ length_class or "same length" }}, {{ fit or "same fit" }}, {{ leg_shape or "same leg shape" }}.
+Preserve color, fabric texture, logos, buttons, pockets and stitching exactly. Do not invent parts the photo does not show.
+Soft even studio light, the whole garment in frame.

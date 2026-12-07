@@ -1,10 +1,17 @@
 'use client';
 import {
   type CreateStudioJobBody,
+  GARMENT_EXTRACT_STYLES,
+  type GarmentExtractStyle,
   type GarmentKind,
+  type MediaView,
   type PersonaDescription,
   type PersonaView,
   type ProductListItem,
+  RACK_MAX,
+  RACK_MIN,
+  STUDIO_POSES,
+  STUDIO_SCENES,
   STUDIO_TOOLS,
   type StudioJobView,
   type StudioPrecheck,
@@ -12,12 +19,14 @@ import {
   catalogEndpoints,
   garmentKindSchema,
   personaDescriptionSchema,
+  photoshootEndpoints,
   studioEndpoints as ep,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { StudioBatchSection } from '../../../components/studio/StudioBatchSection';
 import { StudioJobCard } from '../../../components/studio/StudioJobCard';
 import { AiUnavailableBanner, useAiStatus } from '../../../lib/ai-status';
 import { authedCall, messageOf } from '../../../lib/api';
@@ -26,6 +35,10 @@ import { useShop } from '../../../lib/dashboard-context';
 const label = (key: string) => t(key as never);
 const shape = personaDescriptionSchema.shape;
 const STATUS_FILTERS = ['', 'NEEDS_REVIEW', 'RUNNING', 'SUCCEEDED', 'FAILED'] as const;
+const PLAIN = ['WHITE', 'GRAY', 'BRAND'] as const;
+type Plain = (typeof PLAIN)[number];
+type Backdrop = Plain | (typeof STUDIO_SCENES)[number];
+const BACKDROPS: readonly Backdrop[] = [...PLAIN, ...STUDIO_SCENES];
 
 /** Simple studio tools (M1.7 ب): pick a tool, check the input, make; my jobs below. */
 export default function StudioPage() {
@@ -42,7 +55,16 @@ export default function StudioPage() {
   const [garmentKind, setGarmentKind] = useState<GarmentKind>('TOP');
   const [personaId, setPersonaId] = useState('');
   const [details, setDetails] = useState('');
-  const [background, setBackground] = useState<'WHITE' | 'GRAY' | 'BRAND'>('WHITE');
+  const [background, setBackground] = useState<Plain>('WHITE');
+  // M2.5 (ADR 0024)
+  const [extractStyle, setExtractStyle] = useState<GarmentExtractStyle>('GHOST');
+  const [pose, setPose] = useState<(typeof STUDIO_POSES)[number] | ''>('');
+  const [backdrop, setBackdrop] = useState<Backdrop | ''>('');
+  const [rackBackdrop, setRackBackdrop] = useState<Backdrop>('WHITE');
+  const [rackIds, setRackIds] = useState<string[]>([]);
+  const [images, setImages] = useState<MediaView[]>([]);
+  const [mediaId, setMediaId] = useState('');
+  const [brandPersonaId, setBrandPersonaId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [desc, setDesc] = useState<PersonaDescription>({
@@ -95,6 +117,44 @@ export default function StudioPage() {
     };
   }, [shop.id, toast]);
 
+  // «Persona برند» (M2.5): the brand kit's locked pack is the default model.
+  useEffect(() => {
+    let cancelled = false;
+    const params = { shopId: shop.id };
+    Promise.all([
+      authedCall(photoshootEndpoints.brandKitGet, undefined, { params }),
+      authedCall(photoshootEndpoints.packList, undefined, { params }),
+    ])
+      .then(([kit, packs]) => {
+        if (cancelled) return;
+        const pack = packs.find((p) => p.id === kit.identityPackId && p.status === 'LOCKED');
+        setBrandPersonaId(pack?.personaId ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [shop.id]);
+
+  // RESTYLE: the approved images of the chosen product.
+  useEffect(() => {
+    if (tool !== 'RESTYLE' || !productId) return;
+    let cancelled = false;
+    authedCall(catalogEndpoints.get, undefined, { params: { shopId: shop.id, productId } })
+      .then((p) => {
+        if (cancelled) return;
+        const ok = p.media.filter((m) => m.status === 'APPROVED' || m.status === 'PUBLISHED');
+        setImages(ok);
+        setMediaId((id) => (ok.some((m) => m.id === id) ? id : (ok[0]?.id ?? '')));
+      })
+      .catch((err: unknown) => {
+        toast.show(messageOf(err), 'error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tool, productId, shop.id, toast]);
+
   useEffect(() => {
     let cancelled = false;
     fetchJobs()
@@ -122,7 +182,8 @@ export default function StudioPage() {
   }, [pending, loadJobs]);
 
   const readyPersonas = personas.filter((p) => p.status === 'READY');
-  const chosenPersona = personaId || readyPersonas[0]?.id || '';
+  const brandReady = readyPersonas.find((p) => p.id === brandPersonaId);
+  const chosenPersona = personaId || brandReady?.id || readyPersonas[0]?.id || '';
 
   function body(): CreateStudioJobBody {
     if (tool === 'MODEL_CREATE') {
@@ -131,18 +192,45 @@ export default function StudioPage() {
     if (tool === 'PRODUCT_SHOT') {
       return { tool, productId: productId || null, colorName: null, mediaId: null, background };
     }
+    if (tool === 'GARMENT_EXTRACT') {
+      return {
+        tool,
+        productId: productId || null,
+        colorName: null,
+        mediaId: null,
+        garmentKind: productId ? null : garmentKind,
+        style: extractStyle,
+      };
+    }
+    if (tool === 'RESTYLE') {
+      return {
+        tool,
+        productId: productId || null,
+        colorName: null,
+        mediaId,
+        pose: pose || null,
+        background: backdrop || null,
+      };
+    }
+    if (tool === 'RACK') {
+      return { tool, productIds: rackIds, background: rackBackdrop };
+    }
     return {
       tool,
       productId: productId || null,
       colorName: null,
       mediaId: null,
       garmentKind: productId ? null : garmentKind,
-      personaId: chosenPersona,
+      personaId: chosenPersona || null,
       details: details.trim() || null,
     };
   }
 
   async function precheck() {
+    if ((tool === 'RACK' && rackIds.length < RACK_MIN) || (tool === 'RESTYLE' && !mediaId)) {
+      toast.show(t(tool === 'RACK' ? 'studio.rackProducts' : 'studio.sourceImageHint'), 'error');
+      return;
+    }
     setBusy(true);
     try {
       setCheck(await authedCall(ep.precheck, body(), { params }));
@@ -276,19 +364,159 @@ export default function StudioPage() {
             </>
           ) : (
             <>
-              <Select
-                label={t('studio.product')}
-                value={productId}
-                options={[
-                  { value: '', label: t('studio.noProduct') },
-                  ...products.map((p) => ({ value: p.id, label: p.title })),
-                ]}
-                onChange={(e) => {
-                  setProductId(e.target.value);
-                  changed();
-                }}
-                data-testid="studio-product"
-              />
+              {tool === 'RACK' ? (
+                <fieldset className="flex flex-col gap-2" data-testid="studio-rack-products">
+                  <legend className="text-sm font-medium">{t('studio.rackProducts')}</legend>
+                  <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+                    {products.map((p) => (
+                      <label key={p.id} className="flex min-h-11 items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={rackIds.includes(p.id)}
+                          disabled={!rackIds.includes(p.id) && rackIds.length >= RACK_MAX}
+                          onChange={(e) => {
+                            setRackIds(
+                              e.target.checked
+                                ? [...rackIds, p.id]
+                                : rackIds.filter((x) => x !== p.id),
+                            );
+                            changed();
+                          }}
+                        />
+                        {p.title}
+                      </label>
+                    ))}
+                  </div>
+                  <Select
+                    label={t('studio.background')}
+                    value={rackBackdrop}
+                    options={BACKDROPS.map((b) => ({
+                      value: b,
+                      label: label(`studio.backgrounds.${b}`),
+                    }))}
+                    onChange={(e) => {
+                      setRackBackdrop(e.target.value as Backdrop);
+                      changed();
+                    }}
+                  />
+                </fieldset>
+              ) : (
+                <Select
+                  label={t('studio.product')}
+                  value={productId}
+                  options={[
+                    { value: '', label: t('studio.noProduct') },
+                    ...products.map((p) => ({ value: p.id, label: p.title })),
+                  ]}
+                  onChange={(e) => {
+                    setProductId(e.target.value);
+                    changed();
+                  }}
+                  data-testid="studio-product"
+                />
+              )}
+              {tool === 'GARMENT_EXTRACT' ? (
+                <>
+                  {productId ? null : (
+                    <Select
+                      label={t('studio.garmentKind')}
+                      value={garmentKind}
+                      options={garmentKindSchema.options.map((k) => ({
+                        value: k,
+                        label: label(`photoshoot.kinds.${k}`),
+                      }))}
+                      onChange={(e) => {
+                        setGarmentKind(garmentKindSchema.parse(e.target.value));
+                        changed();
+                      }}
+                    />
+                  )}
+                  <Select
+                    label={t('studio.extractStyle')}
+                    value={extractStyle}
+                    options={GARMENT_EXTRACT_STYLES.map((v) => ({
+                      value: v,
+                      label: label(`studio.extractStyles.${v}`),
+                    }))}
+                    onChange={(e) => {
+                      setExtractStyle(e.target.value as GarmentExtractStyle);
+                      changed();
+                    }}
+                    data-testid="studio-extract-style"
+                  />
+                </>
+              ) : null}
+              {tool === 'RESTYLE' ? (
+                <>
+                  <fieldset className="flex flex-col gap-1">
+                    <legend className="text-sm font-medium">{t('studio.sourceImage')}</legend>
+                    <p className="text-xs text-gray-600">{t('studio.sourceImageHint')}</p>
+                    <div className="flex flex-wrap gap-2" data-testid="studio-source-images">
+                      {(productId ? images : []).map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          aria-pressed={mediaId === m.id}
+                          className={
+                            mediaId === m.id
+                              ? 'rounded-lg ring-2 ring-brand-600'
+                              : 'rounded-lg ring-1 ring-gray-200'
+                          }
+                          onClick={() => {
+                            setMediaId(m.id);
+                            changed();
+                          }}
+                        >
+                          {m.urls ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- signed shop-private URL
+                            <img
+                              src={m.urls.w400}
+                              alt=""
+                              className="h-24 w-16 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <span className="block h-24 w-16" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Select
+                      label={t('studio.pose')}
+                      value={pose}
+                      options={[
+                        { value: '', label: t('studio.keepPose') },
+                        ...STUDIO_POSES.map((v) => ({
+                          value: v,
+                          label: label(`studio.poses.${v}`),
+                        })),
+                      ]}
+                      onChange={(e) => {
+                        setPose(e.target.value as (typeof STUDIO_POSES)[number] | '');
+                        changed();
+                      }}
+                      data-testid="studio-pose"
+                    />
+                    <Select
+                      label={t('studio.background')}
+                      value={backdrop}
+                      options={[
+                        { value: '', label: t('studio.keepBackground') },
+                        ...BACKDROPS.map((b) => ({
+                          value: b,
+                          label: label(`studio.backgrounds.${b}`),
+                        })),
+                      ]}
+                      onChange={(e) => {
+                        setBackdrop(e.target.value as Backdrop | '');
+                        changed();
+                      }}
+                      data-testid="studio-backdrop"
+                    />
+                  </div>
+                </>
+              ) : null}
               {tool === 'DRESS' ? (
                 <>
                   {productId ? null : (
@@ -329,20 +557,20 @@ export default function StudioPage() {
                     }}
                   />
                 </>
-              ) : (
+              ) : tool === 'PRODUCT_SHOT' ? (
                 <Select
                   label={t('studio.background')}
                   value={background}
-                  options={(['WHITE', 'GRAY', 'BRAND'] as const).map((b) => ({
+                  options={PLAIN.map((b) => ({
                     value: b,
                     label: label(`studio.backgrounds.${b}`),
                   }))}
                   onChange={(e) => {
-                    setBackground(e.target.value as 'WHITE' | 'GRAY' | 'BRAND');
+                    setBackground(e.target.value as Plain);
                     changed();
                   }}
                 />
-              )}
+              ) : null}
             </>
           )}
 
@@ -382,7 +610,9 @@ export default function StudioPage() {
             </Button>
             <Button
               loading={busy}
-              disabled={!check?.ok || !ai.available}
+              disabled={
+                !check?.ok || !ai.available || (tool === 'RACK' && rackIds.length < RACK_MIN)
+              }
               onClick={() => void create()}
               data-testid="studio-create"
             >
@@ -390,6 +620,16 @@ export default function StudioPage() {
             </Button>
           </div>
         </section>
+      )}
+
+      {readOnly ? null : (
+        <StudioBatchSection
+          shopId={shop.id}
+          products={products}
+          personas={readyPersonas}
+          defaultPersonaId={chosenPersona}
+          onCreated={loadJobs}
+        />
       )}
 
       <section className="flex flex-col gap-3">
