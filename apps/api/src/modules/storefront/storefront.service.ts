@@ -6,6 +6,7 @@ import {
   type ResponseOf,
   type StorefrontProductsQuery,
   type ClientEventsBody,
+  type SizeFitAnswer,
   type orderIntentBody,
   type storefrontEndpoints,
 } from '@stylist/contracts';
@@ -128,6 +129,7 @@ export class StorefrontService {
         afterTryOn: input.afterTryOn,
         fitToken: input.fitToken,
         sessionId,
+        sizeAdvice: input.sizeAdvice,
       });
     });
     await this.analytics.track(
@@ -142,7 +144,7 @@ export class StorefrontService {
    * «سایز مناسب بود؟» from the link in the order text (M1.9 task 8): Feedback{target=SIZE_FIT},
    * once per order. The token is random; nothing personal is asked or stored.
    */
-  async sizeFit(token: string, fit: 'SMALL' | 'OK' | 'LARGE', ip: string): Promise<void> {
+  async sizeFit(token: string, fit: SizeFitAnswer, ip: string): Promise<void> {
     await this.rateLimit(ip, 'order-fit');
     const intent = await this.orderIntents.answerFit(token);
     if (!intent) throw new DomainError('ORDER_FIT_NOT_FOUND');
@@ -152,7 +154,14 @@ export class StorefrontService {
       shopId: intent.shopId,
       productId: intent.productId,
       reasons: [],
-      meta: { fit, variantId: intent.variantId },
+      // M2.3: ordered size and the advisor's suggestion, to measure the advice against real fit.
+      meta: {
+        fit,
+        variantId: intent.variantId,
+        size: intent.size,
+        adviceSize: intent.adviceSize,
+        adviceConfidence: intent.adviceConfidence,
+      },
     });
   }
 

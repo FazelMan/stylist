@@ -525,4 +525,48 @@ describe('M1.9 try-on: after the result', () => {
     const fb = await db.feedback.findMany({ where: { shopId: s.shopId, target: 'SIZE_FIT' } });
     expect(fb).toHaveLength(1);
   }, 120_000);
+
+  it('M2.3: the advisor suggestion is kept with the order and lands in the fit feedback', async () => {
+    const s = await newSeller('size-advice');
+    const productId = await product(s);
+    const token = crypto.randomUUID();
+    await http()
+      .post('/v1/public/order-intents')
+      .send({
+        shopSlug: s.slug,
+        productId,
+        variantId: null,
+        channel: 'WHATSAPP',
+        fitToken: token,
+        sizeAdvice: { size: 'M', confidence: 'HIGH' },
+      })
+      .expect(201);
+    // Only the result: anything else in the advice (a body measurement) is refused.
+    await http()
+      .post('/v1/public/order-intents')
+      .send({
+        shopSlug: s.slug,
+        productId,
+        variantId: null,
+        channel: 'WHATSAPP',
+        sizeAdvice: { size: 'M', confidence: 'HIGH', chestCm: 96 },
+      })
+      .expect(400);
+    await http()
+      .post('/v1/public/order-intents')
+      .send({
+        shopSlug: s.slug,
+        productId,
+        variantId: null,
+        channel: 'WHATSAPP',
+        sizeAdvice: { size: 'M', confidence: '90%' },
+      })
+      .expect(400);
+    const intent = await db.orderIntent.findFirstOrThrow({ where: { fitToken: token } });
+    expect(intent).toMatchObject({ adviceSize: 'M', adviceConfidence: 'HIGH' });
+    // docs/06: «کوتاه» and «بلند» are answers too.
+    await http().post(`/v1/public/order-fit/${token}`).send({ fit: 'SHORT' }).expect(204);
+    const [fb] = await db.feedback.findMany({ where: { shopId: s.shopId, target: 'SIZE_FIT' } });
+    expect(fb?.meta).toMatchObject({ fit: 'SHORT', adviceSize: 'M', adviceConfidence: 'HIGH' });
+  }, 120_000);
 });

@@ -3,6 +3,7 @@ import { toAsciiDigits } from './common';
 import { defineEndpoint, noBody } from './endpoint';
 import { messengerTypeSchema } from './messenger';
 import { dataSourceSchema, genderSchema } from './catalog';
+import { SIZE_CONFIDENCES } from './sizing';
 
 // Public storefront (phase-1 M1.4): no login, cacheable responses, no private signed URLs.
 
@@ -127,6 +128,15 @@ export const orderIntentBody = z.object({
   afterTryOn: z.boolean().default(false),
   /** M1.9 task 8: random token of the «سایز مناسب بود؟» link written into the order text. */
   fitToken: z.uuid().nullable().default(null),
+  /**
+   * M2.3: the size the advisor suggested and its confidence, if the shopper used it. Only the
+   * result: body measurements never leave the device (ADR 0022).
+   */
+  sizeAdvice: z
+    .object({ size: z.string().min(1).max(12), confidence: z.enum(SIZE_CONFIDENCES) })
+    .strict()
+    .nullable()
+    .default(null),
 });
 
 export const storefrontEndpoints = {

@@ -217,6 +217,7 @@ describe('orderIntentBody', () => {
       channel: 'WHATSAPP',
       afterTryOn: false,
       fitToken: null,
+      sizeAdvice: null,
     });
   });
 
@@ -229,7 +230,15 @@ describe('orderIntentBody', () => {
       name: 'x',
     });
     expect(Object.keys(parsed).sort()).toEqual(
-      ['afterTryOn', 'channel', 'fitToken', 'productId', 'shopSlug', 'variantId'].sort(),
+      [
+        'afterTryOn',
+        'channel',
+        'fitToken',
+        'productId',
+        'shopSlug',
+        'sizeAdvice', // M2.3: suggested size and confidence only (strict object)
+        'variantId',
+      ].sort(),
     );
   });
 

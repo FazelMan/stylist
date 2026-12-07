@@ -99,6 +99,7 @@ const body = {
   channel: 'WHATSAPP' as const,
   afterTryOn: false,
   fitToken: null,
+  sizeAdvice: null,
 };
 
 describe('StorefrontService — shop visibility (Decision Q72)', () => {
@@ -153,6 +154,8 @@ describe('StorefrontService — order intents', () => {
         afterTryOn: false,
         fitToken: null,
         sessionId: null,
+        adviceSize: null,
+        adviceConfidence: null,
       },
     ]);
   });

@@ -111,6 +111,8 @@ export const ANALYTICS_EVENTS = {
   'storefront.shop_view': none,
   'storefront.product_view': z.object({ productId: id }).strict(),
   'storefront.size_table_opened': z.object({ productId: id }).strict(),
+  /** M2.3: the advisor showed a result; no body measurement, only the confidence code. */
+  'storefront.size_advice_shown': z.object({ productId: id, confidence: code }).strict(),
   'order_intent.clicked': z.object({ productId: id.nullable(), channel: code }).strict(),
   'tryon.opened': z.object({ productId: id }).strict(),
   'tryon.photo_rejected': z.object({ reason: code }).strict(),
@@ -137,6 +139,7 @@ export const CLIENT_EVENT_NAMES = [
   'storefront.shop_view',
   'storefront.product_view',
   'storefront.size_table_opened',
+  'storefront.size_advice_shown',
   'tryon.opened',
 ] as const satisfies readonly AnalyticsEventName[];
 

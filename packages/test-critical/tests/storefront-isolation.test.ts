@@ -217,6 +217,9 @@ describe('Order intents', () => {
       SELECT column_name FROM information_schema.columns WHERE table_name = 'order_intents'`;
     expect(columns.map((c) => c.column_name).sort()).toEqual(
       [
+        // M2.3 (ADR 0022): the advisor's suggested size and confidence code; never the body.
+        'adviceConfidence',
+        'adviceSize',
         'afterTryOn',
         'channel',
         'createdAt',

@@ -23,6 +23,8 @@ export class OrderIntentsService {
       fitToken?: string | null;
       /** M1.9 (Q78): the try-on session, when the order follows a try-on. */
       sessionId?: string | null;
+      /** M2.3: the advisor's suggestion (size and confidence), never body measurements. */
+      sizeAdvice?: { size: string; confidence: string } | null;
     },
   ): Promise<{ id: string }> {
     // A second click with the same link token (double tap) keeps the first intent's token.
@@ -43,6 +45,8 @@ export class OrderIntentsService {
         afterTryOn: input.afterTryOn,
         fitToken,
         sessionId: input.sessionId ?? null,
+        adviceSize: input.sizeAdvice?.size ?? null,
+        adviceConfidence: input.sizeAdvice?.confidence ?? null,
       },
       select: { id: true },
     });
@@ -54,19 +58,36 @@ export class OrderIntentsService {
    */
   async answerFit(
     token: string,
-  ): Promise<{ shopId: string; productId: string; variantId: string | null } | null> {
+  ): Promise<{
+    shopId: string;
+    productId: string;
+    variantId: string | null;
+    adviceSize: string | null;
+    adviceConfidence: string | null;
+    size: string | null;
+  } | null> {
     // The shop is not known before the token is read; the token is a random UUID (Q220).
     const db = this.prisma.unscoped('a «سایز مناسب بود؟» link token (random, M1.9)');
     const intent = await db.orderIntent.findFirst({
       where: { fitToken: token, fitAnsweredAt: null },
-      select: { id: true, shopId: true, productId: true, variantId: true },
+      select: {
+        id: true,
+        shopId: true,
+        productId: true,
+        variantId: true,
+        adviceSize: true,
+        adviceConfidence: true,
+        variant: { select: { size: true } },
+      },
     });
     if (!intent) return null;
     const { count } = await db.orderIntent.updateMany({
       where: { id: intent.id, fitAnsweredAt: null },
       data: { fitAnsweredAt: new Date() },
     });
-    return count === 1 ? intent : null;
+    if (count !== 1) return null;
+    const { variant, ...rest } = intent;
+    return { ...rest, size: variant?.size ?? null };
   }
 
   /** Variants that an order intent refers to: they are deactivated, never deleted (Decision Q68). */

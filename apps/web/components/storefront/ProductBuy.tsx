@@ -2,6 +2,7 @@
 import {
   type PublicChannel,
   type PublicProduct,
+  type SizeConfidence,
   buildOrderText,
   channelLink,
   storefrontEndpoints,
@@ -10,6 +11,7 @@ import {
 import { productImageAlt, t } from '@stylist/i18n';
 import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import { type ReactNode, useMemo, useState } from 'react';
+import { SizeAdvisor } from './SizeAdvisor';
 import { TryOn } from './TryOn';
 
 /** Records the click (task 2). keepalive: the request survives the page opening the messenger. */
@@ -20,6 +22,7 @@ function recordIntent(body: {
   channel: PublicChannel['type'];
   afterTryOn: boolean;
   fitToken: string | null;
+  sizeAdvice: { size: string; confidence: SizeConfidence } | null;
 }): void {
   const payload = storefrontEndpoints.orderIntent.request.parse(body);
   void fetch(storefrontEndpoints.orderIntent.path, {
@@ -63,6 +66,8 @@ export function ProductBuy({
     product.sizes.length === 1 ? (product.sizes[0] ?? null) : null,
   );
   const [shown, setShown] = useState(0);
+  // M2.3: the advisor's last suggestion (size and confidence only), recorded with the order.
+  const [advice, setAdvice] = useState<{ size: string; confidence: SizeConfidence } | null>(null);
   const [sheet, setSheet] = useState<{
     channel: PublicChannel;
     copied: boolean;
@@ -103,6 +108,7 @@ export function ProductBuy({
       channel: c.type,
       afterTryOn,
       fitToken,
+      sizeAdvice: advice,
     });
     const fitUrl = `${new URL(url).origin}/s/${slug}/fit/${fitToken}`;
     return buildOrderText({ title: product.title, color, size, productUrl: url, fitUrl });
@@ -293,6 +299,13 @@ export function ProductBuy({
             );
           })}
         </div>
+        <SizeAdvisor
+          shopSlug={slug}
+          product={product}
+          isAvailable={sizeAvailable}
+          onChoose={setSize}
+          onAdvice={setAdvice}
+        />
       </fieldset>
 
       <section aria-label={t('storefront.orderTitle')} className="flex flex-col gap-2">

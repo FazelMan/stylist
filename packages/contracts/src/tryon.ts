@@ -123,7 +123,9 @@ export const tryonFeedbackBody = z
   })
   .strict();
 
-export const SIZE_FIT_ANSWERS = ['SMALL', 'OK', 'LARGE'] as const;
+/** docs/06 §2: کوچک، مناسب، بزرگ، کوتاه، بلند (SHORT and LONG since M2.3). */
+export const SIZE_FIT_ANSWERS = ['SMALL', 'OK', 'LARGE', 'SHORT', 'LONG'] as const;
+export type SizeFitAnswer = (typeof SIZE_FIT_ANSWERS)[number];
 export const sizeFitBody = z.object({ fit: z.enum(SIZE_FIT_ANSWERS) }).strict();
 
 export const tryonUsageSchema = z.object({

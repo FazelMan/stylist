@@ -923,6 +923,9 @@ model OrderIntent {
   afterTryOn    Boolean   @default(false)
   fitToken      String?   @unique // M1.9 task 8: «سایز مناسب بود؟» link
   fitAnsweredAt DateTime?
+  // M2.3: size the advisor suggested and its confidence (HIGH | MEDIUM | LOW); never the body.
+  adviceSize       String?
+  adviceConfidence String?
   createdAt     DateTime  @default(now())
   shop          Shop      @relation(fields: [shopId], references: [id])
   product       Product   @relation(fields: [productId, shopId], references: [id, shopId])
