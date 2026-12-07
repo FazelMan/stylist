@@ -26,6 +26,7 @@ import { t } from '@stylist/i18n';
 import { Button, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { PersonaPicker } from '../../../components/studio/PersonaPicker';
 import { StudioBatchSection } from '../../../components/studio/StudioBatchSection';
 import { StudioJobCard } from '../../../components/studio/StudioJobCard';
 import { AiUnavailableBanner, useAiStatus } from '../../../lib/ai-status';
@@ -533,18 +534,15 @@ export default function StudioPage() {
                       }}
                     />
                   )}
-                  <Select
+                  <PersonaPicker
                     label={t('studio.persona')}
                     value={chosenPersona}
-                    options={readyPersonas.map((p) => ({
-                      value: p.id,
-                      label: `${p.name}${p.heightCm ? ` — ${toFaDigits(String(p.heightCm))}` : ''}`,
-                    }))}
-                    onChange={(e) => {
-                      setPersonaId(e.target.value);
+                    personas={readyPersonas}
+                    onChange={(id) => {
+                      setPersonaId(id);
                       changed();
                     }}
-                    data-testid="studio-persona"
+                    testId="studio-persona"
                   />
                   <Input
                     label={t('studio.details')}

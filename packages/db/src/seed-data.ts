@@ -269,7 +269,7 @@ function persona(gender: 'FEMALE' | 'MALE', heightCm: number, i: number): Person
   };
 }
 
-// Public library personas (shopId = null). No image yet: imageKey is a placeholder (Q211).
+// Public library personas (shopId = null). Photo: apps/web/public/personas/{id}.webp (2026-12-08).
 export const PERSONA_SEED: readonly PersonaSeed[] = [
   ...[158, 163, 167, 170, 174, 178].map((h, i) => persona('FEMALE', h, i)),
   ...[168, 173, 177, 181, 185, 190].map((h, i) => persona('MALE', h, i)),

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type APIRequestContext, expect } from '@playwright/test';
-import { expectNoHorizontalScroll, login, test } from './helpers';
+import { choose, expectNoHorizontalScroll, login, test } from './helpers';
 import { type Seller, call, seller } from './storefront-setup';
 
 /*
@@ -114,7 +114,7 @@ test('virtual photoshoot: brand model, preflight, collection, review, publish', 
 
   // A free regeneration with a fidelity reason (Q184): the credit stays 0, a new shot comes back.
   await page.getByTestId('shot-regenerate').first().click();
-  await page.getByTestId('action-reason').selectOption('COLOR_WRONG');
+  await choose(page.getByTestId('action-reason'), 'COLOR_WRONG');
   await expect(page.getByText('رایگان (۲ بار دیگر)')).toBeVisible();
   await page.getByTestId('action-send').click();
   await expect(page.getByText('۲ بار ساخته شد')).toBeVisible({ timeout: 90_000 });

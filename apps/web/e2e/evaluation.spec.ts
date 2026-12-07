@@ -1,7 +1,7 @@
 import { type Page, expect } from '@playwright/test';
 import { createPrismaClient } from '@stylist/db';
 import { consoleAdmin } from './console';
-import { expectNoHorizontalScroll, login, test } from './helpers';
+import { choose, expectNoHorizontalScroll, login, test } from './helpers';
 import { activeProduct, call, seller } from './storefront-setup';
 
 /* M1.13: quality console (failure → full trace in under 3 clicks), monthly NPS, view events. */
@@ -98,7 +98,7 @@ test('a failed attempt reaches its full trace in under 3 clicks and joins the ev
 
   // The reason filter keeps the row.
   await page.goto('/admin/quality');
-  await page.getByTestId('quality-reason').selectOption('SHAPE_CHANGED');
+  await choose(page.getByTestId('quality-reason'), 'SHAPE_CHANGED');
   await expect(page.locator(`a[href="/admin/jobs/${jobId}"]`)).toBeVisible();
 });
 

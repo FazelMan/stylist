@@ -1,6 +1,6 @@
 import { type Page, expect } from '@playwright/test';
 import { t } from '@stylist/i18n';
-import { expectNoHorizontalScroll, login, test } from './helpers';
+import { choose, expectNoHorizontalScroll, login, test } from './helpers';
 import { activeProduct, call, seller } from './storefront-setup';
 
 /** Signs in and waits until the login page has finished (cookie and hint are set). */
@@ -44,7 +44,7 @@ test('checkout: cart → sign in → address → pay → status; the seller move
   await expect(page.getByTestId('cart-login')).toBeVisible();
   await signIn(page);
   await page.goto(`/s/${s.slug}/cart`);
-  await page.getByTestId('cart-qty').selectOption('2');
+  await choose(page.getByTestId('cart-qty'), '2');
   await expect(page.getByTestId('cart-total')).toContainText('۲٬۴۰۰٬۰۰۰');
   await page.getByTestId('checkout-recipientName').fill('سارا رضایی');
   await page.getByTestId('checkout-phone').fill('۰۹۱۲۱۱۱۲۲۳۳');

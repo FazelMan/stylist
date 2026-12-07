@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type APIRequestContext, expect } from '@playwright/test';
-import { expectNoHorizontalScroll, login, test } from './helpers';
+import { choose, expectNoHorizontalScroll, login, test } from './helpers';
 import { type Seller, call, seller } from './storefront-setup';
 
 /*
@@ -81,7 +81,22 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
 
   // Precheck before any credit: cost 7, input ready.
   await page.getByTestId('studio-tool-DRESS').click();
-  await page.getByTestId('studio-product').selectOption(productId);
+  await choose(page.getByTestId('studio-product'), productId);
+
+  // The model picker shows every model's photo and searches by name or height.
+  await page.getByTestId('studio-persona').click();
+  const picker = page.getByRole('dialog');
+  await expect(picker.getByRole('option')).toHaveCount(12);
+  await expect(picker.locator('img').first()).toBeVisible();
+  await picker.getByRole('searchbox').fill('مرد ۴');
+  await expect(picker.getByRole('option')).toHaveCount(1);
+  await expectNoHorizontalScroll(page);
+  await picker.getByTestId('persona-option-public-persona-m4').click();
+  await expect(picker).toBeHidden();
+  await expect(page.getByTestId('studio-persona')).toHaveAttribute(
+    'data-value',
+    'public-persona-m4',
+  );
   await page.getByTestId('studio-check').click();
   await expect(page.getByTestId('studio-precheck')).toContainText('۷');
   await expect(page.getByTestId('credit-available')).toContainText('۳۰');

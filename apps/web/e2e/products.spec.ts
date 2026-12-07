@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type Page, expect } from '@playwright/test';
-import { expectNoHorizontalScroll, login, test, toFa } from './helpers';
+import { choose, expectNoHorizontalScroll, login, test, toFa } from './helpers';
 
 const fixture = (name: string) => readFileSync(path.join(import.meta.dirname, 'fixtures', name));
 const uniqueSlug = () => `e2e-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`;
@@ -24,7 +24,7 @@ async function newProduct(page: Page, title: string, category: string): Promise<
   await expect(page).toHaveURL(/\/dashboard\/products$/);
   await page.getByRole('link', { name: 'محصول جدید' }).click();
   await page.getByLabel('عنوان محصول').fill(title);
-  await page.getByLabel('دسته').selectOption({ label: category });
+  await choose(page.getByLabel('دسته'), { label: category });
   await page.getByRole('button', { name: 'ساخت محصول' }).click();
   await expect(page).toHaveURL(/\/dashboard\/products\/[^/?]+\?tab=variants$/);
   await expect(page.getByTestId('product-title')).toHaveText(title);
@@ -136,8 +136,8 @@ test('10 images upload at once; a corrupt one is rejected with a Persian message
   await expectNoHorizontalScroll(page);
 
   // Colors per image; the rejected tile can be removed.
-  await page.getByLabel(`رنگ تصویر ${toFa('1')}`, { exact: true }).selectOption('آبی');
-  await page.getByLabel(`رنگ تصویر ${toFa('2')}`, { exact: true }).selectOption('مشکی');
+  await choose(page.getByLabel(`رنگ تصویر ${toFa('1')}`, { exact: true }), 'آبی');
+  await choose(page.getByLabel(`رنگ تصویر ${toFa('2')}`, { exact: true }), 'مشکی');
   await rejected.getByRole('button', { name: /حذف/ }).click();
   await expect(tiles).toHaveCount(10);
 

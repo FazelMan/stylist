@@ -1,7 +1,14 @@
 import { type Page, expect } from '@playwright/test';
 import { createPrismaClient } from '@stylist/db';
 import { t } from '@stylist/i18n';
-import { expectNoHorizontalScroll, lastCodeFor, type randomPhone, test, toFa } from './helpers';
+import {
+  choose,
+  expectNoHorizontalScroll,
+  lastCodeFor,
+  type randomPhone,
+  test,
+  toFa,
+} from './helpers';
 import { activeProduct, call, seller } from './storefront-setup';
 
 // phase-1 M1.4: storefront pages, order buttons, SEO and the social kit. The seller's catalog is
@@ -80,14 +87,14 @@ test('seller publishes the storefront; a buyer filters, opens a product and orde
   await expectNoHorizontalScroll(page);
 
   // Sort: most expensive first; the price is from the lowest variant, in toman.
-  await page.getByLabel('مرتب‌سازی').selectOption({ label: 'گران‌ترین' });
+  await choose(page.getByLabel('مرتب‌سازی'), { label: 'گران‌ترین' });
   await expect(page).toHaveURL(/sort=price_desc/);
   await expect(cards.first()).toContainText('مانتو کتان تابستانی');
   await expect(cards.first().getByTestId('storefront-price')).toHaveText('از ۱٬۲۵۰٬۰۰۰ تومان');
 
   // Filter: color and price range in the sheet; category chips.
   await page.getByRole('button', { name: 'فیلتر' }).click();
-  await page.getByLabel('رنگ').selectOption('مشکی');
+  await choose(page.getByLabel('رنگ'), 'مشکی');
   await page.getByRole('button', { name: 'نمایش نتایج' }).click();
   await expect(page).toHaveURL(/color=/);
   await expect(cards).toHaveCount(1);

@@ -26,5 +26,8 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     }
+  },
+  "dependencies": {
+    "@stylist/i18n": "workspace:*"
   }
 }

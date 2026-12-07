@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { expectNoHorizontalScroll, login, randomPhone, test, toFa } from './helpers';
+import { choose, expectNoHorizontalScroll, login, randomPhone, test, toFa } from './helpers';
 
 // 1×1 PNG.
 const PNG = Buffer.from(
@@ -76,14 +76,14 @@ test('channels and members can be managed after onboarding', async ({ page }) =>
   await expect(page.getByText('هنوز کانالی اضافه نشده است.')).toBeVisible();
   await page.getByRole('button', { name: 'افزودن کانال' }).click();
   const first = page.getByTestId('channel-row').nth(0);
-  await first.getByLabel('پیام‌رسان').selectOption('TELEGRAM');
+  await choose(first.getByLabel('پیام‌رسان'), 'TELEGRAM');
   await first.getByLabel('شماره یا شناسه').fill('ab');
   await expect(first.getByRole('alert')).toContainText('معتبر نیست');
   await expect(page.getByRole('button', { name: 'ذخیره' })).toBeDisabled();
   await first.getByLabel('شماره یا شناسه').fill('https://t.me/my_shop');
   await page.getByRole('button', { name: 'افزودن کانال' }).click();
   const second = page.getByTestId('channel-row').nth(1);
-  await second.getByLabel('پیام‌رسان').selectOption('PHONE');
+  await choose(second.getByLabel('پیام‌رسان'), 'PHONE');
   await second.getByLabel('شماره یا شناسه').fill('021-88776655');
   await second.getByRole('button', { name: 'بالا' }).click();
   await page.getByRole('button', { name: 'ذخیره' }).click();
@@ -101,7 +101,7 @@ test('channels and members can be managed after onboarding', async ({ page }) =>
   await expect(page).toHaveURL(/\/settings\/members$/);
   const member = randomPhone();
   await page.getByLabel('شماره موبایل').fill(member.local);
-  await page.getByLabel('نقش').selectOption('VIEWER');
+  await choose(page.getByLabel('نقش'), 'VIEWER');
   await page.getByRole('button', { name: 'افزودن عضو' }).click();
   const list = page.getByTestId('members');
   await expect(list).toContainText(toFa(member.local));

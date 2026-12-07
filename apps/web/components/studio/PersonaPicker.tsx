@@ -1,0 +1,142 @@
+'use client';
+import type { PersonaView } from '@stylist/contracts';
+import { t } from '@stylist/i18n';
+import { Modal, cn, normalizeSearch, toFaDigits } from '@stylist/ui';
+import { useId, useMemo, useState } from 'react';
+
+function Thumb({ p, className }: { p: PersonaView; className?: string }) {
+  return p.imageUrl ? (
+    <img
+      src={p.imageUrl}
+      alt=""
+      loading="lazy"
+      className={cn('aspect-[2/3] rounded object-cover', className)}
+    />
+  ) : (
+    <div
+      className={cn(
+        'flex aspect-[2/3] items-center justify-center rounded bg-gray-100 p-1 text-center text-[10px] text-gray-500',
+        className,
+      )}
+    >
+      {t('studio.personaNoPhoto')}
+    </div>
+  );
+}
+
+const meta = (p: PersonaView) =>
+  `${p.public ? t('studio.personaPublic') : t('studio.personaOwn')}${
+    p.heightCm ? ` · ${toFaDigits(String(p.heightCm))}` : ''
+  }`;
+
+/**
+ * Model picker of the studio (owner request 2026-12-08): the chosen model with its photo, and a
+ * dialog with every ready model's photo, searchable by name or height.
+ */
+export function PersonaPicker({
+  label,
+  personas,
+  value,
+  onChange,
+  testId,
+}: {
+  label: string;
+  personas: readonly PersonaView[];
+  value: string;
+  onChange: (id: string) => void;
+  testId?: string;
+}) {
+  const labelId = useId();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const chosen = personas.find((p) => p.id === value) ?? null;
+  const shown = useMemo(() => {
+    const q = normalizeSearch(query);
+    if (!q) return personas;
+    return personas.filter((p) =>
+      normalizeSearch(`${p.name} ${p.heightCm ? String(p.heightCm) : ''}`).includes(q),
+    );
+  }, [personas, query]);
+
+  return (
+    <div className="flex flex-col gap-1">
+      <span id={labelId} className="text-sm font-medium text-gray-800">
+        {label}
+      </span>
+      <button
+        type="button"
+        aria-labelledby={labelId}
+        aria-haspopup="dialog"
+        data-testid={testId}
+        data-value={value}
+        onClick={() => {
+          setQuery('');
+          setOpen(true);
+        }}
+        className="flex items-center gap-3 rounded-lg border border-gray-300 bg-white p-2 text-start hover:border-brand-500 focus:ring-2 focus:ring-brand-500"
+      >
+        {chosen ? <Thumb p={chosen} className="w-12 shrink-0" /> : null}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-medium">
+            {chosen ? chosen.name : t('studio.personaNone')}
+          </span>
+          {chosen ? <span className="text-xs text-gray-600">{meta(chosen)}</span> : null}
+        </span>
+        <span className="text-sm text-brand-700">{t('studio.personaChange')}</span>
+      </button>
+      <Modal
+        open={open}
+        size="lg"
+        title={t('studio.personaPick')}
+        closeLabel={t('common.close')}
+        onClose={() => {
+          setOpen(false);
+        }}
+      >
+        <div className="flex flex-col gap-3">
+          <input
+            type="search"
+            value={query}
+            aria-label={t('studio.personaSearch')}
+            placeholder={t('studio.personaSearch')}
+            onChange={(e) => {
+              setQuery(e.target.value);
+            }}
+            className="h-10 w-full rounded-md border border-gray-300 px-3 text-base focus:ring-2 focus:ring-brand-500"
+          />
+          <p className="text-xs text-gray-600">{t('studio.personaPickHint')}</p>
+          {shown.length === 0 ? (
+            <p className="text-sm text-gray-500">{t('common.noResults')}</p>
+          ) : (
+            <ul
+              role="listbox"
+              aria-label={label}
+              className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+            >
+              {shown.map((p) => (
+                <li key={p.id} role="option" aria-selected={p.id === value}>
+                  <button
+                    type="button"
+                    data-testid={`persona-option-${p.id}`}
+                    onClick={() => {
+                      onChange(p.id);
+                      setOpen(false);
+                    }}
+                    className={cn(
+                      'flex w-full flex-col gap-1 rounded-lg border p-2 text-start text-sm hover:border-brand-500',
+                      p.id === value ? 'border-brand-600 ring-2 ring-brand-500' : 'border-gray-200',
+                    )}
+                  >
+                    <Thumb p={p} className="w-full" />
+                    <span className="truncate font-medium">{p.name}</span>
+                    <span className="text-xs text-gray-600">{meta(p)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+}

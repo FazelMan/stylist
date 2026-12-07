@@ -1,6 +1,6 @@
 import { type Page, expect } from '@playwright/test';
 import { consoleAdmin } from './console';
-import { expectNoHorizontalScroll, login, randomPhone, test, toFa } from './helpers';
+import { choose, expectNoHorizontalScroll, login, randomPhone, test, toFa } from './helpers';
 import { activeProduct, call, seller } from './storefront-setup';
 
 /* M1.11: the central console — TOTP login, grants with confirmation, roles, batches, suspend. */
@@ -157,7 +157,7 @@ test('a storefront abuse report reaches the console and is dismissed', async ({
 
   await page.goto(`/s/${s.slug}/p/${productId}`);
   await page.getByTestId('report-link').click();
-  await page.getByTestId('report-reason').selectOption('MISLEADING');
+  await choose(page.getByTestId('report-reason'), 'MISLEADING');
   await page.getByLabel('توضیح (اختیاری)').fill('عکس با محصول فرق دارد');
   await page.getByTestId('report-send').click();
   await expect(page.getByTestId('report-done')).toBeVisible();

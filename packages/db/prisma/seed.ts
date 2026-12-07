@@ -47,7 +47,8 @@ async function main(): Promise<void> {
         heightCm: p.heightCm,
         // personaDescriptionSchema codes (M1.7 ب, Q211); the studio describes the model in words.
         description: JSON.stringify(p.description),
-        imageKey: `placeholder/${p.id}.webp`,
+        // Photo in apps/web/public/personas (display only; owner request 2026-12-08).
+        imageKey: `library/${p.id}.webp`,
         source: 'SYNTHETIC' as const,
         shopId: null,
       };

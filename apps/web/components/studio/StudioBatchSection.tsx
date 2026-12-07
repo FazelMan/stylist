@@ -16,6 +16,7 @@ import { Button, Select, toFaDigits, useToast } from '@stylist/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useAiStatus } from '../../lib/ai-status';
 import { authedCall, messageOf } from '../../lib/api';
+import { PersonaPicker } from './PersonaPicker';
 
 type BatchTool = (typeof STUDIO_BATCH_TOOLS)[number];
 const label = (key: string) => t(key as never);
@@ -179,12 +180,12 @@ export function StudioBatchSection({
             }}
           />
         ) : (
-          <Select
+          <PersonaPicker
             label={t('studio.persona')}
             value={persona}
-            options={personas.map((p) => ({ value: p.id, label: p.name }))}
-            onChange={(e) => {
-              setPersonaId(e.target.value);
+            personas={personas}
+            onChange={(id) => {
+              setPersonaId(id);
               changed();
             }}
           />

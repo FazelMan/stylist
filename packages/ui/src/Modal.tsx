@@ -7,10 +7,19 @@ export interface ModalProps {
   closeLabel: string;
   onClose: () => void;
   children: ReactNode;
+  /** `lg`: a wider dialog (galleries, pickers). */
+  size?: 'md' | 'lg';
 }
 
 /** Accessible modal on the native <dialog> element (focus trap and Esc handled by the browser). */
-export function Modal({ open, title, closeLabel, onClose, children }: ModalProps) {
+export function Modal({
+  open,
+  title,
+  closeLabel,
+  onClose,
+  children,
+  size = 'md',
+}: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -23,7 +32,11 @@ export function Modal({ open, title, closeLabel, onClose, children }: ModalProps
       ref={ref}
       onClose={onClose}
       aria-labelledby="modal-title"
-      className="m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl p-0 backdrop:bg-black/40"
+      className={
+        size === 'lg'
+          ? 'm-auto w-[min(56rem,calc(100%-2rem))] rounded-xl p-0 backdrop:bg-black/40'
+          : 'm-auto w-[min(32rem,calc(100%-2rem))] rounded-xl p-0 backdrop:bg-black/40'
+      }
     >
       <div className="flex items-center justify-between border-b border-gray-200 p-4">
         <h2 id="modal-title" className="text-base font-bold">
@@ -38,7 +51,7 @@ export function Modal({ open, title, closeLabel, onClose, children }: ModalProps
           ×
         </button>
       </div>
-      <div className="p-4">{children}</div>
+      <div className="max-h-[75dvh] overflow-y-auto p-4">{children}</div>
     </dialog>
   );
 }

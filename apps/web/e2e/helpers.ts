@@ -1,5 +1,6 @@
 import {
   type APIRequestContext,
+  type Locator,
   type Page,
   type Request,
   expect,
@@ -80,4 +81,27 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
   const device = page.viewportSize()?.width ?? 0;
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width - device, 'page wider than the viewport').toBeLessThanOrEqual(0);
+}
+
+/**
+ * Chooses an option of a `Select` (@stylist/ui): a native <select> for short lists, a searchable
+ * combobox from SELECT_SEARCH_THRESHOLD options on. `v` is a value (or a label) as in selectOption.
+ */
+export async function choose(target: Locator, v: string | { label: string }): Promise<void> {
+  if ((await target.evaluate((el) => el.tagName)) === 'SELECT') {
+    await target.selectOption(v);
+    return;
+  }
+  await target.click();
+  const list = target
+    .page()
+    .locator(`[id="${(await target.getAttribute('aria-controls')) ?? ''}"]`);
+  const option =
+    typeof v === 'string'
+      ? list
+          .locator(`[role=option][data-value="${v}"]`)
+          .or(list.getByRole('option', { name: v, exact: true }))
+      : list.getByRole('option', { name: v.label, exact: true });
+  await option.first().click();
+  await expect(target).toHaveAttribute('aria-expanded', 'false');
 }

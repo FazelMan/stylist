@@ -52,6 +52,16 @@ export interface PersonaForJob {
 
 /** Library placeholders have no file yet (Q211). */
 const hasImage = (key: string) => key !== '' && !key.startsWith('placeholder/');
+/**
+ * A library persona's photo is a static file of the web app (`apps/web/public/personas`), made
+ * once from its description on the free route (owner request 2026-12-08). Display only: the
+ * studio still describes a library persona in words.
+ */
+const LIBRARY_PREFIX = 'library/';
+const libraryImageUrl = (key: string): string | null =>
+  key.startsWith(LIBRARY_PREFIX) && /^[a-z0-9-]+\.webp$/.test(key.slice(LIBRARY_PREFIX.length))
+    ? `/personas/${key.slice(LIBRARY_PREFIX.length)}`
+    : null;
 const usable = (r: StudioMediaRow | undefined) =>
   r !== undefined && (r.status === 'APPROVED' || r.status === 'PUBLISHED');
 
@@ -257,7 +267,7 @@ export class PersonaService {
 
   private async viewOf(tx: TenantTx, shopId: string, row: PersonaRow): Promise<PersonaView> {
     const isPublic = row.shopId === null;
-    let imageUrl: string | null = null;
+    let imageUrl: string | null = isPublic ? libraryImageUrl(row.imageKey) : null;
     let status: PersonaView['status'] = 'READY';
     let jobId: string | null = null;
     if (!isPublic) {

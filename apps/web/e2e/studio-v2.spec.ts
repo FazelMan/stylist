@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { t } from '@stylist/i18n';
-import { expectNoHorizontalScroll, login, test } from './helpers';
+import { choose, expectNoHorizontalScroll, login, test } from './helpers';
 import { activeProduct, fixture, seller } from './storefront-setup';
 
 /*
@@ -41,8 +41,8 @@ test('studio v2: extraction, restyle, rack, a collection batch with approve all,
 
   // Garment extraction: cost 5, coded style.
   await page.getByTestId('studio-tool-GARMENT_EXTRACT').click();
-  await page.getByTestId('studio-product').selectOption(a);
-  await page.getByTestId('studio-extract-style').selectOption('FLAT');
+  await choose(page.getByTestId('studio-product'), a);
+  await choose(page.getByTestId('studio-extract-style'), 'FLAT');
   await page.getByTestId('studio-check').click();
   await expect(page.getByTestId('studio-precheck')).toContainText('۵');
   await page.getByTestId('studio-create').click();
@@ -53,10 +53,10 @@ test('studio v2: extraction, restyle, rack, a collection batch with approve all,
 
   // Restyle: the product photo, a new pose and a scene, by code (cost 6).
   await page.getByTestId('studio-tool-RESTYLE').click();
-  await page.getByTestId('studio-product').selectOption(a);
+  await choose(page.getByTestId('studio-product'), a);
   await expect(page.getByTestId('studio-source-images').getByRole('button')).toHaveCount(1);
-  await page.getByTestId('studio-pose').selectOption('WALKING');
-  await page.getByTestId('studio-backdrop').selectOption('CAFE');
+  await choose(page.getByTestId('studio-pose'), 'WALKING');
+  await choose(page.getByTestId('studio-backdrop'), 'CAFE');
   await page.getByTestId('studio-check').click();
   await expect(page.getByTestId('studio-precheck')).toContainText('۶');
   await page.getByTestId('studio-create').click();
@@ -85,7 +85,7 @@ test('studio v2: extraction, restyle, rack, a collection batch with approve all,
 
   // Batch: both products, product shot; one confirmation, then approve all.
   const batch = page.getByTestId('studio-batch');
-  await batch.getByTestId('studio-batch-tool').selectOption('PRODUCT_SHOT');
+  await choose(batch.getByTestId('studio-batch-tool'), 'PRODUCT_SHOT');
   await batch.getByText(t('studio.batch.selectAll')).click();
   await batch.getByTestId('studio-batch-check').click();
   await expect(batch.getByTestId('studio-batch-precheck')).toContainText('۸');
@@ -100,8 +100,8 @@ test('studio v2: extraction, restyle, rack, a collection batch with approve all,
   await page.goto(`/dashboard/products/${a}?tab=share`);
   const editor = page.getByTestId('social-editor');
   await expect(editor).toBeVisible();
-  await editor.getByTestId('social-editor-aspect').selectOption('9:16');
-  await editor.getByTestId('social-editor-template').selectOption('SALE');
+  await choose(editor.getByTestId('social-editor-aspect'), '9:16');
+  await choose(editor.getByTestId('social-editor-template'), 'SALE');
   const canvas = editor.getByTestId('social-editor-canvas');
   await expect
     .poll(() => canvas.evaluate((c: HTMLCanvasElement) => `${c.width}x${c.height}`))
