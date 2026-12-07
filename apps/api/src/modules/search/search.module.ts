@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
+import { ENV, type Env } from '../../config/env';
 import { AdminModule } from '../admin';
 import { AuditModule } from '../audit';
 import { CatalogModule } from '../catalog';
-import { MediaModule } from '../media';
+import { FeedbackModule } from '../feedback';
+import { MediaModule, MemoryPrivateStorage, S3PrivateStorage } from '../media';
 import { ShopsModule } from '../shops';
 import { ClustersService } from './clusters.service';
 import { OpenSearchClient } from './opensearch.client';
@@ -12,14 +14,17 @@ import { SearchController } from './search.controller';
 import { SearchIndexer } from './search-indexer.service';
 import { SearchService } from './search.service';
 import { SynonymsService } from './synonyms.service';
+import { VisualSearchController } from './visual-search.controller';
+import { VISUAL_STORAGE, VisualSearchService } from './visual-search.service';
 
 /**
  * Public search across shops (M2.1, ADR 0020). Reads products only through the catalog, shops,
- * media and admin public services (CLAUDE.md rule 2); owns the outbox, clusters and search log.
+ * media and admin public services (CLAUDE.md rule 2); owns the outbox, clusters and search log,
+ * and visual search (M2.2): `visual_searches` and the `v/` photos of shopper-private.
  */
 @Module({
-  imports: [AdminModule, AuditModule, CatalogModule, MediaModule, ShopsModule],
-  controllers: [SearchController, SearchAdminController],
+  imports: [AdminModule, AuditModule, CatalogModule, FeedbackModule, MediaModule, ShopsModule],
+  controllers: [SearchController, SearchAdminController, VisualSearchController],
   providers: [
     OpenSearchClient,
     SynonymsService,
@@ -27,7 +32,17 @@ import { SynonymsService } from './synonyms.service';
     SearchService,
     ClustersService,
     SearchAdminService,
+    VisualSearchService,
+    {
+      // Buyer photos of visual search (`v/` in shopper-private, rule 7; ADR 0021).
+      provide: VISUAL_STORAGE,
+      inject: [ENV],
+      useFactory: (env: Env) =>
+        env.STORAGE_DRIVER === 'memory'
+          ? new MemoryPrivateStorage()
+          : new S3PrivateStorage(env, env.S3_BUCKET_SHOPPER),
+    },
   ],
-  exports: [SearchService, SearchIndexer],
+  exports: [SearchService, SearchIndexer, VisualSearchService],
 })
 export class SearchModule {}

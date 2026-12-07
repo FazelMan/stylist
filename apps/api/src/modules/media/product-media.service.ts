@@ -144,6 +144,29 @@ export class ProductMediaService {
   }
 
   /**
+   * Image vectors (M2.2, ADR 0021) of these media rows, written by the worker. Empty vectors
+   * (image not embeddable) are left out. Kept out of MediaRow: 768 floats per row.
+   */
+  async embeddings(
+    tx: TenantTx,
+    shopId: string,
+    mediaIds: string[],
+  ): Promise<Map<string, { model: string; vector: number[] }>> {
+    if (mediaIds.length === 0) return new Map();
+    const rows = await tx.media.findMany({
+      where: { shopId, id: { in: mediaIds }, embeddingModel: { not: null } },
+      select: { id: true, embedding: true, embeddingModel: true },
+    });
+    return new Map(
+      rows.flatMap((r) =>
+        r.embeddingModel && r.embedding.length > 0
+          ? [[r.id, { model: r.embeddingModel, vector: r.embedding }] as const]
+          : [],
+      ),
+    );
+  }
+
+  /**
    * Perceptual hashes of published product images across shops (cross-shop dedup, M2.1 task 6).
    * System path: reads only ids and hashes, never images or URLs.
    */

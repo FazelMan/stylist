@@ -131,7 +131,7 @@ export function buildSearchBody(
     size: opts.size,
     track_total_hits: true,
     collapse: { field: 'collapseKey' },
-    _source: { excludes: ['description', 'attributeText'] },
+    _source: { excludes: ['description', 'attributeText', 'imageVector'] },
     aggs: {
       groups: { cardinality: { field: 'collapseKey', precision_threshold: 10000 } },
       ...(opts.facets
@@ -148,7 +148,7 @@ export function buildSearchBody(
 /** Every field name a query body reads (`field` values, term/range keys, sort keys, `doc['x']`). */
 export function fieldsOf(body: unknown): Set<string> {
   const out = new Set<string>();
-  const KEYED = new Set(['term', 'terms', 'range', 'match', 'match_phrase', 'prefix']);
+  const KEYED = new Set(['term', 'terms', 'range', 'match', 'match_phrase', 'prefix', 'knn']);
   // Option names inside `terms` aggregations and term queries, not fields.
   const OPTIONS = new Set(['field', 'size', 'include', 'exclude', 'order', 'boost', 'value']);
   const walk = (node: unknown, parent: string | null): void => {
@@ -176,4 +176,69 @@ export function fieldsOf(body: unknown): Set<string> {
   }
   out.delete('_score');
   return out;
+}
+
+export interface KnnFilters {
+  /** Category id or a root (`top`); null = any. */
+  category: string | null;
+  gender?: Gender | null;
+  color?: string | null;
+  size?: string | null;
+  minRial?: bigint | null;
+  maxRial?: bigint | null;
+  /** Only products cheaper than this (rial; «همین را ارزان‌تر»). */
+  cheaperThan?: bigint | null;
+  /** Leave out this product group (`collapseKey`: the product itself and its cluster). */
+  excludeCollapseKey?: string | null;
+}
+
+/**
+ * Nearest neighbours of an image vector (M2.2, ADR 0021): Lucene k-NN with the filters inside the
+ * search (efficient filtering), one result per cluster. Only vector similarity orders the result,
+ * or the price for «ارزان‌تر»; no paid field (CLAUDE.md «رتبه‌بندی پولی ممنوع»).
+ */
+export function buildKnnBody(
+  vector: number[],
+  f: KnnFilters,
+  opts: {
+    k: number;
+    from: number;
+    size: number;
+    /** Lowest score kept (Lucene cosinesimil score = (1 + cosine) / 2). */
+    minScore?: number;
+    sort?: 'similarity' | 'price_asc';
+  },
+): Record<string, unknown> {
+  const filter: unknown[] = [];
+  if (f.category) filter.push({ term: { categoryPath: f.category } });
+  if (f.gender) {
+    filter.push({
+      terms: { gender: f.gender === 'UNISEX' ? ['UNISEX'] : [f.gender, 'UNISEX'] },
+    });
+  }
+  if (f.color) filter.push({ match: { colorText: { query: f.color, operator: 'and' } } });
+  if (f.size) filter.push({ term: { sizes: f.size } });
+  const range: Record<string, string> = {};
+  if (f.minRial != null) range.gte = f.minRial.toString();
+  if (f.maxRial != null) range.lte = f.maxRial.toString();
+  if (f.cheaperThan != null) range.lt = f.cheaperThan.toString();
+  if (Object.keys(range).length > 0) filter.push({ range: { minPrice: range } });
+  const mustNot: unknown[] = f.excludeCollapseKey
+    ? [{ term: { collapseKey: f.excludeCollapseKey } }]
+    : [];
+  const knn: Record<string, unknown> = { vector, k: opts.k };
+  if (filter.length > 0 || mustNot.length > 0) {
+    knn.filter = { bool: { filter, must_not: mustNot } };
+  }
+  return {
+    query: { knn: { imageVector: knn } },
+    from: opts.from,
+    size: opts.size,
+    collapse: { field: 'collapseKey' },
+    _source: { excludes: ['description', 'attributeText', 'imageVector'] },
+    ...(opts.minScore !== undefined ? { min_score: opts.minScore } : {}),
+    ...(opts.sort === 'price_asc'
+      ? { sort: [{ minPrice: 'asc' }, { productId: 'asc' }], track_scores: true }
+      : {}),
+  };
 }

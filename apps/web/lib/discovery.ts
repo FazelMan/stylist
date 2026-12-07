@@ -4,9 +4,11 @@ import {
   SEARCH_FITS,
   SEARCH_SORTS,
   type SearchSort,
+  type SimilarMode,
   buildPath,
   searchEndpoints,
   searchQuerySchema,
+  visualEndpoints,
 } from '@stylist/contracts';
 
 const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
@@ -44,6 +46,12 @@ export const getHome = () => get(searchEndpoints.home, {}, undefined, { revalida
 
 export const getCluster = (id: string) =>
   get(searchEndpoints.cluster, { id }, undefined, { revalidate: 60 });
+
+/** «شبیه این» / «همین را ارزان‌تر» (M2.2); the same for every visitor, cached a minute. */
+export const getSimilar = (productId: string, mode: SimilarMode) =>
+  get(visualEndpoints.similar, { productId }, mode === 'cheaper' ? { mode } : undefined, {
+    revalidate: 60,
+  });
 
 /** Search results are never cached: each first page has its own anonymous log id. */
 export const getSearch = (query: Record<string, string>) =>

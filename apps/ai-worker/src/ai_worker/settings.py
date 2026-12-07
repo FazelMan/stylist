@@ -42,6 +42,16 @@ class Settings(BaseSettings):
     ai_config_dir: str | None = Field(default=None, alias="AI_CONFIG_DIR")
     # workerVersion of GenerationTrace (git sha of the deployed code).
     git_sha: str = Field(default="dev", alias="GIT_SHA")
+    # Local model files (config/local_models.yaml, scripts/fetch_models.py; ADR 0021).
+    local_models_dir: str | None = Field(default=None, alias="LOCAL_MODELS_DIR")
+    # Image embeddings for visual search (M2.2): siglip = the model files (required), fake =
+    # FakeEmbedder (tests), off = visual search off, auto = siglip when its file is present, else
+    # fake when FAKE_PROVIDER is on, else off.
+    embedding_backend: Literal["auto", "siglip", "fake", "off"] = Field(
+        default="auto", alias="EMBEDDING_BACKEND"
+    )
+    # Product images embedded per idle loop turn.
+    embedding_batch: int = Field(default=8, ge=1, le=64, alias="EMBEDDING_BATCH")
 
     @property
     def api_keys(self) -> dict[str, str]:
@@ -54,6 +64,8 @@ class Settings(BaseSettings):
     def _no_fake_provider_in_production(self) -> "Settings":
         if self.node_env == "production" and self.fake_provider:
             raise ValueError("FAKE_PROVIDER must be off when NODE_ENV=production")
+        if self.node_env == "production" and self.embedding_backend == "fake":
+            raise ValueError("EMBEDDING_BACKEND=fake is not allowed when NODE_ENV=production")
         if self.heartbeat_seconds >= self.lock_seconds:
             raise ValueError("WORKER_HEARTBEAT_SECONDS must be shorter than WORKER_LOCK_SECONDS")
         return self

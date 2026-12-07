@@ -25,6 +25,7 @@ export function drainWorker(
           ...process.env,
           NODE_ENV: 'test',
           FAKE_PROVIDER: '1',
+          EMBEDDING_BACKEND: 'fake',
           DATABASE_URL: databaseUrl,
           S3_ENDPOINT: s3Endpoint,
           S3_ACCESS_KEY: S3_USER,

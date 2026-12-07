@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
@@ -45,8 +46,15 @@ from ai_worker.queue import (
     sweep_expired,
 )
 from ai_worker.router import ConfigError, Router, build_router, config_dir, load_router_config
+from ai_worker.router.embedding import (
+    DEFAULT_MODELS_DIR,
+    EmbedderMissingError,
+    embedder_from,
+    load_labels,
+)
 from ai_worker.settings import Settings, load_settings
 from ai_worker.storage import S3Storage
+from ai_worker.visual import PgVisualRepo, embed_products, handle_query, sweep
 
 JOB_TYPES = MEDIA_JOB_TYPES + AI_JOB_TYPES
 EXIT_CONFIG = 3
@@ -131,6 +139,17 @@ def run_one(
     return str(result["outcome"])
 
 
+def _embed_some(
+    visual: PgVisualRepo, storage: S3Storage, embedder: Any, settings: Settings
+) -> bool:
+    """Product vectors while the queue is idle; True when there was work."""
+    try:
+        return embed_products(visual, storage, embedder, settings.embedding_batch) > 0
+    except Exception as err:  # storage or database: tried again on the next idle turn
+        log("embedding error", error=type(err).__name__)
+        return False
+
+
 def run(settings: Settings, drain: bool) -> int:
     stop = threading.Event()
 
@@ -155,6 +174,16 @@ def run(settings: Settings, drain: bool) -> int:
         except ConfigError as err:
             log("ai-worker refuses to start", code=err.code, detail=str(err))
             return EXIT_CONFIG
+        models_dir = Path(settings.local_models_dir or DEFAULT_MODELS_DIR)
+        try:
+            embedder = embedder_from(models_dir, settings.embedding_backend, settings.fake_provider)
+        except EmbedderMissingError as err:
+            log("ai-worker refuses to start", code="EMBEDDING_MODEL_MISSING", detail=str(err))
+            return EXIT_CONFIG
+        labels = load_labels()
+        visual = PgVisualRepo(conn)
+        shopper_storage = S3Storage(settings, settings.s3_bucket_shopper)
+        visual.publish_model(embedder.model_id if embedder else None)
         tracing.setup(settings.git_sha)
         metrics.serve(settings.metrics_port)
 
@@ -173,7 +202,7 @@ def run(settings: Settings, drain: bool) -> int:
             prompts=prompts,
             worker_version=settings.git_sha,
             fake=settings.fake_provider,
-            shopper_storage=S3Storage(settings, settings.s3_bucket_shopper),
+            shopper_storage=shopper_storage,
         )
         media_repo = PgMediaRepo(conn)
 
@@ -193,13 +222,34 @@ def run(settings: Settings, drain: bool) -> int:
                     return handle_photo_check(job, ai)
                 return handle_ai_job(job, ai)
 
-        log("ai-worker ready", env=settings.node_env, fake=settings.fake_provider, types=JOB_TYPES)
+        log(
+            "ai-worker ready",
+            env=settings.node_env,
+            fake=settings.fake_provider,
+            types=JOB_TYPES,
+            embedding=embedder.model_id if embedder else None,
+        )
         while not stop.is_set():
             sweep_expired(conn)
+            sweep(visual, shopper_storage)
             if settings.metrics_port:
                 metrics.sample_queue(lambda: queue_depth(conn))
+            # A buyer waits on the screen for a visual search: before any job (ADR 0021).
+            query = visual.claim_query() if embedder else None
+            if query is not None and embedder is not None:
+                started = time.monotonic()
+                outcome = handle_query(query, visual, shopper_storage, embedder, labels)
+                log(
+                    "visual search done",
+                    searchId=query.id,
+                    outcome=outcome,
+                    ms=round((time.monotonic() - started) * 1000),
+                )
+                continue
             job = claim(conn, JOB_TYPES, settings.lock_seconds)
             if job is None:
+                if embedder is not None and _embed_some(visual, storage, embedder, settings):
+                    continue
                 if drain:
                     break
                 stop.wait(settings.poll_interval)

@@ -32,6 +32,7 @@ import { seal } from './common/secret-box';
 import { WooSyncService } from './modules/integrations/woocommerce';
 import { SearchIndexer } from './modules/search';
 import { OpenSearchClient } from './modules/search/opensearch.client';
+import { VISUAL_STORAGE } from './modules/search/visual-search.service';
 import { z } from 'zod';
 
 export {
@@ -96,7 +97,11 @@ export interface TestApi {
   /** The app's FeedbackService (the only writer of `feedback`). */
   feedback: FeedbackService;
   /** In-memory buckets (STORAGE_DRIVER=memory): shop-private and shopper-private. */
-  storage: { private: MemoryPrivateStorage; shopper: MemoryPrivateStorage };
+  storage: {
+    private: MemoryPrivateStorage;
+    shopper: MemoryPrivateStorage;
+    visual: MemoryPrivateStorage;
+  };
   /** JobsService.cancel (the DELETE /v1/jobs/:id path without HTTP). */
   cancelJob(shopId: string, jobId: string): Promise<unknown>;
   /** M1.9: the hourly sweep that releases try-on results never delivered (Q5). */
@@ -300,6 +305,8 @@ export async function startTestApi(options: {
     storage: {
       private: app.get<MemoryPrivateStorage>(PRIVATE_STORAGE, { strict: false }),
       shopper: app.get<MemoryPrivateStorage>(SHOPPER_STORAGE, { strict: false }),
+      /** Visual-search photos (M2.2): same bucket as `shopper`, own provider. */
+      visual: app.get<MemoryPrivateStorage>(VISUAL_STORAGE, { strict: false }),
     },
     close: () => app.close(),
   };
@@ -311,6 +318,7 @@ export {
   RANKING_FIELDS,
   RANKING_SCRIPT,
   TEXT_FIELDS,
+  buildKnnBody,
   buildSearchBody,
   fieldsOf,
 } from './modules/search/ranking';

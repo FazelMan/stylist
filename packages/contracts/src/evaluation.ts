@@ -16,6 +16,11 @@ export const FEEDBACK_REASONS = [
   'IDENTITY_DRIFT',
   'LOW_QUALITY',
   'SLOW',
+  // visual search (M2.2)
+  'NOT_SIMILAR',
+  'GARMENT_MISSED',
+  'CATEGORY_WRONG',
+  'NOT_CHEAPER',
   'OTHER',
 ] as const;
 export const feedbackReason = z.enum(FEEDBACK_REASONS);
@@ -29,6 +34,7 @@ export const FEEDBACK_TARGETS = [
   'STYLIST',
   'NPS',
   'GENERAL',
+  'VISUAL_SEARCH',
 ] as const;
 export type FeedbackTarget = (typeof FEEDBACK_TARGETS)[number];
 

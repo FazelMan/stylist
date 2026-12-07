@@ -3,7 +3,10 @@ import path from 'node:path';
 import { normalizeFa } from '@stylist/contracts';
 
 /** Bump when mappings or analyzers change: a new versioned index is built behind the alias. */
-export const INDEX_SCHEMA_VERSION = 1;
+export const INDEX_SCHEMA_VERSION = 2; // 2: imageVector (M2.2, ADR 0021)
+
+/** Dimension of the image vectors (SigLIP base; the worker's FakeEmbedder has the same). */
+export const IMAGE_VECTOR_DIMENSION = 768;
 
 /** The versioned synonym file in the repository (M2.1 task 1). */
 export function baseSynonyms(): string[] {
@@ -50,6 +53,7 @@ export function indexBody(synonyms: string[]): Record<string, unknown> {
       number_of_shards: 1,
       number_of_replicas: 0,
       refresh_interval: '1s',
+      knn: true,
       analysis: {
         char_filter: {
           fa_chars: {
@@ -179,6 +183,12 @@ export function indexBody(synonyms: string[]): Record<string, unknown> {
         minPrice: { type: 'long' },
         maxPrice: { type: 'long' },
         image: { type: 'object', enabled: false },
+        // First published image's vector of the worker's current model (M2.2); absent otherwise.
+        imageVector: {
+          type: 'knn_vector',
+          dimension: IMAGE_VECTOR_DIMENSION,
+          method: { name: 'hnsw', engine: 'lucene', space_type: 'cosinesimil' },
+        },
         imageCount: { type: 'integer' },
         healthScore: { type: 'float' },
         shopScore: { type: 'float' },

@@ -34,6 +34,8 @@ export interface SearchSourceProduct {
   image: PublicImage | null;
   /** Perceptual hashes of the published images (dedup, M2.1 task 6). */
   phashes: string[];
+  /** Vector of the first published image that has one (visual search, M2.2), with its model. */
+  imageVector: { model: string; vector: number[] } | null;
   healthScore: number;
   createdAt: Date;
   updatedAt: Date;
@@ -81,6 +83,11 @@ export class SearchDocsService {
     if (rows.some((p) => !byId.has(p.categoryId))) {
       byId = new Map((await this.categories.all(true)).map((c) => [c.id, c]));
     }
+    const vectors = await this.media.embeddings(
+      tx,
+      shopId,
+      media.filter((m) => m.status === 'PUBLISHED').map((m) => m.id),
+    );
     for (const p of rows) {
       const published = media.filter((m) => m.productId === p.id && m.status === 'PUBLISHED');
       const available = p.variants.filter(isAvailable);
@@ -129,6 +136,8 @@ export class SearchDocsService {
         maxPriceRial: prices.reduce((a, b) => (b > a ? b : a)),
         image: this.image(first),
         phashes: published.flatMap((m) => (m.phash ? [m.phash] : [])),
+        imageVector:
+          published.map((m) => vectors.get(m.id)).find((v) => v !== undefined) ?? null,
         healthScore: health.score,
         createdAt: p.createdAt,
         updatedAt: p.updatedAt,

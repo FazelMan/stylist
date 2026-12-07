@@ -10,6 +10,7 @@ import {
   RANKING_SCRIPT,
   TEXT_FIELDS,
   type TestApi,
+  buildKnnBody,
   buildSearchBody,
   fieldsOf,
   indexBody,
@@ -278,5 +279,24 @@ describe('no paid field in ranking (CLAUDE.md ممنوعیت‌ها)', () => {
       { sort: 'relevance', from: 0, size: 1, now: new Date(), facets: true },
     );
     expect([...fieldsOf(full)].filter((f) => !allowed.has(f))).toEqual([]);
+    // Visual search (M2.2): the image vector orders, the rest only filters; the same check.
+    const knn = buildKnnBody(
+      [0.1, 0.2],
+      {
+        category: 'outer',
+        gender: 'FEMALE',
+        color: 'مشکی',
+        size: 'M',
+        minRial: 1n,
+        maxRial: 3n,
+        cheaperThan: 2n,
+        excludeCollapseKey: 'x',
+      },
+      { k: 10, from: 0, size: 5, minScore: 0.9, sort: 'price_asc' },
+    );
+    const knnFields = [...fieldsOf(knn)];
+    expect(knnFields).toContain('imageVector');
+    expect(knnFields.filter((f) => !allowed.has(f) && f !== 'imageVector')).toEqual([]);
+    expect(JSON.stringify(knn)).not.toMatch(PAID);
   });
 });

@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { ENV, type Env } from '../../config/env';
 import { PrismaService } from '../../infra/prisma.service';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
+import { SettingsService } from '../../infra/settings.service';
 import { AdminReportsService } from '../admin';
 import { SearchDocsService, type SearchSourceProduct } from '../catalog';
 import { type SearchShopProfile, ShopsService } from '../shops';
@@ -19,6 +20,7 @@ import { shopScore } from './shop-score';
 import { SynonymsService } from './synonyms.service';
 
 const BATCH = 500;
+export const VECTOR_MODEL_SETTING = 'visual.embeddingModel';
 const SCORE_TTL_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
 const GENDER_TEXT = { FEMALE: 'زنانه', MALE: 'مردانه', UNISEX: 'زنانه مردانه یونیسکس' } as const;
@@ -70,6 +72,7 @@ export interface SearchDoc {
   minPrice: number;
   maxPrice: number;
   image: unknown;
+  imageVector?: number[];
   imageCount: number;
   healthScore: number;
   shopScore: number;
@@ -96,7 +99,11 @@ export function toSearchDoc(
   score: number,
   clusterId: string | null,
   now: Date,
+  /** Model of the worker's embedder (`visual.embeddingModel`): only its vectors are indexed. */
+  vectorModel: string | null = null,
 ): SearchDoc {
+  const vector =
+    vectorModel && p.imageVector?.model === vectorModel ? p.imageVector.vector : undefined;
   return {
     productId: p.id,
     shopId: p.shopId,
@@ -118,6 +125,7 @@ export function toSearchDoc(
     minPrice: Number(p.minPriceRial),
     maxPrice: Number(p.maxPriceRial),
     image: p.image,
+    ...(vector ? { imageVector: vector } : {}),
     imageCount: p.image ? 1 : 0,
     healthScore: p.healthScore,
     shopScore: score,
@@ -153,7 +161,18 @@ export class SearchIndexer implements OnApplicationBootstrap, OnApplicationShutd
     @Inject(ShopsService) private readonly shops: ShopsService,
     @Inject(AdminReportsService) private readonly reports: AdminReportsService,
     @Inject(SynonymsService) private readonly synonyms: SynonymsService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
   ) {}
+
+  /**
+   * Model of the running worker's embedder (`visual.embeddingModel`, written by the worker at
+   * start; M2.2). Read on every batch, not cached: right after a model change the worker rewrites
+   * every vector, and those documents must take the new vectors.
+   */
+  async vectorModel(): Promise<string | null> {
+    const raw = await this.settings.raw(VECTOR_MODEL_SETTING);
+    return typeof raw === 'string' && raw.length > 0 ? raw : null;
+  }
 
   onApplicationBootstrap(): void {
     if (!this.os.enabled || !this.env.SEARCH_INDEXER) return;
@@ -252,6 +271,7 @@ export class SearchIndexer implements OnApplicationBootstrap, OnApplicationShutd
     for (const i of items)
       byShop.set(i.shopId, (byShop.get(i.shopId) ?? new Set()).add(i.productId));
     const profiles = await this.shops.searchProfiles([...byShop.keys()]);
+    const vectorModel = await this.vectorModel();
     const now = new Date();
     const lines: string[] = [];
     const targets = target ? [target] : [this.os.alias, ...(this.building ? [this.building] : [])];
@@ -277,7 +297,11 @@ export class SearchIndexer implements OnApplicationBootstrap, OnApplicationShutd
         for (const index of targets) {
           if (p && shop) {
             lines.push(JSON.stringify({ index: { _index: index, _id: id } }));
-            lines.push(JSON.stringify(toSearchDoc(p, shop, score, clusters.get(id) ?? null, now)));
+            lines.push(
+              JSON.stringify(
+                toSearchDoc(p, shop, score, clusters.get(id) ?? null, now, vectorModel),
+              ),
+            );
             written++;
           } else {
             lines.push(JSON.stringify({ delete: { _index: index, _id: id } }));

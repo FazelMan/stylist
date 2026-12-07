@@ -13,6 +13,11 @@ COPY apps/ai-worker/pyproject.toml apps/ai-worker/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 COPY apps/ai-worker/src ./src
 COPY apps/ai-worker/config ./config
+# Visual search (M2.2, ADR 0021): SigLIP from its pinned revision, sha256-checked at build time,
+# so the running worker needs no download. EMBEDDING_BACKEND=siglip refuses to start without it.
+COPY apps/ai-worker/scripts/fetch_models.py ./scripts/fetch_models.py
+ENV LOCAL_MODELS_DIR=/opt/models EMBEDDING_BACKEND=siglip
+RUN python scripts/fetch_models.py
 # models-sync (docs/03 §1.5): only the worker's own dependencies; run daily from host cron.
 COPY tools/models-sync/src/models_sync ./tools/models_sync
 ENV PYTHONPATH=/app/tools

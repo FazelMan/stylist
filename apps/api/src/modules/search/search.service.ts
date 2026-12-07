@@ -280,6 +280,7 @@ export class SearchService {
         z.object({ hits: z.object({ hits: z.array(z.object({ _source: sourceSchema })) }) }),
         {
           size: 100,
+          _source: { excludes: ['description', 'attributeText', 'imageVector'] },
           query: { bool: { filter: [{ terms: { productId: ids } }] } },
           sort: [{ minPrice: 'asc' }, { productId: 'asc' }],
         },

@@ -366,22 +366,22 @@ model Category {
 }
 
 model Product {
-  id                 String               @id @default(cuid())
+  id                 String                @id @default(cuid())
   shopId             String
   title              String
   description        String?
   categoryId         String
   gender             Gender
-  ageGroup           AgeGroup             @default(ADULT)
-  status             ProductStatus        @default(DRAFT)
-  source             ProductSource        @default(NATIVE)
+  ageGroup           AgeGroup              @default(ADULT)
+  status             ProductStatus         @default(DRAFT)
+  source             ProductSource         @default(NATIVE)
   externalId         String? // id در ووکامرس
   externalModifiedAt DateTime? // last applied WooCommerce date_modified_gmt (M1.10, stale webhooks)
   modelHeightCm      Int?
   modelWearsSize     String?
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
-  shop               Shop                 @relation(fields: [shopId], references: [id])
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  shop               Shop                  @relation(fields: [shopId], references: [id])
   variants           Variant[]
   attributes         ProductAttribute[]
   measurements       GarmentMeasurement[]
@@ -459,28 +459,30 @@ model GarmentMeasurement {
 
 // ---------- media ----------
 model Media {
-  id            String         @id @default(cuid())
-  shopId        String
-  productId     String?
-  colorName     String?
-  kind          MediaKind
-  status        MediaStatus    @default(PENDING)
-  storageKey    String
-  width         Int
-  height        Int
-  bytes         Int
-  sha256        String
-  aiGenerated   Boolean        @default(false)
-  jobId         String?
-  shotType      ShotType? // virtual photoshoot output (M1.7 الف, SCP-0008)
-  externalId    String? // WooCommerce attachment id of an imported image (M1.10, SCP-0009)
-  phash         String? // 64-bit perceptual hash, 16 hex digits (M2.1 dedup); set by the worker
-  position      Int            @default(0)
-  createdAt     DateTime       @default(now())
-  shop          Shop           @relation(fields: [shopId], references: [id])
-  product       Product?       @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
-  job           Job?           @relation(fields: [jobId, shopId], references: [id, shopId], onDelete: Restrict)
-  garmentPhotos GarmentPhoto[]
+  id             String         @id @default(cuid())
+  shopId         String
+  productId      String?
+  colorName      String?
+  kind           MediaKind
+  status         MediaStatus    @default(PENDING)
+  storageKey     String
+  width          Int
+  height         Int
+  bytes          Int
+  sha256         String
+  aiGenerated    Boolean        @default(false)
+  jobId          String?
+  shotType       ShotType? // virtual photoshoot output (M1.7 الف, SCP-0008)
+  externalId     String? // WooCommerce attachment id of an imported image (M1.10, SCP-0009)
+  phash          String? // 64-bit perceptual hash, 16 hex digits (M2.1 dedup); set by the worker
+  embedding      Float[]        @db.Real // SigLIP image vector, L2-normalized (M2.2, ADR 0021); set by the worker
+  embeddingModel String? // model of `embedding`; another value = recompute
+  position       Int            @default(0)
+  createdAt      DateTime       @default(now())
+  shop           Shop           @relation(fields: [shopId], references: [id])
+  product        Product?       @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  job            Job?           @relation(fields: [jobId, shopId], references: [id, shopId], onDelete: Restrict)
+  garmentPhotos  GarmentPhoto[]
 
   @@unique([id, shopId]) // ADR 0013
   @@index([productId, status])
@@ -699,7 +701,7 @@ model Feedback {
   shopId        String?
   jobId         String?
   productId     String?
-  target        String // TRYON_RESULT | STUDIO_RESULT | ATTRIBUTE | SIZE_FIT | STYLIST | NPS | GENERAL
+  target        String // TRYON_RESULT | STUDIO_RESULT | ATTRIBUTE | SIZE_FIT | STYLIST | NPS | GENERAL | VISUAL_SEARCH
   rating        Int?
   reasons       String[]
   comment       String? // sanitized
@@ -1146,7 +1148,9 @@ model SearchOutbox {
   @@map("search_outbox")
 }
 
-/** The same product sold by several shops (approved by an admin from the candidate queue). */
+/**
+ * The same product sold by several shops (approved by an admin from the candidate queue).
+ */
 model ProductCluster {
   id         String                 @id @default(cuid())
   title      String
@@ -1177,7 +1181,9 @@ enum ClusterCandidateStatus {
   REJECTED
 }
 
-/** A possible duplicate across shops: perceptual hash and title similarity (admin review). */
+/**
+ * A possible duplicate across shops: perceptual hash and title similarity (admin review).
+ */
 model ProductClusterCandidate {
   id              String                 @id @default(cuid())
   productAId      String
@@ -1194,7 +1200,9 @@ model ProductClusterCandidate {
   @@map("product_cluster_candidates")
 }
 
-/** Search log without personal data: no user, session, IP or user agent (ADR 0020 §5). */
+/**
+ * Search log without personal data: no user, session, IP or user agent (ADR 0020 §5).
+ */
 model SearchLog {
   id              BigInt    @id @default(autoincrement())
   at              DateTime  @default(now())
@@ -1208,4 +1216,33 @@ model SearchLog {
 
   @@index([at])
   @@map("search_logs")
+}
+
+/// M2.2 (ADR 0021): a buyer's photo search. Platform table (no shop). The photo lives in
+/// shopper-private only until the worker has read it (CLAUDE.md rule 7); the row, with the garment
+/// vectors, is deleted after expiresAt.
+enum VisualSearchStatus {
+  UPLOADING
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+model VisualSearch {
+  id          String             @id @default(cuid())
+  status      VisualSearchStatus @default(UPLOADING)
+  imageKey    String? // shopper-private; null once the worker deleted the photo
+  garments    Json? // [{box, category, confidence, vector}]
+  model       String? // embedding model of the vectors
+  errorCode   String?
+  attempts    Int                @default(0)
+  lockedUntil DateTime?
+  createdAt   DateTime           @default(now())
+  finishedAt  DateTime?
+  expiresAt   DateTime
+
+  @@index([status, createdAt])
+  @@index([expiresAt])
+  @@map("visual_searches")
 }

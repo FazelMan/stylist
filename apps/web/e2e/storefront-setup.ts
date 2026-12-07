@@ -50,13 +50,14 @@ async function uploadImage(
   productId: string,
   file: Buffer,
   colorName: string,
+  contentType = 'image/jpeg',
 ): Promise<void> {
   const signed = await call<{
     mediaId: string;
     uploadUrl: string;
     headers: Record<string, string>;
   }>(request, s.token, 'POST', `/v1/shops/${s.shopId}/media/upload-url`, {
-    contentType: 'image/jpeg',
+    contentType,
     bytes: file.length,
     productId,
   });
@@ -92,6 +93,8 @@ export async function activeProduct(
   body: { title: string; categoryId: string; description?: string; modelHeightCm?: number },
   variants: { colorName: string; size: string; priceRial: string }[],
   measurements: { size: string; key: string; valueCm: number }[] = [],
+  /** Own PNG images instead of the JPEG fixtures (visual search, M2.2). */
+  pngImages?: Buffer[],
 ): Promise<string> {
   const p = await call<{ id: string }>(request, s.token, 'POST', `/v1/shops/${s.shopId}/products`, {
     gender: 'FEMALE',
@@ -108,11 +111,11 @@ export async function activeProduct(
     });
   }
   const colors = [...new Set(variants.map((v) => v.colorName))];
-  const files = [fixture('garment-blue.jpg'), fixture('garment-black.jpg')];
+  const files = pngImages ?? [fixture('garment-blue.jpg'), fixture('garment-black.jpg')];
   for (const [i, color] of colors.entries()) {
     const file = files[i % files.length];
     if (!file) throw new Error('unreachable');
-    await uploadImage(request, s, p.id, file, color);
+    await uploadImage(request, s, p.id, file, color, pngImages ? 'image/png' : 'image/jpeg');
   }
   await call(request, s.token, 'PATCH', `/v1/shops/${s.shopId}/products/${p.id}`, {
     status: 'ACTIVE',

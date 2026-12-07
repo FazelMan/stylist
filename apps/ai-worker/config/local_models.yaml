@@ -1,0 +1,16 @@
+# Local (in-process, CPU) models of the Model Router (docs/03 §5). Each one has a license ADR.
+# Files are not in git: `uv run python scripts/fetch_models.py` downloads them into
+# LOCAL_MODELS_DIR (default apps/ai-worker/models) from a pinned revision and checks sha256.
+models:
+  siglip_base_224:
+    adr: docs/adr/0021-visual-search-siglip.md
+    license: Apache-2.0 (google/siglip-base-patch16-224; ONNX export Xenova/siglip-base-patch16-224)
+    revision: 4649052661e53c7000355844105f8a1792088239
+    dimension: 768
+    image_size: 224
+    files:
+      vision: {path: onnx/vision_model_quantized.onnx, sha256: ef14a954f3d57e1806666432bd9785004c1dc27100aa260eee0cb0f10a5de058, bytes: 99499129}
+      # Text side: only for building the garment label vectors (scripts/build_labels.py).
+      text: {path: onnx/text_model_quantized.onnx, sha256: ad0329b1f35acc66d8953ff2559ce358da8eb0a7011794cf951523d63a4dbce2, bytes: 111475220, optional: true}
+      tokenizer: {path: tokenizer.json, sha256: 4a17c975210be5ab4c36b47d8dae4eefb866dbfb1e676e394aad85dc30a3ae08, bytes: 2398744, optional: true}
+    url: https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/{revision}/{path}

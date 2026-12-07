@@ -98,6 +98,14 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/public/search/home',
   'POST /v1/public/search/click',
   'GET /v1/public/clusters/:id',
+  // M2.2 visual search (ADR 0021): no login; a platform table without shop or person, and k-NN
+  // over the same public index. Photo deletion is checked by visual-photo-deletion.test.ts.
+  'POST /v1/public/visual-search',
+  'POST /v1/public/visual-search/feedback',
+  'POST /v1/public/visual-search/:id/submit',
+  'GET /v1/public/visual-search/:id',
+  'GET /v1/public/visual-search/:id/results',
+  'GET /v1/public/products/:productId/similar',
 ]);
 
 let api: TestApi;

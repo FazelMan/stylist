@@ -82,6 +82,14 @@ export function HitCard({
           {hit.priceVaries || hit.offerCount > 1 ? t('discovery.from', { price }) : price}
         </span>
       </Link>
+      {/* Discovery pages only (ADR 0021 decision 7): never on a seller's storefront. */}
+      <Link
+        href={`/similar/${encodeURIComponent(hit.productId)}`}
+        className="mt-1 block px-2 text-xs text-brand-700 hover:underline"
+        data-testid="search-hit-similar"
+      >
+        {t('discovery.similarLink')}
+      </Link>
     </li>
   );
 }

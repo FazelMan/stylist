@@ -43,6 +43,7 @@ describe('SearchDocsService', () => {
           },
         ]),
       publicUrls: () => ({ w400: 'https://x/w400.webp', w1200: 'https://x/w1200.webp' }),
+      embeddings: () => Promise.resolve(new Map([['m1', { model: 'm', vector: [0.6, 0.8] }]])),
     } as unknown as ProductMediaService;
     const now = new Date('2026-12-07T00:00:00Z');
     const tx = {
@@ -79,5 +80,6 @@ describe('SearchDocsService', () => {
     ]);
     expect(docs.get('p1')?.categoryPath).toEqual(['outer.manteau']);
     expect(calls).toEqual([false, true]);
+    expect(docs.get('p1')?.imageVector).toEqual({ model: 'm', vector: [0.6, 0.8] });
   });
 });

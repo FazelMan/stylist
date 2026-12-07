@@ -54,6 +54,22 @@ export default async function ClusterPage({ params }: Props) {
             <h1 className="text-xl font-bold" dir="auto">
               {c.title}
             </h1>
+            {c.offers[0] ? (
+              <nav className="flex gap-3 text-sm">
+                <Link
+                  href={`/similar/${encodeURIComponent(c.offers[0].productId)}`}
+                  className="text-brand-700 hover:underline"
+                >
+                  {t('discovery.similarLink')}
+                </Link>
+                <Link
+                  href={`/similar/${encodeURIComponent(c.offers[0].productId)}?mode=cheaper`}
+                  className="text-brand-700 hover:underline"
+                >
+                  {t('discovery.cheaperLink')}
+                </Link>
+              </nav>
+            ) : null}
             <h2 className="font-bold">{t('discovery.clusterTitle')}</h2>
             <p className="text-sm text-gray-600">{t('discovery.clusterNote')}</p>
             <ul className="flex flex-col gap-2" data-testid="cluster-offers">
