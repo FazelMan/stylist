@@ -22,6 +22,7 @@ const SELECT = {
   bytes: true,
   jobId: true,
   aiGenerated: true,
+  phash: true,
   createdAt: true,
   shotType: true,
 } as const;

@@ -30,6 +30,9 @@ import { type CreateAiJob, JobsDoneListener, JobsService } from './modules/jobs'
 import { SHOP_ROLE_KEY, ShopRoleGuard } from './modules/shops';
 import { seal } from './common/secret-box';
 import { WooSyncService } from './modules/integrations/woocommerce';
+import { SearchIndexer } from './modules/search';
+import { OpenSearchClient } from './modules/search/opensearch.client';
+import { z } from 'zod';
 
 export {
   type FakeWoo,
@@ -108,6 +111,15 @@ export interface TestApi {
   ): Promise<{ connectionId: string; secret: string }>;
   /** Waits for background WooCommerce syncs. */
   wooIdle(): Promise<void>;
+  /** Public search (M2.1): index readiness, outbox drain plus refresh, and the query bodies sent. */
+  search: {
+    ensureIndex(): Promise<string>;
+    sync(): Promise<void>;
+    /** Every `_search` body the app sent to OpenSearch since the last clear. */
+    bodies: unknown[];
+    /** Mappings of the live index. */
+    mapping(): Promise<unknown>;
+  };
   close(): Promise<void>;
 }
 
@@ -174,9 +186,18 @@ export async function startTestApi(options: {
     WOO_SCHEDULER: 'false',
     WOO_ALLOW_HTTP: 'true',
     WOO_ENC_KEY: 'test-woo-key-0123456789abcdef0123456789ab',
+    SEARCH_INDEXER: 'false',
     ...options.env,
   });
   const app = await createApp(env);
+  const os = app.get(OpenSearchClient);
+  const searchBodies: unknown[] = [];
+  const request = os.request.bind(os);
+  os.request = ((method, path, schema, body, opts) => {
+    if (path.endsWith('/_search')) searchBodies.push(body);
+    return request(method, path, schema, body, opts);
+  });
+  const indexer = app.get(SearchIndexer);
   await app.listen(0, '127.0.0.1');
   const baseUrl = (await app.getUrl()).replace('[::1]', '127.0.0.1');
   const admin = app.get(AdminAuthService);
@@ -199,6 +220,17 @@ export async function startTestApi(options: {
       return { userId: user.id, token };
     },
     routes: () => listRoutes(app),
+    search: {
+      ensureIndex: () => indexer.ensureIndex(),
+      sync: async () => {
+        while ((await indexer.drain()) > 0) {
+          // drain the whole outbox
+        }
+        await indexer.refresh();
+      },
+      bodies: searchBodies,
+      mapping: async () => os.request('GET', `/${os.alias}/_mapping`, z.unknown()),
+    },
     withProvenance: (shopId, fn) =>
       app.get(PrismaService).forShop(shopId, (tx) => fn(app.get(ProvenanceService), tx)),
     createAiJob: (shopId, req) =>
@@ -272,3 +304,14 @@ export async function startTestApi(options: {
     close: () => app.close(),
   };
 }
+
+/** Ranking parts of the public search, for the critical «no paid ranking» test (M2.1). */
+export {
+  FILTER_FIELDS,
+  RANKING_FIELDS,
+  RANKING_SCRIPT,
+  TEXT_FIELDS,
+  buildSearchBody,
+  fieldsOf,
+} from './modules/search/ranking';
+export { indexBody } from './modules/search/analysis';

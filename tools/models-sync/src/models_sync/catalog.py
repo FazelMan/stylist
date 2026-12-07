@@ -41,14 +41,20 @@ def sync_provider(
     return SyncReport(provider, len(entries), sorted(listed - before.keys()), gone)
 
 
-def routed_model_problems(config: RouterConfig, repo: CatalogRepo) -> list[str]:
+def routed_model_problems(
+    config: RouterConfig, repo: CatalogRepo, unread: frozenset[str] = frozenset()
+) -> list[str]:
     """Models used by routing.yaml that the catalog lists as REMOVED, DEPRECATED or unknown.
-    Nothing is changed in routing: a new model needs a benchmark and an EvalRun (docs/03 §1.5)."""
+    Providers in `unread` (list not read this run) are not judged: their failure is reported as a
+    fetch error, not as missing models. Nothing is changed in routing: a new model needs a
+    benchmark and an EvalRun (docs/03 §1.5)."""
     problems: list[str] = []
     cache: dict[str, dict[str, str]] = {}
     for capability, routes in config.routing.capabilities.items():
         for route in routes:
             if route.provider not in config.providers:  # local models are not in the catalog
+                continue
+            if route.provider in unread:
                 continue
             statuses = cache.setdefault(route.provider, repo.statuses(route.provider))
             status = statuses.get(route.model, "UNKNOWN")

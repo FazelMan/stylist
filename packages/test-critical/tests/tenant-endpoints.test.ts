@@ -91,6 +91,13 @@ const NOT_SHOP_SCOPED = new Set([
   'POST /v1/integrations/woocommerce/plugin/photoshoot',
   'GET /v1/integrations/woocommerce/plugin/photoshoot/:batchId',
   'POST /v1/integrations/woocommerce/plugin/photoshoot/:batchId/publish',
+  // M2.1 public search across shops (ADR 0020): no login; returns only public products of
+  // published shops from the search index, never shop data behind a membership. The anonymous
+  // click report writes one search-log row by its id. Checked by search-public-only.test.ts.
+  'GET /v1/public/search',
+  'GET /v1/public/search/home',
+  'POST /v1/public/search/click',
+  'GET /v1/public/clusters/:id',
 ]);
 
 let api: TestApi;

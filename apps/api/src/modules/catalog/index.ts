@@ -11,3 +11,4 @@ export {
 export { ProductsService } from './products.service';
 export { ProvenanceService } from './provenance.service';
 export { PublicCatalogService } from './public-catalog.service';
+export { SearchDocsService, type SearchSourceProduct } from './search-docs.service';

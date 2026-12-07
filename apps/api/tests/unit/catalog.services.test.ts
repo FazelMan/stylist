@@ -331,6 +331,7 @@ describe('ProductMediaService', () => {
       storage,
       publicStorage,
       bareJobsService(),
+      null as unknown as PrismaService,
     );
     return { storage, publicStorage, service };
   };

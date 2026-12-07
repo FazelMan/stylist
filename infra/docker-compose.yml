@@ -59,6 +59,21 @@ services:
     volumes:
       - ./vault/config.hcl:/vault/config/config.hcl:ro
       - vaultdata:/vault/file
+  # Public search (M2.1, ADR 0020). Security plugin off: dev only, published on 127.0.0.1 only.
+  opensearch:
+    image: opensearchproject/opensearch:3.10.0@sha256:02d6d6e40c820ae08233b60540aa5d3d9364d64e2dc724e38d6c8c794879b2a0
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: 'true'
+      DISABLE_INSTALL_DEMO_CONFIG: 'true'
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx1g
+    ports: ['127.0.0.1:9200:9200']
+    volumes: [osdata:/usr/share/opensearch/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fs http://localhost:9200/_cluster/health || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 60
   # Observability (M1.13, docs/06 §7): `st run obs` starts both with passwords from Vault.
   # Published on 127.0.0.1 only; not started by a plain `docker compose up`. Start them only with
   # `st run obs`: it sets both passwords (empty here would leave Grafana on its default login).
@@ -111,6 +126,7 @@ services:
       - grafanadata:/var/lib/grafana
 volumes:
   pgdata: {}
+  osdata: {}
   promdata: {}
   grafanadata: {}
   miniodata: {}

@@ -306,12 +306,50 @@ const CASES: Record<string, Case> = {
     setup: () =>
       Promise.resolve({
         path: '/v1/admin/settings/features',
-        body: { tryon: true, photoshoot: true, woo: true, storefrontReports: true },
+        // publicSearch stays on: search-public-only runs in parallel on the same database.
+        body: {
+          tryon: true,
+          photoshoot: true,
+          woo: true,
+          storefrontReports: true,
+          publicSearch: true,
+        },
       }),
   },
   'PUT /v1/admin/settings/providers': {
     action: 'SETTINGS_CHANGED',
     setup: () => Promise.resolve({ path: '/v1/admin/settings/providers', body: {} }),
+  },
+  'PUT /v1/admin/search/synonyms': {
+    action: 'SEARCH_SYNONYMS_CHANGED',
+    setup: () =>
+      Promise.resolve({ path: '/v1/admin/search/synonyms', body: { extra: ['شومیز, بلوز'] } }),
+  },
+  'POST /v1/admin/search/clusters/scan': {
+    action: 'SEARCH_CLUSTERS_SCANNED',
+    setup: () => Promise.resolve({ path: '/v1/admin/search/clusters/scan', body: {} }),
+  },
+  'POST /v1/admin/search/reindex': {
+    action: 'SEARCH_REINDEXED',
+    setup: () => Promise.resolve({ path: '/v1/admin/search/reindex', body: {} }),
+  },
+  'POST /v1/admin/search/clusters/candidates/:id/decision': {
+    action: 'SEARCH_CLUSTER_DECIDED',
+    setup: async () => {
+      n += 1;
+      const c = await db.productClusterCandidate.create({
+        data: {
+          productAId: `audit-a-${n}`,
+          productBId: `audit-b-${n}`,
+          hamming: 1,
+          titleSimilarity: 0.9,
+        },
+      });
+      return {
+        path: `/v1/admin/search/clusters/candidates/${c.id}/decision`,
+        body: { approve: false },
+      };
+    },
   },
   'PUT /v1/admin/users/:userId/role': {
     action: 'ADMIN_ROLE_CHANGED',
@@ -330,7 +368,11 @@ const NOT_AUDITED: Record<string, string> = {
 };
 
 beforeAll(async () => {
-  api = await startTestApi({ databaseUrl: inject('databaseUrl'), redisUrl: inject('redisUrl') });
+  api = await startTestApi({
+    databaseUrl: inject('databaseUrl'),
+    redisUrl: inject('redisUrl'),
+    env: { OPENSEARCH_URL: inject('opensearchUrl'), OPENSEARCH_INDEX_PREFIX: 'crit-audit' },
+  });
   db = createPrismaClient(inject('databaseUrl'));
   sup = await api.login('+989120009700');
   await api.setPlatformRole(sup.userId, 'SUPER_ADMIN');

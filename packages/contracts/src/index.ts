@@ -21,3 +21,4 @@ export * from './photoshoot';
 export * from './woocommerce';
 export * from './studio';
 export * from './tryon';
+export * from './search';

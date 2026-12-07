@@ -14,6 +14,7 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     CREDITS_SCHEDULER: 'false',
     OPS_SCHEDULER: 'false',
     WOO_SCHEDULER: 'false',
+    SEARCH_INDEXER: 'false',
     WOO_ALLOW_HTTP: 'true',
     WOO_ENC_KEY: 'test-woo-key-0123456789abcdef0123456789ab',
     TOTP_ENC_KEY: 'test-totp-key-0123456789abcdef0123456789',

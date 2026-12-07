@@ -268,7 +268,7 @@ describe('M1.9 try-on: the happy path', () => {
 
     const avail = (await http().get(`/v1/public/tryon/availability/${s.slug}/${productId}`))
       .body as TryonAvailability;
-    expect(avail).toEqual({ available: true, count: 0 });
+    expect(avail).toEqual({ available: true, count: 0, aiDown: false });
 
     const before = await wallet(s);
     const photo = await shop.photo(s.slug);

@@ -57,6 +57,15 @@ const ADMIN_SHOP_SELECT = {
   createdAt: true,
 } as const;
 
+export interface SearchShopProfile {
+  id: string;
+  slug: string;
+  name: string;
+  city: string | null;
+  status: 'DRAFT' | 'ACTIVE' | 'SUSPENDED';
+  createdAt: Date;
+}
+
 export interface AdminShopRow {
   id: string;
   slug: string;
@@ -204,6 +213,26 @@ export class ShopsService {
       select: { id: true, name: true, slug: true },
     });
     return new Map(rows.map((r) => [r.id, { name: r.name, slug: r.slug }]));
+  }
+
+  /** What the public search shows and scores of these shops (M2.1). */
+  async searchProfiles(ids: string[]): Promise<Map<string, SearchShopProfile>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.client.shop.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, slug: true, name: true, city: true, status: true, createdAt: true },
+    });
+    return new Map(rows.map((r) => [r.id, r]));
+  }
+
+  /** ACTIVE shops (full search reindex). */
+  async activeIds(): Promise<string[]> {
+    const rows = await this.prisma.client.shop.findMany({
+      where: { status: 'ACTIVE' },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((r) => r.id);
   }
 
   /** Shop id of each slug that exists (CSV batch rows). */

@@ -453,26 +453,40 @@ export class JobsService {
     if (this.aiStatusMemo && now.getTime() - this.aiStatusMemo.at < 15_000) {
       return this.aiStatusMemo.value;
     }
+    // Concurrent callers (job creations in their own transactions) share one computation.
+    this.aiStatusInflight ??= this.computeAiStatus(now).finally(() => {
+      this.aiStatusInflight = null;
+    });
+    return this.aiStatusInflight;
+  }
+
+  private aiStatusInflight: Promise<AiStatus> | null = null;
+
+  /**
+   * Reads through the side pool: createAiJob calls this while holding a main-pool connection, and
+   * concurrent creations could otherwise hold every connection while each waits for one more.
+   */
+  private async computeAiStatus(now: Date): Promise<AiStatus> {
+    const db = this.prisma.side('platform-wide AI availability (M1.12)');
     let value: AiStatus = { available: true, reason: null };
     // Read past the 60 s settings cache: the operator CLI switches it from another process.
-    if (z.boolean().safeParse(await this.settings.raw('ai.disabled')).data === true) {
+    const disabled = await db.setting.findUnique({ where: { key: 'ai.disabled' } });
+    if (z.boolean().safeParse(disabled?.value).data === true) {
       value = { available: false, reason: 'DISABLED' };
     } else {
       const since = new Date(now.getTime() - this.env.AI_UNAVAILABLE_WINDOW_MINUTES * 60_000);
       const n = this.env.AI_UNAVAILABLE_MIN_FAILURES;
       // The latest finished AI jobs of the window: all failed at the provider → down.
-      const latest = await this.prisma
-        .unscoped('platform-wide AI availability (M1.12)')
-        .job.findMany({
-          where: {
-            type: { in: [...AI_JOB_TYPES] },
-            status: { in: ['SUCCEEDED', 'NEEDS_REVIEW', 'FAILED'] },
-            finishedAt: { gte: since },
-          },
-          orderBy: { finishedAt: 'desc' },
-          take: n,
-          select: { status: true, errorCode: true, shopId: true },
-        });
+      const latest = await db.job.findMany({
+        where: {
+          type: { in: [...AI_JOB_TYPES] },
+          status: { in: ['SUCCEEDED', 'NEEDS_REVIEW', 'FAILED'] },
+          finishedAt: { gte: since },
+        },
+        orderBy: { finishedAt: 'desc' },
+        take: n,
+        select: { status: true, errorCode: true, shopId: true },
+      });
       const providerDown = (j: { status: string; errorCode: string | null }) =>
         j.status === 'FAILED' &&
         (j.errorCode === 'PROVIDER_ERROR' || j.errorCode === 'PROVIDER_TIMEOUT');

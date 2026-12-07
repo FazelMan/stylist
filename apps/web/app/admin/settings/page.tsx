@@ -14,7 +14,7 @@ import { messageOf } from '../../../lib/api';
 import { parseAmount, useAdmin, useAdminData } from '../../../lib/admin';
 
 const PROVIDERS = ['openrouter', 'apinex'] as const;
-const FEATURES = ['tryon', 'photoshoot', 'woo', 'storefrontReports'] as const;
+const FEATURES = ['tryon', 'photoshoot', 'woo', 'storefrontReports', 'publicSearch'] as const;
 const label = (key: string) => t(`admin.settings.${key}` as MessageKey);
 /** Rial in the database, toman in the UI (rule 4). */
 const toToman = (rial: string) => (BigInt(rial) / 10n).toString();

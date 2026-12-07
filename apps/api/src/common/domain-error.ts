@@ -131,6 +131,12 @@ const STATUS: Record<ErrorCode, number> = {
   WOO_PRODUCT_NOT_FOUND: 404,
   WOO_IMAGE_INVALID: 400,
   WOO_PUSH_FAILED: 502,
+  SEARCH_DISABLED: 404,
+  SEARCH_UNAVAILABLE: 503,
+  CLUSTER_NOT_FOUND: 404,
+  CLUSTER_CANDIDATE_NOT_FOUND: 404,
+  CLUSTER_CANDIDATE_DECIDED: 409,
+  SYNONYM_INVALID: 400,
 };
 
 /** Domain error with a fixed code and a Persian message for the UI (CLAUDE.md coding rules). */

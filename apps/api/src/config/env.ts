@@ -91,6 +91,20 @@ export const envSchema = z
      * M1.12 «AI در دسترس نیست»: with at least this many AI jobs failed by the provider (timeout,
      * network, 5xx) and none delivered in the window, new AI jobs are refused before any credit.
      */
+    /** Public search (M2.1, ADR 0020). Empty = search off (no OpenSearch needed). */
+    OPENSEARCH_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
+    OPENSEARCH_USER: z.string().optional(),
+    OPENSEARCH_PASSWORD: z.string().optional(),
+    /** Prefix of index names and aliases (tests use one per file). */
+    OPENSEARCH_INDEX_PREFIX: z
+      .string()
+      .regex(/^[a-z0-9_-]{1,40}$/)
+      .default('stylist'),
+    /** The search indexer loop in this process (one API instance). */
+    SEARCH_INDEXER: bool.default(true),
+    SEARCH_INDEXER_INTERVAL_MS: positiveInt.default(2000),
+    /** Anonymous search log rows older than this are deleted (hourly, with the shop scores). */
+    SEARCH_LOG_RETENTION_DAYS: positiveInt.default(180),
     AI_UNAVAILABLE_MIN_FAILURES: positiveInt.default(3),
     AI_UNAVAILABLE_WINDOW_MINUTES: positiveInt.default(10),
     /** The failures must come from this many shops: one shop's bad input never turns AI off. */

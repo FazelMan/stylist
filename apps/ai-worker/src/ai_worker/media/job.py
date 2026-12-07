@@ -41,6 +41,7 @@ class Approval:
     bytes: int
     sha256: str
     output_keys: list[str]
+    phash: str | None = None
 
 
 class MediaRepo(Protocol):
@@ -123,6 +124,7 @@ def handle_media_process(job: Job, repo: MediaRepo, storage: Storage) -> str:
                     bytes=len(image.original),
                     sha256=image.sha256,
                     output_keys=written,
+                    phash=image.phash,
                 ),
                 publish,
             )
@@ -160,7 +162,7 @@ class PgMediaRepo:
         with self._conn.transaction():
             row = self._conn.execute(
                 """UPDATE media SET status = 'APPROVED', "storageKey" = %s, width = %s, height = %s,
-                          bytes = %s, sha256 = %s
+                          bytes = %s, sha256 = %s, phash = %s
                    WHERE id = %s AND "shopId" = %s AND status = 'PENDING'
                    RETURNING id, "productId" """,
                 (
@@ -169,6 +171,7 @@ class PgMediaRepo:
                     approval.height,
                     approval.bytes,
                     approval.sha256,
+                    approval.phash,
                     media_id,
                     job.shop_id,
                 ),

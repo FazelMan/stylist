@@ -16,6 +16,7 @@ import { WooCommerceModule } from './modules/integrations/woocommerce';
 import { JobsModule } from './modules/jobs';
 import { MediaModule } from './modules/media';
 import { NotificationsModule } from './modules/notifications';
+import { SearchModule } from './modules/search';
 import { ShopsModule } from './modules/shops';
 import { StorefrontModule } from './modules/storefront';
 import { StudioModule } from './modules/studio';
@@ -46,6 +47,7 @@ export class AppModule {
         AuditModule,
         FeedbackModule,
         AnalyticsModule,
+        SearchModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

@@ -44,7 +44,12 @@ export type AuditAction =
   // M1.13 evaluation and retention
   | 'EVAL_CASE_ADDED'
   | 'TRYON_OUTPUT_PURGED'
-  | 'SHOPPER_PHOTO_PURGED';
+  | 'SHOPPER_PHOTO_PURGED'
+  // M2.1 public search
+  | 'SEARCH_SYNONYMS_CHANGED'
+  | 'SEARCH_CLUSTER_DECIDED'
+  | 'SEARCH_CLUSTERS_SCANNED'
+  | 'SEARCH_REINDEXED';
 
 export interface AuditEntry {
   actorUserId: string | null;

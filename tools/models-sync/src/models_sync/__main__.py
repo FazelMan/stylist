@@ -30,17 +30,20 @@ def run(
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> int:
     code = 0
+    unread: set[str] = set()
     for name, provider in config.providers.items():
         key = env.get(provider.api_key_env)
         if not key:
             log("models-sync: key missing", level="ERROR", provider=name, env=provider.api_key_env)
             code = EXIT_FETCH
+            unread.add(name)
             continue
         try:
             entries = fetch_provider(client, name, provider, key)
         except SyncError as err:
             log("models-sync: list not read", level="ERROR", provider=name, detail=str(err))
             code = EXIT_FETCH
+            unread.add(name)
             continue
         report = sync_provider(repo, name, entries, now())
         log(
@@ -50,7 +53,7 @@ def run(
             added=report.added,
             removed=report.removed,
         )
-    problems = routed_model_problems(config, repo)
+    problems = routed_model_problems(config, repo, frozenset(unread))
     repo.record_check(now(), problems)
     for problem in problems:
         log("models-sync: routed model not active", level="WARN", detail=problem)

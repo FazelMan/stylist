@@ -4,12 +4,14 @@ import { CreateBucketCommand, S3Client } from '@aws-sdk/client-s3';
 import { MinioContainer, type StartedMinioContainer } from '@testcontainers/minio';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer, type StartedRedisContainer } from '@testcontainers/redis';
+import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 import type { TestProject } from 'vitest/node';
 import { ensureDockerHost } from '@stylist/config/docker-host';
 
 let pg: StartedPostgreSqlContainer | undefined;
 let redis: StartedRedisContainer | undefined;
 let minio: StartedMinioContainer | undefined;
+let opensearch: StartedTestContainer | undefined;
 
 /** MinIO credentials of this suite's container (read by the ai-worker in ai-kill-switch). */
 export const S3_USER = 'stylist';
@@ -17,12 +19,16 @@ export const S3_PASSWORD = 'stylist-critical-secret';
 /** Same MinIO build as infra/docker-compose.yml (Q47). */
 const MINIO_IMAGE =
   'pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372';
+/** Same OpenSearch build as infra/docker-compose.yml (ADR 0020). */
+const OPENSEARCH_IMAGE =
+  'opensearchproject/opensearch:3.10.0@sha256:02d6d6e40c820ae08233b60540aa5d3d9364d64e2dc724e38d6c8c794879b2a0';
 
 declare module 'vitest' {
   export interface ProvidedContext {
     databaseUrl: string;
     redisUrl: string;
     s3Endpoint: string;
+    opensearchUrl: string;
   }
 }
 
@@ -32,10 +38,21 @@ declare module 'vitest' {
  */
 export async function setup(project: TestProject): Promise<void> {
   ensureDockerHost();
-  [pg, redis, minio] = await Promise.all([
+  [pg, redis, minio, opensearch] = await Promise.all([
     new PostgreSqlContainer('postgres:16.11-alpine').start(),
     new RedisContainer('redis:7.4-alpine').start(),
     new MinioContainer(MINIO_IMAGE).withUsername(S3_USER).withPassword(S3_PASSWORD).start(),
+    new GenericContainer(OPENSEARCH_IMAGE)
+      .withEnvironment({
+        'discovery.type': 'single-node',
+        DISABLE_SECURITY_PLUGIN: 'true',
+        DISABLE_INSTALL_DEMO_CONFIG: 'true',
+        OPENSEARCH_JAVA_OPTS: '-Xms512m -Xmx512m',
+      })
+      .withExposedPorts(9200)
+      .withWaitStrategy(Wait.forHttp('/_cluster/health', 9200).forStatusCode(200))
+      .withStartupTimeout(180_000)
+      .start(),
   ]);
   const databaseUrl = pg.getConnectionUri();
   const dbDir = path.resolve(import.meta.dirname, '../db');
@@ -58,8 +75,12 @@ export async function setup(project: TestProject): Promise<void> {
   project.provide('databaseUrl', databaseUrl);
   project.provide('redisUrl', redis.getConnectionUrl());
   project.provide('s3Endpoint', s3Endpoint);
+  project.provide(
+    'opensearchUrl',
+    `http://${opensearch.getHost()}:${String(opensearch.getMappedPort(9200))}`,
+  );
 }
 
 export async function teardown(): Promise<void> {
-  await Promise.all([pg?.stop(), redis?.stop(), minio?.stop()]);
+  await Promise.all([pg?.stop(), redis?.stop(), minio?.stop(), opensearch?.stop()]);
 }

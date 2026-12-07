@@ -27,11 +27,13 @@ export type TenantTx = Parameters<Parameters<GuardedClient['$transaction']>[0]>[
 export class PrismaService implements OnModuleDestroy {
   private readonly logger = new Logger('Prisma');
   private readonly raw: PrismaClient;
+  private readonly databaseUrl: string;
   /** Guarded client: every query on a tenant model must name its shopId. */
   readonly client: GuardedClient;
 
   constructor(@Inject(ENV) env: Env) {
     this.raw = createPrismaClient(env.DATABASE_URL);
+    this.databaseUrl = env.DATABASE_URL;
     this.client = guard(this.raw);
   }
 
@@ -59,7 +61,20 @@ export class PrismaService implements OnModuleDestroy {
     return this.raw;
   }
 
+  private sidePool: PrismaClient | null = null;
+
+  /**
+   * A separate two-connection pool for short platform-wide reads that run while the caller holds a
+   * tenant transaction (AI availability inside createAiJob): they never wait for a connection of
+   * the main pool, which concurrent transactions may all be holding.
+   */
+  side(reason: string): PrismaClient {
+    this.logger.debug({ reason }, 'side pool prisma access');
+    this.sidePool ??= createPrismaClient(this.databaseUrl, { max: 2 });
+    return this.sidePool;
+  }
+
   async onModuleDestroy(): Promise<void> {
-    await this.raw.$disconnect();
+    await Promise.all([this.raw.$disconnect(), this.sidePool?.$disconnect()]);
   }
 }

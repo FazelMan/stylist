@@ -86,6 +86,17 @@ export class AdminReportsService {
     return row;
   }
 
+  /** Reports against each shop since `since` that were not dismissed (search shop score, M2.1). */
+  async countsByShop(shopIds: string[], since: Date): Promise<Map<string, number>> {
+    if (shopIds.length === 0) return new Map();
+    const rows = await this.db.abuseReport.groupBy({
+      by: ['shopId'],
+      where: { shopId: { in: shopIds }, createdAt: { gte: since }, status: { not: 'DISMISSED' } },
+      _count: { _all: true },
+    });
+    return new Map(rows.flatMap((r) => (r.shopId ? [[r.shopId, r._count._all] as const] : [])));
+  }
+
   async list(f: {
     status?: string;
     cursor?: string;

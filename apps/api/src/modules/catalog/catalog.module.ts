@@ -16,6 +16,7 @@ import { MediaController } from './media.controller';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
 import { ProvenanceService } from './provenance.service';
+import { SearchDocsService } from './search-docs.service';
 import { PublicCatalogService } from './public-catalog.service';
 
 /**
@@ -43,6 +44,7 @@ import { PublicCatalogService } from './public-catalog.service';
     CsvImportService,
     EnrichmentService,
     PublicCatalogService,
+    SearchDocsService,
   ],
   exports: [
     ExternalProductsService,
@@ -52,6 +54,7 @@ import { PublicCatalogService } from './public-catalog.service';
     ProductsService,
     ProvenanceService,
     PublicCatalogService,
+    SearchDocsService,
   ],
 })
 export class CatalogModule {}

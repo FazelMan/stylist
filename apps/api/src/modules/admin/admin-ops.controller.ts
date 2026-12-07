@@ -37,6 +37,7 @@ import type { Request } from 'express';
 import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
+import { FEATURES_KEY, FeaturesService } from '../../infra/features.service';
 import { IdempotencyService } from '../../infra/idempotency.service';
 import { SettingsService } from '../../infra/settings.service';
 import { AuditService } from '../audit';
@@ -56,16 +57,8 @@ import { AdminChange, AdminRead, SuperAdminOnly } from './admin.guards';
 const DAY_MS = 86_400_000;
 const MAX_COST_DAYS = 92;
 const REVIEW_BATCH = 10;
-export const FEATURES_KEY = 'features';
 export const PROVIDERS_KEY = 'ai.providers.overrides';
 const ROUTING_KEY = 'ai.routing.overrides';
-/** Feature flags before the first console edit (stored and read only in M1.11). */
-const DEFAULT_FEATURES: Features = {
-  tryon: true,
-  photoshoot: true,
-  woo: true,
-  storefrontReports: true,
-};
 const JOB_TYPES = [
   'STUDIO_DRESS',
   'STUDIO_PRODUCT_SHOT',
@@ -94,6 +87,7 @@ export class AdminOpsController {
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
     @Inject(FeedbackService) private readonly feedback: FeedbackService,
     @Inject(AdminQualityService) private readonly quality: AdminQualityService,
+    @Inject(FeaturesService) private readonly featureFlags: FeaturesService,
   ) {}
 
   // ---------- jobs ----------
@@ -350,7 +344,7 @@ export class AdminOpsController {
   }
 
   private features(): Promise<Features> {
-    return this.settings.get(FEATURES_KEY, featuresSchema, DEFAULT_FEATURES);
+    return this.featureFlags.get();
   }
 
   private providers(): Promise<ProviderOverrides> {

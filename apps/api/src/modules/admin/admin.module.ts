@@ -62,6 +62,6 @@ import { OpsScheduler } from './ops.scheduler';
     AdminReportsService,
     PlatformRoleGuard,
   ],
-  exports: [AdminAuthService],
+  exports: [AdminAuthService, AdminReportsService, PlatformRoleGuard],
 })
 export class AdminModule {}

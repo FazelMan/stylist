@@ -5,6 +5,7 @@ import hashlib
 import io
 from dataclasses import dataclass
 
+import numpy as np
 from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 
 from ai_worker.ai.photo_finish import (
@@ -58,6 +59,7 @@ class ProcessedImage:
     sha256: str
     derivatives: dict[int, Derivative]
     social: dict[str, Derivative]
+    phash: str
 
 
 def _open(data: bytes) -> Image.Image:
@@ -159,7 +161,38 @@ def process_image(data: bytes, keep_provenance: bool = False) -> ProcessedImage:
         sha256=hashlib.sha256(original).hexdigest(),
         derivatives=derivatives,
         social=social,
+        phash=perceptual_hash(source),
     )
+
+
+_DCT_SIZE = 32
+_HASH_SIZE = 8
+
+
+def _dct_matrix(n: int) -> np.ndarray:
+    k = np.arange(n).reshape(-1, 1)
+    i = np.arange(n).reshape(1, -1)
+    m = np.cos(np.pi * (2 * i + 1) * k / (2 * n)) * np.sqrt(2 / n)
+    m[0, :] = np.sqrt(1 / n)
+    return m
+
+
+_DCT = _dct_matrix(_DCT_SIZE)
+
+
+def perceptual_hash(image: Image.Image) -> str:
+    """64-bit DCT perceptual hash as 16 hex digits (cross-shop dedup, phase-2 M2.1 task 6).
+
+    Grayscale 32x32, 2-D DCT-II, the 8x8 lowest frequencies, one bit per coefficient above their
+    median. Resizing, re-encoding and small color shifts keep the hash within a few bits."""
+    gray = image.convert("L").resize((_DCT_SIZE, _DCT_SIZE), Image.Resampling.LANCZOS)
+    pixels = np.asarray(gray, dtype=np.float64)
+    low = (_DCT @ pixels @ _DCT.T)[:_HASH_SIZE, :_HASH_SIZE]
+    bits = (low > np.median(low)).flatten()
+    value = 0
+    for bit in bits:
+        value = (value << 1) | int(bit)
+    return f"{value:016x}"
 
 
 def _edge_profile(image: Image.Image, axis: str) -> list[float]:

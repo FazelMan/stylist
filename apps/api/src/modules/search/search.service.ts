@@ -1,0 +1,314 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  type ClusterOffer,
+  type PublicCluster,
+  type SearchClickBody,
+  type SearchHit,
+  type SearchHome,
+  type SearchQuery,
+  type SearchResponse,
+  normalizeFa,
+  publicImageSchema,
+  sortSizes,
+} from '@stylist/contracts';
+import { Prisma } from '@stylist/db';
+import { z } from 'zod';
+import { DomainError } from '../../common/domain-error';
+import { FeaturesService } from '../../infra/features.service';
+import { PrismaService } from '../../infra/prisma.service';
+import { CategoriesService } from '../catalog';
+import { OpenSearchClient, OpenSearchError } from './opensearch.client';
+import { parseQuery } from './query-parser';
+import { buildSearchBody } from './ranking';
+
+const sourceSchema = z.object({
+  productId: z.string(),
+  shopSlug: z.string(),
+  shopName: z.string(),
+  shopCity: z.string().nullable().optional(),
+  title: z.string(),
+  categoryId: z.string(),
+  colors: z.array(z.string()),
+  sizes: z.array(z.string()),
+  minPrice: z.number(),
+  maxPrice: z.number(),
+  image: publicImageSchema.nullable(),
+  clusterId: z.string().nullable(),
+});
+type Source = z.infer<typeof sourceSchema>;
+
+const hitSchema = z.object({
+  _source: sourceSchema,
+  inner_hits: z
+    .object({ offers: z.object({ hits: z.object({ total: z.object({ value: z.number() }) }) }) })
+    .optional(),
+});
+const bucket = z.object({ key: z.string(), doc_count: z.number() });
+const searchResult = z.object({
+  hits: z.object({ hits: z.array(hitSchema) }),
+  aggregations: z.object({
+    groups: z.object({ value: z.number() }),
+    categories: z.object({ buckets: z.array(bucket) }).optional(),
+    colors: z.object({ buckets: z.array(bucket) }).optional(),
+    sizes: z.object({ buckets: z.array(bucket) }).optional(),
+    roots: z.object({ buckets: z.array(bucket) }).optional(),
+  }),
+});
+
+/** Digit runs that could be a phone or card number, and e-mail addresses, never reach the log. */
+export function scrubQuery(q: string): string {
+  return normalizeFa(q)
+    .replace(/[^\s@]+@[^\s@]+/g, '#')
+    .replace(/\d[\d\s-]{6,}\d/g, '#')
+    .slice(0, 200);
+}
+
+/**
+ * Public search across shops (M2.1): rule-based query understanding, BM25 with filters and the
+ * quality-only ranking, one result per cluster, anonymous search log (no IP, session or user).
+ */
+@Injectable()
+export class SearchService {
+  constructor(
+    @Inject(OpenSearchClient) private readonly os: OpenSearchClient,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
+    @Inject(CategoriesService) private readonly categories: CategoriesService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+  ) {}
+
+  private get db() {
+    return this.prisma.unscoped('public search: clusters and the anonymous search log (M2.1)');
+  }
+
+  private async assertOn(): Promise<void> {
+    if (!(await this.features.get()).publicSearch) throw new DomainError('SEARCH_DISABLED');
+    // Not configured (OPENSEARCH_URL empty) counts as off; an outage is SEARCH_UNAVAILABLE.
+    if (!this.os.enabled) throw new DomainError('SEARCH_DISABLED');
+  }
+
+  private async run(body: Record<string, unknown>): Promise<z.infer<typeof searchResult>> {
+    try {
+      const res = await this.os.request('POST', `/${this.os.alias}/_search`, searchResult, body);
+      if (!res) throw new DomainError('SEARCH_UNAVAILABLE');
+      return res;
+    } catch (err) {
+      if (err instanceof OpenSearchError) throw new DomainError('SEARCH_UNAVAILABLE');
+      throw err;
+    }
+  }
+
+  private hit(h: z.infer<typeof hitSchema>): SearchHit {
+    const s = h._source;
+    return {
+      productId: s.productId,
+      clusterId: s.clusterId,
+      offerCount: Math.max(1, h.inner_hits?.offers.hits.total.value ?? 1),
+      title: s.title,
+      shopSlug: s.shopSlug,
+      shopName: s.shopName,
+      minPriceRial: String(s.minPrice),
+      priceVaries: s.minPrice !== s.maxPrice,
+      image: s.image,
+      colors: s.colors,
+    };
+  }
+
+  async search(q: SearchQuery): Promise<SearchResponse> {
+    await this.assertOn();
+    const started = Date.now();
+    const all = await this.categories.all();
+    const parsed = parseQuery(q.q, { categories: all });
+    const filters = {
+      text: parsed.text,
+      category: q.category ?? parsed.category,
+      gender: q.gender ?? parsed.gender,
+      color: q.color ?? parsed.color,
+      size: q.size ?? parsed.size,
+      fit: q.fit ?? parsed.fit,
+      fitStrict: q.fit !== undefined,
+      minRial: q.min !== undefined ? BigInt(q.min) : parsed.minRial,
+      maxRial: q.max !== undefined ? BigInt(q.max) : parsed.maxRial,
+    };
+    const query = (relaxed: boolean) => {
+      const body = buildSearchBody(filters, {
+        sort: q.sort,
+        from: (q.page - 1) * q.limit,
+        size: q.limit,
+        now: new Date(),
+        facets: true,
+        relaxed,
+      });
+      (body.collapse as Record<string, unknown>).inner_hits = { name: 'offers', size: 0 };
+      return this.run(body);
+    };
+    let res = await query(false);
+    // A long query with one word no product uses («… برای تابستان») should not end empty: try
+    // again letting any one word match; the filters the shopper asked for still hold.
+    if (res.aggregations.groups.value === 0 && filters.text.split(' ').length >= 2) {
+      res = await query(true);
+    }
+    const total = res.aggregations.groups.value;
+    const names = new Map(all.map((c) => [c.id, c.nameFa]));
+    const items = res.hits.hits.map((h) => this.hit(h));
+    const logId =
+      q.page === 1
+        ? await this.log(q.q, filters, total, Date.now() - started).catch(() => null)
+        : null;
+    return {
+      items,
+      total,
+      page: q.page,
+      pageCount: Math.min(20, Math.ceil(total / q.limit)),
+      parsed: {
+        text: parsed.text,
+        category: parsed.category,
+        gender: parsed.gender,
+        color: parsed.color,
+        size: parsed.size,
+        fit: parsed.fit,
+        minRial: parsed.minRial?.toString() ?? null,
+        maxRial: parsed.maxRial?.toString() ?? null,
+      },
+      facets: {
+        categories: (res.aggregations.categories?.buckets ?? []).map((b) => ({
+          value: b.key,
+          nameFa: names.get(b.key) ?? b.key,
+          count: b.doc_count,
+        })),
+        colors: (res.aggregations.colors?.buckets ?? []).map((b) => ({
+          value: b.key,
+          count: b.doc_count,
+        })),
+        sizes: sortSizes((res.aggregations.sizes?.buckets ?? []).map((b) => b.key)).map((k) => ({
+          value: k.toUpperCase(),
+          count: res.aggregations.sizes?.buckets.find((b) => b.key === k)?.doc_count ?? 0,
+        })),
+      },
+      logId,
+    };
+  }
+
+  /** Search log row (M2.1 task 9): normalized, scrubbed query and filters; nothing personal. */
+  private async log(
+    raw: string,
+    filters: Record<string, unknown>,
+    resultCount: number,
+    tookMs: number,
+  ): Promise<string> {
+    const json = JSON.parse(
+      JSON.stringify(filters, (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)),
+    ) as Prisma.InputJsonObject;
+    const row = await this.db.searchLog.create({
+      data: {
+        query: scrubQuery(raw),
+        filters: {
+          ...json,
+          text: scrubQuery(typeof filters.text === 'string' ? filters.text : ''),
+        },
+        resultCount,
+        tookMs,
+      },
+      select: { id: true },
+    });
+    return row.id.toString();
+  }
+
+  /** The first click of a logged search (position is 1-based). */
+  async click(body: SearchClickBody): Promise<void> {
+    await this.db.searchLog.updateMany({
+      where: {
+        id: BigInt(body.logId),
+        clickedAt: null,
+        resultCount: { gte: body.position },
+        at: { gte: new Date(Date.now() - 86_400_000) },
+      },
+      data: {
+        clickedProduct: body.productId,
+        clickedPosition: body.position,
+        clickedAt: new Date(),
+      },
+    });
+  }
+
+  /** Home page: main categories with counts and the newest products. */
+  async home(): Promise<SearchHome> {
+    await this.assertOn();
+    const all = await this.categories.all();
+    const roots = all.filter((c) => c.parentId === null);
+    const body = buildSearchBody(
+      {
+        text: '',
+        category: null,
+        gender: null,
+        color: null,
+        size: null,
+        fit: null,
+        fitStrict: false,
+        minRial: null,
+        maxRial: null,
+      },
+      { sort: 'newest', from: 0, size: 12, now: new Date(), facets: false },
+    );
+    (body.aggs as Record<string, unknown>).roots = {
+      terms: { field: 'categoryPath', include: roots.map((r) => r.id), size: roots.length },
+    };
+    const res = await this.run(body);
+    const counts = new Map(
+      (res.aggregations.roots?.buckets ?? []).map((b) => [b.key, b.doc_count] as const),
+    );
+    return {
+      categories: roots
+        .map((r) => ({ id: r.id, nameFa: r.nameFa, count: counts.get(r.id) ?? 0 }))
+        .filter((c) => c.count > 0),
+      newest: res.hits.hits.map((h) => this.hit(h)),
+    };
+  }
+
+  /** One product offered by several shops (`/p/[clusterId]`): only public offers, cheapest first. */
+  async cluster(id: string): Promise<PublicCluster> {
+    await this.assertOn();
+    const cluster = await this.db.productCluster.findUnique({
+      where: { id },
+      select: { id: true, title: true, categoryId: true, members: { select: { productId: true } } },
+    });
+    if (!cluster) throw new DomainError('CLUSTER_NOT_FOUND');
+    const ids = cluster.members.map((m) => m.productId);
+    const res = await this.os
+      .request(
+        'POST',
+        `/${this.os.alias}/_search`,
+        z.object({ hits: z.object({ hits: z.array(z.object({ _source: sourceSchema })) }) }),
+        {
+          size: 100,
+          query: { bool: { filter: [{ terms: { productId: ids } }] } },
+          sort: [{ minPrice: 'asc' }, { productId: 'asc' }],
+        },
+      )
+      .catch((err: unknown) => {
+        if (err instanceof OpenSearchError) throw new DomainError('SEARCH_UNAVAILABLE');
+        throw err;
+      });
+    const offers: ClusterOffer[] = (res?.hits.hits ?? []).map(
+      ({ _source: s }: { _source: Source }) => ({
+        productId: s.productId,
+        shopSlug: s.shopSlug,
+        shopName: s.shopName,
+        shopCity: s.shopCity ?? null,
+        minPriceRial: String(s.minPrice),
+        priceVaries: s.minPrice !== s.maxPrice,
+        image: s.image,
+        colors: s.colors,
+        sizes: s.sizes.map((x) => x.toUpperCase()),
+      }),
+    );
+    if (offers.length === 0) throw new DomainError('CLUSTER_NOT_FOUND');
+    const category = await this.categories.find(cluster.categoryId);
+    return {
+      id: cluster.id,
+      title: cluster.title,
+      categoryId: cluster.categoryId,
+      categoryName: category?.nameFa ?? cluster.categoryId,
+      offers,
+    };
+  }
+}

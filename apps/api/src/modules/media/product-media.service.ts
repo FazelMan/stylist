@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { MediaView } from '@stylist/contracts';
 import { ENV, type Env } from '../../config/env';
-import type { TenantTx } from '../../infra/prisma.service';
+import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { JobsService } from '../jobs';
 import { PRIVATE_STORAGE, type PrivateStorage } from './private-storage';
 import { PUBLIC_STORAGE, type PublicStorage } from './storage';
@@ -21,6 +21,8 @@ export interface MediaRow {
   bytes: number;
   jobId: string | null;
   aiGenerated: boolean;
+  /** Perceptual hash (16 hex digits) from the worker, for cross-shop dedup (M2.1). */
+  phash: string | null;
   createdAt: Date;
 }
 
@@ -38,6 +40,7 @@ const SELECT = {
   bytes: true,
   jobId: true,
   aiGenerated: true,
+  phash: true,
   createdAt: true,
 } as const;
 
@@ -61,6 +64,7 @@ export class ProductMediaService {
     @Inject(PRIVATE_STORAGE) private readonly storage: PrivateStorage,
     @Inject(PUBLIC_STORAGE) private readonly publicStorage: PublicStorage,
     @Inject(JobsService) private readonly jobs: JobsService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
   ) {}
 
   /** Creates a PENDING row; the file is then PUT by the browser to the signed URL. */
@@ -137,6 +141,22 @@ export class ProductMediaService {
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
       select: SELECT,
     });
+  }
+
+  /**
+   * Perceptual hashes of published product images across shops (cross-shop dedup, M2.1 task 6).
+   * System path: reads only ids and hashes, never images or URLs.
+   */
+  async publishedHashes(): Promise<{ productId: string; shopId: string; phash: string }[]> {
+    const rows = await this.prisma
+      .unscoped('search dedup: published image hashes across shops (M2.1)')
+      .media.findMany({
+        where: { status: 'PUBLISHED', phash: { not: null }, productId: { not: null } },
+        select: { productId: true, shopId: true, phash: true },
+      });
+    return rows.flatMap((r) =>
+      r.productId && r.phash ? [{ productId: r.productId, shopId: r.shopId, phash: r.phash }] : [],
+    );
   }
 
   update(

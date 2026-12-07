@@ -320,6 +320,8 @@ model Shop {
   wooCategoryMaps   WooCategoryMap[]
   credit            CreditAccount?
   abuseReports      AbuseReport[]
+  searchOutbox      SearchOutbox[]
+  clusterMembers    ProductClusterMember[]
 
   @@map("shops")
 }
@@ -387,6 +389,7 @@ model Product {
   garmentPhotos      GarmentPhoto[]
   photoshootSpec     PhotoshootSpec?
   orderIntents       OrderIntent[]
+  clusterMember      ProductClusterMember?
 
   @@unique([id, shopId]) // ADR 0013
   @@unique([shopId, source, externalId])
@@ -471,6 +474,7 @@ model Media {
   jobId         String?
   shotType      ShotType? // virtual photoshoot output (M1.7 الف, SCP-0008)
   externalId    String? // WooCommerce attachment id of an imported image (M1.10, SCP-0009)
+  phash         String? // 64-bit perceptual hash, 16 hex digits (M2.1 dedup); set by the worker
   position      Int            @default(0)
   createdAt     DateTime       @default(now())
   shop          Shop           @relation(fields: [shopId], references: [id])
@@ -641,6 +645,7 @@ model Job {
   @@unique([id, shopId]) // ADR 0013
   @@unique([shopId, idempotencyKey])
   @@index([status, createdAt])
+  @@index([status, priority(sort: Desc), createdAt]) // claim order (M1.7 photoshoot migration)
   @@index([status, lockedUntil])
   @@index([shopId, type, status])
   @@map("jobs")
@@ -1122,4 +1127,85 @@ model EvalLabel {
   @@unique([jobId, reviewerId])
   @@index([shopId])
   @@map("eval_labels")
+}
+
+// ---------- search (M2.1, ADR 0020) ----------
+
+/**
+ * Products whose search document must be rebuilt. Filled by Postgres triggers on every catalog
+ * and shop write (WooCommerce and CSV included); drained by the search indexer.
+ */
+model SearchOutbox {
+  id        BigInt   @id @default(autoincrement())
+  productId String
+  shopId    String
+  at        DateTime @default(now())
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([at])
+  @@map("search_outbox")
+}
+
+/** The same product sold by several shops (approved by an admin from the candidate queue). */
+model ProductCluster {
+  id         String                 @id @default(cuid())
+  title      String
+  categoryId String
+  createdAt  DateTime               @default(now())
+  members    ProductClusterMember[]
+
+  @@map("product_clusters")
+}
+
+model ProductClusterMember {
+  clusterId String
+  productId String         @unique
+  shopId    String // ADR 0013
+  cluster   ProductCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  product   Product        @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop      Shop           @relation(fields: [shopId], references: [id])
+
+  @@id([clusterId, productId])
+  @@unique([productId, shopId])
+  @@index([shopId])
+  @@map("product_cluster_members")
+}
+
+enum ClusterCandidateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/** A possible duplicate across shops: perceptual hash and title similarity (admin review). */
+model ProductClusterCandidate {
+  id              String                 @id @default(cuid())
+  productAId      String
+  productBId      String
+  hamming         Int
+  titleSimilarity Float
+  status          ClusterCandidateStatus @default(PENDING)
+  reviewedById    String?
+  reviewedAt      DateTime?
+  createdAt       DateTime               @default(now())
+
+  @@unique([productAId, productBId])
+  @@index([status, createdAt])
+  @@map("product_cluster_candidates")
+}
+
+/** Search log without personal data: no user, session, IP or user agent (ADR 0020 §5). */
+model SearchLog {
+  id              BigInt    @id @default(autoincrement())
+  at              DateTime  @default(now())
+  query           String // normalized text
+  filters         Json
+  resultCount     Int
+  tookMs          Int
+  clickedProduct  String?
+  clickedPosition Int?
+  clickedAt       DateTime?
+
+  @@index([at])
+  @@map("search_logs")
 }

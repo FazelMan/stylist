@@ -465,12 +465,16 @@ describe('JobsService.aiStatus (M1.12 «AI در دسترس نیست»)', () => {
   let findMany: { where: { finishedAt: { gte: Date } }; take: number } | null = null;
   function withLatest(latest: object[], disabled = false) {
     const prisma = {
-      unscoped: () => ({
+      side: () => ({
         job: {
           findMany: (args: typeof findMany) => {
             findMany = args;
             return Promise.resolve(latest);
           },
+        },
+        setting: {
+          findUnique: ({ where }: { where: { key: string } }) =>
+            Promise.resolve(where.key === 'ai.disabled' ? { value: disabled } : null),
         },
       }),
     };

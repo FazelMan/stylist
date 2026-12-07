@@ -85,12 +85,21 @@ def mock_lists(
 
 @respx.mock
 def test_sync_upserts_both_providers_and_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
-    mock_lists(respx.mock)
+    # An image model listed by OpenRouter whether or not routing uses OpenRouter today (P0.3).
+    image_model = "google/gemini-3.1-flash-image"
+    routed_or = [m for p, m in ROUTED if p == "openrouter"]
+    mock_lists(
+        respx.mock,
+        images=[
+            model(m, "image", ("text", "image"), max_input_images=4)
+            for m in {*routed_or, image_model}
+        ],
+    )
     repo = MemoryRepo()
     with httpx.Client() as client:
         assert run(CONFIG, repo, client, KEYS, lambda: NOW) == 0
     assert {k for k, s in repo.rows.items() if s == "ACTIVE"} >= ROUTED
-    image = repo.entries[("openrouter", "google/gemini-3.1-flash-image")]
+    image = repo.entries[("openrouter", image_model)]
     assert (
         image.output_modality == "IMAGE" and image.supports_image_in and image.max_ref_images == 4
     )
@@ -123,16 +132,21 @@ def test_unlisted_models_become_removed_and_new_ones_are_reported() -> None:
 
 @respx.mock
 def test_removed_routed_model_warns_and_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
-    routed_or = sorted(m for p, m in ROUTED if p == "openrouter")
-    dropped = "openai/gpt-image-2.6"
-    images = [model(m, "image", ("text", "image")) for m in routed_or if m != dropped]
-    text = [model(m, inp=("text", "image")) for m in routed_or if m != dropped]
-    mock_lists(respx.mock, images=images, text=text)
-    repo = MemoryRepo({("openrouter", dropped): "ACTIVE"})
+    # Any model routing uses today (APInex-only since P0.3) disappears from its provider's list.
+    provider, dropped = sorted(ROUTED)[0]
+    routed_or = sorted(m for p, m in ROUTED if p == "openrouter" and m != dropped)
+    routed_ax = sorted(m for p, m in ROUTED if p == "apinex" and m != dropped)
+    mock_lists(
+        respx.mock,
+        images=[model(m, "image", ("text", "image")) for m in routed_or],
+        text=[model(m, inp=("text", "image")) for m in routed_or],
+        apinex=[model(m) for m in routed_ax],
+    )
+    repo = MemoryRepo({(provider, dropped): "ACTIVE"})
     before = CONFIG.model_dump()
     with httpx.Client() as client:
         assert run(CONFIG, repo, client, KEYS, lambda: NOW) == EXIT_ROUTED_MODEL
-    assert repo.rows[("openrouter", dropped)] == "REMOVED"
+    assert repo.rows[(provider, dropped)] == "REMOVED"
     # The problems are stored for the admin alert (Q99).
     assert repo.checks and repo.checks[-1][0] == NOW and dropped in repo.checks[-1][1][0]
     warns = [json.loads(line) for line in capsys.readouterr().out.splitlines() if '"WARN"' in line]
