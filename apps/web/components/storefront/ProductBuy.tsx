@@ -9,7 +9,8 @@ import {
 } from '@stylist/contracts';
 import { productImageAlt, t } from '@stylist/i18n';
 import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
+import { TryOn } from './TryOn';
 
 /** Records the click (task 2). keepalive: the request survives the page opening the messenger. */
 function recordIntent(body: {
@@ -17,6 +18,8 @@ function recordIntent(body: {
   productId: string;
   variantId: string | null;
   channel: PublicChannel['type'];
+  afterTryOn: boolean;
+  fitToken: string | null;
 }): void {
   const payload = storefrontEndpoints.orderIntent.request.parse(body);
   void fetch(storefrontEndpoints.orderIntent.path, {
@@ -60,7 +63,11 @@ export function ProductBuy({
     product.sizes.length === 1 ? (product.sizes[0] ?? null) : null,
   );
   const [shown, setShown] = useState(0);
-  const [sheet, setSheet] = useState<{ channel: PublicChannel; copied: boolean } | null>(null);
+  const [sheet, setSheet] = useState<{
+    channel: PublicChannel;
+    copied: boolean;
+    text: string;
+  } | null>(null);
 
   const images = useMemo(() => {
     const own = product.images.filter((i) => i.colorName === color);
@@ -83,16 +90,61 @@ export function ProductBuy({
     c.type === 'PHONE'
       ? t('storefront.orderPhone')
       : t('storefront.order', { messenger: t(`channels.types.${c.type}`) });
-
-  async function order(c: PublicChannel) {
+  /**
+   * M1.9 task 8: every order gets a random link token, made at the click, so the seller can ask
+   * «سایز مناسب بود؟» after delivery. Returns the order text with that link.
+   */
+  const intent = (c: PublicChannel, afterTryOn: boolean): string => {
+    const fitToken = crypto.randomUUID();
     recordIntent({
       shopSlug: slug,
       productId: product.id,
       variantId: variant?.id ?? null,
       channel: c.type,
+      afterTryOn,
+      fitToken,
     });
-    setSheet({ channel: c, copied: await copy(orderText) });
+    const fitUrl = `${new URL(url).origin}/s/${slug}/fit/${fitToken}`;
+    return buildOrderText({ title: product.title, color, size, productUrl: url, fitUrl });
+  };
+
+  async function order(c: PublicChannel, afterTryOn: boolean) {
+    const text = intent(c, afterTryOn);
+    setSheet({ channel: c, copied: await copy(text), text });
   }
+
+  const orderButtons = (afterTryOn: boolean): ReactNode =>
+    channels.map((c) =>
+      supportsPrefilledText(c.type) || c.type === 'PHONE' ? (
+        <a
+          key={`${c.type}:${c.value}`}
+          href={channelLink(c.type, c.value, orderText)}
+          rel="noopener"
+          target={c.type === 'PHONE' ? undefined : '_blank'}
+          onClick={(e) => {
+            // The link opens with the order text that carries this order's fit link.
+            e.preventDefault();
+            const link = channelLink(c.type, c.value, intent(c, afterTryOn));
+            if (c.type === 'PHONE') window.location.href = link;
+            else window.open(link, '_blank', 'noopener');
+          }}
+          className="inline-flex h-12 items-center justify-center rounded-lg bg-gray-900 px-4 text-sm font-medium text-white hover:bg-gray-800"
+          data-testid={afterTryOn ? `tryon-order-${c.type}` : `order-${c.type}`}
+        >
+          {label(c)}
+        </a>
+      ) : (
+        <Button
+          key={`${c.type}:${c.value}`}
+          variant="secondary"
+          className="h-12"
+          onClick={() => void order(c, afterTryOn)}
+          data-testid={afterTryOn ? `tryon-order-${c.type}` : `order-${c.type}`}
+        >
+          {label(c)}
+        </Button>
+      ),
+    );
 
   async function share() {
     if (typeof navigator.share === 'function') {
@@ -247,39 +299,9 @@ export function ProductBuy({
         {channels.length === 0 ? (
           <p className="text-sm text-gray-600">{t('storefront.noChannels')}</p>
         ) : (
-          channels.map((c) =>
-            supportsPrefilledText(c.type) || c.type === 'PHONE' ? (
-              <a
-                key={`${c.type}:${c.value}`}
-                href={channelLink(c.type, c.value, orderText)}
-                rel="noopener"
-                target={c.type === 'PHONE' ? undefined : '_blank'}
-                onClick={() => {
-                  recordIntent({
-                    shopSlug: slug,
-                    productId: product.id,
-                    variantId: variant?.id ?? null,
-                    channel: c.type,
-                  });
-                }}
-                className="inline-flex h-12 items-center justify-center rounded-lg bg-gray-900 px-4 text-sm font-medium text-white hover:bg-gray-800"
-                data-testid={`order-${c.type}`}
-              >
-                {label(c)}
-              </a>
-            ) : (
-              <Button
-                key={`${c.type}:${c.value}`}
-                variant="secondary"
-                className="h-12"
-                onClick={() => void order(c)}
-                data-testid={`order-${c.type}`}
-              >
-                {label(c)}
-              </Button>
-            ),
-          )
+          orderButtons(false)
         )}
+        <TryOn slug={slug} product={product} color={color} orderButtons={orderButtons(true)} />
         <Button variant="ghost" onClick={() => void share()} data-testid="share">
           {t('storefront.share')}
         </Button>
@@ -306,7 +328,7 @@ export function ProductBuy({
               <span className="font-medium">{t('storefront.orderText')}</span>
               <textarea
                 readOnly
-                value={orderText}
+                value={sheet.text}
                 rows={3}
                 className="rounded-lg border border-gray-300 p-2 text-sm"
                 data-testid="order-text"

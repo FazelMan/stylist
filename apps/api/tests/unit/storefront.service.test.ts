@@ -85,8 +85,9 @@ function setup(status: ShopStatus = 'ACTIVE', env: Record<string, string> = {}) 
     shops,
     channels,
     catalog,
-    new OrderIntentsService(),
+    new OrderIntentsService(prisma),
     { track: () => Promise.resolve(), trackClient: () => Promise.resolve(0) } as never,
+    { record: () => Promise.resolve({ id: 'f1' }) } as never,
   );
   return { service, intents, scoped, calls, redis };
 }
@@ -97,6 +98,7 @@ const body = {
   variantId: null,
   channel: 'WHATSAPP' as const,
   afterTryOn: false,
+  fitToken: null,
 };
 
 describe('StorefrontService — shop visibility (Decision Q72)', () => {
@@ -143,7 +145,15 @@ describe('StorefrontService — order intents', () => {
     const { service, intents } = setup();
     await expect(service.orderIntent(body, '1.2.3.4')).resolves.toEqual({ id: 'oi1' });
     expect(intents).toEqual([
-      { shopId: 's1', productId: 'p1', variantId: null, channel: 'WHATSAPP', afterTryOn: false },
+      {
+        shopId: 's1',
+        productId: 'p1',
+        variantId: null,
+        channel: 'WHATSAPP',
+        afterTryOn: false,
+        fitToken: null,
+        sessionId: null,
+      },
     ]);
   });
 

@@ -34,6 +34,8 @@ const DEFAULT_COSTS: Record<AiJobType, number> = {
   IDENTITY_PACK_CREATE: 20,
 };
 const costsSchema = z.record(z.string(), z.number().int().min(0));
+/** M1.9 (Q219): a try-on result not received within a day is released, not charged. */
+export const TRYON_DELIVERY_MS = 24 * 60 * 60 * 1000;
 const payerSchema = z.enum(['SHOP', 'USER', 'SHOP_THEN_USER']);
 type Payer = z.output<typeof payerSchema>;
 const payerByShopSchema = z.record(z.string(), payerSchema);
@@ -145,6 +147,32 @@ const VIEW_SELECT = {
 } as const;
 
 /** A job as the studio reads it (shot cells, identity packs). */
+const TRYON_JOB_SELECT = {
+  id: true,
+  shopId: true,
+  status: true,
+  input: true,
+  qc: true,
+  errorCode: true,
+  outputKeys: true,
+  createdAt: true,
+  finishedAt: true,
+  deliveredAt: true,
+} as const;
+/** A shopper try-on job as the tryon module reads it (M1.9). */
+export interface TryonJobRow {
+  id: string;
+  shopId: string;
+  status: JobStatus;
+  input: unknown;
+  qc: unknown;
+  errorCode: string | null;
+  outputKeys: string[];
+  createdAt: Date;
+  finishedAt: Date | null;
+  deliveredAt: Date | null;
+}
+
 export interface BatchJob {
   id: string;
   type: string;
@@ -243,11 +271,55 @@ export class JobsService {
    * never shown to the shopper (docs/phases M1.9), so it is released, not charged.
    */
   private async settleCredits(job: Pick<FinishedJob, 'id' | 'type' | 'status'>): Promise<void> {
+    // M1.9 (Q5): a try-on result is charged only when the shopper first receives it
+    // (`markDelivered`); an undelivered one is released by the sweep after TRYON_DELIVERY_MS.
+    if (job.type === 'CONSUMER_TRYON' && job.status === 'SUCCEEDED') return;
     const delivered =
       job.status === 'SUCCEEDED' ||
       (job.status === 'NEEDS_REVIEW' && job.type !== 'CONSUMER_TRYON');
     if (delivered) await this.credits.capture(job.id);
     else if (isFinal(job.status)) await this.credits.release(job.id);
+  }
+
+  /**
+   * First delivery of a try-on result to the shopper (Q5): sets `deliveredAt` once and captures
+   * the reservation in the same transaction. Later deliveries (download again) are free: false.
+   */
+  async markDelivered(tx: TenantTx, shopId: string, jobId: string): Promise<boolean> {
+    const { count } = await tx.job.updateMany({
+      where: { id: jobId, shopId, type: 'CONSUMER_TRYON', status: 'SUCCEEDED', deliveredAt: null },
+      data: { deliveredAt: new Date() },
+    });
+    if (count === 0) return false;
+    await this.credits.capture(jobId, tx);
+    return true;
+  }
+
+  /**
+   * Try-on results never delivered within TRYON_DELIVERY_MS of finishing: their reservation is
+   * released (generated but not delivered → no charge, M1.9 acceptance 1). Returns the count.
+   */
+  async releaseUndeliveredTryons(now: Date = new Date()): Promise<number> {
+    const cutoff = new Date(now.getTime() - TRYON_DELIVERY_MS);
+    // Only reservations still open: a released (or captured) job is never picked again, so the
+    // sweep cannot fill up with old rows and miss the new ones.
+    const open = await this.credits.openReservations(cutoff, 2000);
+    if (open.length === 0) return 0;
+    const rows = await this.prisma
+      .unscoped('undelivered try-on sweep across shops (M1.9, Q5)')
+      .job.findMany({
+        where: {
+          id: { in: open },
+          type: 'CONSUMER_TRYON',
+          status: 'SUCCEEDED',
+          deliveredAt: null,
+          finishedAt: { lt: cutoff },
+        },
+        orderBy: { finishedAt: 'asc' },
+        select: { id: true },
+      });
+    for (const r of rows) await this.credits.release(r.id);
+    return rows.length;
   }
 
   /**
@@ -336,6 +408,29 @@ export class JobsService {
         input,
         costCredits: 0,
         createdByUserId: userId,
+      },
+      select: { id: true },
+    });
+    return job.id;
+  }
+
+  /**
+   * Queues the check of one shopper photo (M1.9 step 3), in the caller's transaction. No
+   * credits: a photo is checked before any credit is used. Returns the job id.
+   */
+  async enqueuePhotoCheck(
+    tx: TenantTx,
+    shopId: string,
+    photoId: string,
+    shopperSessionId: string,
+  ): Promise<string> {
+    const job = await tx.job.create({
+      data: {
+        shopId,
+        type: 'SHOPPER_PHOTO_CHECK',
+        input: { photoId },
+        costCredits: 0,
+        shopperSessionId,
       },
       select: { id: true },
     });
@@ -751,6 +846,104 @@ export class JobsService {
       select: BATCH_JOB_SELECT,
     });
     return row ? batchJobOf(row) : null;
+  }
+
+  // ---------- shopper try-on (M1.9) ----------
+
+  /**
+   * A try-on job of one shopper session, across shops (the session cookie is the only key a
+   * shopper has); null when it is not this session's job.
+   */
+  async tryonJob(sessionId: string, jobId: string): Promise<TryonJobRow | null> {
+    return this.prisma
+      .unscoped('a try-on job of the caller’s own shopper session (M1.9)')
+      .job.findFirst({
+        where: { id: jobId, shopperSessionId: sessionId, type: 'CONSUMER_TRYON' },
+        select: TRYON_JOB_SELECT,
+      });
+  }
+
+  /** Try-ons of a session today (Tehran), all shops; failed ones are free and not counted. */
+  async tryonsToday(sessionId: string, productId?: string): Promise<number> {
+    return this.prisma
+      .unscoped('daily try-on limit of one shopper session (docs/04 §4)')
+      .job.count({
+        where: {
+          shopperSessionId: sessionId,
+          type: 'CONSUMER_TRYON',
+          createdAt: { gte: tehranDayStart() },
+          status: { notIn: ['FAILED', 'CANCELED'] },
+          ...(productId ? { input: { path: ['tryon', 'productId'], equals: productId } } : {}),
+        },
+      });
+  }
+
+  /** Try-ons of a shop since `since` (monthly cap and the seller's usage). */
+  tryonsSince(tx: TenantTx, shopId: string, since: Date): Promise<number> {
+    return tx.job.count({
+      where: {
+        shopId,
+        type: 'CONSUMER_TRYON',
+        createdAt: { gte: since },
+        status: { notIn: ['FAILED', 'CANCELED'] },
+      },
+    });
+  }
+
+  /** Delivered try-ons of one product (the count the seller may show, M1.9 task 1). */
+  tryonsOfProduct(tx: TenantTx, shopId: string, productId: string): Promise<number> {
+    return tx.job.count({
+      where: {
+        shopId,
+        type: 'CONSUMER_TRYON',
+        deliveredAt: { not: null },
+        input: { path: ['tryon', 'productId'], equals: productId },
+      },
+    });
+  }
+
+  /** Output keys of the check jobs of one shopper photo (removed with the photo, rule 7). */
+  async photoCheckOutputs(tx: TenantTx, shopId: string, photoId: string): Promise<string[]> {
+    const rows = await tx.job.findMany({
+      where: {
+        shopId,
+        type: 'SHOPPER_PHOTO_CHECK',
+        input: { path: ['photoId'], equals: photoId },
+      },
+      select: { outputKeys: true },
+    });
+    return rows.flatMap((r) => r.outputKeys);
+  }
+
+  /** Try-on jobs made with one shopper photo (its "delete my photo" removes their results). */
+  async tryonsOfPhoto(tx: TenantTx, shopId: string, photoId: string): Promise<string[]> {
+    const rows = await tx.job.findMany({
+      where: {
+        shopId,
+        type: 'CONSUMER_TRYON',
+        input: { path: ['tryon', 'photoId'], equals: photoId },
+      },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
+
+  /** Median seconds from creation to finish of the last 20 try-ons (step 4 estimate). */
+  async tryonMedianSeconds(): Promise<number | null> {
+    const rows = await this.prisma
+      .unscoped('try-on duration estimate: timings only, no ids or inputs')
+      .job.findMany({
+        where: { type: 'CONSUMER_TRYON', status: 'SUCCEEDED', finishedAt: { not: null } },
+        orderBy: { finishedAt: 'desc' },
+        take: 20,
+        select: { createdAt: true, finishedAt: true },
+      });
+    const secs = rows
+      .map((r) => ((r.finishedAt?.getTime() ?? 0) - r.createdAt.getTime()) / 1000)
+      .filter((v) => v > 0)
+      .sort((a, b) => a - b);
+    if (secs.length === 0) return null;
+    return Math.round(secs[Math.floor(secs.length / 2)] ?? 0);
   }
 
   // ---------- retention (M1.13 task 4, Q161) ----------

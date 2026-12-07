@@ -22,6 +22,7 @@ from psycopg.rows import dict_row
 from ai_worker import metrics, tracing
 from ai_worker.ai.enrich import handle_enrich_job
 from ai_worker.ai.job import AiDeps, handle_ai_job
+from ai_worker.ai.photo_check import handle_photo_check
 from ai_worker.ai.photoshoot import (
     handle_identity_pack,
     handle_model_create,
@@ -171,6 +172,7 @@ def run(settings: Settings, drain: bool) -> int:
             prompts=prompts,
             worker_version=settings.git_sha,
             fake=settings.fake_provider,
+            shopper_storage=S3Storage(settings, settings.s3_bucket_shopper),
         )
         media_repo = PgMediaRepo(conn)
 
@@ -186,6 +188,8 @@ def run(settings: Settings, drain: bool) -> int:
                     return handle_identity_pack(job, ai)
                 if job.type == "STUDIO_MODEL_CREATE":
                     return handle_model_create(job, ai)
+                if job.type == "SHOPPER_PHOTO_CHECK":
+                    return handle_photo_check(job, ai)
                 return handle_ai_job(job, ai)
 
         log("ai-worker ready", env=settings.node_env, fake=settings.fake_provider, types=JOB_TYPES)

@@ -87,6 +87,9 @@ export class CreditsScheduler implements OnApplicationBootstrap, OnApplicationSh
       new Date(now.getTime() - STALE_RESERVATION_MS),
     );
     if (settled > 0) this.logger.warn({ count: settled }, 'settled stale reservations');
+    // M1.9 (Q5): a try-on result nobody received within a day is released, never charged.
+    const undelivered = await this.jobs.releaseUndeliveredTryons(now);
+    if (undelivered > 0) this.logger.log({ count: undelivered }, 'released undelivered try-ons');
     for (const soon of await this.credits.expiringSoon(now, NOTICE_DAYS)) {
       const day = soon.expiresAt.toISOString().slice(0, 10);
       const first = await this.redis.set(

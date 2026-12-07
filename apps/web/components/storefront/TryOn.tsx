@@ -1,0 +1,827 @@
+'use client';
+import {
+  ApiError,
+  FEEDBACK_REASONS,
+  type PhotoRejectReason,
+  type PublicProduct,
+  REPORT_REASONS,
+  type ShopperPhotoView,
+  type TryonJobView,
+  type TryonPersona,
+  reportEndpoints,
+  tryonEndpoints as ep,
+} from '@stylist/contracts';
+import { type MessageKey, t } from '@stylist/i18n';
+import { Button, Modal, Select, cn, toFaDigits } from '@stylist/ui';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { api, messageOf } from '../../lib/api';
+
+type Step =
+  | { kind: 'consent' }
+  | { kind: 'upload'; photos: ShopperPhotoView[] }
+  | { kind: 'lookalike' }
+  | { kind: 'checking'; note: 'uploading' | 'checking' }
+  | { kind: 'rejected'; reason: PhotoRejectReason | null }
+  | { kind: 'processing'; job: TryonJobView }
+  | { kind: 'result'; job: TryonJobView }
+  | { kind: 'failed'; job: TryonJobView | null; message: string; login?: boolean };
+
+const BODY_SHAPES = ['SLIM', 'AVERAGE', 'ATHLETIC', 'CURVY', 'PLUS'] as const;
+/** Reasons a shopper can judge on a try-on (the others are for studio and model identity). */
+const SHOPPER_REASONS = FEEDBACK_REASONS.filter((r) =>
+  [
+    'SHAPE_CHANGED',
+    'LENGTH_CHANGED',
+    'COLOR_WRONG',
+    'DETAIL_LOST',
+    'TEXTURE_SCALE',
+    'LOOKS_AI',
+    'SLOW',
+    'OTHER',
+  ].includes(r),
+);
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const storeKey = (slug: string, productId: string) => `tryon.job.${slug}.${productId}`;
+
+function remember(slug: string, productId: string, jobId: string | null): void {
+  try {
+    if (jobId) window.sessionStorage.setItem(storeKey(slug, productId), jobId);
+    else window.sessionStorage.removeItem(storeKey(slug, productId));
+  } catch {
+    // storage blocked: the shopper simply cannot come back to a running job
+  }
+}
+
+function remembered(slug: string, productId: string): string | null {
+  try {
+    return window.sessionStorage.getItem(storeKey(slug, productId));
+  } catch {
+    return null;
+  }
+}
+
+/** The public persona closest to the chosen shape and height («مدل شبیه من», docs/04 §4.4). */
+export function closestPersona(
+  list: TryonPersona[],
+  gender: TryonPersona['gender'],
+  shape: TryonPersona['bodyShape'],
+  heightCm: number,
+): TryonPersona | null {
+  const pool = list.filter((p) => p.gender === gender);
+  const score = (p: TryonPersona) =>
+    (p.bodyShape === shape ? 0 : 1000) + Math.abs(p.heightCm - heightCm);
+  return [...pool].sort((a, b) => score(a) - score(b))[0] ?? null;
+}
+
+/**
+ * «امتحانش کن روی خودت» (M1.9): the button (only when the shop offers a try-on of this product)
+ * and the five-step sheet: consent, photo or «مدل شبیه من», the free check, processing with a real
+ * ETA (closable), and the result with before/after, labels, order, download, delete and report;
+ * the one-click survey comes after the result, never on it.
+ */
+export function TryOn({
+  slug,
+  product,
+  color,
+  orderButtons,
+  embedded = false,
+}: {
+  slug: string;
+  product: PublicProduct;
+  color: string | null;
+  /** The shop's order buttons, recording `afterTryOn=true`. */
+  orderButtons: ReactNode;
+  /** The WooCommerce widget (iframe): the sheet is the whole page, open at once. */
+  embedded?: boolean;
+}) {
+  const [available, setAvailable] = useState(false);
+  const [count, setCount] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<Step>({ kind: 'consent' });
+  const [photoId, setPhotoId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    alive.current = true;
+    api
+      .call(ep.availability, undefined, { params: { shopSlug: slug, productId: product.id } })
+      .then((a) => {
+        setAvailable(a.available);
+        setCount(a.count);
+      })
+      .catch(() => {
+        setAvailable(false);
+      });
+    return () => {
+      alive.current = false;
+    };
+  }, [slug, product.id]);
+
+  const follow = useCallback(
+    async (jobId: string) => {
+      for (;;) {
+        if (!alive.current) return;
+        let job: TryonJobView;
+        try {
+          job = await api.call(ep.get, undefined, { params: { jobId } });
+        } catch (err) {
+          remember(slug, product.id, null);
+          setStep({ kind: 'failed', job: null, message: messageOf(err) });
+          return;
+        }
+        if (job.status === 'SUCCEEDED') {
+          setStep({ kind: 'result', job });
+          return;
+        }
+        if (job.status === 'FAILED') {
+          remember(slug, product.id, null);
+          setStep({ kind: 'failed', job, message: job.errorMessage ?? t('tryon.failedBody') });
+          return;
+        }
+        setStep({ kind: 'processing', job });
+        await sleep(2000);
+      }
+    },
+    [slug, product.id],
+  );
+
+  /** Session and step to show; also the first thing the embedded widget does. */
+  const begin = useCallback(async () => {
+    const running = remembered(slug, product.id);
+    if (running) {
+      void follow(running);
+      return;
+    }
+    try {
+      const s = await api.call(ep.session, { shopSlug: slug, consent: false });
+      setStep(s.consented ? { kind: 'upload', photos: s.photos } : { kind: 'consent' });
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }, [slug, product.id, follow]);
+
+  function start() {
+    setOpen(true);
+    setError(null);
+    void begin();
+  }
+
+  useEffect(() => {
+    if (!embedded) return;
+    const timer = setTimeout(() => void begin(), 0);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [embedded, begin]);
+
+  async function consent() {
+    setError(null);
+    try {
+      const s = await api.call(ep.session, { shopSlug: slug, consent: true });
+      setStep({ kind: 'upload', photos: s.photos });
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  async function create(body: { photoId: string | null; personaId: string | null }) {
+    setError(null);
+    try {
+      const job = await api.call(
+        ep.create,
+        { shopSlug: slug, productId: product.id, colorName: color, ...body },
+        { headers: { 'Idempotency-Key': crypto.randomUUID() } },
+      );
+      remember(slug, product.id, job.id);
+      setStep({ kind: 'processing', job });
+      void follow(job.id);
+    } catch (err) {
+      // Under the USER payer policies the shopper pays from their own wallet (docs/07 §3, Q129).
+      const login = err instanceof ApiError && err.code === 'TRYON_LOGIN_REQUIRED';
+      setStep({ kind: 'failed', job: null, message: messageOf(err), login });
+    }
+  }
+
+  async function upload(file: File) {
+    setError(null);
+    if (!PHOTO_TYPES.includes(file.type)) {
+      setStep({ kind: 'rejected', reason: 'TYPE' });
+      return;
+    }
+    setStep({ kind: 'checking', note: 'uploading' });
+    try {
+      const signed = await api.call(ep.uploadUrl, {
+        shopSlug: slug,
+        contentType: file.type as 'image/jpeg',
+        bytes: file.size,
+      });
+      const put = await fetch(signed.uploadUrl, {
+        method: 'PUT',
+        headers: signed.headers,
+        body: file,
+      });
+      if (!put.ok) throw new ApiError('TRYON_PHOTO_NOT_UPLOADED', '', put.status);
+      setStep({ kind: 'checking', note: 'checking' });
+      let photo = await api.call(ep.check, undefined, { params: { photoId: signed.photoId } });
+      while (photo.status === 'CHECKING' || photo.status === 'UPLOADING') {
+        if (!alive.current) return;
+        await sleep(1500);
+        photo = await api.call(ep.check, undefined, { params: { photoId: signed.photoId } });
+      }
+      if (photo.status === 'REJECTED') {
+        setStep({ kind: 'rejected', reason: photo.rejectReason });
+        return;
+      }
+      setPhotoId(photo.id);
+      await create({ photoId: photo.id, personaId: null });
+    } catch (err) {
+      setStep({ kind: 'upload', photos: [] });
+      setError(messageOf(err));
+    }
+  }
+
+  async function deletePhoto() {
+    if (!photoId) return;
+    try {
+      await api.call(ep.deletePhoto, undefined, { params: { photoId } });
+      remember(slug, product.id, null);
+      setPhotoId(null);
+      setStep({ kind: 'upload', photos: [] });
+      setError(t('tryon.deleted'));
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  const sheet = (
+    <div className="flex max-h-[75dvh] flex-col gap-3 overflow-y-auto" data-testid="tryon-sheet">
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      {step.kind === 'consent' ? <Consent onAgree={() => void consent()} /> : null}
+      {step.kind === 'upload' ? (
+        <div className="flex flex-col gap-3" data-testid="tryon-upload">
+          <h3 className="font-bold">{t('tryon.uploadTitle')}</h3>
+          <ul className="grid grid-cols-2 gap-2 text-sm" aria-label={t('tryon.uploadTitle')}>
+            {(['guideFull', 'guideFront', 'guideLight', 'guideClothes'] as const).map((k) => (
+              <li key={k} className="rounded-lg bg-gray-100 px-3 py-2">
+                ✓ {t(`tryon.${k}`)}
+              </li>
+            ))}
+          </ul>
+          <input
+            ref={fileInput}
+            type="file"
+            accept={PHOTO_TYPES.join(',')}
+            className="sr-only"
+            data-testid="tryon-file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void upload(file);
+            }}
+          />
+          <Button className="h-12" onClick={() => fileInput.current?.click()}>
+            {t('tryon.pickPhoto')}
+          </Button>
+          {step.photos.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">{t('tryon.previousPhotos')}</p>
+              <ul className="flex gap-2 overflow-x-auto">
+                {step.photos.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      aria-label={t('tryon.usePhoto')}
+                      data-testid="tryon-previous"
+                      className="block h-24 w-18 overflow-hidden rounded-lg border border-gray-300"
+                      onClick={() => {
+                        setPhotoId(p.id);
+                        void create({ photoId: p.id, personaId: null });
+                      }}
+                    >
+                      {p.previewUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL
+                        <img src={p.previewUrl} alt="" className="size-full object-cover" />
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setStep({ kind: 'lookalike' });
+            }}
+            data-testid="tryon-lookalike"
+          >
+            {t('tryon.lookalike')}
+          </Button>
+        </div>
+      ) : null}
+      {step.kind === 'lookalike' ? (
+        <Lookalike
+          productGender={product.gender}
+          onBack={() => {
+            setStep({ kind: 'upload', photos: [] });
+          }}
+          onPick={(personaId) => {
+            setPhotoId(null);
+            void create({ photoId: null, personaId });
+          }}
+        />
+      ) : null}
+      {step.kind === 'checking' ? (
+        <p role="status" className="py-6 text-center text-sm" data-testid="tryon-checking">
+          {t(step.note === 'uploading' ? 'tryon.uploading' : 'tryon.checking')}
+        </p>
+      ) : null}
+      {step.kind === 'rejected' ? (
+        <div className="flex flex-col gap-3" data-testid="tryon-rejected">
+          <h3 className="font-bold">{t('tryon.rejectedTitle')}</h3>
+          <p className="text-sm">{t(`tryon.reject.${step.reason ?? 'CHECK_FAILED'}`)}</p>
+          <Button
+            onClick={() => {
+              setStep({ kind: 'upload', photos: [] });
+            }}
+          >
+            {t('tryon.tryAnother')}
+          </Button>
+        </div>
+      ) : null}
+      {step.kind === 'processing' ? (
+        <div className="flex flex-col gap-2 py-4 text-center" data-testid="tryon-processing">
+          <p role="status" className="font-medium">
+            {t('tryon.processing')}
+          </p>
+          {step.job.etaSeconds !== null ? (
+            <p className="text-sm text-gray-700">
+              {t('tryon.eta', { s: toFaDigits(step.job.etaSeconds) })}
+            </p>
+          ) : null}
+          <p className="text-xs text-gray-600">{t('tryon.canClose')}</p>
+        </div>
+      ) : null}
+      {step.kind === 'failed' ? (
+        <div className="flex flex-col gap-3" data-testid="tryon-failed">
+          <h3 className="font-bold">{t('tryon.failedTitle')}</h3>
+          <p className="text-sm">{step.message}</p>
+          <p className="text-sm text-gray-600">{t('tryon.failedBody')}</p>
+          {step.login ? (
+            <a
+              href={`/login?next=${encodeURIComponent(window.location.pathname)}`}
+              className="inline-flex h-12 items-center justify-center rounded-lg bg-gray-900 px-4 text-sm font-medium text-white"
+              data-testid="tryon-login"
+            >
+              {t('tryon.login')}
+            </a>
+          ) : null}
+          <Button
+            onClick={() => {
+              setStep({ kind: 'upload', photos: [] });
+            }}
+          >
+            {t('tryon.retry')}
+          </Button>
+        </div>
+      ) : null}
+      {step.kind === 'result' ? (
+        <Result
+          slug={slug}
+          job={step.job}
+          canDelete={photoId !== null}
+          onDelete={() => void deletePhoto()}
+          orderButtons={orderButtons}
+        />
+      ) : null}
+    </div>
+  );
+
+  if (embedded) return sheet;
+  if (!available) return null;
+
+  return (
+    <div className="flex flex-col gap-1">
+      <Button variant="secondary" className="h-12" onClick={start} data-testid="tryon-open">
+        {t('tryon.button')}
+      </Button>
+      {count !== null && count > 0 ? (
+        <p className="text-xs text-gray-600" data-testid="tryon-count">
+          {t('tryon.count', { n: toFaDigits(count) })}
+        </p>
+      ) : null}
+      <Modal
+        open={open}
+        title={t('tryon.title')}
+        closeLabel={t('tryon.close')}
+        onClose={() => {
+          setOpen(false);
+        }}
+      >
+        {sheet}
+      </Modal>
+    </div>
+  );
+}
+
+function Consent({ onAgree }: { onAgree: () => void }) {
+  const [own, setOwn] = useState(false);
+  const [agree, setAgree] = useState(false);
+  return (
+    <div className="flex flex-col gap-3" data-testid="tryon-consent">
+      <h3 className="font-bold">{t('tryon.consentTitle')}</h3>
+      <p className="text-sm leading-7">{t('tryon.consentBody')}</p>
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-5"
+          checked={own}
+          onChange={(e) => {
+            setOwn(e.target.checked);
+          }}
+          data-testid="tryon-consent-own"
+        />
+        {t('tryon.consentOwn')}
+      </label>
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-5"
+          checked={agree}
+          onChange={(e) => {
+            setAgree(e.target.checked);
+          }}
+          data-testid="tryon-consent-agree"
+        />
+        {t('tryon.consentAgree')}
+      </label>
+      <Button disabled={!own || !agree} onClick={onAgree} data-testid="tryon-consent-continue">
+        {t('tryon.continue')}
+      </Button>
+    </div>
+  );
+}
+
+function Lookalike({
+  productGender,
+  onBack,
+  onPick,
+}: {
+  productGender: PublicProduct['gender'];
+  onBack: () => void;
+  onPick: (personaId: string) => void;
+}) {
+  const [list, setList] = useState<TryonPersona[]>([]);
+  const [gender, setGender] = useState<TryonPersona['gender']>(
+    productGender === 'MALE' ? 'MALE' : 'FEMALE',
+  );
+  const [shape, setShape] = useState<TryonPersona['bodyShape']>('AVERAGE');
+  const [height, setHeight] = useState(gender === 'MALE' ? 176 : 164);
+  useEffect(() => {
+    api
+      .call(ep.personas)
+      .then(setList)
+      .catch(() => {
+        setList([]);
+      });
+  }, []);
+  const pick = closestPersona(list, gender, shape, height);
+  return (
+    <div className="flex flex-col gap-3" data-testid="tryon-lookalike-form">
+      <h3 className="font-bold">{t('tryon.lookalikeTitle')}</h3>
+      <p className="text-sm text-gray-700">{t('tryon.lookalikeHint')}</p>
+      {productGender === 'UNISEX' ? (
+        <Select
+          label={t('tryon.gender')}
+          value={gender}
+          onChange={(e) => {
+            setGender(e.target.value === 'MALE' ? 'MALE' : 'FEMALE');
+          }}
+          options={(['FEMALE', 'MALE'] as const).map((g) => ({
+            value: g,
+            label: t(`tryon.genders.${g}`),
+          }))}
+        />
+      ) : null}
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">
+          {t('tryon.height')}: {toFaDigits(height)}
+        </span>
+        <input
+          type="range"
+          min={150}
+          max={200}
+          value={height}
+          onChange={(e) => {
+            setHeight(Number(e.target.value));
+          }}
+          data-testid="tryon-height"
+        />
+      </label>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">{t('tryon.bodyShape')}</legend>
+        <div className="flex flex-wrap gap-2">
+          {BODY_SHAPES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={s === shape}
+              onClick={() => {
+                setShape(s);
+              }}
+              className={cn(
+                'min-h-11 rounded-lg border px-3 text-sm',
+                s === shape ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300',
+              )}
+            >
+              {t(`tryon.bodyShapes.${s}`)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <Button
+        disabled={!pick}
+        onClick={() => {
+          if (pick) onPick(pick.id);
+        }}
+        data-testid="tryon-lookalike-go"
+      >
+        {t('tryon.tryLookalike')}
+      </Button>
+      <Button variant="ghost" onClick={onBack}>
+        {t('tryon.back')}
+      </Button>
+    </div>
+  );
+}
+
+function Result({
+  slug,
+  job,
+  canDelete,
+  onDelete,
+  orderButtons,
+}: {
+  slug: string;
+  job: TryonJobView;
+  canDelete: boolean;
+  onDelete: () => void;
+  orderButtons: ReactNode;
+}) {
+  const [split, setSplit] = useState(50);
+  const [reported, setReported] = useState(false);
+  const [reason, setReason] = useState<(typeof REPORT_REASONS)[number]>('OFFENSIVE');
+  return (
+    <div className="flex flex-col gap-3" data-testid="tryon-result">
+      <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-gray-100">
+        {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL */}
+        <img
+          src={job.resultUrl ?? ''}
+          alt={t('tryon.after')}
+          className="absolute inset-0 size-full object-cover"
+          data-testid="tryon-after"
+        />
+        {job.beforeUrl ? (
+          <div
+            className="absolute inset-y-0 start-0 overflow-hidden"
+            style={{ width: `${String(split)}%` }}
+            aria-hidden="true"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL */}
+            <img
+              src={job.beforeUrl}
+              alt=""
+              className="absolute inset-y-0 start-0 h-full max-w-none object-cover"
+              style={{ width: `${String(10000 / Math.max(split, 1))}%` }}
+            />
+          </div>
+        ) : null}
+        <span
+          className="absolute bottom-2 start-2 rounded-full bg-black/70 px-2.5 py-1 text-xs text-white"
+          data-testid="tryon-ai-badge"
+        >
+          {t('tryon.aiBadge')}
+        </span>
+      </div>
+      {job.beforeUrl ? (
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="flex justify-between text-xs text-gray-600">
+            <span>{t('tryon.before')}</span>
+            <span>{t('tryon.after')}</span>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={split}
+            aria-label={t('tryon.compare')}
+            onChange={(e) => {
+              setSplit(Number(e.target.value));
+            }}
+          />
+        </label>
+      ) : null}
+      <ul className="flex flex-col gap-1" data-testid="tryon-labels">
+        {job.labels.map((l) => (
+          <li key={l} className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {t(`tryon.labels.${l}`)}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-col gap-2" aria-label={t('tryon.order')}>
+        {orderButtons}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <a
+          href={job.resultUrl ?? '#'}
+          download
+          target="_blank"
+          rel="noopener"
+          className="inline-flex min-h-11 items-center rounded-lg border border-gray-300 px-3 text-sm"
+        >
+          {t('tryon.download')}
+        </a>
+        {canDelete ? (
+          <Button variant="ghost" onClick={onDelete} data-testid="tryon-delete">
+            {t('tryon.deletePhoto')}
+          </Button>
+        ) : null}
+      </div>
+      <Survey job={job} />
+      {reported ? (
+        <p role="status" className="text-sm text-green-700" data-testid="tryon-reported">
+          {t('tryon.reported')}
+        </p>
+      ) : (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-gray-600 underline" data-testid="tryon-report">
+            {t('tryon.report')}
+          </summary>
+          <div className="mt-2 flex flex-col gap-2">
+            <Select
+              label={t('report.reason')}
+              value={reason}
+              onChange={(e) => {
+                const r = REPORT_REASONS.find((x) => x === e.target.value);
+                if (r) setReason(r);
+              }}
+              options={REPORT_REASONS.map((r) => ({
+                value: r,
+                label: t(`admin.reports.reason${r}` as MessageKey),
+              }))}
+            />
+            <Button
+              variant="secondary"
+              data-testid="tryon-report-send"
+              onClick={() =>
+                void api
+                  .call(reportEndpoints.create, {
+                    shopSlug: slug,
+                    targetType: 'TRYON_RESULT',
+                    targetId: job.id,
+                    reason,
+                  })
+                  .then(() => {
+                    setReported(true);
+                  })
+                  .catch(() => undefined)
+              }
+            >
+              {t('report.send')}
+            </Button>
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** One-click survey under the result (docs/06 §3): rating, coded reasons, retain consent. */
+function Survey({ job }: { job: TryonJobView }) {
+  const [done, setDone] = useState(job.feedbackGiven);
+  const [rating, setRating] = useState<number | null>(null);
+  const [reasons, setReasons] = useState<string[]>([]);
+  const [comment, setComment] = useState('');
+  const [retain, setRetain] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (done) {
+    return (
+      <p role="status" className="text-sm text-green-700" data-testid="tryon-thanks">
+        {t('tryon.thanks')}
+      </p>
+    );
+  }
+  async function send() {
+    if (rating === null) return;
+    try {
+      await api.call(
+        ep.feedback,
+        {
+          rating,
+          reasons: reasons as (typeof SHOPPER_REASONS)[number][],
+          comment: comment.trim() || null,
+          retainConsent: retain,
+        },
+        { params: { jobId: job.id } },
+      );
+      setDone(true);
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+  return (
+    <section
+      className="flex flex-col gap-2 border-t border-gray-200 pt-3"
+      aria-label={t('tryon.surveyTitle')}
+      data-testid="tryon-survey"
+    >
+      <h3 className="text-sm font-bold">{t('tryon.surveyTitle')}</h3>
+      <div className="flex gap-2">
+        {([1, 2, 3, 4] as const).map((r) => (
+          <button
+            key={r}
+            type="button"
+            aria-pressed={rating === r}
+            onClick={() => {
+              setRating(r);
+            }}
+            className={cn(
+              'min-h-11 flex-1 rounded-lg border text-sm',
+              rating === r ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300',
+            )}
+            data-testid={`tryon-rating-${String(r)}`}
+          >
+            {t(`tryon.rating.${String(r)}` as MessageKey)}
+          </button>
+        ))}
+      </div>
+      {rating !== null && rating <= 2 ? (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="text-sm">{t('tryon.reasons')}</legend>
+          <div className="flex flex-wrap gap-2">
+            {SHOPPER_REASONS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                aria-pressed={reasons.includes(r)}
+                onClick={() => {
+                  setReasons((xs) => (xs.includes(r) ? xs.filter((x) => x !== r) : [...xs, r]));
+                }}
+                className={cn(
+                  'min-h-9 rounded-full border px-3 text-xs',
+                  reasons.includes(r)
+                    ? 'border-gray-900 bg-gray-900 text-white'
+                    : 'border-gray-300',
+                )}
+              >
+                {t(`feedbackReasons.${r}`)}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
+      {rating !== null ? (
+        <>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>{t('tryon.comment')}</span>
+            <textarea
+              value={comment}
+              maxLength={500}
+              rows={2}
+              onChange={(e) => {
+                setComment(e.target.value);
+              }}
+              className="rounded-lg border border-gray-300 p-2"
+            />
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-5"
+              checked={retain}
+              onChange={(e) => {
+                setRetain(e.target.checked);
+              }}
+            />
+            {t('tryon.retain')}
+          </label>
+          {error ? (
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+          ) : null}
+          <Button variant="secondary" onClick={() => void send()} data-testid="tryon-survey-send">
+            {t('tryon.send')}
+          </Button>
+        </>
+      ) : null}
+    </section>
+  );
+}

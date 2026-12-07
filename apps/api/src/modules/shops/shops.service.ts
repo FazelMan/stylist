@@ -27,6 +27,9 @@ interface ShopRow {
   city: string | null;
   status: ShopView['status'];
   showAiBadgeOnProductPhotos: boolean;
+  tryOnEnabled: boolean;
+  tryOnMonthlyCap: number;
+  tryOnShowCount: boolean;
 }
 
 const SHOP_SELECT = {
@@ -39,6 +42,9 @@ const SHOP_SELECT = {
   city: true,
   status: true,
   showAiBadgeOnProductPhotos: true,
+  tryOnEnabled: true,
+  tryOnMonthlyCap: true,
+  tryOnShowCount: true,
 } as const;
 
 const ADMIN_SHOP_SELECT = {
@@ -281,6 +287,17 @@ export class ShopsService {
   async findBySlug(slug: string): Promise<Omit<ShopView, 'role'> | null> {
     const shop = await this.prisma.client.shop.findUnique({ where: { slug }, select: SHOP_SELECT });
     if (!shop) return null;
+    const { logoKey, ...rest } = shop;
+    return { ...rest, logoUrl: this.media.publicUrl(logoKey) };
+  }
+
+  /** A shop by id, without the caller's role (the try-on settings of the seller, M1.9). */
+  async byId(shopId: string): Promise<Omit<ShopView, 'role'>> {
+    const shop = await this.prisma.client.shop.findUnique({
+      where: { id: shopId },
+      select: SHOP_SELECT,
+    });
+    if (!shop) throw new DomainError('SHOP_NOT_FOUND');
     const { logoKey, ...rest } = shop;
     return { ...rest, logoUrl: this.media.publicUrl(logoKey) };
   }

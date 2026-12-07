@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     s3_bucket_private: str = Field(default="shop-private", alias="S3_BUCKET_PRIVATE")
     # Published images of ACTIVE products (Decision Q73).
     s3_bucket_public: str = Field(default="public-media", alias="S3_BUCKET_PUBLIC")
+    # Shopper photos and try-on results only (CLAUDE.md rule 7, M1.9).
+    s3_bucket_shopper: str = Field(default="shopper-private", alias="S3_BUCKET_SHOPPER")
     # Seconds between polls of an empty queue.
     poll_interval: float = Field(default=1.0, gt=0, alias="WORKER_POLL_INTERVAL")
     # Job lock (docs/01 §4: 10 minutes), heartbeat and shutdown grace (M1.5; Decision Q97).

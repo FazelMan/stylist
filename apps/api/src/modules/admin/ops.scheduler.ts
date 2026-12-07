@@ -82,7 +82,8 @@ export class OpsScheduler implements OnApplicationBootstrap, OnApplicationShutdo
     let outputs = 0;
     for (const job of due) {
       if (keep.has(job.id) && job.finishedAt >= consented) continue;
-      await this.media.purgeJobOutputs(job.shopId, job.id);
+      await this.media.purgeJobOutputs(job.shopId, job.id); // results made before M1.9
+      await this.tryon.purgeJobOutputs(job.id);
       await this.jobs.markOutputsPurged(job.shopId, job.id);
       await this.audit.record({
         actorUserId: null,

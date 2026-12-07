@@ -10,9 +10,11 @@ export {
   type MembershipLookup,
   type OutputMediaLookup,
   type ProductJob,
+  type TryonJobRow,
   isFinal,
   jobErrorMessage,
   tehranDayStart,
+  TRYON_DELIVERY_MS,
 } from './jobs.service';
 export { JobsDoneListener } from './jobs-done.listener';
 export {

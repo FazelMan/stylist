@@ -21,8 +21,9 @@ class Storage(Protocol):
 
 
 class S3Storage:
-    def __init__(self, settings: Settings) -> None:
-        self._bucket = settings.s3_bucket_private
+    def __init__(self, settings: Settings, bucket: str | None = None) -> None:
+        # `bucket` overrides the private bucket (the shopper bucket, M1.9).
+        self._bucket = bucket or settings.s3_bucket_private
         self._public_bucket = settings.s3_bucket_public
         self._s3 = boto3.client(
             "s3",

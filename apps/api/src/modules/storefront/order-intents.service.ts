@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { MessengerType } from '@stylist/contracts';
-import type { TenantTx } from '../../infra/prisma.service';
+import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 
 /** Order intents (clicks on a messenger order button, M1.4). */
 @Injectable()
 export class OrderIntentsService {
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
   /**
    * Stores one click. Only the columns below are written: no phone, name, IP or cookie
    * (task 2: "بدون داده شخصی"; Decision Q78: sessionId stays null until M1.9).
@@ -17,8 +19,21 @@ export class OrderIntentsService {
       variantId: string | null;
       channel: MessengerType;
       afterTryOn: boolean;
+      /** M1.9 task 8: the «سایز مناسب بود؟» link token (random, from the browser). */
+      fitToken?: string | null;
+      /** M1.9 (Q78): the try-on session, when the order follows a try-on. */
+      sessionId?: string | null;
     },
   ): Promise<{ id: string }> {
+    // A second click with the same link token (double tap) keeps the first intent's token.
+    let fitToken = input.fitToken ?? null;
+    if (fitToken !== null) {
+      // The token is unique across shops (the link names no shop), so the check is too.
+      const used = await this.prisma
+        .unscoped('a «سایز مناسب بود؟» link token is unique across shops (Q220)')
+        .orderIntent.findFirst({ where: { fitToken }, select: { id: true } });
+      if (used) fitToken = null;
+    }
     return tx.orderIntent.create({
       data: {
         shopId,
@@ -26,9 +41,32 @@ export class OrderIntentsService {
         variantId: input.variantId,
         channel: input.channel,
         afterTryOn: input.afterTryOn,
+        fitToken,
+        sessionId: input.sessionId ?? null,
       },
       select: { id: true },
     });
+  }
+
+  /**
+   * «سایز مناسب بود؟» (M1.9 task 8): the intent of a link token, answered once. Returns what the
+   * feedback needs, or null for an unknown or already answered token.
+   */
+  async answerFit(
+    token: string,
+  ): Promise<{ shopId: string; productId: string; variantId: string | null } | null> {
+    // The shop is not known before the token is read; the token is a random UUID (Q220).
+    const db = this.prisma.unscoped('a «سایز مناسب بود؟» link token (random, M1.9)');
+    const intent = await db.orderIntent.findFirst({
+      where: { fitToken: token, fitAnsweredAt: null },
+      select: { id: true, shopId: true, productId: true, variantId: true },
+    });
+    if (!intent) return null;
+    const { count } = await db.orderIntent.updateMany({
+      where: { id: intent.id, fitAnsweredAt: null },
+      data: { fitAnsweredAt: new Date() },
+    });
+    return count === 1 ? intent : null;
   }
 
   /** Variants that an order intent refers to: they are deactivated, never deleted (Decision Q68). */

@@ -7,7 +7,11 @@ import { MediaModule } from '../../media';
 import { NotificationsModule } from '../../notifications';
 import { ShopsModule } from '../../shops';
 import { StudioModule } from '../../studio';
-import { WooPanelController, WooPublicController } from './woocommerce.controller';
+import {
+  WooPanelController,
+  WooPublicController,
+  WooWidgetController,
+} from './woocommerce.controller';
 import { WooConnectionService } from './woo-connection.service';
 import { WooPluginService } from './woo-plugin.service';
 import { WooPushService } from './woo-push.service';
@@ -28,7 +32,7 @@ import { WooWebhookService } from './woo-webhook.service';
     ShopsModule,
     StudioModule,
   ],
-  controllers: [WooPanelController, WooPublicController],
+  controllers: [WooPanelController, WooPublicController, WooWidgetController],
   providers: [
     WooConnectionService,
     WooSyncService,

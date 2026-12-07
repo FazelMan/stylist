@@ -21,6 +21,7 @@ function workerEnv(
     S3_SECRET_KEY: S3_TEST_PASSWORD,
     S3_BUCKET_PRIVATE: 'shop-private',
     S3_BUCKET_PUBLIC: 'public-media',
+    S3_BUCKET_SHOPPER: 'shopper-private',
     WORKER_POLL_INTERVAL: '0.2',
     ...extra,
   };

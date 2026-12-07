@@ -7,6 +7,7 @@ import { AuditService } from '../audit';
 import { CatalogMediaService } from '../catalog';
 import { scrubPii } from '../feedback';
 import { type AdminRequestMeta, auditRequest } from '../credits';
+import { TryonService } from '../tryon';
 import { ShopsService } from '../shops';
 import { StorefrontService } from '../storefront';
 
@@ -57,6 +58,7 @@ export class AdminReportsService {
     @Inject(StorefrontService) private readonly storefront: StorefrontService,
     @Inject(CatalogMediaService) private readonly media: CatalogMediaService,
     @Inject(ShopsService) private readonly shops: ShopsService,
+    @Inject(TryonService) private readonly tryon: TryonService,
   ) {}
 
   private get db() {
@@ -66,7 +68,10 @@ export class AdminReportsService {
   /** Public report from the storefront: rate limited per IP; no personal data is stored. */
   async create(body: CreateReportBody, ip: string, sessionId?: string): Promise<{ id: string }> {
     await this.storefront.rateLimit(ip, 'abuse-report');
-    const shopId = await this.storefront.reportTarget(body);
+    const shopId =
+      body.targetType === 'TRYON_RESULT'
+        ? await this.tryon.reportTarget(sessionId ?? null, body.shopSlug, body.targetId)
+        : await this.storefront.reportTarget({ ...body, targetType: body.targetType });
     const row = await this.db.abuseReport.create({
       data: {
         targetType: body.targetType,

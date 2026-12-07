@@ -48,6 +48,7 @@ import { JobsConsoleService, REVIEWABLE_TYPES, costsByAdapter, qcMetrics } from 
 import { ProductMediaService } from '../media';
 import { ShopsService } from '../shops';
 import { AdminQualityService } from './admin-quality.service';
+import { TryonSessionService } from '../tryon';
 import { AdminReportsService } from './admin-reports.service';
 import { queryDate, requestMeta } from './admin-http';
 import { AdminChange, AdminRead, SuperAdminOnly } from './admin.guards';
@@ -379,7 +380,10 @@ export class AdminOpsController {
 /** Public abuse report from the storefront (Q146): no login, rate limited per IP. */
 @Controller('v1/reports')
 export class ReportsController {
-  constructor(@Inject(AdminReportsService) private readonly reports: AdminReportsService) {}
+  constructor(
+    @Inject(AdminReportsService) private readonly reports: AdminReportsService,
+    @Inject(TryonSessionService) private readonly sessions: TryonSessionService,
+  ) {}
 
   @Post()
   @HttpCode(201)
@@ -387,6 +391,7 @@ export class ReportsController {
     @Body(new ZodBodyPipe(createReportBody)) body: z.output<typeof createReportBody>,
     @Req() req: Request,
   ): Promise<{ id: string }> {
-    return this.reports.create(body, req.ip ?? 'unknown');
+    // A try-on result is reported from its own session (Q152: reporterSessionId).
+    return this.reports.create(body, req.ip ?? 'unknown', this.sessions.read(req) ?? undefined);
   }
 }

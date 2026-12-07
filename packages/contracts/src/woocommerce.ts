@@ -180,7 +180,25 @@ export const pluginPublishBody = z
 const shop = '/v1/shops/:shopId/integrations/woocommerce';
 const plugin = '/v1/integrations/woocommerce/plugin';
 
+/**
+ * The shopper try-on widget on a WooCommerce product page (M1.9, Q206): which storefront product
+ * a Woo product id of a connection is, and the site that may frame the widget.
+ */
+export const widgetTargetSchema = z.object({
+  shopSlug: z.string(),
+  productId: z.string(),
+  siteOrigin: z.string(),
+});
+export type WidgetTarget = z.infer<typeof widgetTargetSchema>;
+
 export const wooEndpoints = {
+  widgetTarget: defineEndpoint({
+    method: 'GET',
+    path: '/v1/public/widget/tryon/:connectionId/:wooProductId',
+    request: noBody,
+    response: widgetTargetSchema,
+    auth: false,
+  }),
   get: defineEndpoint({
     method: 'GET',
     path: shop,

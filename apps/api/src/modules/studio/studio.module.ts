@@ -33,6 +33,6 @@ import { StudioToolsService } from './studio-tools.service';
     PersonaService,
     StudioToolsService,
   ],
-  exports: [GarmentSpecService, IdentityPackService, PhotoshootService],
+  exports: [GarmentSpecService, IdentityPackService, PhotoshootService, PersonaService],
 })
 export class StudioModule {}

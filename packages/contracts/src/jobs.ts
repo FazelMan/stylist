@@ -106,6 +106,19 @@ export const studioJobMetaSchema = z
   .strict();
 export type StudioJobMeta = z.infer<typeof studioJobMetaSchema>;
 
+/** Try-on bookkeeping (M1.9): which product, colour and photo or persona the job was for. */
+export const tryonJobMetaSchema = z
+  .object({
+    productId: z.string().max(64),
+    colorName: z.string().max(40).nullable(),
+    photoId: z.string().max(64).nullable(),
+    personaId: z.string().max(64).nullable(),
+    /** The garment length is not recorded: the result says «طول واقعی نامشخص». */
+    lengthUnknown: z.boolean(),
+  })
+  .strict();
+export type TryonJobMeta = z.infer<typeof tryonJobMetaSchema>;
+
 export const aiJobInputSchema = z
   .object({
     refs: z
@@ -121,6 +134,8 @@ export const aiJobInputSchema = z
     background: studioBackgroundSchema.nullable().default(null),
     /** Studio bookkeeping of the simple tools (M1.7 ب). */
     studio: studioJobMetaSchema.nullable().default(null),
+    /** Shopper try-on bookkeeping (M1.9). */
+    tryon: tryonJobMetaSchema.nullable().default(null),
   })
   .refine(
     (input) =>

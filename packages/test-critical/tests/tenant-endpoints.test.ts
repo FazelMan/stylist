@@ -40,6 +40,22 @@ const NOT_SHOP_SCOPED = new Set([
   // M1.13 (docs/06 §6, ADR 0017): browser analytics of a public storefront, by its public slug.
   // Writes allow-listed events only (ids and codes), returns nothing, rate limited per IP.
   'POST /v1/public/events',
+  // M1.9 shopper try-on: no login; a shop by its public slug, and the signed tryon_sid cookie is
+  // the only key to a session's own photos and jobs (another session gets 404). Checked by
+  // tryon-isolation.test.ts.
+  'GET /v1/public/tryon/availability/:shopSlug/:productId',
+  'GET /v1/public/tryon/personas',
+  'GET /v1/public/widget/tryon.js',
+  'GET /v1/public/widget/tryon/:connectionId/:wooProductId',
+  'POST /v1/public/tryon/session',
+  'POST /v1/public/tryon/photos/upload-url',
+  'POST /v1/public/tryon/photos/:photoId/check',
+  'DELETE /v1/public/tryon/photos/:photoId',
+  'POST /v1/public/tryon/jobs',
+  'GET /v1/public/tryon/jobs/:jobId',
+  'POST /v1/public/tryon/jobs/:jobId/feedback',
+  // M1.9 task 8: «سایز مناسب بود؟» by the random token of the order text; writes one feedback.
+  'POST /v1/public/order-fit/:token',
   // M1.5 (Decision Q87): a job is addressed by its id; the API resolves the job's shop and
   // answers 404 JOB_NOT_FOUND to anyone who is not a member of it. Checked below.
   'GET /v1/jobs/:jobId',

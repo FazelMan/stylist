@@ -58,7 +58,7 @@ export async function setup(project: TestProject): Promise<void> {
     forcePathStyle: true,
     credentials: { accessKeyId: S3_TEST_USER, secretAccessKey: S3_TEST_PASSWORD },
   });
-  for (const Bucket of ['public-media', 'shop-private']) {
+  for (const Bucket of ['public-media', 'shop-private', 'shopper-private']) {
     await s3.send(new CreateBucketCommand({ Bucket }));
   }
   s3.destroy();

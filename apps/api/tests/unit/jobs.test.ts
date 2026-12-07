@@ -235,7 +235,8 @@ describe('JobsService hooks', () => {
     // A try-on in review is never shown to the shopper, so it is not charged.
     await jobs.dispatchFinished(finished('tryon-review', 'NEEDS_REVIEW', 'CONSUMER_TRYON'));
     await jobs.dispatchFinished(finished('tryon-ok', 'SUCCEEDED', 'CONSUMER_TRYON'));
-    expect(capture.mock.calls.map((c) => c[0])).toEqual(['ok', 'review', 'tryon-ok']);
+    // M1.9 (Q5): a finished try-on is charged only when the shopper first receives it.
+    expect(capture.mock.calls.map((c) => c[0])).toEqual(['ok', 'review']);
     expect(release.mock.calls.map((c) => c[0])).toEqual(['bad', 'gone', 'tryon-review']);
   });
 

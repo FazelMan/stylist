@@ -166,8 +166,13 @@ test('seller publishes the storefront; a buyer filters, opens a product and orde
   const sheet = page.getByTestId('order-sheet');
   await expect(page.getByRole('heading', { name: 'متن سفارش کپی شد' })).toBeVisible();
   await expect(sheet).toContainText('حالا در تلگرام به فروشگاه بفرستید.');
-  await expect(sheet.getByTestId('order-text')).toHaveValue(text);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  // M1.9 task 8: the copied text ends with this order's «سایز مناسب بود؟» link.
+  const escaped = text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+  const withFit = new RegExp(
+    `^${escaped}\\nبعد از تحویل: سایز مناسب بود؟ https?://[^/]+/s/[^/]+/fit/[0-9a-f-]{36}$`,
+  );
+  await expect(sheet.getByTestId('order-text')).toHaveValue(withFit);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(withFit);
   await expect(sheet.getByRole('link', { name: 'باز کردن تلگرام' })).toHaveAttribute(
     'href',
     'https://t.me/maison_rose',

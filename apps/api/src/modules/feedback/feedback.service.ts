@@ -196,6 +196,14 @@ export class FeedbackService {
   }
 
   /** Jobs whose shopper allowed keeping the try-on result for quality (docs/06 §4). */
+  /** Whether a job already has feedback of `target` (a try-on survey is given once, M1.9). */
+  async exists(shopId: string, jobId: string, target: FeedbackTarget): Promise<boolean> {
+    const row = await this.prisma.forShop(shopId, (tx) =>
+      tx.feedback.findFirst({ where: { shopId, jobId, target }, select: { id: true } }),
+    );
+    return row !== null;
+  }
+
   async retainConsented(jobIds: readonly string[]): Promise<Set<string>> {
     if (jobIds.length === 0) return new Set();
     const rows = await this.prisma

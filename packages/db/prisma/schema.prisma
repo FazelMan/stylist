@@ -105,6 +105,15 @@ enum JobType {
   PHOTOSHOOT_SHOT
   IDENTITY_PACK_CREATE
   MEDIA_PROCESS // Decision Q60 (SCP-0003): not an AI job, no credits, no Model Router
+  SHOPPER_PHOTO_CHECK // M1.9: shopper photo check before any credit (cost 0)
+}
+
+/// M1.9: a shopper photo is usable for try-on only when APPROVED.
+enum ShopperPhotoStatus {
+  UPLOADING
+  CHECKING
+  APPROVED
+  REJECTED
 }
 
 enum ShotType {
@@ -286,6 +295,7 @@ model Shop {
   tryOnEnabled               Boolean    @default(false)
   tryOnMonthlyCap            Int        @default(200) // [پیکربندی]
   showAiBadgeOnProductPhotos Boolean    @default(false) // Decision Q11, docs/08 §5
+  tryOnShowCount             Boolean    @default(false) // M1.9 task 1: show the try-on count on the product page
   createdAt                  DateTime   @default(now())
 
   members           ShopMember[]
@@ -620,6 +630,7 @@ model Job {
   createdAt         DateTime          @default(now())
   startedAt         DateTime?
   finishedAt        DateTime?
+  deliveredAt       DateTime? // M1.9 (Q5): first delivery of a try-on result; the capture happens then
   shop              Shop              @relation(fields: [shopId], references: [id])
   photoshootBatch   PhotoshootBatch?  @relation(fields: [photoshootBatchId, shopId], references: [id, shopId], onDelete: Restrict)
   media             Media[]
@@ -865,22 +876,30 @@ model ShopperSession {
   id        String         @id @default(cuid())
   createdAt DateTime       @default(now())
   ipHash    String
+  consentAt DateTime? // M1.9 step 1: try-on consent (once per session)
   photos    ShopperPhoto[]
 
   @@map("shopper_sessions")
 }
 
 model ShopperPhoto {
-  id         String         @id @default(cuid())
-  sessionId  String
-  shopId     String // Decision Q25
-  storageKey String // bucket: shopper-private
-  consentAt  DateTime
-  expiresAt  DateTime
-  deletedAt  DateTime?
-  session    ShopperSession @relation(fields: [sessionId], references: [id])
-  shop       Shop           @relation(fields: [shopId], references: [id])
+  id           String             @id @default(cuid())
+  sessionId    String
+  shopId       String // Decision Q25
+  storageKey   String // bucket: shopper-private
+  consentAt    DateTime
+  expiresAt    DateTime
+  deletedAt    DateTime?
+  status       ShopperPhotoStatus @default(UPLOADING)
+  rejectReason String? // coded (M1.9)
+  checkedAt    DateTime?
+  bytes        Int                @default(0)
+  contentType  String             @default("image/jpeg")
+  session      ShopperSession     @relation(fields: [sessionId], references: [id])
+  shop         Shop               @relation(fields: [shopId], references: [id])
 
+  @@unique([id, shopId]) // ADR 0013
+  @@index([sessionId])
   @@index([expiresAt])
   @@index([shopId])
   @@map("shopper_photos")
@@ -888,17 +907,19 @@ model ShopperPhoto {
 
 // ---------- storefront ----------
 model OrderIntent {
-  id         String    @id @default(cuid())
-  shopId     String
-  productId  String
-  variantId  String?
-  channel    Messenger
-  sessionId  String?
-  afterTryOn Boolean   @default(false)
-  createdAt  DateTime  @default(now())
-  shop       Shop      @relation(fields: [shopId], references: [id])
-  product    Product   @relation(fields: [productId, shopId], references: [id, shopId])
-  variant    Variant?  @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
+  id            String    @id @default(cuid())
+  shopId        String
+  productId     String
+  variantId     String?
+  channel       Messenger
+  sessionId     String?
+  afterTryOn    Boolean   @default(false)
+  fitToken      String?   @unique // M1.9 task 8: «سایز مناسب بود؟» link
+  fitAnsweredAt DateTime?
+  createdAt     DateTime  @default(now())
+  shop          Shop      @relation(fields: [shopId], references: [id])
+  product       Product   @relation(fields: [productId, shopId], references: [id, shopId])
+  variant       Variant?  @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
 
   @@index([shopId, createdAt])
   @@map("order_intents")

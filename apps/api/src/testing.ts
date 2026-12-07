@@ -96,6 +96,8 @@ export interface TestApi {
   storage: { private: MemoryPrivateStorage; shopper: MemoryPrivateStorage };
   /** JobsService.cancel (the DELETE /v1/jobs/:id path without HTTP). */
   cancelJob(shopId: string, jobId: string): Promise<unknown>;
+  /** M1.9: the hourly sweep that releases try-on results never delivered (Q5). */
+  releaseUndeliveredTryons(now?: Date): Promise<number>;
   /**
    * M1.10: an ACTIVE WooCommerce connection with these keys and a known shared secret, as the
    * wc-auth callback and handshake would leave it. Returns the connection id and secret.
@@ -234,6 +236,7 @@ export async function startTestApi(options: {
     settings: app.get(SettingsService),
     jobFinished: (jobId) => app.get(JobsDoneListener).handle(jobId),
     cancelJob: (shopId, jobId) => app.get(JobsService).cancel(shopId, jobId),
+    releaseUndeliveredTryons: (now) => app.get(JobsService).releaseUndeliveredTryons(now),
     wooConnect: async (shopId, site) => {
       const key = env.WOO_ENC_KEY ?? '';
       const secret = randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '');

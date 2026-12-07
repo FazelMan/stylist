@@ -162,7 +162,8 @@ export const reportReasonSchema = z.enum(REPORT_REASONS);
 export const createReportBody = z
   .object({
     shopSlug: z.string().trim().toLowerCase().min(3).max(40),
-    targetType: z.enum(['PRODUCT', 'MEDIA', 'SHOP']),
+    /** TRYON_RESULT (M1.9): a try-on result of the reporter's own session; targetId = job id. */
+    targetType: z.enum(['PRODUCT', 'MEDIA', 'SHOP', 'TRYON_RESULT']),
     targetId: z.string().min(1).max(64),
     /** For a MEDIA report: the product whose image it is. */
     productId: z.string().min(1).max(64).optional(),
@@ -174,7 +175,7 @@ export type CreateReportBody = z.infer<typeof createReportBody>;
 
 export const adminReportSchema = z.object({
   id: z.string(),
-  targetType: z.enum(['PRODUCT', 'MEDIA', 'SHOP']),
+  targetType: z.enum(['PRODUCT', 'MEDIA', 'SHOP', 'TRYON_RESULT']),
   targetId: z.string(),
   shopId: z.string().nullable(),
   shopName: z.string().nullable(),

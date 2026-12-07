@@ -20,3 +20,4 @@ export * from './enrichment';
 export * from './photoshoot';
 export * from './woocommerce';
 export * from './studio';
+export * from './tryon';

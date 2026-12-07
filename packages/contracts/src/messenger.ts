@@ -128,13 +128,23 @@ export interface OrderTextInput {
   color?: string | null;
   size?: string | null;
   productUrl: string;
+  /** M1.9: «سایز مناسب بود؟» page of this order. */
+  fitUrl?: string | null;
 }
 
 /** Standard order text (phase-1 M1.2); color and size are left out when not chosen. */
-export function buildOrderText({ title, color, size, productUrl }: OrderTextInput): string {
+export function buildOrderText({
+  title,
+  color,
+  size,
+  productUrl,
+  fitUrl,
+}: OrderTextInput): string {
   const parts = [`سلام، این محصول را می‌خواهم: ${title}`];
   if (color) parts.push(`رنگ ${color}`);
   if (size) parts.push(`سایز ${size}`);
   parts.push(productUrl);
-  return parts.join(' — ');
+  const text = parts.join(' — ');
+  // M1.9 task 8: the seller can forward this link after delivery («سایز مناسب بود؟»).
+  return fitUrl ? `${text}\nبعد از تحویل: سایز مناسب بود؟ ${fitUrl}` : text;
 }

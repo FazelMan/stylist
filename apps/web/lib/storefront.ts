@@ -1,4 +1,10 @@
-import { type Endpoint, type ResponseOf, buildPath, storefrontEndpoints } from '@stylist/contracts';
+import {
+  type Endpoint,
+  type ResponseOf,
+  buildPath,
+  storefrontEndpoints,
+  wooEndpoints,
+} from '@stylist/contracts';
 
 const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
 
@@ -42,6 +48,10 @@ export function getProducts(slug: string, query: Record<string, string | number 
 
 export const getProduct = (slug: string, productId: string) =>
   get(storefrontEndpoints.product, { slug, productId });
+
+/** The WooCommerce try-on widget target (M1.9, Q206); null when unknown or not public. */
+export const getWidgetTarget = (connectionId: string, wooProductId: string) =>
+  get(wooEndpoints.widgetTarget, { connectionId, wooProductId });
 
 export const getSitemap = (slug: string) => get(storefrontEndpoints.sitemap, { slug });
 

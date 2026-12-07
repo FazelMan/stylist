@@ -3,6 +3,7 @@ import {
   type BatchView,
   type PluginPhotoshootBody,
   type PluginStatus,
+  type WidgetTarget,
   SHOT_TYPES,
   type pluginCategoriesSchema,
   type pluginCategoryMapBody,
@@ -66,6 +67,7 @@ export class WooPluginService {
       pack: await this.jobs.shopCost(tx, shopId, 'IDENTITY_PACK_CREATE'),
     }));
     const packs = (await this.packs.list(shopId)).filter((p) => p.lockedAt !== null);
+    const tryon = await this.shops.byId(shopId);
     return {
       shop: { id: shopId, name: shop.name, slug: shop.slug },
       connection: {
@@ -79,9 +81,46 @@ export class WooPluginService {
       packs: packs.map((p) => ({ id: p.id, name: p.name })),
       shotTypes: [...SHOT_TYPES],
       panelUrl: `${this.env.PUBLIC_SITE_URL}/dashboard`,
-      // Shopper try-on in the plugin arrives with M1.9.
-      tryonEnabled: false,
+      // M1.9 (Q206): the plugin shows the try-on button only for a live shop that offers it.
+      tryonEnabled: tryon.tryOnEnabled && tryon.status === 'ACTIVE',
     };
+  }
+
+  /**
+   * The try-on widget target (M1.9, Q206): connection id (the shop's public key in the page) and
+   * a Woo product id → the storefront product, and the seller's site origin that may frame it.
+   */
+  async widgetTarget(connectionId: string, wooProductId: string): Promise<WidgetTarget> {
+    const conn = await this.connections.forSignature(connectionId);
+    if (!conn || !/^[0-9]{1,20}$/.test(wooProductId)) throw new DomainError('PRODUCT_NOT_FOUND');
+    const shop = await this.shops.byId(conn.shopId);
+    const product = await this.products.find(conn.shopId, wooProductId);
+    if (shop.status !== 'ACTIVE' || !product || product.status !== 'ACTIVE') {
+      throw new DomainError('PRODUCT_NOT_FOUND');
+    }
+    return { shopSlug: shop.slug, productId: product.id, siteOrigin: new URL(conn.siteUrl).origin };
+  }
+
+  /**
+   * The widget script (Q206): loaded by the plugin's button after the click, opens the try-on page
+   * of this platform in an iframe. No third-party code; the page origin is fixed here.
+   */
+  widgetScript(): string {
+    const site = JSON.stringify(new URL(this.env.PUBLIC_SITE_URL).origin);
+    const title = JSON.stringify(fa.tryon.title);
+    return `(function(){if(window.faicTryon)return;var SITE=${site};
+function close(){var o=document.getElementById('faic-tryon');if(o&&o.parentNode)o.parentNode.removeChild(o);}
+window.addEventListener('message',function(e){if(e.origin===SITE&&e.data==='faic-tryon-close')close();});
+window.faicTryon={open:function(btn){close();var c=btn.getAttribute('data-connection')||'',p=btn.getAttribute('data-product')||'';
+if(!/^[a-z0-9]{10,40}$/.test(c)||!/^[0-9]{1,20}$/.test(p))return;
+var o=document.createElement('div');o.id='faic-tryon';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');
+o.setAttribute('style','position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center');
+var f=document.createElement('iframe');f.src=SITE+'/tryon/embed/'+c+'/'+p;f.title=${title};
+f.setAttribute('style','width:min(480px,100%);height:min(780px,100%);border:0;border-radius:12px;background:#fff');
+o.appendChild(f);o.addEventListener('click',function(e){if(e.target===o)close();});
+document.addEventListener('keydown',function k(e){if(e.key==='Escape'){close();document.removeEventListener('keydown',k);}});
+document.body.appendChild(o);f.focus();}};})();
+`;
   }
 
   async categoriesView(conn: WooConn): Promise<Categories> {

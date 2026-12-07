@@ -349,6 +349,7 @@ export class StudioToolsService implements OnModuleInit {
       persona,
       background,
       studio: meta,
+      tryon: null,
     };
   }
 

@@ -16,6 +16,7 @@ import { PrismaService } from '../../infra/prisma.service';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
 // Direct file import: the storefront and catalog modules import each other (forwardRef).
 import { AnalyticsService } from '../analytics';
+import { FeedbackService } from '../feedback';
 import { PublicCatalogService } from '../catalog';
 import { ChannelsService, ShopsService } from '../shops';
 import { OrderIntentsService } from './order-intents.service';
@@ -44,6 +45,7 @@ export class StorefrontService {
     @Inject(forwardRef(() => PublicCatalogService)) private readonly catalog: PublicCatalog,
     @Inject(OrderIntentsService) private readonly orderIntents: OrderIntentsService,
     @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
+    @Inject(FeedbackService) private readonly feedback: FeedbackService,
   ) {}
 
   /** ACTIVE or SUSPENDED shop; anything else is SHOP_NOT_FOUND. */
@@ -106,7 +108,11 @@ export class StorefrontService {
    * Records an order-button click (task 2). No personal data: the IP is used only for a rate
    * limit, as an HMAC in the Redis key, and is never stored (Decision Q78).
    */
-  async orderIntent(input: z.output<typeof orderIntentBody>, ip: string): Promise<{ id: string }> {
+  async orderIntent(
+    input: z.output<typeof orderIntentBody>,
+    ip: string,
+    sessionId: string | null = null,
+  ): Promise<{ id: string }> {
     await this.rateLimit(ip);
     const shop = await this.active(input.shopSlug);
     const channels = await this.channels.list(shop.id);
@@ -115,7 +121,14 @@ export class StorefrontService {
     }
     const intent = await this.prisma.forShop(shop.id, async (tx) => {
       await this.catalog.assertOrderable(tx, shop.id, input.productId, input.variantId);
-      return this.orderIntents.create(tx, shop.id, input);
+      return this.orderIntents.create(tx, shop.id, {
+        productId: input.productId,
+        variantId: input.variantId,
+        channel: input.channel,
+        afterTryOn: input.afterTryOn,
+        fitToken: input.fitToken,
+        sessionId,
+      });
     });
     await this.analytics.track(
       'order_intent.clicked',
@@ -123,6 +136,24 @@ export class StorefrontService {
       { productId: input.productId, channel: input.channel },
     );
     return intent;
+  }
+
+  /**
+   * «سایز مناسب بود؟» from the link in the order text (M1.9 task 8): Feedback{target=SIZE_FIT},
+   * once per order. The token is random; nothing personal is asked or stored.
+   */
+  async sizeFit(token: string, fit: 'SMALL' | 'OK' | 'LARGE', ip: string): Promise<void> {
+    await this.rateLimit(ip, 'order-fit');
+    const intent = await this.orderIntents.answerFit(token);
+    if (!intent) throw new DomainError('ORDER_FIT_NOT_FOUND');
+    await this.feedback.record({
+      actor: 'SHOPPER',
+      target: 'SIZE_FIT',
+      shopId: intent.shopId,
+      productId: intent.productId,
+      reasons: [],
+      meta: { fit, variantId: intent.variantId },
+    });
   }
 
   /**

@@ -125,6 +125,8 @@ export const orderIntentBody = z.object({
   variantId: z.string().min(1).max(60).nullable().default(null),
   channel: messengerTypeSchema,
   afterTryOn: z.boolean().default(false),
+  /** M1.9 task 8: random token of the «سایز مناسب بود؟» link written into the order text. */
+  fitToken: z.uuid().nullable().default(null),
 });
 
 export const storefrontEndpoints = {

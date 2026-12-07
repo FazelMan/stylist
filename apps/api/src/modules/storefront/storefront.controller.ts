@@ -17,11 +17,14 @@ import {
   type PublicShop,
   type ResponseOf,
   storefrontEndpoints,
+  sizeFitBody,
   storefrontProductsQuery,
 } from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
+import { readTryonSession } from '../../common/tryon-cookie';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
+import { ENV, type Env } from '../../config/env';
 import { StorefrontService } from './storefront.service';
 
 /** Decision Q81: public reads are cacheable for a minute, then served stale while refreshed. */
@@ -33,7 +36,10 @@ const CACHE = 'public, max-age=60, stale-while-revalidate=300';
  */
 @Controller('v1/public')
 export class StorefrontController {
-  constructor(@Inject(StorefrontService) private readonly storefront: StorefrontService) {}
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(StorefrontService) private readonly storefront: StorefrontService,
+  ) {}
 
   @Get('shops/:slug')
   shop(
@@ -83,7 +89,20 @@ export class StorefrontController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ id: string }> {
     res.setHeader('Cache-Control', 'no-store');
-    return this.storefront.orderIntent(body, req.ip ?? 'unknown');
+    // An order after a try-on keeps the try-on session (Q78); otherwise no session at all.
+    const sessionId = body.afterTryOn ? readTryonSession(req, this.env.OTP_HMAC_SECRET) : null;
+    return this.storefront.orderIntent(body, req.ip ?? 'unknown', sessionId);
+  }
+
+  /** «سایز مناسب بود؟» (M1.9 task 8). */
+  @Post('order-fit/:token')
+  @HttpCode(204)
+  async sizeFit(
+    @Param('token') token: string,
+    @Body(new ZodBodyPipe(sizeFitBody)) body: z.output<typeof sizeFitBody>,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.storefront.sizeFit(token, body.fit, req.ip ?? 'unknown');
   }
 
   /** Browser view and interaction events, batched (docs/06 §6, M1.13). */

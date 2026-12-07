@@ -47,6 +47,41 @@ class PgAiJobRepo:
             ).fetchall()
         return {r[0]: RefRow(r[0], r[1]) for r in rows}
 
+    def load_shopper_photo(self, shop_id: str, photo_id: str) -> RefRow | None:
+        """M1.9: the shopper's photo for a try-on, only APPROVED, not deleted, not expired."""
+        with self._conn.transaction():
+            row = self._conn.execute(
+                """SELECT id, "storageKey" FROM shopper_photos
+                   WHERE "shopId" = %s AND id = %s AND status = 'APPROVED'
+                     AND "deletedAt" IS NULL AND "expiresAt" > now()""",
+                (shop_id, photo_id),
+            ).fetchone()
+        return RefRow(row[0], row[1]) if row else None
+
+    def shopper_photo_for_check(self, shop_id: str, photo_id: str) -> RefRow | None:
+        """M1.9: a photo waiting for its check (status CHECKING, not deleted)."""
+        with self._conn.transaction():
+            row = self._conn.execute(
+                """SELECT id, "storageKey" FROM shopper_photos
+                   WHERE "shopId" = %s AND id = %s AND status = 'CHECKING'
+                     AND "deletedAt" IS NULL""",
+                (shop_id, photo_id),
+            ).fetchone()
+        return RefRow(row[0], row[1]) if row else None
+
+    def set_shopper_photo(
+        self, shop_id: str, photo_id: str, status: str, reason: str | None
+    ) -> None:
+        """M1.9: the check result; a photo deleted meanwhile stays deleted."""
+        with self._conn.transaction():
+            self._conn.execute(
+                """UPDATE shopper_photos
+                   SET status = %s::"ShopperPhotoStatus", "rejectReason" = %s, "checkedAt" = now()
+                   WHERE "shopId" = %s AND id = %s AND status = 'CHECKING'
+                     AND "deletedAt" IS NULL""",
+                (status, reason, shop_id, photo_id),
+            )
+
     def trace_count(self, job: Job) -> int:
         with self._conn.transaction():
             row = self._conn.execute(

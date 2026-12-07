@@ -31,6 +31,7 @@ export function drainWorker(
           S3_SECRET_KEY: S3_PASSWORD,
           S3_BUCKET_PRIVATE: 'shop-private',
           S3_BUCKET_PUBLIC: 'public-media',
+          S3_BUCKET_SHOPPER: 'shopper-private',
           ...extra,
         },
         timeout: 120_000,

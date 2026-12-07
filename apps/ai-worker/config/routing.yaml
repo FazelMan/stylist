@@ -6,7 +6,7 @@
 #
 # Model ids marked [تأیید شود] in docs/03 are commented out until tools/models-sync and the
 # benchmark confirm them (T5, T6).
-version: routing-2026-12-07.2
+version: routing-2026-12-11.1
 status: PROVISIONAL
 # ADR 0018: APInex is the only provider for now (owner, 2026-12-07); OpenRouter stays defined in
 # providers.yaml but no route uses it. Free models first, a paid one only where the free one is not
@@ -42,6 +42,9 @@ capabilities:
   identity_pack_create:  # IDENTITY_PACK_CREATE
     - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
     - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+  person_photo_check:    # SHOPPER_PHOTO_CHECK (M1.9): a personal image; free vision models first (ADR 0018)
+    - {provider: apinex, protocol: openai_chat, model: free/gemini-3.8-flash, response_format: json_object, timeout_s: 60}
+    - {provider: apinex, protocol: openai_chat, model: free/claude-sonnet-4.6, response_format: json_object, timeout_s: 90}
   realism_vlm_judge:
     - {provider: apinex, protocol: openai_chat, model: free/claude-sonnet-4.6, response_format: json_object, timeout_s: 90}
     - {provider: apinex, protocol: openai_chat, model: free/gemini-3.1-pro, response_format: json_object, timeout_s: 90}

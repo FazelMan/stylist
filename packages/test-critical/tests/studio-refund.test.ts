@@ -17,8 +17,7 @@ const input = {
 
 async function shopWith(credits: number): Promise<string> {
   n += 1;
-  const shopId = (await db.shop.create({ data: { slug: `refund-${n}`, name: `refund ${n}` } }))
-    .id;
+  const shopId = (await db.shop.create({ data: { slug: `refund-${n}`, name: `refund ${n}` } })).id;
   await api.fund({ shopId }, credits);
   return shopId;
 }

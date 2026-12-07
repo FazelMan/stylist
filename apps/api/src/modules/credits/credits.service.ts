@@ -257,11 +257,6 @@ export class CreditsService {
     await this.settle(jobId, 'RELEASE', tx);
   }
 
-  /** Reservations of `jobIds` on one wallet that are not released (try-on quota; Q124). */
-  /**
-   * Locks a wallet row until the caller's transaction ends. The try-on quota count runs under the
-   * shop wallet's lock, so two concurrent try-ons cannot both pass the last free slot.
-   */
   /**
    * Gives back `percent` % of what a job was charged (M1.7 ب reject rule, SCP-0010) as a new lot
    * without expiry. Once per job: a second call, or a job that was never charged, returns 0.
@@ -297,6 +292,10 @@ export class CreditsService {
     return new Map(rows.map((r) => [r.jobId ?? '', r.amount]));
   }
 
+  /**
+   * Locks a wallet row until the caller's transaction ends. The try-on quota count runs under the
+   * shop wallet's lock, so two concurrent try-ons cannot both pass the last free slot.
+   */
   async lockWallet(tx: TenantTx, accountId: string): Promise<void> {
     await this.lock(tx, accountId);
   }
@@ -316,6 +315,7 @@ export class CreditsService {
     return rows.map((r) => r.jobId);
   }
 
+  /** Reservations of `jobIds` on one wallet that are not released (try-on quota; Q124). */
   async countCharged(tx: TenantTx, accountId: string, jobIds: string[]): Promise<number> {
     if (jobIds.length === 0) return 0;
     const reserves = await tx.creditLedger.findMany({

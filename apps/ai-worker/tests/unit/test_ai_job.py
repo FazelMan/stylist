@@ -68,6 +68,12 @@ class MemRepo:
         assert shop_id == "shop1"
         return {k: v for k, v in self.refs.items() if k in media_ids}
 
+    def load_shopper_photo(self, shop_id: str, photo_id: str) -> RefRow | None:
+        # M1.9: the shopper's photo (here the same rows; the test storage stands in for
+        # shopper-private).
+        assert shop_id == "shop1"
+        return self.refs.get(photo_id)
+
     def trace_count(self, job: Job) -> int:
         return self.existing_traces
 
@@ -136,6 +142,7 @@ def deps(
         prompts=Prompts(),
         worker_version="sha-test",
         fake=True,
+        shopper_storage=storage,
     )
     return d, fake, repo, storage
 

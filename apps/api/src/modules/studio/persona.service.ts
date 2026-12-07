@@ -4,6 +4,7 @@ import {
   type PersonaDescription,
   type PersonaView,
   SHOP_PERSONA_LIMIT,
+  type TryonPersona,
   personaDescriptionSchema,
 } from '@stylist/contracts';
 import { DomainError } from '../../common/domain-error';
@@ -94,6 +95,23 @@ export class PersonaService {
       const views: PersonaView[] = [];
       for (const row of [...own, ...library]) views.push(await this.viewOf(tx, shopId, row));
       return views;
+    });
+  }
+
+  /** The public library for «مدل شبیه من» (M1.9): description only, no shop data. */
+  async publicLookalikes(): Promise<TryonPersona[]> {
+    const rows = await this.prisma
+      .unscoped('public persona library (shopId = null) is read by every shop')
+      .modelPersona.findMany({
+        where: { shopId: null },
+        orderBy: [{ gender: 'asc' }, { heightCm: 'asc' }],
+        select: SELECT,
+      });
+    return rows.flatMap((r) => {
+      const d = parseDescription(r.description);
+      return d
+        ? [{ id: r.id, gender: d.gender, heightCm: d.heightCm, bodyShape: d.bodyShape }]
+        : [];
     });
   }
 

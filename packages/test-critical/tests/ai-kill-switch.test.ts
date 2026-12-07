@@ -33,6 +33,39 @@ async function setSetting(key: string, value: object): Promise<void> {
   await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
 }
 
+/** M1.9: the shopper's own photo lives in shopper-private, as an APPROVED shopper photo. */
+async function shopperPhoto(): Promise<string> {
+  const storageKey = 'p/kill-switch-person';
+  const s3 = new S3Client({
+    endpoint: inject('s3Endpoint'),
+    region: 'us-east-1',
+    forcePathStyle: true,
+    credentials: { accessKeyId: S3_USER, secretAccessKey: S3_PASSWORD },
+  });
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: 'shopper-private',
+      Key: storageKey,
+      Body: PHOTO,
+      ContentType: 'image/jpeg',
+    }),
+  );
+  s3.destroy();
+  const session = await db.shopperSession.create({ data: { ipHash: 'kill-switch' } });
+  const photo = await db.shopperPhoto.create({
+    data: {
+      shopId,
+      sessionId: session.id,
+      storageKey,
+      consentAt: new Date(),
+      expiresAt: new Date(Date.now() + 86_400_000),
+      status: 'APPROVED',
+      bytes: PHOTO.length,
+    },
+  });
+  return photo.id;
+}
+
 async function approvedMedia(name: string): Promise<string> {
   const storageKey = `shops/${shopId}/media/${name}.jpg`;
   const s3 = new S3Client({
@@ -115,7 +148,7 @@ beforeAll(async () => {
     })
   ).id;
   await api.fund({ shopId }, 200);
-  personId = await approvedMedia('person');
+  personId = await shopperPhoto();
   garmentId = await approvedMedia('garment');
   // Test routing: OpenRouter first, APInex as the fallback, for both job types.
   await setSetting('ai.routing.overrides', {

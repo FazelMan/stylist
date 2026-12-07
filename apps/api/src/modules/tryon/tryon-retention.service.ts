@@ -15,6 +15,11 @@ export class TryonRetentionService {
     @Inject(SHOPPER_STORAGE) private readonly storage: PrivateStorage,
   ) {}
 
+  /** Deletes a try-on result from shopper-private (M1.13 retention; the result lives here, M1.9). */
+  async purgeJobOutputs(jobId: string): Promise<void> {
+    await this.storage.deletePrefix(`tryon/${jobId}/`);
+  }
+
   /** Deletes the file of every photo past `expiresAt` and marks the row; returns their shops. */
   async purgeExpiredPhotos(now: Date, limit = 500): Promise<{ id: string; shopId: string }[]> {
     const due = await this.prisma

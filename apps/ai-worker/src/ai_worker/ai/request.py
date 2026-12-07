@@ -132,6 +132,8 @@ class AiJobInput(BaseModel):
     persona: PersonaDescription | None = None
     background: Background | None = None
     studio: dict[str, Any] | None = None
+    # M1.9: try-on bookkeeping (product, photo or persona); not used for the request.
+    tryon: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

@@ -220,6 +220,9 @@ describe('Order intents', () => {
         'afterTryOn',
         'channel',
         'createdAt',
+        // M1.9 (Q220): a random link token and when it was answered; no personal data.
+        'fitAnsweredAt',
+        'fitToken',
         'id',
         'productId',
         'sessionId',

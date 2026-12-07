@@ -11,10 +11,11 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { type ResponseOf, wooEndpoints as ep } from '@stylist/contracts';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { ZodBodyPipe } from '../../../common/zod-body.pipe';
 import { CurrentShop, type ShopAccess, ShopRole } from '../../shops';
@@ -173,5 +174,28 @@ export class WooPublicController {
     @Body(new ZodBodyPipe(ep.pluginPublish.request)) body: Req_<'pluginPublish'>,
   ): Res<'pluginPublish'> {
     return this.plugin.publish(conn, batchId, body);
+  }
+}
+
+/** The shopper try-on widget for WooCommerce product pages (M1.9, Q206): public, read-only. */
+@Controller('v1/public/widget')
+export class WooWidgetController {
+  constructor(@Inject(WooPluginService) private readonly plugin: WooPluginService) {}
+
+  @Get('tryon.js')
+  script(@Res({ passthrough: true }) res: Response): string {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return this.plugin.widgetScript();
+  }
+
+  @Get('tryon/:connectionId/:wooProductId')
+  target(
+    @Param('connectionId') connectionId: string,
+    @Param('wooProductId') wooProductId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Res<'widgetTarget'> {
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return this.plugin.widgetTarget(connectionId, wooProductId);
   }
 }

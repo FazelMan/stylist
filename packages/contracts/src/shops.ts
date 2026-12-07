@@ -35,6 +35,10 @@ export const shopSchema = z.object({
   city: z.string().nullable(),
   status: shopStatusSchema,
   showAiBadgeOnProductPhotos: z.boolean(),
+  /** M1.9 task 1: shopper try-on settings. */
+  tryOnEnabled: z.boolean(),
+  tryOnMonthlyCap: z.number().int(),
+  tryOnShowCount: z.boolean(),
   /** Role of the calling user in this shop. */
   role: shopRoleSchema,
 });
@@ -50,6 +54,9 @@ export const updateShopBody = z
     bio: z.string().trim().max(300).nullable(),
     city: z.string().trim().max(40).nullable(),
     showAiBadgeOnProductPhotos: z.boolean(),
+    tryOnEnabled: z.boolean(),
+    tryOnMonthlyCap: z.number().int().min(0).max(100_000),
+    tryOnShowCount: z.boolean(),
   })
   .partial();
 
