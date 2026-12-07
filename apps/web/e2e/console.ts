@@ -30,22 +30,22 @@ function totp(secret: string, at = Date.now()): string {
   return String(n).padStart(6, '0');
 }
 
-/** The operator CLI (Decision Q113) against the E2E database and Redis. */
-function setRole(phone: string, role: 'SUPPORT' | 'SUPER_ADMIN'): void {
+/** The operator CLI (Decisions Q113, Q232) against the E2E database and Redis; returns stdout. */
+export function runCli(args: string[]): string {
   const redis = new URL(process.env.REDIS_URL ?? 'redis://localhost:6379');
   redis.pathname = '/1';
-  execFileSync(
+  return execFileSync(
     'node',
-    [
-      path.resolve(import.meta.dirname, '../../api/dist/cli.js'),
-      'admin:set-role',
-      '--phone',
-      phone,
-      '--role',
-      role,
-    ],
-    { env: { ...process.env, REDIS_URL: redis.toString(), NODE_ENV: 'test' }, stdio: 'pipe' },
-  );
+    [path.resolve(import.meta.dirname, '../../api/dist/cli.js'), ...args],
+    {
+      env: { ...process.env, REDIS_URL: redis.toString(), NODE_ENV: 'test' },
+      stdio: 'pipe',
+    },
+  ).toString();
+}
+
+export function setRole(phone: string, role: 'SUPPORT' | 'SUPER_ADMIN'): void {
+  runCli(['admin:set-role', '--phone', phone, '--role', role]);
 }
 
 /** A new user with a platform role, signed in to the console through first-login TOTP enrollment. */

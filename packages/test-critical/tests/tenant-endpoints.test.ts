@@ -45,6 +45,7 @@ const NOT_SHOP_SCOPED = new Set([
   // tryon-isolation.test.ts.
   'GET /v1/public/tryon/availability/:shopSlug/:productId',
   'GET /v1/public/tryon/personas',
+  'GET /v1/public/ai-status',
   'GET /v1/public/widget/tryon.js',
   'GET /v1/public/widget/tryon/:connectionId/:wooProductId',
   'POST /v1/public/tryon/session',

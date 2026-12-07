@@ -19,6 +19,7 @@ import { Button, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { StudioJobCard } from '../../../components/studio/StudioJobCard';
+import { AiUnavailableBanner, useAiStatus } from '../../../lib/ai-status';
 import { authedCall, messageOf } from '../../../lib/api';
 import { useShop } from '../../../lib/dashboard-context';
 
@@ -31,6 +32,7 @@ export default function StudioPage() {
   const shop = useShop();
   const toast = useToast();
   const readOnly = shop.role === 'VIEWER';
+  const ai = useAiStatus();
   const [tool, setTool] = useState<StudioTool>('DRESS');
   const [products, setProducts] = useState<ProductListItem[]>([]);
   const [personas, setPersonas] = useState<PersonaView[]>([]);
@@ -199,6 +201,7 @@ export default function StudioPage() {
             {t('studio.personas')}
           </Link>
         </div>
+        <AiUnavailableBanner status={ai} />
         <p className="text-sm text-gray-700">{t('studio.intro')}</p>
         <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">{t('studio.provisional')}</p>
       </header>
@@ -379,7 +382,7 @@ export default function StudioPage() {
             </Button>
             <Button
               loading={busy}
-              disabled={!check?.ok}
+              disabled={!check?.ok || !ai.available}
               onClick={() => void create()}
               data-testid="studio-create"
             >

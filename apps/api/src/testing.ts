@@ -166,6 +166,8 @@ export async function startTestApi(options: {
     OTP_HMAC_SECRET: 'critical-otp-secret-0123456789abcdef012345',
     COOKIE_SECURE: 'false',
     STORAGE_DRIVER: 'memory',
+    // Shared test databases hold failures of other tests; the AI-down tests set their own value.
+    AI_UNAVAILABLE_MIN_FAILURES: '100000',
     TOTP_ENC_KEY: 'critical-totp-key-0123456789abcdef0123456',
     CREDITS_SCHEDULER: 'false',
     OPS_SCHEDULER: 'false',

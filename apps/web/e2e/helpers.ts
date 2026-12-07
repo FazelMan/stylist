@@ -33,8 +33,16 @@ export const test = base.extend<{ externalRequests: string[] }>({
   externalRequests: [
     async ({ page }, use) => {
       const external = trackExternal(page);
+      // M1.12 task 4: the page CSP must never block the app's own scripts, styles or media.
+      const blocked: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error' && msg.text().includes('Content Security Policy')) {
+          blocked.push(msg.text());
+        }
+      });
       await use(external);
       expect(external, 'requests to external hosts').toEqual([]);
+      expect(blocked, 'blocked by the Content Security Policy').toEqual([]);
     },
     { auto: true },
   ],

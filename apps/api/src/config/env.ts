@@ -87,6 +87,14 @@ export const envSchema = z
     OPS_SCHEDULER: bool.default(true),
     RETENTION_INTERVAL_MS: positiveInt.default(86_400_000),
     ALERTS_INTERVAL_MS: positiveInt.default(3_600_000),
+    /**
+     * M1.12 «AI در دسترس نیست»: with at least this many AI jobs failed by the provider (timeout,
+     * network, 5xx) and none delivered in the window, new AI jobs are refused before any credit.
+     */
+    AI_UNAVAILABLE_MIN_FAILURES: positiveInt.default(3),
+    AI_UNAVAILABLE_WINDOW_MINUTES: positiveInt.default(10),
+    /** The failures must come from this many shops: one shop's bad input never turns AI off. */
+    AI_UNAVAILABLE_MIN_SHOPS: positiveInt.default(2),
     /** M1.10: key that encrypts WooCommerce API keys and the plugin secret (AES-256-GCM, docs/04). */
     WOO_ENC_KEY: secret.optional(),
     /** M1.10 (Q193): public origin of this API, for the WooCommerce callback_url. */

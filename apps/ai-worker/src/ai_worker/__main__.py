@@ -40,6 +40,7 @@ from ai_worker.queue import (
     Job,
     claim,
     heartbeat,
+    queue_depth,
     release,
     sweep_expired,
 )
@@ -195,6 +196,8 @@ def run(settings: Settings, drain: bool) -> int:
         log("ai-worker ready", env=settings.node_env, fake=settings.fake_provider, types=JOB_TYPES)
         while not stop.is_set():
             sweep_expired(conn)
+            if settings.metrics_port:
+                metrics.sample_queue(lambda: queue_depth(conn))
             job = claim(conn, JOB_TYPES, settings.lock_seconds)
             if job is None:
                 if drain:

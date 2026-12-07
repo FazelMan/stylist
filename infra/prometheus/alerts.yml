@@ -1,0 +1,57 @@
+# M1.12 task 2 and docs/06 §9: alerts on the queue, the provider adapters and disk space.
+# Prometheus evaluates them and sends them to Alertmanager (alertmanager/alertmanager.yml).
+groups:
+  - name: stylist-release
+    rules:
+      - alert: JobQueueBacklog
+        expr: jobs_queued > 100
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'صف کار بیش از ۱۰۰ کار دارد'
+          description: '{{ $value }} کار در صف منتظر است.'
+      - alert: JobQueueStale
+        expr: jobs_oldest_queued_seconds > 600
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'قدیمی‌ترین کار صف بیش از ۱۰ دقیقه منتظر مانده'
+          description: 'سن قدیمی‌ترین کار: {{ $value }} ثانیه. Worker را بررسی کنید.'
+      - alert: WorkerMetricsMissing
+        expr: absent(up{job="ai-worker"} == 1)
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Worker تصویر و AI پاسخ نمی‌دهد'
+          description: 'Prometheus ده دقیقه است متریک ai-worker را نخوانده است.'
+      - alert: AdapterFailureRateHigh
+        # At least 5 calls in the window, so one failed call at night does not page anyone.
+        expr: |
+          (
+            sum by (adapter) (rate(adapter_calls_total{outcome!="ok"}[15m]))
+            / sum by (adapter) (rate(adapter_calls_total[15m]))
+          ) > 0.20
+          and sum by (adapter) (increase(adapter_calls_total[15m])) >= 5
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: 'نرخ شکست Adapter {{ $labels.adapter }} بیش از ۲۰٪ است'
+          description: 'نرخ شکست ۱۵ دقیقه اخیر: {{ $value | humanizePercentage }}.'
+      - alert: DiskUsageHigh
+        expr: |
+          (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}
+             / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}) > 0.80
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: 'دیسک {{ $labels.mountpoint }} بیش از ۸۰٪ پر است'
+          description: 'مصرف: {{ $value | humanizePercentage }}.'
+      - alert: Api5xxRateHigh
+        expr: |
+          sum(rate(http_requests_errors_total[5m]))
+          / clamp_min(sum(rate(http_request_duration_seconds_count[5m])), 1e-9) > 0.05
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: 'نرخ خطای ۵xx در API بیش از ۵٪ است'
+          description: 'نرخ ۵ دقیقه اخیر: {{ $value | humanizePercentage }}.'

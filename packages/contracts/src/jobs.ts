@@ -199,3 +199,19 @@ export const jobsApi = {
     auth: true,
   }),
 } as const;
+
+/** M1.12 «AI در دسترس نیست»: studio and try-on buttons are disabled while false. */
+export const aiStatusSchema = z.object({
+  available: z.boolean(),
+  /** DISABLED: turned off by the platform; PROVIDERS_DOWN: every provider failed lately. */
+  reason: z.enum(['DISABLED', 'PROVIDERS_DOWN']).nullable(),
+});
+export type AiStatus = z.infer<typeof aiStatusSchema>;
+
+export const aiStatusEndpoint = defineEndpoint({
+  method: 'GET',
+  path: '/v1/public/ai-status',
+  request: noBody,
+  response: aiStatusSchema,
+  auth: false,
+});

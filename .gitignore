@@ -38,6 +38,7 @@ blob-report/
 .env
 .env.*
 !.env.example
+!deploy/.env.prod.example
 
 # Local data: MinIO/Postgres volumes, benchmark inputs and outputs
 .data/

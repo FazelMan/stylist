@@ -99,6 +99,22 @@ WHERE id = %(id)s AND attempts = %(attempts)s AND status = 'RUNNING'
 """
 
 
+# Queue depth for the alert "queue > 100 or oldest job > 10 min" (docs/06 §9, M1.12).
+_DEPTH = """
+SELECT count(*)::int AS queued,
+       coalesce(extract(epoch FROM now() - min("createdAt")), 0)::float AS oldest_s
+FROM jobs WHERE status = 'QUEUED' AND ("runAfter" IS NULL OR "runAfter" <= now())
+"""
+
+
+def queue_depth(conn: psycopg.Connection) -> tuple[int, float]:
+    """Jobs waiting now (every type) and the age in seconds of the oldest one."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(_DEPTH)
+        row = cur.fetchone()
+    return (int(row["queued"]), float(row["oldest_s"])) if row else (0, 0.0)
+
+
 def claim(conn: psycopg.Connection, types: list[str], lock_seconds: int = 600) -> Job | None:
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         cur.execute(_CLAIM, {"types": types, "lock": lock_seconds})

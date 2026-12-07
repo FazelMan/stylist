@@ -3,7 +3,7 @@ import { ENV, type Env } from '../../config/env';
 import { AuditModule } from '../audit';
 import { CreditsModule } from '../credits';
 import { JobsDoneListener, LISTEN_CONNECTION_FACTORY, pgListenFactory } from './jobs-done.listener';
-import { JobsController } from './jobs.controller';
+import { AiStatusController, JobsController } from './jobs.controller';
 import { JobsConsoleService } from './jobs-console.service';
 import { JobsService } from './jobs.service';
 
@@ -14,7 +14,7 @@ import { JobsService } from './jobs.service';
  */
 @Module({
   imports: [AuditModule, CreditsModule],
-  controllers: [JobsController],
+  controllers: [JobsController, AiStatusController],
   providers: [
     JobsService,
     JobsConsoleService,

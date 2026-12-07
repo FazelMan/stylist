@@ -1,0 +1,184 @@
+# Production stack on one server (M1.12). Run from the repository root:
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod up -d --build
+# deploy/.env.prod holds the secrets (copy deploy/.env.prod.example; never commit it).
+# Only the web port is published, on 127.0.0.1: TLS and the public domain are served by the
+# host's reverse proxy (nginx or Caddy), which also sets the X-Forwarded-For chain
+# (TRUST_PROXY_HOPS). Object storage is an S3-compatible service configured by S3_* (see the
+# open question on production storage in PROGRESS); the bucket names are the same as in dev.
+name: stylist-prod
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://stylist:${APP_DB_PASSWORD:?}@postgres:5432/stylist
+  REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+
+services:
+  postgres:
+    image: postgres:16.11-alpine@sha256:4327b9fd295502f326f44153a1045a7170ddbfffed1c3829798328556cfd09e2
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    # Host loopback only: the nightly backup on the host (deploy/backup) connects here.
+    ports: ['127.0.0.1:5432:5432']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d stylist']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    command: [redis-server, --requirepass, '${REDIS_PASSWORD:?}', --appendonly, 'yes']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+
+  # One-shot: applies Prisma migrations as the non-superuser owner, then exits. The seed runs once,
+  # by hand, on the first deploy only (it rewrites categories and plan prices):
+  #   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod run --rm migrate \
+  #     sh -c 'cd packages/db && node_modules/.bin/tsx prisma/seed.ts'
+  migrate:
+    build: { context: .., dockerfile: deploy/node.Dockerfile, target: api }
+    image: stylist-api:${IMAGE_TAG:-local}
+    env_file: [.env.prod]
+    environment: *app-env
+    command:
+      - sh
+      - -c
+      - cd packages/db && node_modules/.bin/prisma migrate deploy
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  api:
+    image: stylist-api:${IMAGE_TAG:-local}
+    pull_policy: never # built by the migrate service (same image)
+    restart: unless-stopped
+    env_file: [.env.prod]
+    environment:
+      <<: *app-env
+      API_PORT: '4000'
+      API_METRICS_PORT: '9464'
+      API_METRICS_HOST: 0.0.0.0
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:4000/v1/health >/dev/null || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 30
+
+  worker:
+    build: { context: .., dockerfile: deploy/worker.Dockerfile }
+    image: stylist-worker:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    env_file: [.env.prod]
+    environment:
+      <<: *app-env
+      WORKER_METRICS_PORT: '9465'
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    # A new image or config restarts it; a running job is released, not lost (Decision Q97).
+    stop_grace_period: 60s
+
+  # Daily model list sync (docs/03 §1.5; exit code 2 = a routed model was removed). Host cron:
+  #   15 3 * * *  cd /srv/stylist && docker compose -f deploy/docker-compose.prod.yml \
+  #     --env-file deploy/.env.prod --profile cron run --rm models-sync
+  models-sync:
+    profiles: [cron]
+    image: stylist-worker:${IMAGE_TAG:-local}
+    pull_policy: never # built by the worker service
+    env_file: [.env.prod]
+    environment: *app-env
+    command: [python, -m, models_sync]
+    restart: 'no'
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/node.Dockerfile
+      target: web
+      args:
+        API_INTERNAL_URL: http://api:4000
+        PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?}
+    image: stylist-web:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:4000
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+      CSP_MEDIA_ORIGINS: ${CSP_MEDIA_ORIGINS:?}
+      HSTS_ENABLED: 'true'
+    ports: ['127.0.0.1:3000:3000']
+    depends_on:
+      api: { condition: service_healthy }
+
+  # Observability (docs/06 §7 and §9), same configuration as development.
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    ports: ['127.0.0.1:9090:9090']
+    volumes:
+      - ./prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - ../infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+  alertmanager:
+    profiles: [observability]
+    image: prom/alertmanager:v0.29.0@sha256:88743b63b3e09ea6e31e140ced5bf45f4a8e82c617c2a963f78841f4995ad1d7
+    restart: unless-stopped
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager]
+    ports: ['127.0.0.1:9093:9093']
+    volumes:
+      - ../infra/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+  node-exporter:
+    profiles: [observability]
+    image: prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
+    restart: unless-stopped
+    command: [--path.rootfs=/host]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:13.2.7@sha256:9fd7619deb8923fc422f2183c3f82fc8dc2f668fd2b54b087336f597cfd92b0d
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?}
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_USERS_DEFAULT_LANGUAGE: fa-IR
+    ports: ['127.0.0.1:3001:3000']
+    volumes:
+      - ../infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+
+volumes:
+  pgdata: {}
+  redisdata: {}
+  promdata: {}
+  grafanadata: {}

@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/exception.filter';
+import { securityHeaders } from './common/security-headers';
 import type { Env } from './config/env';
 import { createMetrics, metricsMiddleware, serveMetrics } from './infra/metrics';
 
@@ -33,6 +34,7 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
   if (warning) logger.warn(warning);
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.disable('x-powered-by');
+  app.use(securityHeaders({ hsts: env.NODE_ENV === 'production' && env.COOKIE_SECURE }));
   if (env.API_METRICS_PORT) {
     const metrics = createMetrics();
     app.use(metricsMiddleware(metrics));

@@ -126,7 +126,11 @@ test('the owner edits shop details in settings and they persist', async ({ page 
   await page.getByLabel('نام فروشگاه').fill('نام جدید فروشگاه');
   await page.getByLabel('شهر').fill('اصفهان');
   await page.getByLabel('معرفی کوتاه').fill('پوشاک زنانه');
-  await page.getByRole('button', { name: 'ذخیره' }).click();
+  // The try-on settings form on the same page has its own «ذخیره» (M1.9).
+  await page
+    .locator('form', { has: page.getByLabel('معرفی کوتاه') })
+    .getByRole('button', { name: 'ذخیره' })
+    .click();
   await expect(page.getByText('ذخیره شد.')).toBeVisible();
 
   await page.reload();

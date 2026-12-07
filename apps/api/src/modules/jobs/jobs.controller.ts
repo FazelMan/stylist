@@ -10,7 +10,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import type { JobView, ShopRoleName } from '@stylist/contracts';
+import type { AiStatus, JobView, ShopRoleName } from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import { DomainError } from '../../common/domain-error';
 import { ENV, type Env } from '../../config/env';
@@ -122,5 +122,20 @@ export class JobsController {
     if (!found) throw new DomainError('JOB_NOT_FOUND');
     if (RANK[found.role] < RANK[minimum]) throw new DomainError('SHOP_FORBIDDEN');
     return found.shopId;
+  }
+}
+
+/**
+ * M1.12 «AI در دسترس نیست»: public, so the storefront and the panel can disable the studio and
+ * try-on buttons with a clear message (listed in tenant-endpoints NOT_SHOP_SCOPED).
+ */
+@Controller('v1/public')
+export class AiStatusController {
+  constructor(@Inject(JobsService) private readonly jobs: JobsService) {}
+
+  @Get('ai-status')
+  status(@Res({ passthrough: true }) res: Response): Promise<AiStatus> {
+    res.setHeader('Cache-Control', 'public, max-age=15');
+    return this.jobs.aiStatus();
   }
 }

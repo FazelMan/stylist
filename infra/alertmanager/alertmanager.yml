@@ -1,0 +1,12 @@
+# M1.12: alert routing. No outside service is wired by default (docs/01: no runtime dependency
+# on foreign services). Alerts are shown in the Alertmanager UI (127.0.0.1:9093) and Grafana.
+# The owner adds a receiver here (email over the server's own SMTP, an SMS gateway or a
+# messenger bot webhook); see PROGRESS «M1.12 — گزارش», open questions.
+route:
+  receiver: default
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: default

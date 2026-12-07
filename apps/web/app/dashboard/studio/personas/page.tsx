@@ -4,6 +4,7 @@ import { t } from '@stylist/i18n';
 import { Button, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { AiUnavailableBanner, useAiStatus } from '../../../../lib/ai-status';
 import { authedCall, messageOf } from '../../../../lib/api';
 import { uploadImage } from '../../../../lib/catalog';
 import { useShop } from '../../../../lib/dashboard-context';
@@ -13,6 +14,7 @@ const label = (key: string) => t(key as never);
 /** Persona library (M1.7 ب task 3): public synthetic models and the shop's own (at most 20). */
 export default function PersonasPage() {
   const shop = useShop();
+  const ai = useAiStatus();
   const toast = useToast();
   const readOnly = shop.role === 'VIEWER';
   const [list, setList] = useState<PersonaView[] | null>(null);
@@ -101,6 +103,7 @@ export default function PersonasPage() {
           {t('studio.personasIntro')} ({toFaDigits(String(own.length))}/
           {toFaDigits(String(SHOP_PERSONA_LIMIT))})
         </p>
+        <AiUnavailableBanner status={ai} />
       </header>
       {list === null ? (
         <Skeleton className="h-40" />

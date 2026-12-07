@@ -12,6 +12,7 @@ import { t } from '@stylist/i18n';
 import { Button, Select, toFaDigits, useToast } from '@stylist/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { useAiStatus } from '../../lib/ai-status';
 import { authedCall, messageOf } from '../../lib/api';
 
 /** A new collection: products, shots and the locked pack; preflight, cost, run (docs/08 §1.3). */
@@ -43,6 +44,7 @@ export function NewBatchSection({
   const packId = chosenPack || (locked[0]?.id ?? '');
   const [result, setResult] = useState<PreflightResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const ai = useAiStatus();
   // One key per collection: a double click or retry never reserves twice.
   const [key, setKey] = useState(() => crypto.randomUUID());
 
@@ -216,7 +218,7 @@ export function NewBatchSection({
           <div>
             <Button
               loading={busy}
-              disabled={result.runnable.length === 0 || !enough}
+              disabled={result.runnable.length === 0 || !enough || !ai.available}
               onClick={() => void run()}
               data-testid="batch-run"
             >

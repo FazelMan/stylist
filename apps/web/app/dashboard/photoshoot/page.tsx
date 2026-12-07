@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BrandKitSection } from '../../../components/photoshoot/BrandKitSection';
 import { NewBatchSection } from '../../../components/photoshoot/NewBatchSection';
 import { PacksSection } from '../../../components/photoshoot/PacksSection';
+import { AiUnavailableBanner, useAiStatus } from '../../../lib/ai-status';
 import { authedCall, messageOf } from '../../../lib/api';
 import { useShop } from '../../../lib/dashboard-context';
 
@@ -21,6 +22,7 @@ type Batches = ResponseOf<typeof ep.batchList>;
 /** Virtual photoshoot (M1.7 الف): brand model, Brand Kit, collections. */
 export default function PhotoshootPage() {
   const shop = useShop();
+  const ai = useAiStatus();
   const toast = useToast();
   const readOnly = shop.role === 'VIEWER';
   const [packs, setPacks] = useState<IdentityPackView[] | null>(null);
@@ -96,6 +98,7 @@ export default function PhotoshootPage() {
         <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
           {t('photoshoot.provisional')}
         </p>
+        <AiUnavailableBanner status={ai} />
       </div>
       <PacksSection shopId={shop.id} packs={packs} readOnly={readOnly} onChanged={load} />
       <BrandKitSection shopId={shop.id} initial={kit} readOnly={readOnly} onSaved={setKit} />

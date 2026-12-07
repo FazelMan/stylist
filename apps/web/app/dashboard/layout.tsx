@@ -23,6 +23,7 @@ const NAV = [
   { href: '/dashboard/settings/shop', label: 'dashboard.settingsShop' },
   { href: '/dashboard/settings/channels', label: 'dashboard.settingsChannels' },
   { href: '/dashboard/settings/members', label: 'dashboard.settingsMembers' },
+  { href: '/dashboard/help', label: 'dashboard.help' },
 ] as const;
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {

@@ -144,6 +144,11 @@ export type TryonUsage = z.infer<typeof tryonUsageSchema>;
 export const tryonAvailabilitySchema = z.object({
   available: z.boolean(),
   count: z.number().int().nullable(),
+  /**
+   * M1.12: try-on would be offered but AI is unavailable now; the button is shown disabled with a
+   * clear message (phase-1 M1.12 task 5) instead of being hidden.
+   */
+  aiDown: z.boolean().default(false),
 });
 export type TryonAvailability = z.infer<typeof tryonAvailabilitySchema>;
 

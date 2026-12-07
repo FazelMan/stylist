@@ -93,10 +93,13 @@ export class TryonService {
     tx: TenantTx,
     shop: ShopRow,
     product: ProductView,
+    opts: { skipAi?: boolean } = {},
   ): Promise<'TRYON_NOT_ALLOWED' | 'TRYON_UNAVAILABLE' | null> {
     const category = await this.categories.get(product.categoryId).catch(() => null);
     if (!category?.consumerTryOnAllowed || isKidsProduct(product)) return 'TRYON_NOT_ALLOWED';
     if (!shop.tryOnEnabled || product.status !== 'ACTIVE') return 'TRYON_UNAVAILABLE';
+    // M1.12: with AI down no try-on starts; the storefront and orders work as usual.
+    if (!opts.skipAi && !(await this.jobs.aiStatus()).available) return 'TRYON_UNAVAILABLE';
     if ((await this.jobs.tryonsSince(tx, shop.id, jalaliMonthStart())) >= shop.tryOnMonthlyCap) {
       return 'TRYON_UNAVAILABLE';
     }
@@ -108,15 +111,19 @@ export class TryonService {
 
   async availability(slug: string, productId: string): Promise<TryonAvailability> {
     const shop = await this.shops.findBySlug(slug.toLowerCase());
-    if (!shop || shop.status !== 'ACTIVE') return { available: false, count: null };
+    if (!shop || shop.status !== 'ACTIVE') return { available: false, count: null, aiDown: false };
     return this.prisma.forShop(shop.id, async (tx) => {
       const product = await this.products.view(tx, shop.id, productId).catch(() => null);
-      if (!product || product.status !== 'ACTIVE') return { available: false, count: null };
-      const available = (await this.blocker(tx, shop, product)) === null;
+      if (!product || product.status !== 'ACTIVE') {
+        return { available: false, count: null, aiDown: false };
+      }
+      const offered = (await this.blocker(tx, shop, product, { skipAi: true })) === null;
+      const aiDown = offered && !(await this.jobs.aiStatus()).available;
+      const available = offered && !aiDown;
       const count = shop.tryOnShowCount
         ? await this.jobs.tryonsOfProduct(tx, shop.id, product.id)
         : null;
-      return { available, count };
+      return { available, count, aiDown };
     });
   }
 

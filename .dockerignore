@@ -1,0 +1,28 @@
+# Build context of deploy/*.Dockerfile: no secrets, no local builds or dependencies.
+.git
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/.venv
+**/__pycache__
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+deploy/.env.prod
+plans
+# Local data and specs (never in an image): volumes, benchmark inputs and outputs, WordPress dev.
+.data
+**/.data
+tools/benchmark/data
+tools/benchmark/runs
+tools/benchmark/results
+.wp-env
+**/.wp-env
+docs
+deploy/backup

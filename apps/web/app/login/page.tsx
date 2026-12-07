@@ -5,6 +5,7 @@ import { Button, Input, formatPhoneFa } from '@stylist/ui';
 import { useRouter } from 'next/navigation';
 import { type SubmitEvent, useState } from 'react';
 import { api, messageOf, setAccessToken } from '../../lib/api';
+import { LegalLinks } from '../../components/LegalLinks';
 
 /** `?next=` after login: a path on this site only (no open redirect); the panel by default. */
 function nextPath(): string {
@@ -115,6 +116,10 @@ export default function LoginPage() {
           </Button>
         </form>
       )}
+      <p className="text-xs text-gray-600" data-testid="login-legal">
+        {t('legal.loginNotice')}
+      </p>
+      <LegalLinks only={['terms', 'privacy']} className="flex gap-4 text-xs" />
     </main>
   );
 }

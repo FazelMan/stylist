@@ -13,6 +13,7 @@ import { Button, Input, Modal, Select, Skeleton, toFaDigits, useToast } from '@s
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { AiUnavailableBanner, useAiStatus } from '../../../../../lib/ai-status';
 import { authedCall, messageOf } from '../../../../../lib/api';
 import { useShop } from '../../../../../lib/dashboard-context';
 
@@ -58,6 +59,7 @@ function ShotImage({
 /** Review grid (docs/08 §2 step 9): product rows × shot columns, reference beside the result. */
 export default function BatchReviewPage() {
   const shop = useShop();
+  const ai = useAiStatus();
   const toast = useToast();
   const { id } = useParams<{ id: string }>();
   const readOnly = shop.role === 'VIEWER';
@@ -179,6 +181,7 @@ export default function BatchReviewPage() {
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">{t('photoshoot.review.title')}</h1>
+        <AiUnavailableBanner status={ai} />
         <span className="text-sm text-gray-600" data-testid="batch-status">
           {t(`photoshoot.batches.status.${batch.status}`)}
         </span>
@@ -350,7 +353,7 @@ export default function BatchReviewPage() {
                         </Button>
                         <Button
                           variant="secondary"
-                          disabled={busy}
+                          disabled={busy || !ai.available}
                           onClick={() => {
                             setAction({ kind: 'regenerate', cell });
                           }}

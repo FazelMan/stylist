@@ -9,6 +9,7 @@ import { ShopHeader } from '../../../components/storefront/ShopHeader';
 import { Suspended } from '../../../components/storefront/Suspended';
 import { TrackView } from '../../../components/storefront/Track';
 import { getProducts, getShop, siteUrl } from '../../../lib/storefront';
+import { LegalLinks } from '../../../components/LegalLinks';
 
 export const revalidate = 60; // Decision Q81
 
@@ -93,6 +94,9 @@ export default async function ShopPage({ params, searchParams }: Props) {
           />
         )}
       </main>
+      <footer className="px-4 pt-6">
+        <LegalLinks only={['terms', 'privacy']} className="flex justify-center gap-4 text-xs" />
+      </footer>
     </div>
   );
 }

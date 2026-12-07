@@ -10,7 +10,14 @@ describe('costsByAdapter (M1.11 costs)', () => {
       { day: '2026-12-01', adapter: 'apinex', usd: '0.0300', attempts: 3, passed: 0 },
     ]);
     expect(rows).toEqual([
-      { adapter: 'apinex', usd: '0.0300', attempts: 3, passed: 0, usdPerPassed: null, acceptRate: 0 },
+      {
+        adapter: 'apinex',
+        usd: '0.0300',
+        attempts: 3,
+        passed: 0,
+        usdPerPassed: null,
+        acceptRate: 0,
+      },
       {
         adapter: 'openrouter',
         usd: '0.1500',

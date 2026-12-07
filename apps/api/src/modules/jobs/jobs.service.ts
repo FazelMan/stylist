@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { context, propagation, trace } from '@opentelemetry/api';
 import {
+  AI_JOB_TYPES,
   type AiJobType,
+  type AiStatus,
   FINAL_JOB_STATUSES,
   type JobStatus,
   type JobView,
@@ -19,6 +21,7 @@ import { fa, errorMessage } from '@stylist/i18n';
 import type { Prisma } from '@stylist/db';
 import { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
+import { ENV, type Env } from '../../config/env';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { SettingsService } from '../../infra/settings.service';
 import { CreditsService } from '../credits';
@@ -250,10 +253,14 @@ export class JobsService {
   private membership: MembershipLookup = async () =>
     Promise.resolve(new Map<string, ShopRoleName>());
 
+  /** Short memo of the AI status: one query per 15 s, not per job of a batch. */
+  private aiStatusMemo: { at: number; value: AiStatus } | null = null;
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(CreditsService) private readonly credits: CreditsService,
+    @Inject(ENV) private readonly env: Env,
   ) {
     this.onJobFinished((job) => this.settleCredits(job));
     this.credits.provideJobTypes(async (jobIds) => {
@@ -438,6 +445,56 @@ export class JobsService {
   }
 
   /**
+   * M1.12 «AI در دسترس نیست»: off when the platform turned AI off (`ai.disabled`), or when the
+   * latest AI_UNAVAILABLE_MIN_FAILURES finished AI jobs of the window all failed at the provider
+   * (timeout, network, 5xx). After a quiet window new jobs are tried again.
+   */
+  async aiStatus(now: Date = new Date()): Promise<AiStatus> {
+    if (this.aiStatusMemo && now.getTime() - this.aiStatusMemo.at < 15_000) {
+      return this.aiStatusMemo.value;
+    }
+    let value: AiStatus = { available: true, reason: null };
+    // Read past the 60 s settings cache: the operator CLI switches it from another process.
+    if (z.boolean().safeParse(await this.settings.raw('ai.disabled')).data === true) {
+      value = { available: false, reason: 'DISABLED' };
+    } else {
+      const since = new Date(now.getTime() - this.env.AI_UNAVAILABLE_WINDOW_MINUTES * 60_000);
+      const n = this.env.AI_UNAVAILABLE_MIN_FAILURES;
+      // The latest finished AI jobs of the window: all failed at the provider → down.
+      const latest = await this.prisma
+        .unscoped('platform-wide AI availability (M1.12)')
+        .job.findMany({
+          where: {
+            type: { in: [...AI_JOB_TYPES] },
+            status: { in: ['SUCCEEDED', 'NEEDS_REVIEW', 'FAILED'] },
+            finishedAt: { gte: since },
+          },
+          orderBy: { finishedAt: 'desc' },
+          take: n,
+          select: { status: true, errorCode: true, shopId: true },
+        });
+      const providerDown = (j: { status: string; errorCode: string | null }) =>
+        j.status === 'FAILED' &&
+        (j.errorCode === 'PROVIDER_ERROR' || j.errorCode === 'PROVIDER_TIMEOUT');
+      const shops = new Set(latest.map((j) => j.shopId)).size;
+      if (
+        latest.length === n &&
+        latest.every(providerDown) &&
+        shops >= Math.min(this.env.AI_UNAVAILABLE_MIN_SHOPS, n)
+      ) {
+        value = { available: false, reason: 'PROVIDERS_DOWN' };
+      }
+    }
+    this.aiStatusMemo = { at: now.getTime(), value };
+    return value;
+  }
+
+  /** Refuses a new user-facing AI job before any credit while AI is unavailable. */
+  async assertAiAvailable(): Promise<void> {
+    if (!(await this.aiStatus()).available) throw new DomainError('AI_UNAVAILABLE');
+  }
+
+  /**
    * Creates an AI job in the caller's transaction and reserves its credits. A repeated
    * idempotency key in the same shop returns the first job and reserves nothing; two concurrent
    * calls with one key produce one job (INSERT ... ON CONFLICT DO NOTHING, then read back).
@@ -447,6 +504,18 @@ export class JobsService {
     shopId: string,
     req: CreateAiJob,
   ): Promise<{ id: string; created: boolean }> {
+    // Attribute enrichment runs in the background and simply waits for the providers. A replay
+    // of an existing idempotency key still returns its job during an outage.
+    if (req.type !== 'ENRICH_ATTRIBUTES') {
+      const replay = req.idempotencyKey
+        ? await tx.job.findFirst({
+            where: { shopId, idempotencyKey: req.idempotencyKey },
+            select: { id: true },
+          })
+        : null;
+      if (replay) return { id: replay.id, created: false };
+      await this.assertAiAvailable();
+    }
     const type = aiJobTypeSchema.safeParse(req.type);
     const input = inputSchemaOf(type.data).safeParse(req.input);
     if (!type.success || !input.success) {

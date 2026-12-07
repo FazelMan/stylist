@@ -15,6 +15,7 @@ import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Modal, Select, cn, toFaDigits } from '@stylist/ui';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { api, messageOf } from '../../lib/api';
+import { LegalLinks } from '../LegalLinks';
 
 type Step =
   | { kind: 'consent' }
@@ -97,6 +98,7 @@ export function TryOn({
 }) {
   const [available, setAvailable] = useState(false);
   const [count, setCount] = useState<number | null>(null);
+  const [aiDown, setAiDown] = useState(false);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ kind: 'consent' });
   const [photoId, setPhotoId] = useState<string | null>(null);
@@ -111,6 +113,7 @@ export function TryOn({
       .then((a) => {
         setAvailable(a.available);
         setCount(a.count);
+        setAiDown(a.aiDown);
       })
       .catch(() => {
         setAvailable(false);
@@ -405,6 +408,18 @@ export function TryOn({
   );
 
   if (embedded) return sheet;
+  if (aiDown) {
+    return (
+      <div className="flex flex-col gap-1">
+        <Button variant="secondary" className="h-12" disabled data-testid="tryon-open">
+          {t('tryon.button')}
+        </Button>
+        <p className="text-xs text-amber-800" role="status" data-testid="tryon-ai-down">
+          {t('tryon.aiDown')}
+        </p>
+      </div>
+    );
+  }
   if (!available) return null;
 
   return (
@@ -438,6 +453,7 @@ function Consent({ onAgree }: { onAgree: () => void }) {
     <div className="flex flex-col gap-3" data-testid="tryon-consent">
       <h3 className="font-bold">{t('tryon.consentTitle')}</h3>
       <p className="text-sm leading-7">{t('tryon.consentBody')}</p>
+      <LegalLinks only={['privacy']} className="text-sm" />
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"

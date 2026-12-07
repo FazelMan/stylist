@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+# AI and image worker (M1.12 deploy). The only service that reaches outside APIs (CLAUDE.md 9).
+#   docker build -f deploy/worker.Dockerfile -t stylist-worker .
+FROM ghcr.io/astral-sh/uv:0.10.4@sha256:4cac394b6b72846f8a85a7a0e577c6d61d4e17fe2ccee65d9451a8b3c9efb4ac AS uv
+
+FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv PATH=/opt/venv/bin:$PATH \
+    AI_CONFIG_DIR=/app/config
+WORKDIR /app
+COPY apps/ai-worker/pyproject.toml apps/ai-worker/uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
+COPY apps/ai-worker/src ./src
+COPY apps/ai-worker/config ./config
+# models-sync (docs/03 §1.5): only the worker's own dependencies; run daily from host cron.
+COPY tools/models-sync/src/models_sync ./tools/models_sync
+ENV PYTHONPATH=/app/tools
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev \
+    && useradd --system --uid 10001 worker
+USER worker
+CMD ["python", "-m", "ai_worker"]

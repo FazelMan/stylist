@@ -8,6 +8,8 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     JWT_SECRET: 'test-jwt-secret-0123456789abcdef0123456789',
     OTP_HMAC_SECRET: 'test-otp-secret-0123456789abcdef0123456789',
     STORAGE_DRIVER: 'memory',
+    // Shared test databases hold failures of other tests; the AI-down tests set their own value.
+    AI_UNAVAILABLE_MIN_FAILURES: '100000',
     JOBS_LISTENER: 'false',
     CREDITS_SCHEDULER: 'false',
     OPS_SCHEDULER: 'false',

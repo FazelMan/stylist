@@ -20,6 +20,7 @@ const bareJobsService = () =>
     null as unknown as PrismaService,
     null as unknown as SettingsService,
     new CreditsService(null as unknown as PrismaService, null as never),
+    testEnv(),
   );
 
 type Row = Record<string, unknown> & { id: string };

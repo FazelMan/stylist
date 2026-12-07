@@ -53,6 +53,12 @@ function jobTx() {
         }
         return Promise.resolve({ count });
       }),
+      findFirst: vi.fn(({ where }: { where: { shopId: string; idempotencyKey: string } }) => {
+        const row = rows.find(
+          (r) => r.shopId === where.shopId && r.idempotencyKey === where.idempotencyKey,
+        );
+        return Promise.resolve(row ? { id: row.id } : null);
+      }),
       findUniqueOrThrow: vi.fn(
         ({
           where,
@@ -92,7 +98,9 @@ function service(values: Record<string, unknown> = {}, prisma: unknown = null) {
   const reserve = vi.spyOn(credits, 'reserve').mockResolvedValue();
   const capture = vi.spyOn(credits, 'capture').mockResolvedValue();
   const release = vi.spyOn(credits, 'release').mockResolvedValue();
-  const jobs = new JobsService(prisma as PrismaService, settings(values), credits);
+  const jobs = new JobsService(prisma as PrismaService, settings(values), credits, testEnv());
+  // AI availability has its own tests below; here the providers are up.
+  vi.spyOn(jobs, 'assertAiAvailable').mockResolvedValue();
   return { jobs, reserve, capture, release };
 }
 
@@ -176,6 +184,22 @@ describe('JobsService.createAiJob', () => {
     // The same key in another shop is a different job.
     const other = await jobs.createAiJob(tx, 's2', req);
     expect(other.created).toBe(true);
+  });
+
+  it('during an outage a replayed key still returns its job; a new one is refused', async () => {
+    const { jobs, reserve } = service();
+    const { tx } = jobTx();
+    const req = { type: 'STUDIO_DRESS' as const, input: VALID_INPUT, idempotencyKey: 'k-9' };
+    const first = await jobs.createAiJob(tx, 's1', req);
+    vi.spyOn(jobs, 'assertAiAvailable').mockRejectedValue(new DomainError('AI_UNAVAILABLE'));
+    await expect(jobs.createAiJob(tx, 's1', req)).resolves.toEqual({
+      id: first.id,
+      created: false,
+    });
+    await expect(
+      jobs.createAiJob(tx, 's1', { ...req, idempotencyKey: 'k-10' }),
+    ).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
+    expect(reserve).toHaveBeenCalledOnce();
   });
 });
 
@@ -431,5 +455,70 @@ describe('JobsController access', () => {
     const { ctl, jobs } = controller('EDITOR');
     await ctl.cancel(auth, 'j1', 'key-1');
     expect(jobs.cancel).toHaveBeenCalledWith('s1', 'j1');
+  });
+});
+
+describe('JobsService.aiStatus (M1.12 «AI در دسترس نیست»)', () => {
+  const down = { status: 'FAILED', errorCode: 'PROVIDER_TIMEOUT', shopId: 'shop-a' };
+  const downB = { ...down, shopId: 'shop-b' };
+  const ok = { status: 'SUCCEEDED', errorCode: null, shopId: 'shop-a' };
+  let findMany: { where: { finishedAt: { gte: Date } }; take: number } | null = null;
+  function withLatest(latest: object[], disabled = false) {
+    const prisma = {
+      unscoped: () => ({
+        job: {
+          findMany: (args: typeof findMany) => {
+            findMany = args;
+            return Promise.resolve(latest);
+          },
+        },
+      }),
+    };
+    const settingsMock = {
+      get: (_key: string, _s: unknown, fallback: unknown) => Promise.resolve(fallback),
+      raw: (key: string) => Promise.resolve(key === 'ai.disabled' ? disabled : undefined),
+    } as unknown as SettingsService;
+    return new JobsService(
+      prisma as unknown as PrismaService,
+      settingsMock,
+      new CreditsService(null as unknown as PrismaService, null as never),
+      testEnv({ AI_UNAVAILABLE_MIN_FAILURES: '3' }),
+    );
+  }
+
+  it('is down when the latest 3 jobs all failed at the provider, and refuses new jobs', async () => {
+    const err = { status: 'FAILED', errorCode: 'PROVIDER_ERROR', shopId: 'shop-c' };
+    const jobs = withLatest([down, downB, err]);
+    const now = new Date('2026-12-07T10:00:00Z');
+    await expect(jobs.aiStatus(now)).resolves.toEqual({
+      available: false,
+      reason: 'PROVIDERS_DOWN',
+    });
+    // Only the last 10 minutes, the latest 3 finished jobs.
+    expect(findMany?.where.finishedAt.gte).toEqual(new Date('2026-12-07T09:50:00Z'));
+    expect(findMany?.take).toBe(3);
+    await expect(jobs.assertAiAvailable()).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
+  });
+
+  it("one shop's failures never turn AI off for the platform", async () => {
+    await expect(withLatest([down, down, down]).aiStatus()).resolves.toEqual({
+      available: true,
+      reason: null,
+    });
+  });
+
+  it('stays up with fewer jobs, a recent delivery, or a failure that is not the provider', async () => {
+    const up = { available: true, reason: null };
+    await expect(withLatest([down, downB]).aiStatus()).resolves.toEqual(up);
+    await expect(withLatest([down, ok, downB]).aiStatus()).resolves.toEqual(up);
+    const qc = { status: 'FAILED', errorCode: 'QC_FAILED', shopId: 'shop-c' };
+    await expect(withLatest([down, downB, qc]).aiStatus()).resolves.toEqual(up);
+  });
+
+  it('the platform switch turns AI off', async () => {
+    await expect(withLatest([], true).aiStatus()).resolves.toEqual({
+      available: false,
+      reason: 'DISABLED',
+    });
   });
 });
