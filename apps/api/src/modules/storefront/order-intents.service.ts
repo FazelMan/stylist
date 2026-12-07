@@ -56,9 +56,7 @@ export class OrderIntentsService {
    * «سایز مناسب بود؟» (M1.9 task 8): the intent of a link token, answered once. Returns what the
    * feedback needs, or null for an unknown or already answered token.
    */
-  async answerFit(
-    token: string,
-  ): Promise<{
+  async answerFit(token: string): Promise<{
     shopId: string;
     productId: string;
     variantId: string | null;

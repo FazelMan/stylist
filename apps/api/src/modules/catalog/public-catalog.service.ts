@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  type OutfitProduct,
   type PublicImage,
   type PublicProduct,
   type PublicProductCard,
@@ -282,6 +283,84 @@ export class PublicCatalogService {
         .map((a) => ({ key: a.key, value: a.value })),
       updatedAt: p.updatedAt.toISOString(),
     };
+  }
+
+  /**
+   * «با چی ست کنم؟» candidates (M2.4): ACTIVE products of the shop with at least one available
+   * variant, their available colors with available sizes, merchant-confirmed attributes only
+   * (Q77), the category name and the first published image (of that color when there is one).
+   */
+  async outfitCandidates(
+    tx: TenantTx,
+    shopId: string,
+    anchorId: string,
+    limit = 500,
+  ): Promise<(OutfitProduct & { categoryName: string; images: PublicImage[] })[]> {
+    const where = {
+      shopId,
+      status: 'ACTIVE' as const,
+      variants: {
+        some: { shopId, isAvailable: true, OR: [{ stock: null }, { stock: { gt: 0 } }] },
+      },
+    };
+    const include = {
+      variants: { where: { shopId }, orderBy: { id: 'asc' as const } },
+      attributes: { where: { shopId } },
+    };
+    // [پیکربندی] The newest `limit` products are the pool; the anchor is always read itself, so
+    // an older product still gets outfits from the newest pieces.
+    const [anchor, pool] = await Promise.all([
+      tx.product.findFirst({ where: { ...where, id: anchorId }, include }),
+      tx.product.findMany({
+        where: { ...where, id: { not: anchorId } },
+        include,
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+      }),
+    ]);
+    const rows = anchor ? [anchor, ...pool] : pool;
+    const images = await this.publishedImages(
+      tx,
+      shopId,
+      rows.map((r) => r.id),
+    );
+    const categories = new Map((await this.categories.all()).map((c) => [c.id, c.nameFa]));
+    return rows.map((p) => {
+      const byColor = new Map<string, { hex: string | null; sizes: Set<string>; min: bigint }>();
+      for (const v of p.variants.filter(isAvailable)) {
+        const c = byColor.get(v.colorName) ?? {
+          hex: v.colorHex,
+          sizes: new Set(),
+          min: v.priceRial,
+        };
+        c.sizes.add(v.size);
+        if (v.priceRial < c.min) c.min = v.priceRial;
+        byColor.set(v.colorName, c);
+      }
+      return {
+        id: p.id,
+        title: p.title,
+        categoryId: p.categoryId,
+        categoryName: categories.get(p.categoryId) ?? p.categoryId,
+        gender: p.gender,
+        ageGroup: p.ageGroup,
+        attributes: p.attributes
+          .filter((a) => isMerchantSource(a.source))
+          .map((a) => ({ key: a.key, value: a.value })),
+        colors: [...byColor].map(([name, c]) => ({
+          name,
+          hex: c.hex,
+          sizes: sortSizes([...c.sizes]),
+          minPriceRial: c.min.toString(),
+        })),
+        images: images.get(p.id) ?? [],
+      };
+    });
+  }
+
+  /** How many of these ids are this shop's ACTIVE products. */
+  countActive(tx: TenantTx, shopId: string, ids: readonly string[]): Promise<number> {
+    return tx.product.count({ where: { shopId, status: 'ACTIVE', id: { in: [...ids] } } });
   }
 
   /** The ids of public products for the sitemap. */

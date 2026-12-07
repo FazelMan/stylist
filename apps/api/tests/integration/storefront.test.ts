@@ -503,3 +503,152 @@ describe('public storefront API', () => {
     );
   });
 });
+
+describe('«با چی ست کنم؟» (M2.4)', () => {
+  it('every outfit holds only available products with available sizes, from this shop', async () => {
+    const s = await newSeller('outfits-shop');
+    await http().post(`/v1/shops/${s.shopId}/publish`).set(bearer(s.token)).expect(200);
+    const tee = await product(s, 'تی‌شرت سفید', 'top.tshirt', [
+      { colorName: 'سفید', size: 'M', priceRial: '5000000' },
+      { colorName: 'قرمز', size: 'M', priceRial: '5000000', isAvailable: false },
+    ]);
+    const jeans = await product(s, 'جین آبی', 'bottom.jeans', [
+      { colorName: 'آبی جین', size: '38', priceRial: '9000000' },
+      { colorName: 'آبی جین', size: '40', priceRial: '9000000', isAvailable: false },
+    ]);
+    const skirt = await product(s, 'دامن مشکی', 'bottom.skirt', [
+      { colorName: 'مشکی', size: 'S', priceRial: '7000000' },
+    ]);
+    const jacket = await product(s, 'کت کرم', 'outer.jacket', [
+      { colorName: 'کرم', size: 'M', priceRial: '15000000' },
+    ]);
+    // Not eligible: nothing available, a draft, and another shop's product.
+    const soldOut = await product(s, 'شلوار تمام‌شده', 'bottom.trousers', [
+      { colorName: 'مشکی', size: 'M', priceRial: '8000000' },
+    ]);
+    // Sold out after it went live: stock 0.
+    await http()
+      .put(`/v1/shops/${s.shopId}/products/${soldOut.id}/variants`)
+      .set(bearer(s.token))
+      .send({ variants: [{ colorName: 'مشکی', size: 'M', priceRial: '8000000', stock: 0 }] })
+      .expect(200);
+    const draft = await product(
+      s,
+      'شلوار پیش‌نویس',
+      'bottom.trousers',
+      [{ colorName: 'مشکی', size: 'M', priceRial: '8000000' }],
+      'DRAFT',
+    );
+    const archived = await product(s, 'شلوار آرشیوی', 'bottom.trousers', [
+      { colorName: 'مشکی', size: 'M', priceRial: '8000000' },
+    ]);
+    await http()
+      .delete(`/v1/shops/${s.shopId}/products/${archived.id}`)
+      .set(bearer(s.token))
+      .expect((r) => {
+        expect(r.status).toBeLessThan(300);
+      });
+    // A kids piece never joins an adult outfit.
+    const kids = await product(s, 'شلوار بچگانه', 'bottom.trousers', [
+      { colorName: 'مشکی', size: '6', priceRial: '4000000' },
+    ]);
+    await db.product.update({ where: { id: kids.id }, data: { ageGroup: 'KIDS' } });
+    const other = await newSeller('outfits-other');
+    await http().post(`/v1/shops/${other.shopId}/publish`).set(bearer(other.token)).expect(200);
+    const foreign = await product(other, 'شلوار دیگری', 'bottom.trousers', [
+      { colorName: 'مشکی', size: 'M', priceRial: '8000000' },
+    ]);
+
+    const res = await pub(`/shops/${s.slug}/products/${tee.id}/outfits`).expect(200);
+    const { outfits } = res.body as {
+      outfits: {
+        items: { productId: string; color: string; sizes: string[]; image: unknown }[];
+        facts: string[];
+        totalRial: string;
+      }[];
+    };
+    expect(outfits.length).toBeGreaterThanOrEqual(2);
+    expect(outfits.length).toBeLessThanOrEqual(3);
+    const allowed = new Set([tee.id, jeans.id, skirt.id, jacket.id]);
+    for (const o of outfits) {
+      expect(o.items[0]?.productId).toBe(tee.id);
+      expect(o.items[0]?.color).toBe('سفید');
+      for (const item of o.items) {
+        expect(allowed.has(item.productId)).toBe(true);
+        expect(item.sizes.length).toBeGreaterThan(0);
+        expect(item.image).not.toBeNull();
+      }
+      expect(BigInt(o.totalRial)).toBeGreaterThan(0n);
+    }
+    const ids = outfits.flatMap((o) => o.items.map((i) => i.productId));
+    for (const bad of [soldOut.id, draft.id, foreign.id, archived.id, kids.id]) {
+      expect(ids).not.toContain(bad);
+    }
+    // ?color= picks the anchor color; an unavailable one falls back to an available color.
+    const red = await pub(
+      `/shops/${s.slug}/products/${tee.id}/outfits?color=${encodeURIComponent('قرمز')}`,
+    ).expect(200);
+    for (const o of (red.body as { outfits: { items: { color: string }[] }[] }).outfits) {
+      expect(o.items[0]?.color).toBe('سفید');
+    }
+    // The jeans size 40 is not orderable.
+    const jeansItem = outfits.flatMap((o) => o.items).find((i) => i.productId === jeans.id);
+    if (jeansItem) expect(jeansItem.sizes).toEqual(['38']);
+
+    // Every available item, checked against the database: an available variant in that color
+    // and size really exists.
+    for (const item of outfits.flatMap((o) => o.items)) {
+      for (const size of item.sizes) {
+        const v = await db.variant.findFirst({
+          where: { productId: item.productId, colorName: item.color, size, isAvailable: true },
+        });
+        expect(v).not.toBeNull();
+      }
+    }
+
+    // A sold-out anchor has no outfits; a draft or unknown product is not found.
+    await pub(`/shops/${s.slug}/products/${soldOut.id}/outfits`)
+      .expect(200)
+      .expect((r) => {
+        expect((r.body as { outfits: unknown[] }).outfits).toEqual([]);
+      });
+    await pub(`/shops/${s.slug}/products/${draft.id}/outfits`).expect(404);
+    await pub(`/shops/${s.slug}/products/${foreign.id}/outfits`).expect(404);
+
+    // Feedback: STYLIST with coded reasons, ids only.
+    await http()
+      .post('/v1/public/outfit-feedback')
+      .send({
+        shopSlug: s.slug,
+        productId: tee.id,
+        itemIds: outfits[0]?.items.map((i) => i.productId),
+        helpful: false,
+        reasons: ['COLORS_CLASH'],
+      })
+      .expect(204);
+    await http()
+      .post('/v1/public/outfit-feedback')
+      .send({
+        shopSlug: s.slug,
+        productId: tee.id,
+        itemIds: ['a', 'b'],
+        helpful: true,
+        phone: '0912',
+      })
+      .expect(400);
+    // Ids outside this shop's ACTIVE products are refused (no polluted evaluation data).
+    for (const itemIds of [
+      [tee.id, foreign.id],
+      [tee.id, draft.id],
+      [jeans.id, skirt.id], // the anchor itself must be in the outfit
+    ]) {
+      await http()
+        .post('/v1/public/outfit-feedback')
+        .send({ shopSlug: s.slug, productId: tee.id, itemIds, helpful: true })
+        .expect(404);
+    }
+    const fb = await db.feedback.findMany({ where: { shopId: s.shopId, target: 'STYLIST' } });
+    expect(fb).toHaveLength(1);
+    expect(fb[0]).toMatchObject({ reasons: ['COLORS_CLASH'], productId: tee.id });
+  }, 240_000);
+});

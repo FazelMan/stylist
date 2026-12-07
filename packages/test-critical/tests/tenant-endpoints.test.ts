@@ -106,6 +106,10 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/public/visual-search/:id',
   'GET /v1/public/visual-search/:id/results',
   'GET /v1/public/products/:productId/similar',
+  // M2.4 «با چی ست کنم؟»: a storefront read by shop slug (same tenant transaction as the product
+  // page), and a feedback write with ids and codes only.
+  'GET /v1/public/shops/:slug/products/:productId/outfits',
+  'POST /v1/public/outfit-feedback',
 ]);
 
 let api: TestApi;

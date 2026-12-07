@@ -21,6 +21,11 @@ export const FEEDBACK_REASONS = [
   'GARMENT_MISSED',
   'CATEGORY_WRONG',
   'NOT_CHEAPER',
+  // «با چی ست کنم؟» (M2.4)
+  'COLORS_CLASH',
+  'STYLE_MISMATCH',
+  'FORMALITY_MISMATCH',
+  'NOT_MY_TASTE',
   'OTHER',
 ] as const;
 export const feedbackReason = z.enum(FEEDBACK_REASONS);
@@ -111,6 +116,9 @@ export const ANALYTICS_EVENTS = {
   'storefront.shop_view': none,
   'storefront.product_view': z.object({ productId: id }).strict(),
   'storefront.size_table_opened': z.object({ productId: id }).strict(),
+  /** M2.4: outfits shown under a product, and a click on one of their items. */
+  'storefront.outfits_shown': z.object({ productId: id, count: code }).strict(),
+  'storefront.outfit_item_clicked': z.object({ productId: id }).strict(),
   /** M2.3: the advisor showed a result; no body measurement, only the confidence code. */
   'storefront.size_advice_shown': z.object({ productId: id, confidence: code }).strict(),
   'order_intent.clicked': z.object({ productId: id.nullable(), channel: code }).strict(),
@@ -140,6 +148,8 @@ export const CLIENT_EVENT_NAMES = [
   'storefront.product_view',
   'storefront.size_table_opened',
   'storefront.size_advice_shown',
+  'storefront.outfits_shown',
+  'storefront.outfit_item_clicked',
   'tryon.opened',
 ] as const satisfies readonly AnalyticsEventName[];
 

@@ -19,6 +19,9 @@ import {
   storefrontEndpoints,
   sizeFitBody,
   storefrontProductsQuery,
+  outfitFeedbackBody,
+  outfitsQuery,
+  type PublicOutfit,
 } from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
@@ -78,6 +81,30 @@ export class StorefrontController {
   ): Promise<PublicProduct> {
     res.setHeader('Cache-Control', CACHE);
     return this.storefront.product(slug, productId);
+  }
+
+  /**
+   * «با چی ست کنم؟» (M2.4). A short cache without stale-while-revalidate: outfits promise only
+   * available sizes, so a sold-out piece may show for 30 s at most (the order path re-checks).
+   */
+  @Get('shops/:slug/products/:productId/outfits')
+  outfits(
+    @Param('slug') slug: string,
+    @Param('productId') productId: string,
+    @Query(new ZodBodyPipe(outfitsQuery)) query: z.output<typeof outfitsQuery>,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ outfits: PublicOutfit[] }> {
+    res.setHeader('Cache-Control', 'public, max-age=30');
+    return this.storefront.outfits(slug, productId, query.color ?? null);
+  }
+
+  @Post('outfit-feedback')
+  @HttpCode(204)
+  async outfitFeedback(
+    @Body(new ZodBodyPipe(outfitFeedbackBody)) body: z.output<typeof outfitFeedbackBody>,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.storefront.outfitFeedback(body, req.ip ?? 'unknown');
   }
 
   @Post('order-intents')

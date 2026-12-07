@@ -7,6 +7,9 @@ import {
   type StorefrontProductsQuery,
   type ClientEventsBody,
   type SizeFitAnswer,
+  type PublicOutfit,
+  type outfitFeedbackBody,
+  buildOutfits,
   type orderIntentBody,
   type storefrontEndpoints,
 } from '@stylist/contracts';
@@ -103,6 +106,68 @@ export class StorefrontService {
     return {
       products: await this.prisma.forShop(shop.id, (tx) => this.catalog.sitemap(tx, shop.id)),
     };
+  }
+
+  /**
+   * «با چی ست کنم؟» (M2.4): 2–3 outfits around an ACTIVE product from the same shop's available
+   * products (deterministic engine in contracts). Only available colors and sizes take part.
+   */
+  async outfits(
+    slug: string,
+    productId: string,
+    color: string | null,
+  ): Promise<{ outfits: PublicOutfit[] }> {
+    const shop = await this.active(slug);
+    const candidates = await this.prisma.forShop(shop.id, (tx) =>
+      this.catalog.outfitCandidates(tx, shop.id, productId),
+    );
+    const anchor = candidates.find((c) => c.id === productId);
+    if (!anchor) {
+      // An ACTIVE product with nothing available has no outfits; anything else is not found.
+      await this.product(slug, productId);
+      return { outfits: [] };
+    }
+    const byId = new Map(candidates.map((c) => [c.id, c]));
+    const outfits = buildOutfits(anchor, color, candidates).map((o) => {
+      const items = o.items.map((i) => {
+        const p = byId.get(i.productId);
+        if (!p) throw new Error('outfit item outside the candidates');
+        return {
+          productId: p.id,
+          title: p.title,
+          categoryName: p.categoryName,
+          color: i.color,
+          sizes: i.sizes,
+          minPriceRial: i.minPriceRial,
+          image: p.images.find((img) => img.colorName === i.color) ?? p.images[0] ?? null,
+        };
+      });
+      const total = items.reduce((sum, i) => sum + BigInt(i.minPriceRial), 0n);
+      return { items, facts: o.facts, totalRial: total.toString() };
+    });
+    return { outfits };
+  }
+
+  /** 👍/👎 on an outfit (M2.4): Feedback{target=STYLIST} with coded reasons; ids only. */
+  async outfitFeedback(input: z.output<typeof outfitFeedbackBody>, ip: string): Promise<void> {
+    await this.rateLimit(ip, 'outfit-feedback');
+    const shop = await this.active(input.shopSlug);
+    // Only this shop's ACTIVE products: feedback on unknown ids would pollute the evaluation data.
+    const ids = [...new Set([input.productId, ...input.itemIds])];
+    const known = await this.prisma.forShop(shop.id, (tx) =>
+      this.catalog.countActive(tx, shop.id, ids),
+    );
+    if (known !== ids.length || !input.itemIds.includes(input.productId)) {
+      throw new DomainError('PRODUCT_NOT_FOUND');
+    }
+    await this.feedback.record({
+      actor: 'SHOPPER',
+      target: 'STYLIST',
+      shopId: shop.id,
+      productId: input.productId,
+      reasons: input.helpful ? [] : input.reasons,
+      meta: { helpful: input.helpful, items: input.itemIds.join(',') },
+    });
   }
 
   /**

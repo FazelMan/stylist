@@ -25,3 +25,4 @@ export * from './search';
 export * from './visual';
 export * from './sizing';
 export * from './dev';
+export * from './outfits';

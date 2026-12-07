@@ -11,6 +11,7 @@ import {
 import { productImageAlt, t } from '@stylist/i18n';
 import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import { type ReactNode, useMemo, useState } from 'react';
+import { Outfits } from './Outfits';
 import { SizeAdvisor } from './SizeAdvisor';
 import { TryOn } from './TryOn';
 
@@ -319,6 +320,8 @@ export function ProductBuy({
           {t('storefront.share')}
         </Button>
       </section>
+
+      <Outfits shopSlug={slug} productId={product.id} color={color} />
 
       <Modal
         open={sheet !== null}
