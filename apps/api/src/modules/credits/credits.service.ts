@@ -9,7 +9,7 @@ import { AuditService, type AuditAction } from '../audit';
 export type WalletOwnerRef = { shopId: string } | { userId: string };
 export type GrantReasonCode =
   'PROMO' | 'COMPENSATION' | 'PARTNERSHIP' | 'TEST' | 'CORRECTION' | 'OTHER';
-type LotSourceName = 'PURCHASE' | 'PLAN_MONTHLY' | 'AUTO_GRANT' | 'ADMIN_GRANT';
+type LotSourceName = 'PURCHASE' | 'PLAN_MONTHLY' | 'AUTO_GRANT' | 'ADMIN_GRANT' | 'REFUND';
 
 /** Where an admin change came from, for the audit entry (docs/07 §6). */
 export type LedgerKindName =
@@ -22,7 +22,8 @@ export type LedgerKindName =
   | 'CAPTURE'
   | 'RELEASE'
   | 'EXPIRE'
-  | 'REVERSAL';
+  | 'REVERSAL'
+  | 'REFUND';
 
 export interface AdminRequestMeta {
   ip?: string | undefined;
@@ -98,7 +99,7 @@ export type OwnerCheck = (owners: WalletOwnerRef[]) => Promise<Set<string>>;
 
 /** Batches run in chunks of this size (docs/07 §5.2). */
 const BATCH_CHUNK = 500;
-const IN_KINDS = ['PURCHASE', 'PLAN_MONTHLY', 'AUTO_GRANT', 'ADMIN_GRANT'];
+const IN_KINDS = ['PURCHASE', 'PLAN_MONTHLY', 'AUTO_GRANT', 'ADMIN_GRANT', 'REFUND'];
 const OUT_KINDS = ['ADMIN_DEDUCT', 'EXPIRE', 'REVERSAL'];
 
 interface LockedAccount {
@@ -261,6 +262,41 @@ export class CreditsService {
    * Locks a wallet row until the caller's transaction ends. The try-on quota count runs under the
    * shop wallet's lock, so two concurrent try-ons cannot both pass the last free slot.
    */
+  /**
+   * Gives back `percent` % of what a job was charged (M1.7 ب reject rule, SCP-0010) as a new lot
+   * without expiry. Once per job: a second call, or a job that was never charged, returns 0.
+   */
+  async refundJob(jobId: string, percent: number, tx?: TenantTx): Promise<number> {
+    return this.inTx(tx, async (db) => {
+      const capture = await db.creditLedger.findFirst({
+        where: { jobId, kind: 'CAPTURE' },
+        select: { accountId: true, amount: true },
+      });
+      if (!capture) return 0;
+      const amount = Math.floor((capture.amount * Math.min(Math.max(percent, 0), 100)) / 100);
+      if (amount <= 0) return 0;
+      // Under the wallet lock: two concurrent rejects see each other's REFUND row.
+      const acc = await this.lock(db, capture.accountId);
+      const done = await db.creditLedger.findFirst({
+        where: { jobId, kind: 'REFUND' },
+        select: { id: true },
+      });
+      if (done) return 0;
+      await this.addLot(db, acc, { source: 'REFUND', amount, expiresAt: null, jobId });
+      return amount;
+    });
+  }
+
+  /** Credits given back per job (REFUND rows). */
+  async refunds(tx: TenantTx, jobIds: readonly string[]): Promise<Map<string, number>> {
+    if (jobIds.length === 0) return new Map();
+    const rows = await tx.creditLedger.findMany({
+      where: { jobId: { in: [...jobIds] }, kind: 'REFUND' },
+      select: { jobId: true, amount: true },
+    });
+    return new Map(rows.map((r) => [r.jobId ?? '', r.amount]));
+  }
+
   async lockWallet(tx: TenantTx, accountId: string): Promise<void> {
     await this.lock(tx, accountId);
   }
@@ -659,7 +695,8 @@ export class CreditsService {
       await this.updateBatchCount(batchId, 'FAILED');
       throw err;
     }
-    const doneCount = await this.updateBatchCount(batchId, 'DONE');
+    // The audit row is written before DONE: whoever sees DONE also sees the audit (no race).
+    const doneCount = await this.updateBatchCount(batchId);
     await this.audit.record({
       actorUserId: opts.actorUserId ?? batch.actorUserId,
       shopId: null,
@@ -672,6 +709,7 @@ export class CreditsService {
         ...(opts.requestMeta ? { request: auditRequest(opts.requestMeta) } : {}),
       },
     });
+    await this.updateBatchCount(batchId, 'DONE');
     return { status: 'DONE', doneCount, skipped };
   }
 
@@ -959,6 +997,7 @@ export class CreditsService {
       expiresAt: Date | null;
       grantId?: string | undefined;
       paymentId?: string | undefined;
+      jobId?: string | undefined;
       batchId?: string | undefined;
       actorUserId?: string | undefined;
       noteFa?: string | undefined;
@@ -983,6 +1022,7 @@ export class CreditsService {
       {
         kind: lot.source,
         amount: lot.amount,
+        jobId: lot.jobId,
         grantId: lot.grantId,
         paymentId: lot.paymentId,
         batchId: lot.batchId,

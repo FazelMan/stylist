@@ -10,6 +10,7 @@ import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { type MediaRow, ProductMediaService } from '../media';
+import { FeedbackService } from '../feedback';
 import { EnrichmentService } from './enrichment.service';
 import { ProductsService } from './products.service';
 
@@ -18,6 +19,9 @@ import { ProductsService } from './products.service';
  * product assignment. The `media` rows belong to the media module; this service checks the
  * catalog side (product of this shop, color of its variants, ACTIVE products stay ready).
  */
+/** docs/06 §3: deleting a published AI image within this time is a negative signal. */
+const EARLY_DELETE_MS = 7 * 86_400_000;
+
 @Injectable()
 export class CatalogMediaService {
   constructor(
@@ -25,6 +29,7 @@ export class CatalogMediaService {
     @Inject(ProductMediaService) private readonly media: ProductMediaService,
     @Inject(ProductsService) private readonly products: ProductsService,
     @Inject(EnrichmentService) private readonly enrichment: EnrichmentService,
+    @Inject(FeedbackService) private readonly feedback: FeedbackService,
   ) {}
 
   async createUploadUrl(shopId: string, input: z.output<typeof uploadUrlBody>) {
@@ -136,13 +141,25 @@ export class CatalogMediaService {
   }
 
   async remove(shopId: string, mediaId: string): Promise<void> {
-    const productId = await this.prisma.forShop(shopId, async (tx) => {
+    const { productId, earlyAi } = await this.prisma.forShop(shopId, async (tx) => {
       const row = await this.mustFind(tx, shopId, mediaId);
       await this.media.remove(tx, shopId, mediaId);
       if (row.productId) await this.keepReady(tx, shopId, row.productId);
-      return row.productId;
+      const early = row.aiGenerated && Date.now() - row.createdAt.getTime() < EARLY_DELETE_MS;
+      return { productId: row.productId, earlyAi: early };
     });
     await this.media.deleteFiles(shopId, mediaId);
+    if (earlyAi) {
+      // docs/06 §3: an AI image deleted in its first 7 days is an implicit negative signal.
+      await this.feedback.record({
+        actor: 'MERCHANT',
+        target: 'STUDIO_RESULT',
+        shopId,
+        productId,
+        rating: 1,
+        meta: { decision: 'DELETED_EARLY', mediaId },
+      });
+    }
     if (productId) await this.enrichment.trigger(shopId, productId, 'image');
   }
 

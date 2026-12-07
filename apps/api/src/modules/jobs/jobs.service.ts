@@ -11,6 +11,7 @@ import {
   aiJobTypeSchema,
   enrichInputSchema,
   identityPackJobInputSchema,
+  modelCreateJobInputSchema,
   photoshootShotInputSchema,
   mediaProcessInputSchema,
 } from '@stylist/contracts';
@@ -114,6 +115,8 @@ function inputSchemaOf(type: AiJobType | undefined): z.ZodType {
       return photoshootShotInputSchema; // M1.7 الف
     case 'IDENTITY_PACK_CREATE':
       return identityPackJobInputSchema; // M1.7 الف
+    case 'STUDIO_MODEL_CREATE':
+      return modelCreateJobInputSchema; // M1.7 ب
     default:
       return aiJobInputSchema;
   }
@@ -693,6 +696,45 @@ export class JobsService {
   async batchJob(tx: TenantTx, shopId: string, jobId: string): Promise<BatchJob | null> {
     const row = await tx.job.findFirst({ where: { id: jobId, shopId }, select: BATCH_JOB_SELECT });
     return row ? batchJobOf(row) : null;
+  }
+
+  // ---------- simple studio tools (M1.7 ب) ----------
+
+  /** Jobs of the given types, NEEDS_REVIEW first, then newest (phase file M1.7 ب task 6). */
+  async ofTypes(
+    tx: TenantTx,
+    shopId: string,
+    types: readonly AiJobType[],
+    opts: { status?: JobStatus | undefined; ids?: readonly string[] | undefined; limit?: number },
+  ): Promise<BatchJob[]> {
+    const rows = await tx.job.findMany({
+      where: {
+        shopId,
+        type: { in: [...types] },
+        ...(opts.status ? { status: opts.status } : {}),
+        ...(opts.ids ? { id: { in: [...opts.ids] } } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: opts.limit ?? 100,
+      select: BATCH_JOB_SELECT,
+    });
+    const jobs = rows.map(batchJobOf);
+    return [
+      ...jobs.filter((j) => j.status === 'NEEDS_REVIEW'),
+      ...jobs.filter((j) => j.status !== 'NEEDS_REVIEW'),
+    ];
+  }
+
+  /** Row lock on one job of the shop, so two decisions on it run one after the other. */
+  async lockForUpdate(tx: TenantTx, shopId: string, jobId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${jobId} AND "shopId" = ${shopId} FOR UPDATE`;
+  }
+
+  /** Jobs of the given types still waiting or running (the concurrency cap). */
+  countActive(tx: TenantTx, shopId: string, types: readonly AiJobType[]): Promise<number> {
+    return tx.job.count({
+      where: { shopId, type: { in: [...types] }, status: { in: ['QUEUED', 'RUNNING'] } },
+    });
   }
 
   /** Latest job of a type whose input field equals `value` (an identity pack's creation job). */

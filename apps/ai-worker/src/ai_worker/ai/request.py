@@ -3,9 +3,10 @@ validation, image preparation, the per-route request and the QC input. Used by t
 (`handle_ai_job`) and by tools/benchmark, so both run the same code (ADR 0014)."""
 
 import hashlib
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -43,6 +44,82 @@ class Structured(BaseModel):
     model_height_cm: int | None = Field(default=None, alias="modelHeightCm")
 
 
+class PersonaDescription(BaseModel):
+    """Same shape as personaDescriptionSchema in @stylist/contracts (codes only)."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+    gender: Literal["FEMALE", "MALE"]
+    age_band: Literal["18_25", "26_35", "36_45", "46_60"] = Field(alias="ageBand")
+    height_cm: int = Field(alias="heightCm", ge=150, le=200)
+    body_shape: Literal["SLIM", "AVERAGE", "ATHLETIC", "CURVY", "PLUS"] = Field(alias="bodyShape")
+    skin_tone: Literal["LIGHT", "MEDIUM", "OLIVE", "TAN", "DARK"] = Field(alias="skinTone")
+    hair: Literal["LONG_STRAIGHT", "LONG_WAVY", "SHOULDER", "SHORT", "COVERED"]
+
+
+_PERSON_WORDS = {
+    "FEMALE": "woman",
+    "MALE": "man",
+    "18_25": "in her or his early twenties",
+    "26_35": "around thirty",
+    "36_45": "around forty",
+    "46_60": "in her or his fifties",
+    "SLIM": "slim build",
+    "AVERAGE": "average build",
+    "ATHLETIC": "athletic build",
+    "CURVY": "curvy build",
+    "PLUS": "plus-size build",
+    "LIGHT": "light skin",
+    "MEDIUM": "medium skin",
+    "OLIVE": "olive skin",
+    "TAN": "tan skin",
+    "DARK": "dark skin",
+    "LONG_STRAIGHT": "long straight hair",
+    "LONG_WAVY": "long wavy hair",
+    "SHOULDER": "shoulder-length hair",
+    "SHORT": "short hair",
+    "COVERED": "hair covered by a plain headscarf",
+}
+
+
+def describe_person(d: PersonaDescription) -> str:
+    gender = _PERSON_WORDS[d.gender]
+    age = _PERSON_WORDS[d.age_band].replace("her or his", "her" if d.gender == "FEMALE" else "his")
+    parts = [
+        f"a {gender} {age}",
+        f"{d.height_cm} cm tall",
+        _PERSON_WORDS[d.body_shape],
+        _PERSON_WORDS[d.skin_tone],
+        _PERSON_WORDS[d.hair],
+    ]
+    return ", ".join(parts)
+
+
+class Background(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["WHITE", "GRAY", "BRAND"]
+    hex: str = Field(pattern=r"^#[0-9A-F]{6}$")
+
+
+BACKGROUND_WORDS = {
+    "WHITE": "a plain pure white studio background",
+    "GRAY": "a plain light grey studio background",
+}
+
+
+def describe_background(b: Background | None) -> str:
+    if b is None:
+        return BACKGROUND_WORDS["GRAY"]
+    return BACKGROUND_WORDS.get(b.kind) or f"a plain studio background in the colour {b.hex}"
+
+
+# A studio "details" text naming a famous or real person is refused (CLAUDE.md prohibitions). The
+# word list is narrower than the persona one: «مثل»/«شبیه» are common in garment notes.
+CELEBRITY_DETAILS = re.compile(
+    r"بازیگر|خواننده|سلبریتی|مشهور|معروف|celebrit|actor|actress|singer|famous|lookalike",
+    re.IGNORECASE,
+)
+
+
 class AiJobInput(BaseModel):
     """Same shape as aiJobInputSchema in @stylist/contracts."""
 
@@ -50,6 +127,11 @@ class AiJobInput(BaseModel):
     refs: list[Ref] = Field(min_length=1, max_length=6)
     structured: Structured
     details: str | None = Field(default=None, max_length=500)
+    # M1.7 ب: the model to show when the persona has no image, the product shot background, and
+    # the studio's own bookkeeping (not used here).
+    persona: PersonaDescription | None = None
+    background: Background | None = None
+    studio: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +192,8 @@ def build_request_for(
                 "length_cm": s.length_cm,
                 "model_height_cm": s.model_height_cm,
                 "details": spec.details,
+                "person": describe_person(spec.persona) if spec.persona else None,
+                "background": describe_background(spec.background),
             },
         )
         sent = images
@@ -119,6 +203,7 @@ def build_request_for(
             version = f"{version}+{COLLAGE_VERSION}"
         if versions is not None:
             versions[route.key] = version
+        # Default aspect ratio 2:3: the «لباس روی مدل» output of the studio (phase file M1.7 ب).
         return GenerationRequest(prompt=text, images=sent, user_ref=user_ref, seed=seed)
 
     return request_for

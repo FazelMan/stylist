@@ -1,0 +1,140 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { type APIRequestContext, expect } from '@playwright/test';
+import { expectNoHorizontalScroll, login, test } from './helpers';
+import { type Seller, call, seller } from './storefront-setup';
+
+/*
+ * M1.7 ب acceptance (FakeAdapter in the worker): product → «پوشاندن لباس روی مدل» on a library
+ * model → approve → the image is in the product gallery → seen on the storefront, without the AI
+ * badge by default and with it when the seller turns it on. The welcome grant (30) pays 7.
+ */
+const BIG = readFileSync(path.join(import.meta.dirname, 'fixtures', 'garment-1200x1600.jpg'));
+
+async function activeProduct(
+  request: APIRequestContext,
+  s: Seller,
+): Promise<{ productId: string; front: string }> {
+  const base = `/v1/shops/${s.shopId}/products`;
+  const p = await call<{ id: string }>(request, s.token, 'POST', base, {
+    title: 'تاپ قرمز استودیو',
+    categoryId: 'top.tshirt',
+    gender: 'FEMALE',
+  });
+  await call(request, s.token, 'PUT', `${base}/${p.id}/variants`, {
+    variants: [
+      { colorName: 'قرمز', colorHex: '#B02C34', size: 'M', priceRial: '9000000', sku: 'RED-M' },
+    ],
+  });
+  const signed = await call<{
+    mediaId: string;
+    uploadUrl: string;
+    headers: Record<string, string>;
+  }>(request, s.token, 'POST', `/v1/shops/${s.shopId}/media/upload-url`, {
+    contentType: 'image/jpeg',
+    bytes: BIG.length,
+    productId: p.id,
+  });
+  const put = await fetch(signed.uploadUrl, {
+    method: 'PUT',
+    headers: signed.headers,
+    body: new Uint8Array(BIG),
+  });
+  expect(put.status).toBe(200);
+  await call(request, s.token, 'POST', `/v1/shops/${s.shopId}/media/${signed.mediaId}/complete`);
+  await expect
+    .poll(
+      async () =>
+        (
+          await call<{ status: string }>(
+            request,
+            s.token,
+            'GET',
+            `/v1/shops/${s.shopId}/media/${signed.mediaId}`,
+          )
+        ).status,
+      { timeout: 60_000 },
+    )
+    .toBe('APPROVED');
+  await call(request, s.token, 'PATCH', `${base}/${p.id}`, { status: 'ACTIVE' });
+  return { productId: p.id, front: signed.mediaId };
+}
+
+test('studio: dress a product on a model, approve, see it on the storefront', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(300_000);
+  const s = await seller(request);
+  const { productId, front } = await activeProduct(request, s);
+
+  await login(page, s.phone);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto('/dashboard/studio');
+  await expect(page.getByRole('heading', { name: 'استودیو' })).toBeVisible();
+
+  // The library has 12 public models.
+  await page.getByTestId('studio-personas-link').click();
+  await expect(page.getByTestId('persona')).toHaveCount(12);
+  await expectNoHorizontalScroll(page);
+  await page.goBack();
+
+  // Precheck before any credit: cost 7, input ready.
+  await page.getByTestId('studio-tool-DRESS').click();
+  await page.getByTestId('studio-product').selectOption(productId);
+  await page.getByTestId('studio-check').click();
+  await expect(page.getByTestId('studio-precheck')).toContainText('۷');
+  await expect(page.getByTestId('credit-available')).toContainText('۳۰');
+  await expectNoHorizontalScroll(page);
+  await page.getByTestId('studio-create').click();
+
+  // The page polls until the worker made the image; then approve.
+  const job = page.getByTestId('studio-job').first();
+  await expect(job.getByTestId('studio-output')).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId('credit-available')).toContainText('۲۳');
+  await expectNoHorizontalScroll(page);
+  await job.getByTestId('studio-approve').click();
+  await expect(job.getByTestId('studio-job-decision')).toContainText('تأیید و منتشر شد');
+
+  // The AI image joined the gallery after the seller's photo (processed by the worker).
+  let added = '';
+  await expect
+    .poll(
+      async () => {
+        const p = await call<{ media: { id: string; status: string }[] }>(
+          request,
+          s.token,
+          'GET',
+          `/v1/shops/${s.shopId}/products/${productId}`,
+        );
+        added = p.media.find((m) => m.id !== front)?.id ?? '';
+        return p.media
+          .map((m) => (m.id === front ? 'seller' : m.status === 'PENDING' ? 'pending' : 'ai'))
+          .join(',');
+      },
+      { timeout: 60_000 },
+    )
+    .toBe('seller,ai');
+
+  // The seller moves it first; the storefront shows it without the badge (default off) and,
+  // when turned on, with «ساخته‌شده با هوش مصنوعی».
+  await call(request, s.token, 'PATCH', `/v1/shops/${s.shopId}/media/${added}`, { position: 0 });
+  await call(request, s.token, 'PATCH', `/v1/shops/${s.shopId}/media/${front}`, { position: 1 });
+  await call(request, s.token, 'POST', `/v1/shops/${s.shopId}/publish`);
+  await page.goto(`/s/${s.slug}/p/${productId}`);
+  await expect(page.getByTestId('gallery-main')).toBeVisible();
+  await expect(page.getByTestId('ai-badge')).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+  if (test.info().project.name === 'desktop') {
+    await call(request, s.token, 'PATCH', `/v1/shops/${s.shopId}`, {
+      showAiBadgeOnProductPhotos: true,
+    });
+    // Storefront pages and their data are cached for 60 s (Decision Q81).
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByTestId('ai-badge')).toHaveText('ساخته‌شده با هوش مصنوعی', {
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 90_000, intervals: [5_000] });
+  }
+});

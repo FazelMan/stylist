@@ -1,4 +1,5 @@
-{# version: product_shot/default@1 #}
+{# version: product_shot/default@2 #}
+{# @2 (M1.7 ب): the merchant chooses the background (white, grey or the brand colour). #}
 {% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
-Product photo of the {{ category }} on a plain light grey studio background, soft even light.
+Product photo of the {{ category }} on {{ background | default(none) or "a plain light grey studio background" }}, soft even light.
 Preserve color, fabric texture, logos, buttons, pockets and stitching exactly. Do not change the garment shape or length.

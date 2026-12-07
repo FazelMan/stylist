@@ -12,7 +12,13 @@ from typing import Any, Literal, Protocol
 from pydantic import ValidationError
 
 from ai_worker import metrics
-from ai_worker.ai.request import AiJobInput, build_request_for, prepare_refs, qc_input
+from ai_worker.ai.request import (
+    CELEBRITY_DETAILS,
+    AiJobInput,
+    build_request_for,
+    prepare_refs,
+    qc_input,
+)
 from ai_worker.log import log
 from ai_worker.output import normalise
 from ai_worker.preprocess import InputQualityLow
@@ -127,6 +133,9 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
         spec = AiJobInput.model_validate(job.input)
     except ValidationError:
         return _fail(job, deps, "JOB_INPUT_INVALID", {})
+    if spec.studio is not None and spec.details and CELEBRITY_DETAILS.search(spec.details):
+        # No provider call, no credit: a famous person's likeness is never made.
+        return _fail(job, deps, "CONTENT_REFUSED", {"input": {"reason": "LIKENESS_REQUEST"}})
 
     rows = deps.repo.load_refs(job.shop_id, [r.media_id for r in spec.refs])
     raws: list[tuple[RefRole, bytes]] = []

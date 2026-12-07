@@ -150,7 +150,7 @@ def test_success_writes_output_trace_and_qc() -> None:
     with Image.open(io.BytesIO(storage.objects[key])) as out:
         assert out.size[0] * 3 == out.size[1] * 2 and out.size[0] >= 1024
     assert fin.qc["outputs"][0]["key"] == key and fin.qc["outputs"][0]["width"] == 1024
-    assert fin.qc["promptVersion"] == "garment_on_model/default@2+collage@1"
+    assert fin.qc["promptVersion"] == "garment_on_model/default@3+collage@1"
     assert fin.qc["qcConfigVersion"] == "qc-2026-12-08.1"
     (trace,) = fin.traces
     assert trace.attempt == 1 and trace.output_key == key and trace.final_verdict == "PASS"

@@ -106,7 +106,11 @@ export class CreditsScheduler implements OnApplicationBootstrap, OnApplicationSh
         targetId: soon.accountId,
         meta: { amount: soon.amount, expiresAt: soon.expiresAt.toISOString() },
       });
-      const unit = await this.settings.get('credits.unitNameFa', z.string().min(1), t('credits.unitName'));
+      const unit = await this.settings.get(
+        'credits.unitNameFa',
+        z.string().min(1),
+        t('credits.unitName'),
+      );
       const input = {
         kind: 'CREDITS_EXPIRING',
         titleFa: t('notifications.creditsExpiring', {
@@ -132,7 +136,9 @@ export class CreditsScheduler implements OnApplicationBootstrap, OnApplicationSh
     if (status.problems.length === 0) return;
     const first = await this.redis.set(
       // Once per set of problems: a problem that persists across runs is not sent again.
-      `models-sync-alerted:${createHash('sha256').update([...status.problems].sort().join('\n')).digest('hex')}`,
+      `models-sync-alerted:${createHash('sha256')
+        .update([...status.problems].sort().join('\n'))
+        .digest('hex')}`,
       '1',
       'EX',
       30 * 86_400,

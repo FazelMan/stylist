@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { garmentKindSchema, type GarmentKind } from './catalog';
 import { defineEndpoint, noBody } from './endpoint';
 import { feedbackReason, type FeedbackReason } from './evaluation';
-import { qcCheckSummarySchema } from './jobs';
+import { personaDescriptionSchema, qcCheckSummarySchema } from './jobs';
 
 // ---------- virtual photoshoot (M1.7 الف, docs/08) ----------
 
@@ -21,7 +21,15 @@ export const garmentPhotoRoleSchema = z.enum(GARMENT_PHOTO_ROLES);
 export type GarmentPhotoRole = z.infer<typeof garmentPhotoRoleSchema>;
 
 /** Knit or weave type (docs/08 §1.1, Q179). */
-export const KNIT_TYPES = ['PLAIN', 'RIB', 'CABLE', 'JACQUARD', 'FLEECE', 'WOVEN', 'OTHER'] as const;
+export const KNIT_TYPES = [
+  'PLAIN',
+  'RIB',
+  'CABLE',
+  'JACQUARD',
+  'FLEECE',
+  'WOVEN',
+  'OTHER',
+] as const;
 export const knitTypeSchema = z.enum(KNIT_TYPES);
 export type KnitType = z.infer<typeof knitTypeSchema>;
 /** Knits whose pattern a close-up must show (docs/08 §1.1 «اجباری برای بافتنی»). */
@@ -107,17 +115,7 @@ export type PhotoshootSpecView = z.infer<typeof photoshootSpecViewSchema>;
 
 // ---------- identity pack (task 3) ----------
 
-export const personaDescriptionSchema = z
-  .object({
-    gender: z.enum(['FEMALE', 'MALE']),
-    ageBand: z.enum(['18_25', '26_35', '36_45', '46_60']),
-    heightCm: z.number().int().min(150).max(200),
-    bodyShape: z.enum(['SLIM', 'AVERAGE', 'ATHLETIC', 'CURVY', 'PLUS']),
-    skinTone: z.enum(['LIGHT', 'MEDIUM', 'OLIVE', 'TAN', 'DARK']),
-    hair: z.enum(['LONG_STRAIGHT', 'LONG_WAVY', 'SHOULDER', 'SHORT', 'COVERED']),
-  })
-  .strict();
-export type PersonaDescription = z.infer<typeof personaDescriptionSchema>;
+// personaDescriptionSchema lives in ./jobs (the studio tools use it in the AI job input).
 
 export const createIdentityPackBody = z.discriminatedUnion('kind', [
   z
@@ -249,9 +247,14 @@ export const photoshootShotInputSchema = z.object({
   modelSize: z.string().max(20),
   modelHeightCm: z.number().int().min(150).max(200),
   brand: brandKitSchema.omit({ styleRefMediaIds: true, shotList: true }),
-  colorTarget: z.string().regex(/^#[0-9A-F]{6}$/).nullable(),
+  colorTarget: z
+    .string()
+    .regex(/^#[0-9A-F]{6}$/)
+    .nullable(),
   /** A regeneration with the merchant's reason (docs/08 §4). */
-  regenerate: z.object({ reason: feedbackReason, comment: z.string().max(500).nullable() }).nullable(),
+  regenerate: z
+    .object({ reason: feedbackReason, comment: z.string().max(500).nullable() })
+    .nullable(),
 });
 export type PhotoshootShotInput = z.infer<typeof photoshootShotInputSchema>;
 

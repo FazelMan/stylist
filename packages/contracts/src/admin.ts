@@ -96,6 +96,7 @@ export const creditFlowSchema = z.object({
   consumed: z.number().int(),
   expired: z.number().int(),
   reversed: z.number().int(),
+  refunded: z.number().int(),
 });
 export type CreditFlow = z.infer<typeof creditFlowSchema>;
 

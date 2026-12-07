@@ -120,6 +120,7 @@ export class CreditsConsoleService {
       consumed: sum('CAPTURE'),
       expired: sum('EXPIRE'),
       reversed: sum('REVERSAL'),
+      refunded: sum('REFUND'),
     };
   }
 

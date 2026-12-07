@@ -11,6 +11,7 @@ export {
   type OutputMediaLookup,
   type ProductJob,
   isFinal,
+  jobErrorMessage,
   tehranDayStart,
 } from './jobs.service';
 export { JobsDoneListener } from './jobs-done.listener';

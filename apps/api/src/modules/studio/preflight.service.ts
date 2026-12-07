@@ -59,7 +59,7 @@ const HEX = /^#[0-9A-F]{6}$/;
 const longSide = (p: GarmentPhotoRow) => Math.max(p.width, p.height);
 
 /** Merchant value of an attribute (rule 6: an AI value the merchant has not confirmed is not used). */
-function merchantValue(product: ProductView, key: string): string | null {
+export function merchantValue(product: ProductView, key: string): string | null {
   const a = product.attributes.find((x) => x.key === key);
   if (!a || typeof a.value !== 'string') return null;
   const confirmed = a.source.startsWith('MERCHANT') || a.verifiedAt !== null;

@@ -21,6 +21,7 @@ export interface MediaRow {
   bytes: number;
   jobId: string | null;
   aiGenerated: boolean;
+  createdAt: Date;
 }
 
 const SELECT = {
@@ -37,6 +38,7 @@ const SELECT = {
   bytes: true,
   jobId: true,
   aiGenerated: true,
+  createdAt: true,
 } as const;
 
 /** Random path per item, no personal data in it (docs/04 §3); the worker writes next to it. */

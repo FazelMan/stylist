@@ -193,6 +193,7 @@ enum LedgerKind {
   RELEASE
   EXPIRE
   REVERSAL
+  REFUND // M1.7 ب: part of a captured studio job given back after a reject (SCP-0010)
 }
 
 enum LotSource {
@@ -200,6 +201,7 @@ enum LotSource {
   PLAN_MONTHLY
   AUTO_GRANT
   ADMIN_GRANT
+  REFUND // M1.7 ب (SCP-0010)
 }
 
 enum GrantReason {

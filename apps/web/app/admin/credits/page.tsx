@@ -22,6 +22,7 @@ const FLOW_ROWS: (keyof CreditFlow)[] = [
   'consumed',
   'expired',
   'reversed',
+  'refunded',
 ];
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);

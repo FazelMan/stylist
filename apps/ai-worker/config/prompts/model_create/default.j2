@@ -1,5 +1,7 @@
-{# version: model_create/default@1 #}
-Full-body photo of a fictional fashion model, standing, facing the camera, plain light grey studio background, soft even light.
+{# version: model_create/default@2 #}
+{# @2 (M1.7 ب): the structured description (codes turned into words) and the merchant's notes. #}
+Full-body photo of a fictional fashion model{% if person %}: {{ person }}{% endif %}. Standing straight, facing the camera, arms relaxed, neutral expression, plain light grey studio background, soft even light.
 {% if model_height_cm %}Model height {{ model_height_cm }} cm.{% endif %}
+{% if notes %}Notes: {{ notes }}.{% endif %}
 {% if details %}{{ details }}.{% endif %}
 Natural proportions, realistic skin. Not a real person.

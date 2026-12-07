@@ -22,6 +22,7 @@ const SELECT = {
   bytes: true,
   jobId: true,
   aiGenerated: true,
+  createdAt: true,
   shotType: true,
 } as const;
 
@@ -170,6 +171,16 @@ export class StudioMediaService {
       data: { jobId },
     });
     return id;
+  }
+
+  /** Position after the product's last image (a studio image goes to the end of the gallery). */
+  async nextPosition(tx: TenantTx, shopId: string, productId: string): Promise<number> {
+    const last = await tx.media.findFirst({
+      where: { shopId, productId, kind: 'ORIGINAL' },
+      orderBy: { position: 'desc' },
+      select: { position: true },
+    });
+    return last ? last.position + 1 : 0;
   }
 
   /** Moves a product's existing images `by` places down (the photoshoot set goes first). */

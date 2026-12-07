@@ -162,6 +162,8 @@ export const SETTING_SEED: Readonly<Record<string, unknown>> = {
   'ai.providers.overrides': {},
   'ai.routing.overrides': {},
   'studio.maxConcurrentJobsPerShop': 3,
+  // M1.7 ب business rule [پیکربندی]: share of a rejected job given back on a borderline QC
+  'studio.rejectRefundPercent': 50,
   // Decision Q64: plausible flat measurement range per key, in cm [پیکربندی]
   'catalog.measurementRanges': {
     length: { min: 20, max: 180 },
@@ -224,24 +226,47 @@ export interface PersonaSeed {
   heightCm: number;
   /** Body shape (docs/phases/phase-1-mvp.md M1.7: personas differ in height and build). */
   bodyFa: string;
+  /**
+   * Codes of personaDescriptionSchema (@stylist/contracts). Library personas have no photo yet, so
+   * the studio describes them to the model in words (M1.7 ب, Q211).
+   */
+  description: {
+    gender: 'FEMALE' | 'MALE';
+    ageBand: '18_25' | '26_35' | '36_45';
+    heightCm: number;
+    bodyShape: 'SLIM' | 'AVERAGE' | 'PLUS';
+    skinTone: 'LIGHT' | 'MEDIUM' | 'OLIVE';
+    hair: 'COVERED' | 'SHORT';
+  };
 }
 
 const BODIES = ['لاغر', 'متوسط', 'پُر'] as const;
+const SHAPES = ['SLIM', 'AVERAGE', 'PLUS'] as const;
+const AGES = ['18_25', '26_35', '36_45'] as const;
+const SKINS = ['MEDIUM', 'LIGHT', 'OLIVE'] as const;
 
-// Public placeholder personas (shopId = null). Images do not exist yet; imageKey is a placeholder.
+function persona(gender: 'FEMALE' | 'MALE', heightCm: number, i: number): PersonaSeed {
+  const letter = gender === 'FEMALE' ? 'f' : 'm';
+  return {
+    id: `public-persona-${letter}${i + 1}`,
+    name: `مدل عمومی ${gender === 'FEMALE' ? 'زن' : 'مرد'} ${i + 1}`,
+    gender,
+    heightCm,
+    bodyFa: BODIES[i % 3] ?? 'متوسط',
+    description: {
+      gender,
+      ageBand: AGES[Math.floor(i / 2) % 3] ?? '26_35',
+      heightCm,
+      bodyShape: SHAPES[i % 3] ?? 'AVERAGE',
+      skinTone: SKINS[(i + 1) % 3] ?? 'MEDIUM',
+      // Images published in Iran: women's hair covered (Q211).
+      hair: gender === 'FEMALE' ? 'COVERED' : 'SHORT',
+    },
+  };
+}
+
+// Public library personas (shopId = null). No image yet: imageKey is a placeholder (Q211).
 export const PERSONA_SEED: readonly PersonaSeed[] = [
-  ...[158, 163, 167, 170, 174, 178].map((heightCm, i) => ({
-    id: `public-persona-f${i + 1}`,
-    name: `مدل عمومی زن ${i + 1}`,
-    gender: 'FEMALE' as const,
-    heightCm,
-    bodyFa: BODIES[i % 3] ?? 'متوسط',
-  })),
-  ...[168, 173, 177, 181, 185, 190].map((heightCm, i) => ({
-    id: `public-persona-m${i + 1}`,
-    name: `مدل عمومی مرد ${i + 1}`,
-    gender: 'MALE' as const,
-    heightCm,
-    bodyFa: BODIES[i % 3] ?? 'متوسط',
-  })),
+  ...[158, 163, 167, 170, 174, 178].map((h, i) => persona('FEMALE', h, i)),
+  ...[168, 173, 177, 181, 185, 190].map((h, i) => persona('MALE', h, i)),
 ];

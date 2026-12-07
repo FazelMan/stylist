@@ -136,7 +136,7 @@ def test_prompt_is_built_from_structured_data() -> None:
             "details": None,
         },
     )
-    assert version == "garment_on_model/default@2"
+    assert version == "garment_on_model/default@3"
     assert text.startswith("Image 1 is the person. Image 2 is the garment.")
     assert "Keep exact garment silhouette: ANKLE, REGULAR, WIDE." in text
     assert "Garment total length 102 cm on a 170 cm model." in text
@@ -214,3 +214,36 @@ def test_unknown_capability_prompt(tmp_path: Path) -> None:
 )
 def test_model_family(model: str, family: str) -> None:
     assert model_family(model) == family
+
+
+def test_prompt_describes_a_persona_without_an_image() -> None:
+    """M1.7 ب: a library persona without a photo is described in words (garment_on_model@3)."""
+    text, version = Prompts().render(
+        "garment_on_model",
+        "google/gemini-3.1-flash-image",
+        {
+            "roles": ["garment"],
+            "category": "women.tops.shirts",
+            "length_class": None,
+            "fit": None,
+            "leg_shape": None,
+            "length_cm": None,
+            "model_height_cm": None,
+            "details": None,
+            "person": "a woman around thirty, 167 cm tall, slim build",
+        },
+    )
+    assert version == "garment_on_model/default@3"
+    assert "worn by a fictional fashion model: a woman around thirty, 167 cm tall" in text
+    assert "Not a real person." in text and "Dress the person" not in text
+
+
+def test_product_shot_background_is_the_merchants_choice() -> None:
+    base = {"roles": ["garment"], "category": "women.tops.shirts"}
+    text, version = Prompts().render(
+        "product_shot", "x/y", {**base, "background": "a plain pure white studio background"}
+    )
+    assert version == "product_shot/default@2"
+    assert "on a plain pure white studio background" in text
+    grey, _ = Prompts().render("product_shot", "x/y", base)
+    assert "on a plain light grey studio background" in grey

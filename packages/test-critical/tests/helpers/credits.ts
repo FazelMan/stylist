@@ -2,7 +2,7 @@
 // reserved must be if every ledger row is applied in order, and the sum of the wallet's lots.
 import type { PrismaClient } from '@stylist/db';
 
-const IN = new Set(['PURCHASE', 'PLAN_MONTHLY', 'AUTO_GRANT', 'ADMIN_GRANT']);
+const IN = new Set(['PURCHASE', 'PLAN_MONTHLY', 'AUTO_GRANT', 'ADMIN_GRANT', 'REFUND']);
 const OUT = new Set(['ADMIN_DEDUCT', 'EXPIRE', 'REVERSAL']);
 
 export interface Totals {

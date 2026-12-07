@@ -14,9 +14,16 @@ export const ledgerKindSchema = z.enum([
   'RELEASE',
   'EXPIRE',
   'REVERSAL',
+  'REFUND',
 ]);
 export type LedgerKind = z.infer<typeof ledgerKindSchema>;
-export const lotSourceSchema = z.enum(['PURCHASE', 'PLAN_MONTHLY', 'AUTO_GRANT', 'ADMIN_GRANT']);
+export const lotSourceSchema = z.enum([
+  'PURCHASE',
+  'PLAN_MONTHLY',
+  'AUTO_GRANT',
+  'ADMIN_GRANT',
+  'REFUND',
+]);
 export const grantReasonSchema = z.enum([
   'PROMO',
   'COMPENSATION',

@@ -45,7 +45,8 @@ async function main(): Promise<void> {
         name: p.name,
         gender: p.gender,
         heightCm: p.heightCm,
-        description: `Placeholder — قد ${p.heightCm}، اندام ${p.bodyFa}`,
+        // personaDescriptionSchema codes (M1.7 ب, Q211); the studio describes the model in words.
+        description: JSON.stringify(p.description),
         imageKey: `placeholder/${p.id}.webp`,
         source: 'SYNTHETIC' as const,
         shopId: null,

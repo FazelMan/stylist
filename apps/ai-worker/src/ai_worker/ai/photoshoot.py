@@ -1,4 +1,5 @@
-"""Virtual photoshoot jobs (docs/08 §2, M1.7 الف): PHOTOSHOOT_SHOT and IDENTITY_PACK_CREATE.
+"""Virtual photoshoot jobs (docs/08 §2, M1.7 الف): PHOTOSHOOT_SHOT and IDENTITY_PACK_CREATE; and
+STUDIO_MODEL_CREATE of the simple studio tools (M1.7 ب), which shares the persona code.
 
 PHOTOSHOOT_SHOT, each step in its own GenerationTrace row (rule 11):
 1. references prepared (a back shot without a BACK garment photo is refused: second line of
@@ -47,7 +48,15 @@ from ai_worker.ai.photo_finish import (
     geometry_phrase,
     hex_to_lab,
 )
-from ai_worker.ai.request import ROLE_WORDS, PreparedRef, Structured, prepare_refs, qc_input
+from ai_worker.ai.request import (
+    ROLE_WORDS,
+    PersonaDescription,
+    PreparedRef,
+    Structured,
+    describe_person,
+    prepare_refs,
+    qc_input,
+)
 from ai_worker.log import log
 from ai_worker.preprocess import InputQualityLow
 from ai_worker.qc import Evaluation, QcInput, QcResult, decide
@@ -157,15 +166,6 @@ class ShotInput(_In):
     brand: Brand
     color_target: str | None = Field(default=None, alias="colorTarget")
     regenerate: Regenerate | None = None
-
-
-class PersonaDescription(_In):
-    gender: Literal["FEMALE", "MALE"]
-    age_band: Literal["18_25", "26_35", "36_45", "46_60"] = Field(alias="ageBand")
-    height_cm: int = Field(alias="heightCm", ge=150, le=200)
-    body_shape: Literal["SLIM", "AVERAGE", "ATHLETIC", "CURVY", "PLUS"] = Field(alias="bodyShape")
-    skin_tone: Literal["LIGHT", "MEDIUM", "OLIVE", "TAN", "DARK"] = Field(alias="skinTone")
-    hair: Literal["LONG_STRAIGHT", "LONG_WAVY", "SHOULDER", "SHORT", "COVERED"]
 
 
 class PackInput(_In):
@@ -760,29 +760,6 @@ _LIKENESS = re.compile(
     r"singer|famous|lookalike",
     re.IGNORECASE,
 )
-_PERSON_WORDS = {
-    "FEMALE": "woman",
-    "MALE": "man",
-    "18_25": "in her or his early twenties",
-    "26_35": "around thirty",
-    "36_45": "around forty",
-    "46_60": "in her or his fifties",
-    "SLIM": "slim build",
-    "AVERAGE": "average build",
-    "ATHLETIC": "athletic build",
-    "CURVY": "curvy build",
-    "PLUS": "plus-size build",
-    "LIGHT": "light skin",
-    "MEDIUM": "medium skin",
-    "OLIVE": "olive skin",
-    "TAN": "tan skin",
-    "DARK": "dark skin",
-    "LONG_STRAIGHT": "long straight hair",
-    "LONG_WAVY": "long wavy hair",
-    "SHOULDER": "shoulder-length hair",
-    "SHORT": "short hair",
-    "COVERED": "hair covered by a plain headscarf",
-}
 # Q182: six fixed angles, one request each; the first image is the reference of the others.
 PACK_POSES = (
     "Full-length front view, standing straight, arms relaxed, neutral expression",
@@ -793,19 +770,6 @@ PACK_POSES = (
     "Close-up of the face, head and shoulders, front view, neutral expression",
 )
 _PACK_QC_CHECKS = ("output_valid", "safety")
-
-
-def describe_person(d: PersonaDescription) -> str:
-    gender = _PERSON_WORDS[d.gender]
-    age = _PERSON_WORDS[d.age_band].replace("her or his", "her" if d.gender == "FEMALE" else "his")
-    parts = [
-        f"a {gender} {age}",
-        f"{d.height_cm} cm tall",
-        _PERSON_WORDS[d.body_shape],
-        _PERSON_WORDS[d.skin_tone],
-        _PERSON_WORDS[d.hair],
-    ]
-    return ", ".join(parts)
 
 
 def handle_identity_pack(job: Job, deps: AiDeps) -> str:
@@ -952,6 +916,140 @@ def handle_identity_pack(job: Job, deps: AiDeps) -> str:
             trace_common=_pack_common(job, deps, last_outcome, spec),
         ),
         written,
+    )
+
+
+# ---------- STUDIO_MODEL_CREATE (M1.7 ب «ساخت مدل اختصاصی») ----------
+
+MODEL_CAPABILITY = "model_create"
+
+
+class ModelCreateInput(_In):
+    """Same shape as modelCreateJobInputSchema in @stylist/contracts."""
+
+    persona_id: str = Field(alias="personaId", min_length=1, max_length=64)
+    description: PersonaDescription
+    text: str | None = Field(default=None, max_length=240)
+
+
+def handle_model_create(job: Job, deps: AiDeps) -> str:
+    """One full-length image of a fictional model: the shop persona's face and body from now on."""
+    try:
+        spec = ModelCreateInput.model_validate(job.input)
+    except ValidationError:
+        return _fail(job, deps, "JOB_INPUT_INVALID", {})
+    if spec.text and _LIKENESS.search(spec.text):
+        return _fail(job, deps, "CONTENT_REFUSED", {"input": {"reason": "LIKENESS_REQUEST"}})
+
+    steps = _Steps(deps.repo.trace_count(job))
+    qc_in = QcInput(garment=None, person=None, structured={}, mode="studio")
+    versions: dict[str, str] = {}
+    person = describe_person(spec.description)
+
+    def evaluate(result: Any, route: Route) -> Evaluation:
+        ev = deps.qc.evaluate(qc_in, result.images)
+        kept = [r for r in ev.results if r.check in _PACK_QC_CHECKS]
+        return Evaluation(decide(kept, "studio"), kept, ev.chosen, ev.candidates)
+
+    def request(route: Route) -> GenerationRequest:
+        text, version = deps.prompts.render(
+            MODEL_CAPABILITY,
+            route.model,
+            {
+                "person": person,
+                "model_height_cm": spec.description.height_cm,
+                # The merchant's free text (240 chars), after the likeness check above.
+                "notes": spec.text,
+                "details": None,
+            },
+        )
+        versions[route.key] = version
+        return GenerationRequest(
+            prompt=text, images=(), user_ref=job_key_hash(job.id), aspect_ratio="2:3"
+        )
+
+    outcome = deps.router_for().run(
+        MODEL_CAPABILITY, request, personal_images=False, job_key=job.id, evaluate=evaluate
+    )
+    for attempt in outcome.attempts:
+        metrics.adapter_call(attempt, deps.fake)
+    steps.router(outcome, versions, deps.fake)
+    final = outcome.final
+    common = {
+        "routerConfigVersion": outcome.config_version,
+        "qcConfigVersion": deps.qc.version,
+        "workerVersion": deps.worker_version,
+        "inputHashes": [],
+        "structuredInput": {
+            "capability": MODEL_CAPABILITY,
+            "personaId": spec.persona_id,
+            "description": spec.description.model_dump(by_alias=True),
+            "hasText": bool(spec.text),
+        },
+        "queueMs": job.queue_ms,
+        "experimentKey": outcome.experiment_key,
+    }
+    if not (
+        outcome.succeeded and final and final.result and isinstance(final.evaluation, Evaluation)
+    ):
+        qc = _qc_json(outcome, deps, versions, [], [], None, [], {})
+        return _finish_job(
+            job,
+            deps,
+            Finish("FAILED", _error_code(outcome), qc, [], traces=steps.rows, trace_common=common),
+            [],
+        )
+    data = final.result.images[final.evaluation.chosen or 0]
+    t0 = time.monotonic()
+    with Image.open(io.BytesIO(data)) as src:
+        src.load()
+        done = finish(
+            src.convert("RGB"), data, aspect_ratio="2:3", width=1024, grain_level=0, seed=0
+        )
+    key = f"shops/{job.shop_id}/jobs/{job.id}/a{job.attempts}-0.jpg"
+    deps.storage.put(key, done.data, "image/jpeg")
+    output = {
+        "key": key,
+        "width": done.width,
+        "height": done.height,
+        "bytes": len(done.data),
+        "sha256": hashlib.sha256(done.data).hexdigest(),
+        "contentType": "image/jpeg",
+        "provenanceKept": done.provenance_kept,
+        "rank": 0,
+    }
+    steps.local(
+        "finishing",
+        FINISH_VERSION,
+        [{"check": "finishing", "rank": 0, "provenanceKept": done.provenance_kept}],
+        _ms(t0),
+        output_key=key,
+    )
+    status = final.evaluation.decision.status or "SUCCEEDED"
+    qc = _qc_json(
+        outcome,
+        deps,
+        versions,
+        [],
+        final.evaluation.results,
+        final.evaluation.decision.label,
+        [output],
+        {},
+    )
+    return _finish_job(
+        job,
+        deps,
+        Finish(
+            status,
+            None,
+            qc,
+            [key],
+            provider=final.route.provider,
+            provider_model=final.route.model,
+            traces=steps.rows,
+            trace_common=common,
+        ),
+        [key],
     )
 
 

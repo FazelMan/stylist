@@ -22,7 +22,11 @@ from psycopg.rows import dict_row
 from ai_worker import metrics, tracing
 from ai_worker.ai.enrich import handle_enrich_job
 from ai_worker.ai.job import AiDeps, handle_ai_job
-from ai_worker.ai.photoshoot import handle_identity_pack, handle_photoshoot_shot
+from ai_worker.ai.photoshoot import (
+    handle_identity_pack,
+    handle_model_create,
+    handle_photoshoot_shot,
+)
 from ai_worker.ai.readiness import assert_production_ready
 from ai_worker.ai.repo import PgAiJobRepo
 from ai_worker.log import log
@@ -180,6 +184,8 @@ def run(settings: Settings, drain: bool) -> int:
                     return handle_photoshoot_shot(job, ai)
                 if job.type == "IDENTITY_PACK_CREATE":
                     return handle_identity_pack(job, ai)
+                if job.type == "STUDIO_MODEL_CREATE":
+                    return handle_model_create(job, ai)
                 return handle_ai_job(job, ai)
 
         log("ai-worker ready", env=settings.node_env, fake=settings.fake_provider, types=JOB_TYPES)

@@ -70,6 +70,42 @@ export const structuredInputSchema = z.object({
   modelHeightCm: z.number().int().min(50).max(230).nullable().default(null),
 });
 
+/** Structured description of a synthetic model (docs/08 §1.2, M1.7 ب «ساخت مدل اختصاصی»). */
+export const personaDescriptionSchema = z
+  .object({
+    gender: z.enum(['FEMALE', 'MALE']),
+    ageBand: z.enum(['18_25', '26_35', '36_45', '46_60']),
+    heightCm: z.number().int().min(150).max(200),
+    bodyShape: z.enum(['SLIM', 'AVERAGE', 'ATHLETIC', 'CURVY', 'PLUS']),
+    skinTone: z.enum(['LIGHT', 'MEDIUM', 'OLIVE', 'TAN', 'DARK']),
+    hair: z.enum(['LONG_STRAIGHT', 'LONG_WAVY', 'SHOULDER', 'SHORT', 'COVERED']),
+  })
+  .strict();
+export type PersonaDescription = z.infer<typeof personaDescriptionSchema>;
+
+/** Background of a product shot (M1.7 ب «عکس استودیویی محصول»). */
+export const studioBackgroundSchema = z
+  .object({
+    kind: z.enum(['WHITE', 'GRAY', 'BRAND']),
+    hex: z.string().regex(/^#[0-9A-F]{6}$/),
+  })
+  .strict();
+export type StudioBackground = z.infer<typeof studioBackgroundSchema>;
+
+/** What the studio needs back from a job of its simple tools (M1.7 ب); the worker ignores it. */
+export const studioJobMetaSchema = z
+  .object({
+    productId: z.string().max(64).nullable(),
+    colorName: z.string().max(40).nullable(),
+    personaId: z.string().max(64).nullable(),
+    /** The garment image is not a front photo, so the output angle has no reference (task 7). */
+    noReferenceAngle: z.boolean(),
+    /** The job this one makes again (implicit negative signal, docs/06 §3). */
+    regenerateOf: z.string().max(64).nullable(),
+  })
+  .strict();
+export type StudioJobMeta = z.infer<typeof studioJobMetaSchema>;
+
 export const aiJobInputSchema = z
   .object({
     refs: z
@@ -79,6 +115,12 @@ export const aiJobInputSchema = z
     structured: structuredInputSchema,
     /** «جزئیات مهم» typed by the seller (docs/06 §2). */
     details: z.string().trim().max(500).nullable().default(null),
+    /** The model to show when the persona has no image of its own (M1.7 ب, Q211). */
+    persona: personaDescriptionSchema.nullable().default(null),
+    /** Product shot background (M1.7 ب). */
+    background: studioBackgroundSchema.nullable().default(null),
+    /** Studio bookkeeping of the simple tools (M1.7 ب). */
+    studio: studioJobMetaSchema.nullable().default(null),
   })
   .refine(
     (input) =>

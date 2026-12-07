@@ -206,7 +206,13 @@ export class AdminCreditsController {
       if (body.notify || body.notifySms) {
         // The grant is committed: a failed notice must not turn it into an error (and a retry).
         await this.adminConsole
-          .notifyGrant(owner, body.direction, body.amount, body.recipientNote, body.notifySms === true)
+          .notifyGrant(
+            owner,
+            body.direction,
+            body.amount,
+            body.recipientNote,
+            body.notifySms === true,
+          )
           .catch((err: unknown) => {
             this.logger.warn({ err: String(err) }, 'grant notification failed');
           });

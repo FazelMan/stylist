@@ -191,9 +191,12 @@ export class AdminBatchService implements OnApplicationBootstrap {
       // After a crash the old run's lock lives until its TTL: a resume at start-up tries again
       // once it has expired (a live run elsewhere keeps renewing it, so this stays a no-op).
       if (!by && retries < 3) {
-        setTimeout(() => {
-          this.kick(batchId, undefined, retries + 1);
-        }, (LOCK_SECONDS + 5) * 1000).unref();
+        setTimeout(
+          () => {
+            this.kick(batchId, undefined, retries + 1);
+          },
+          (LOCK_SECONDS + 5) * 1000,
+        ).unref();
       }
       return;
     }
