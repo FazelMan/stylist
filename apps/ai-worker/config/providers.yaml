@@ -19,3 +19,14 @@ providers:
     # routing.yaml for now (ADR 0018).
     protocols: [openai_chat, anthropic_messages, openai_images]
     allows_personal_images: true
+  # M4.1 (ADR 0036): open-weight models with a commercial license on a GPU inside Iran, behind an
+  # OpenAI-compatible images server. Off until deployed and benchmarked; no route uses it yet, and
+  # it may lead a route list only after `benchmark domestic-gate` passes (≥ 90 % of the best
+  # external route on the golden set). Shopper photos stay in the country.
+  local_gpu:
+    base_url: ${LOCAL_GPU_URL}
+    api_key_env: LOCAL_GPU_API_KEY
+    protocols: [openai_images]
+    domestic: true
+    enabled: false
+    allows_personal_images: true

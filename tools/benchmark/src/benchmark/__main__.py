@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_worker.log import log
-from ai_worker.router import DEFAULT_CONFIG_DIR, ConfigError
+from ai_worker.router import DEFAULT_CONFIG_DIR, ConfigError, load_router_config
 
 from benchmark.enrich_accuracy import (
     DEFAULT_TARGET,
@@ -38,7 +38,7 @@ from benchmark.enrich_accuracy import (
     write_report,
 )
 from benchmark.evalrun import build_evalrun, config_key, read_evalrun, record, write_evalrun
-from benchmark.gate import gate, load_gate_config
+from benchmark.gate import domestic_gate, gate, load_gate_config
 from benchmark.manifest import ManifestError, load_manifest
 from benchmark.report import write_csv, write_html
 from benchmark.routes import ResearchNotAllowed, RouteError, resolve_routes
@@ -81,6 +81,11 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--baseline", type=Path, required=True)
     c.add_argument("--gate-config", type=Path)
     c.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR)
+    d = sub.add_parser(
+        "domestic-gate", help="M4.1: a domestic route reaches 90 %% of the best external one"
+    )
+    d.add_argument("--run", type=Path, required=True, help="evalrun.json of a real golden run")
+    d.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR)
     acc = sub.add_parser("enrich-accuracy", help="M1.8: category, fit, length_class accuracy")
     acc.add_argument("--manifest", type=Path, required=True)
     acc.add_argument("--categories", type=Path, required=True)
@@ -174,6 +179,30 @@ def _gate(args: argparse.Namespace) -> int:
     return EXIT_OK if result.passed else EXIT_GATE
 
 
+def _domestic_providers(config_dir: Path) -> set[str]:
+    config = load_router_config(config_dir)
+    return {name for name, p in config.providers.items() if p.domestic}
+
+
+def _leading_domestic(config_dir: Path) -> list[str]:
+    """Capabilities whose first route is a domestic provider (M4.1)."""
+    config = load_router_config(config_dir)
+    domestic = _domestic_providers(config_dir)
+    return [
+        cap
+        for cap, routes in config.routing.capabilities.items()
+        if routes and routes[0].provider in domestic
+    ]
+
+
+def _domestic_gate(args: argparse.Namespace) -> int:
+    result = domestic_gate(read_evalrun(args.run), _domestic_providers(args.config_dir))
+    for reason in result.reasons:
+        log("benchmark: domestic gate", level="ERROR", detail=reason)
+    log("benchmark: domestic gate", passed=result.passed)
+    return EXIT_OK if result.passed else EXIT_GATE
+
+
 def _check(args: argparse.Namespace) -> int:
     """CI (Q159): the committed real-provider result of this exact configuration must exist, be
     real (not Fake) and pass the gate against the baseline."""
@@ -191,6 +220,24 @@ def _check(args: argparse.Namespace) -> int:
     if candidate.config_key != key or candidate.fake:
         log("benchmark: committed EvalRun is not a real run of this configuration", level="ERROR")
         return EXIT_NOT_EVALUATED
+    leading = _leading_domestic(args.config_dir)
+    if leading:
+        # M4.1: a domestic route leads a route list only with >= 90 % of the best external one,
+        # measured on that capability (an EvalRun covers one capability).
+        measured = candidate.config_snapshot.get("capability")
+        if leading != [measured]:
+            log(
+                "benchmark: a domestic default needs a golden run of each such capability",
+                level="ERROR",
+                capabilities=leading,
+                measured=measured,
+            )
+            return EXIT_NOT_EVALUATED
+        dom = domestic_gate(candidate, _domestic_providers(args.config_dir))
+        for reason in dom.reasons:
+            log("benchmark: domestic gate", level="ERROR", detail=reason, capabilities=leading)
+        if not dom.passed:
+            return EXIT_GATE
     if not args.baseline.is_file():
         log("benchmark: no baseline yet; the first real run becomes it", level="WARNING")
         return EXIT_OK
@@ -247,6 +294,8 @@ def main(argv: list[str]) -> int:
         return _gate(args)
     if args.command == "check":
         return _check(args)
+    if args.command == "domestic-gate":
+        return _domestic_gate(args)
     return _run(args)
 
 

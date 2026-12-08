@@ -233,7 +233,7 @@ export type Features = z.infer<typeof featuresSchema>;
 
 /** Emergency switches per provider (ADR 0011): `ai.providers.overrides`, read by the Router. */
 export const providerOverridesSchema = z.partialRecord(
-  z.enum(['openrouter', 'apinex']),
+  z.enum(['openrouter', 'apinex', 'local_gpu']),
   z
     .object({
       allows_personal_images: z.boolean().optional(),

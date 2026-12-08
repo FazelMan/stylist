@@ -18,8 +18,12 @@
 //   pnpm --filter @stylist/api cli markets:enable --market TR --on|--off --reason "…" --phone <...>
 //   pnpm --filter @stylist/api cli markets:rate --currency TRY --rial 25000 --reason "…" --phone <...>
 //   pnpm --filter @stylist/api cli markets:shop --shop <id> --market TR --reason "…" --phone <...>
+// M4.1 domestic AI (ADR 0036), SUPER_ADMIN, audited:
+//   pnpm --filter @stylist/api cli ai:domestic-only --on|--off --reason "…" --phone <...>
+//   pnpm --filter @stylist/api cli training:consent --shop <id> --on --ref <contract> --reason "…" --phone <...>
+//   pnpm --filter @stylist/api cli training:export --out manifest.jsonl --reason "…" --phone <...>
 import 'reflect-metadata';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { NestFactory } from '@nestjs/core';
 import {
@@ -39,6 +43,7 @@ import { UsersService } from './modules/auth';
 import { base32 } from './modules/admin/totp';
 import { TrendsService } from './modules/trends';
 import { MarketsService } from './modules/markets';
+import { TrainingService } from './modules/training';
 
 const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
 const USAGE = `usage:
@@ -52,6 +57,9 @@ const USAGE = `usage:
   cli markets:enable --market <IR|AF|TJ|IQ|TR> --on|--off --reason <text> --phone <SUPER_ADMIN phone>
   cli markets:rate --currency <AFN|TJS|IQD|TRY> --rial <decimal> --reason <text> --phone <SUPER_ADMIN phone>
   cli markets:shop --shop <id> --market <IR|AF|TJ|IQ|TR> --reason <text> --phone <SUPER_ADMIN phone>
+  cli ai:domestic-only --on|--off --reason <text> --phone <SUPER_ADMIN phone>
+  cli training:consent --shop <id> --on --ref <contract> | --off --reason <text> --phone <SUPER_ADMIN phone>
+  cli training:export --out <file.jsonl> --reason <text> --phone <SUPER_ADMIN phone>
 `;
 
 async function main(argv: string[]): Promise<void> {
@@ -77,6 +85,8 @@ async function main(argv: string[]): Promise<void> {
       market: { type: 'string' },
       currency: { type: 'string' },
       rial: { type: 'string' },
+      ref: { type: 'string' },
+      out: { type: 'string' },
     },
   });
   const rawPhone = values.phone ?? process.env.ADMIN_PHONE;
@@ -184,21 +194,87 @@ async function main(argv: string[]): Promise<void> {
         );
         process.stdout.write(`enabled markets: ${c.enabled.join(', ')}\n`);
       } else if (command === 'markets:rate') {
-        await markets.setRate(currencySchema.parse(values.currency), values.rial ?? '', user.id, reason);
+        await markets.setRate(
+          currencySchema.parse(values.currency),
+          values.rial ?? '',
+          user.id,
+          reason,
+        );
         process.stdout.write(`rate of ${String(values.currency)} set\n`);
       } else if (command === 'markets:shop') {
         const shopId = values.shop?.[0];
         if (!shopId) throw new Error(USAGE);
-        const r = await markets.setShopMarket(shopId, marketSchema.parse(values.market), user.id, reason);
+        const r = await markets.setShopMarket(
+          shopId,
+          marketSchema.parse(values.market),
+          user.id,
+          reason,
+        );
         process.stdout.write(`shop ${shopId}: ${r.before} → ${r.after}\n`);
       } else {
         throw new Error(USAGE);
       }
+    } else if (command === 'ai:domestic-only' || command.startsWith('training:')) {
+      if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
+        throw new Error('only a SUPER_ADMIN may change the domestic AI settings');
+      }
+      const reason = (values.reason ?? '').trim();
+      if (reason.length < 3) throw new Error('--reason is required');
+      await domesticCommand(app, command, values, user.id, reason);
     } else {
       throw new Error(USAGE);
     }
   } finally {
     await app.close();
+  }
+}
+
+/** M4.1 operator commands of the domestic AI (ADR 0036). */
+async function domesticCommand(
+  app: { get<T>(type: abstract new (...args: never[]) => T): T },
+  command: string,
+  values: { on?: boolean; off?: boolean; shop?: string[]; ref?: string; out?: string },
+  actorUserId: string,
+  reason: string,
+): Promise<void> {
+  if (command === 'ai:domestic-only') {
+    if (values.on === values.off) throw new Error(USAGE);
+    const settings = app.get(SettingsService);
+    const key = 'ai.personal_images.domestic_only';
+    const before = (await settings.raw(key)) === true;
+    const after = values.on === true;
+    await settings.set(key, after);
+    await app.get(AuditService).record({
+      actorUserId,
+      shopId: null,
+      action: 'AI_DOMESTIC_ONLY_CHANGED',
+      targetType: 'Setting',
+      targetId: key,
+      meta: { before, after, reason, via: 'cli' },
+    });
+    process.stdout.write(
+      after
+        ? 'shopper photos now go only to domestic providers (the worker reads it for every job)\n'
+        : 'shopper photos may go to every provider that allows them\n',
+    );
+  } else if (command === 'training:consent') {
+    const shopId = values.shop?.[0];
+    if (!shopId || values.on === values.off) throw new Error(USAGE);
+    const r = await app
+      .get(TrainingService)
+      .setConsent(shopId, values.on === true, values.ref ?? null, actorUserId, reason);
+    process.stdout.write(
+      `training consent of ${shopId}: ${String(r.before)} → ${String(r.after)}\n`,
+    );
+  } else if (command === 'training:export') {
+    if (!values.out) throw new Error(USAGE);
+    const exp = await app.get(TrainingService).export(actorUserId, reason);
+    writeFileSync(values.out, exp.jsonl, { encoding: 'utf8', mode: 0o600 });
+    process.stdout.write(
+      `${exp.exportId}: ${String(exp.items.length)} images of ${String(exp.shops)} shops, sha256 ${exp.manifestSha256}\n`,
+    );
+  } else {
+    throw new Error(USAGE);
   }
 }
 

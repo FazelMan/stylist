@@ -35,6 +35,9 @@ class ProviderConfig(BaseModel):
     allows_personal_images: bool = True
     # Console kill switch (M1.11 settings): false = no route of this provider is ever called.
     enabled: bool = True
+    # M4.1 (ADR 0036): the provider runs inside Iran (local GPU); with the setting
+    # ai.personal_images.domestic_only only these receive a shopper photo.
+    domestic: bool = False
     extra_headers: dict[str, str] = Field(default_factory=dict)
     image_endpoint: str | None = None
 
@@ -107,12 +110,15 @@ def load_router_config(
     config_dir: Path = DEFAULT_CONFIG_DIR,
     providers_override: dict[str, Any] | None = None,
     routing_override: dict[str, Any] | None = None,
+    personal_images_domestic_only: bool = False,
 ) -> RouterConfig:
     """Reads the yaml files and applies the `settings` overrides (Decision Q92):
     - `ai.providers.overrides`: per-provider field updates, e.g. {"openrouter":
       {"allows_personal_images": false}} or {"apinex": {"enabled": false}}.
     - `ai.routing.overrides`: {"capabilities": {cap: [routes]}, "status": ...}; a capability's
       route list is replaced as a whole. An override without "status" is PROVISIONAL.
+    - `ai.personal_images.domestic_only` (M4.1): true turns the emergency switch off for every
+      provider that is not `domestic`, so no shopper photo leaves the country.
     """
     raw_providers = _read_yaml(config_dir / "providers.yaml").get("providers", {})
     for name, update in (providers_override or {}).items():
@@ -123,6 +129,9 @@ def load_router_config(
         p["extra_headers"] = {
             k: _interpolate(str(v)) for k, v in p.get("extra_headers", {}).items()
         }
+        p["base_url"] = _interpolate(str(p.get("base_url", "")))
+        if personal_images_domestic_only and not p.get("domestic", False):
+            p["allows_personal_images"] = False
 
     raw_routing = _read_yaml(config_dir / "routing.yaml")
     if routing_override:
@@ -141,6 +150,10 @@ def load_router_config(
         )
     except (TypeError, ValueError) as err:
         raise ConfigError("CONFIG_INVALID", str(err)) from err
+    for name, provider in config.providers.items():
+        # M4.1: a provider whose URL comes from the environment cannot be switched on without it.
+        if provider.enabled and not provider.base_url.strip():
+            raise ConfigError("CONFIG_INVALID", f"{name} is enabled but has no base_url")
     for cap, routes in config.routing.capabilities.items():
         for route in routes:
             if route.provider == "local":

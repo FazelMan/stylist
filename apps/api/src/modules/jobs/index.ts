@@ -2,6 +2,8 @@
 export { JobsModule } from './jobs.module';
 export {
   JobsService,
+  TRAINING_JOB_TYPES,
+  trainingEligibleJob,
   type BatchJob,
   type CreateAiJob,
   type FinishedJob,

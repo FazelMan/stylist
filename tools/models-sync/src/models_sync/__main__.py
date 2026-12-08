@@ -32,6 +32,8 @@ def run(
     code = 0
     unread: set[str] = set()
     for name, provider in config.providers.items():
+        if not provider.enabled:
+            continue  # M4.1: e.g. local_gpu before it is deployed
         key = env.get(provider.api_key_env)
         if not key:
             log("models-sync: key missing", level="ERROR", provider=name, env=provider.api_key_env)

@@ -603,9 +603,9 @@ export class JobsService {
     from: Date,
     to: Date,
   ): Promise<{ category: string; shopId: string; n: number }[]> {
-    const rows = await this.prisma
-      .unscoped('trend counts across shops; only category, shop and count leave (M3.6)')
-      .$queryRaw<{ category: string; shopId: string; n: bigint }[]>`
+    const rows = await this.prisma.unscoped(
+      'trend counts across shops; only category, shop and count leave (M3.6)',
+    ).$queryRaw<{ category: string; shopId: string; n: bigint }[]>`
         SELECT input->'structured'->>'category' AS category, "shopId", count(*) AS n
         FROM jobs
         WHERE type = 'CONSUMER_TRYON' AND status = 'SUCCEEDED' AND "createdAt" >= ${from} AND "createdAt" < ${to}
@@ -938,6 +938,24 @@ export class JobsService {
       ...jobs.filter((j) => j.status === 'NEEDS_REVIEW'),
       ...jobs.filter((j) => j.status !== 'NEEDS_REVIEW'),
     ];
+  }
+
+  /**
+   * M4.1 (ADR 0036): which of these jobs of the shop may give training data. Only the seller's
+   * own studio and photoshoot types, and only when no person or persona was a reference (a real
+   * person's likeness has no training consent of its own). Never a shopper's try-on or photo check.
+   */
+  async trainingEligible(
+    tx: TenantTx,
+    shopId: string,
+    ids: readonly string[],
+  ): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await tx.job.findMany({
+      where: { shopId, id: { in: [...ids] }, status: 'SUCCEEDED' },
+      select: { id: true, type: true, input: true },
+    });
+    return new Set(rows.filter((r) => trainingEligibleJob(r.type, r.input)).map((r) => r.id));
   }
 
   /** Row lock on one job of the shop, so two decisions on it run one after the other. */
@@ -1291,4 +1309,25 @@ function shopperHeightOf(input: unknown): boolean {
 function withoutHeight(input: unknown): unknown {
   const i = input as { structured: Record<string, unknown> };
   return { ...i, structured: { ...i.structured, modelHeightCm: null } };
+}
+
+/** M4.1: job types whose outputs are the seller's own product imagery (no shopper in them). */
+export const TRAINING_JOB_TYPES: readonly string[] = [
+  'STUDIO_DRESS',
+  'STUDIO_PRODUCT_SHOT',
+  'STUDIO_MODEL_CREATE',
+  'PHOTOSHOOT_SHOT',
+  'STUDIO_GARMENT_EXTRACT',
+  'STUDIO_RESTYLE',
+  'STUDIO_RACK',
+];
+
+/** Pure rule of `trainingEligible`: a seller type, and no person or persona reference. */
+export function trainingEligibleJob(type: string, input: unknown): boolean {
+  if (!TRAINING_JOB_TYPES.includes(type)) return false;
+  const refs = z
+    .object({ refs: z.array(z.object({ role: z.string() })).default([]) })
+    .safeParse(input);
+  if (!refs.success) return false;
+  return refs.data.refs.every((r) => r.role !== 'PERSON' && r.role !== 'PERSONA');
 }

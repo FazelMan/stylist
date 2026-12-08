@@ -80,12 +80,13 @@ def load_overrides(conn: psycopg.Connection) -> dict[str, Any]:
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             "SELECT key, value FROM settings WHERE key IN "
-            "('ai.providers.overrides', 'ai.routing.overrides')"
+            "('ai.providers.overrides', 'ai.routing.overrides', 'ai.personal_images.domestic_only')"
         )
         rows = {r["key"]: r["value"] for r in cur.fetchall()}
     return {
         "providers_override": rows.get("ai.providers.overrides") or None,
         "routing_override": rows.get("ai.routing.overrides") or None,
+        "personal_images_domestic_only": rows.get("ai.personal_images.domestic_only") is True,
     }
 
 

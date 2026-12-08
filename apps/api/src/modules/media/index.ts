@@ -10,6 +10,7 @@ export {
   mediaPrefix,
   publicMediaPrefix,
   type MediaRow,
+  type TrainingMedia,
 } from './product-media.service';
 export {
   MemoryPrivateStorage,

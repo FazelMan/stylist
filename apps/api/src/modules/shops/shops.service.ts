@@ -329,7 +329,10 @@ export class ShopsService {
     request: Record<string, string>,
   ): Promise<AdminShopRow> {
     const shop = await this.prisma.forShop(shopId, async (tx) => {
-      const current = await tx.shop.findUnique({ where: { id: shopId }, select: ADMIN_SHOP_SELECT });
+      const current = await tx.shop.findUnique({
+        where: { id: shopId },
+        select: ADMIN_SHOP_SELECT,
+      });
       if (!current) throw new DomainError('SHOP_NOT_FOUND');
       const updated = await tx.shop.update({
         where: { id: shopId },
@@ -409,14 +412,25 @@ export class ShopsService {
     return this.prisma.forShop(shopId, async (tx) => {
       const current = await tx.shop.findUnique({
         where: { id: shopId },
-        select: { market: true, checkoutEnabled: true, tryOnEnabled: true, feedExportEnabled: true },
+        select: {
+          market: true,
+          checkoutEnabled: true,
+          tryOnEnabled: true,
+          feedExportEnabled: true,
+        },
       });
       if (!current) throw new DomainError('SHOP_NOT_FOUND');
       const before = asMarket(current.market);
       const switchedOff = [
-        ...(current.checkoutEnabled && !marketAllows(market, 'CHECKOUT') ? ['checkoutEnabled'] : []),
-        ...(current.tryOnEnabled && !marketAllows(market, 'CONSUMER_TRYON') ? ['tryOnEnabled'] : []),
-        ...(current.feedExportEnabled && !marketAllows(market, 'FEEDS') ? ['feedExportEnabled'] : []),
+        ...(current.checkoutEnabled && !marketAllows(market, 'CHECKOUT')
+          ? ['checkoutEnabled']
+          : []),
+        ...(current.tryOnEnabled && !marketAllows(market, 'CONSUMER_TRYON')
+          ? ['tryOnEnabled']
+          : []),
+        ...(current.feedExportEnabled && !marketAllows(market, 'FEEDS')
+          ? ['feedExportEnabled']
+          : []),
       ];
       await tx.shop.update({
         where: { id: shopId },
@@ -438,6 +452,64 @@ export class ShopsService {
       );
       return { before, after: market, switchedOff };
     });
+  }
+
+  /**
+   * M4.1 (ADR 0036): records or withdraws the training permission of the seller's contract
+   * (platform operator, audited). `ref` names the signed contract.
+   */
+  async setTrainingConsent(
+    shopId: string,
+    on: boolean,
+    ref: string | null,
+    actorUserId: string,
+    reason: string,
+  ): Promise<{ before: boolean; after: boolean }> {
+    if (on && !ref?.trim()) throw new DomainError('VALIDATION_FAILED');
+    return this.prisma.forShop(shopId, async (tx) => {
+      const current = await tx.shop.findUnique({
+        where: { id: shopId },
+        select: { trainingConsent: true },
+      });
+      if (!current) throw new DomainError('SHOP_NOT_FOUND');
+      await tx.shop.update({
+        where: { id: shopId },
+        data: on
+          ? {
+              trainingConsent: true,
+              trainingConsentAt: new Date(),
+              trainingConsentRef: ref?.trim() ?? null,
+            }
+          : { trainingConsent: false, trainingConsentAt: null, trainingConsentRef: null },
+      });
+      await this.audit.record(
+        {
+          actorUserId,
+          shopId,
+          action: 'SHOP_TRAINING_CONSENT_CHANGED',
+          targetType: 'Shop',
+          targetId: shopId,
+          meta: {
+            before: current.trainingConsent,
+            after: on,
+            ref: on ? ref?.trim() : null,
+            reason,
+          },
+        },
+        tx,
+      );
+      return { before: current.trainingConsent, after: on };
+    });
+  }
+
+  /** M4.1: shops whose contract permits training (system path: ids only). */
+  async trainingConsentedIds(): Promise<string[]> {
+    const rows = await this.prisma.client.shop.findMany({
+      where: { trainingConsent: true },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((r) => r.id);
   }
 
   async setSuspended(
@@ -566,7 +638,12 @@ export class ShopsService {
         market: true,
       },
     });
-    if (!s || s.status !== 'ACTIVE' || !s.feedExportEnabled || !marketAllows(asMarket(s.market), 'FEEDS'))
+    if (
+      !s ||
+      s.status !== 'ACTIVE' ||
+      !s.feedExportEnabled ||
+      !marketAllows(asMarket(s.market), 'FEEDS')
+    )
       return null;
     return { id: s.id, slug: s.slug, name: s.name };
   }

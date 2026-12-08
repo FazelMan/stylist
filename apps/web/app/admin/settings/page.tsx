@@ -14,7 +14,9 @@ import { ReferralPricingSection } from '../../../components/admin/ReferralPricin
 import { messageOf } from '../../../lib/api';
 import { parseAmount, useAdmin, useAdminData } from '../../../lib/admin';
 
-const PROVIDERS = ['openrouter', 'apinex'] as const;
+const PROVIDERS = ['openrouter', 'apinex', 'local_gpu'] as const;
+// M4.1: the domestic GPU provider is off in providers.yaml until it is deployed and benchmarked.
+const OFF_BY_DEFAULT: readonly string[] = ['local_gpu'];
 const FEATURES = ['tryon', 'photoshoot', 'woo', 'storefrontReports', 'publicSearch'] as const;
 const label = (key: string) => t(`admin.settings.${key}` as MessageKey);
 /** Rial in the database, toman in the UI (rule 4). */
@@ -230,7 +232,7 @@ export default function SettingsPage() {
               {p}
             </span>
             <Toggle
-              checked={data.providers[p]?.enabled !== false}
+              checked={data.providers[p]?.enabled ?? !OFF_BY_DEFAULT.includes(p)}
               disabled={ro}
               onChange={(v) => {
                 setProvider(p, 'enabled', v);

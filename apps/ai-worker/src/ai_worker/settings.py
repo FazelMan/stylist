@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     # Model Router (docs/03 §1). Keys only from the environment.
     openrouter_api_key: str = Field(default="", alias="OPENROUTER_API_KEY")
     apinex_api_key: str = Field(default="", alias="APINEX_API_KEY")
+    # M4.1: the domestic GPU inference server (providers.yaml local_gpu; URL in LOCAL_GPU_URL).
+    local_gpu_api_key: str = Field(default="", alias="LOCAL_GPU_API_KEY")
     ai_config_dir: str | None = Field(default=None, alias="AI_CONFIG_DIR")
     # workerVersion of GenerationTrace (git sha of the deployed code).
     git_sha: str = Field(default="dev", alias="GIT_SHA")
@@ -58,6 +60,7 @@ class Settings(BaseSettings):
         return {
             "OPENROUTER_API_KEY": self.openrouter_api_key,
             "APINEX_API_KEY": self.apinex_api_key,
+            "LOCAL_GPU_API_KEY": self.local_gpu_api_key,
         }
 
     @model_validator(mode="after")

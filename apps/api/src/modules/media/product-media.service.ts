@@ -53,6 +53,20 @@ export const publicMediaPrefix = (shopId: string, mediaId: string): string =>
   `shops/${shopId}/p/${mediaId}/`;
 const PUBLIC_VERSIONS = ['w400.webp', 'w1200.webp'] as const;
 
+/** M4.1: one image of the training manifest (no URL, no personal data). */
+export interface TrainingMedia {
+  id: string;
+  shopId: string;
+  productId: string | null;
+  kind: 'ORIGINAL' | 'GENERATED';
+  storageKey: string;
+  sha256: string;
+  width: number;
+  height: number;
+  shotType: string | null;
+  jobId: string | null;
+}
+
 /**
  * Uploaded product images in shop-private (Decisions Q61–Q63). The catalog module decides which
  * product an image belongs to; this service owns the `media` rows and the stored files.
@@ -180,6 +194,36 @@ export class ProductMediaService {
     return rows.flatMap((r) =>
       r.productId && r.phash ? [{ productId: r.productId, shopId: r.shopId, phash: r.phash }] : [],
     );
+  }
+
+  /**
+   * M4.1 (ADR 0036): approved images of one shop that may become training data: the seller's own
+   * photos, and AI outputs the seller approved whose job qualifies (`JobsService.trainingEligible`).
+   * Only keys, hashes and sizes; never a URL.
+   */
+  async trainingCandidates(tx: TenantTx, shopId: string): Promise<TrainingMedia[]> {
+    const rows = await tx.media.findMany({
+      where: { shopId, status: { in: ['APPROVED', 'PUBLISHED'] } },
+      select: {
+        id: true,
+        shopId: true,
+        productId: true,
+        kind: true,
+        storageKey: true,
+        sha256: true,
+        width: true,
+        height: true,
+        shotType: true,
+        jobId: true,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const eligible = await this.jobs.trainingEligible(
+      tx,
+      shopId,
+      rows.flatMap((r) => (r.kind === 'GENERATED' && r.jobId ? [r.jobId] : [])),
+    );
+    return rows.filter((r) => r.kind === 'ORIGINAL' || (r.jobId !== null && eligible.has(r.jobId)));
   }
 
   update(

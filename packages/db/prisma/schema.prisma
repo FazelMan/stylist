@@ -317,6 +317,9 @@ model Shop {
   slaTier                    String     @default("NONE") // M3.5: NONE | STANDARD | PREMIUM
   market                     String     @default("IR") // M3.7: IR | AF | TJ | IQ | TR (ADR 0035)
   adviceExperiment           Boolean    @default(false) // M3.3: size advisor A/B, half see none (ADR 0031)
+  trainingConsent            Boolean    @default(false) // M4.1: contract permits LoRA training on approved photos (ADR 0036)
+  trainingConsentAt          DateTime?
+  trainingConsentRef         String? // contract reference recorded by the operator
   createdAt                  DateTime   @default(now())
 
   members               ShopMember[]

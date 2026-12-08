@@ -53,3 +53,50 @@ def gate(baseline: EvalRunFile, candidate: EvalRunFile, cfg: GateConfig) -> Gate
                 f"hard tag {tag} acceptance {after.rate:.3f} < baseline {before.rate:.3f}"
             )
     return GateResult(passed=not reasons, reasons=reasons)
+
+
+# M4.1 (ADR 0036): a domestic route may become the default only with at least this share of the
+# best external route's acceptance on the golden set, measured in the same real run.
+DOMESTIC_RATIO = 0.9
+# Fewer golden cases than this on the domestic route say nothing.
+DOMESTIC_MIN_CASES = 20
+
+
+def _provider(route_label: str) -> str:
+    return route_label.split(":", 1)[0]
+
+
+def domestic_gate(
+    run: EvalRunFile,
+    domestic: set[str],
+    *,
+    ratio: float = DOMESTIC_RATIO,
+    min_cases: int = DOMESTIC_MIN_CASES,
+) -> GateResult:
+    """Best domestic route (provider in `domestic`) against the best external route of the same
+    EvalRun: rate(domestic) >= ratio * rate(external). The in-process `local` CPU routes are
+    neither side: they never stand in for the GPU model."""
+    reasons: list[str] = []
+    routes = {k: r for k, r in run.metrics.by_route.items() if _provider(k) != "local"}
+    inside = {k: r for k, r in routes.items() if _provider(k) in domestic}
+    outside = {k: r for k, r in routes.items() if k not in inside}
+    if run.fake:
+        reasons.append("a Fake run says nothing about a model")
+    if not outside:
+        reasons.append("no external route in the run to compare with")
+    if not inside:
+        reasons.append("no domestic route in the run")
+    if reasons:
+        return GateResult(passed=False, reasons=reasons)
+    best_in = max(inside.items(), key=lambda kv: (kv[1].rate, kv[1].total))
+    best_out = max(outside.items(), key=lambda kv: (kv[1].rate, kv[1].total))
+    if best_in[1].total < min_cases:
+        reasons.append(
+            f"domestic route {best_in[0]} has {best_in[1].total} golden results (< {min_cases})"
+        )
+    if best_in[1].rate + 1e-9 < ratio * best_out[1].rate:  # float: 0.9 x 0.8 is not 0.72
+        reasons.append(
+            f"domestic {best_in[0]} acceptance {best_in[1].rate:.3f} < {ratio:.2f} x "
+            f"{best_out[0]} {best_out[1].rate:.3f}"
+        )
+    return GateResult(passed=not reasons, reasons=reasons)

@@ -358,7 +358,7 @@ def test_unknown_provider_override_is_rejected(tmp_path: Path) -> None:
 def test_shipped_config_loads_and_is_provisional() -> None:
     config = load_router_config()
     assert config.routing.status == "PROVISIONAL"
-    assert set(config.providers) == {"openrouter", "apinex"}
+    assert set(config.providers) == {"openrouter", "apinex", "local_gpu"}  # M4.1
     assert "garment_on_model" in config.routing.capabilities
 
 
