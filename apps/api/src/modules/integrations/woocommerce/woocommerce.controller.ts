@@ -14,10 +14,11 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { type ResponseOf, wooEndpoints as ep } from '@stylist/contracts';
+import { type ResponseOf, returnsEndpoints, wooEndpoints as ep } from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { ZodBodyPipe } from '../../../common/zod-body.pipe';
+import { ReturnsService } from '../../returns';
 import { CurrentShop, type ShopAccess, ShopRole } from '../../shops';
 import { type WooConn, WooConnectionService } from './woo-connection.service';
 import { WooPluginService } from './woo-plugin.service';
@@ -87,6 +88,7 @@ export class WooPublicController {
     @Inject(WooSyncService) private readonly sync: WooSyncService,
     @Inject(WooWebhookService) private readonly webhooks: WooWebhookService,
     @Inject(WooPluginService) private readonly plugin: WooPluginService,
+    @Inject(ReturnsService) private readonly returns: ReturnsService,
   ) {}
 
   @Post('callback')
@@ -146,6 +148,18 @@ export class WooPublicController {
   @UseGuards(WooSignatureGuard)
   pluginSync(@CurrentWoo() conn: WooConn): Res<'pluginSync'> {
     return this.sync.startFull(conn.shopId, { force: true });
+  }
+
+  /** M3.3 (ADR 0031): completed and refunded order lines, only with the seller's consent. */
+  @Post('plugin/sales-events')
+  @HttpCode(200)
+  @UseGuards(WooSignatureGuard)
+  salesEvents(
+    @CurrentWoo() conn: WooConn,
+    @Body(new ZodBodyPipe(returnsEndpoints.wooEvents.request))
+    body: z.output<typeof returnsEndpoints.wooEvents.request>,
+  ): Promise<{ accepted: number; skipped: number }> {
+    return this.returns.wooEvents(conn.shopId, body);
   }
 
   @Post('plugin/photoshoot')

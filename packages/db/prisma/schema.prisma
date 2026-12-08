@@ -310,6 +310,8 @@ model Shop {
   checkoutEnabled            Boolean    @default(false) // M2.6: cart and order on the storefront (ADR 0025)
   imageAbTest                Boolean    @default(false) // M2.8: original-first vs AI-first photo order (ADR 0027)
   feedExportEnabled          Boolean    @default(false) // M2.7: public product feeds (ADR 0026)
+  returnsConsent             Boolean    @default(false) // M3.3: order and return events recorded (ADR 0031)
+  adviceExperiment           Boolean    @default(false) // M3.3: size advisor A/B, half see none (ADR 0031)
   createdAt                  DateTime   @default(now())
 
   members               ShopMember[]
@@ -329,6 +331,8 @@ model Shop {
   shopperPhotos         ShopperPhoto[]
   orderIntents          OrderIntent[]
   searchReferralCharges SearchReferralCharge[]
+  returnEvents          ReturnEvent[]
+  saleEvents            SaleEvent[]
   wooConnection         WooConnection?
   syncRuns              SyncRun[]
   webhookEvents         WebhookEvent[]
@@ -421,6 +425,8 @@ model Product {
   orderItems         OrderItem[]
   wishlistItems      WishlistItem[]
   clusterMember      ProductClusterMember?
+  returnEvents       ReturnEvent[]
+  saleEvents         SaleEvent[]
 
   @@unique([id, shopId]) // ADR 0013
   @@unique([shopId, source, externalId])
@@ -1370,6 +1376,8 @@ model Order {
   paymentAuthority String?            @unique
   paymentRefId     String?
   paidAt           DateTime?
+  // M3.3 (ADR 0031): the size-advice test group of the buyer (SHOWN | HIDDEN), if the shop runs it.
+  adviceArm        String?
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   shop             Shop               @relation(fields: [shopId], references: [id])
@@ -1398,10 +1406,55 @@ model OrderItem {
   product       Product @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Restrict)
   variant       Variant @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
   shop          Shop    @relation(fields: [shopId], references: [id])
+  returnEvent   ReturnEvent?
 
+  @@unique([id, shopId]) // ADR 0013
   @@index([orderId])
   @@index([shopId, variantId])
   @@map("order_items")
+}
+
+/// M3.3 (ADR 0031): a returned order line with a structured reason, recorded only with the
+/// shop's consent (`Shop.returnsConsent`). From the panel (a platform order line, or a product and
+/// size) or from the WooCommerce plugin (a refunded order line). Nothing about the buyer.
+model ReturnEvent {
+  id             String     @id @default(cuid())
+  shopId         String
+  productId      String
+  size           String?
+  reason         String // SMALL | LARGE | SHORT | LONG | COLOR_DIFFERENT | QUALITY | OTHER
+  quantity       Int        @default(1)
+  source         String // PANEL | WOOCOMMERCE
+  orderItemId    String?    @unique
+  externalLineId String? // WooCommerce order item id
+  adviceArm      String? // copied from the order (A/B)
+  createdAt      DateTime   @default(now())
+  shop           Shop       @relation(fields: [shopId], references: [id])
+  product        Product    @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  orderItem      OrderItem? @relation(fields: [orderItemId, shopId], references: [id, shopId], onDelete: Cascade)
+
+  @@unique([orderItemId, shopId])
+  @@unique([shopId, source, externalLineId])
+  @@index([shopId, productId])
+  @@map("return_events")
+}
+
+/// M3.3: a completed WooCommerce order line (the denominator of the return rate for plugin shops;
+/// platform orders are read from order_items). Only with the shop's consent.
+model SaleEvent {
+  id             String   @id @default(cuid())
+  shopId         String
+  productId      String
+  size           String?
+  quantity       Int
+  externalLineId String
+  createdAt      DateTime @default(now())
+  shop           Shop     @relation(fields: [shopId], references: [id])
+  product        Product  @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+
+  @@unique([shopId, externalLineId])
+  @@index([shopId, productId])
+  @@map("sale_events")
 }
 
 model WishlistItem {

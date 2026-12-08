@@ -6,6 +6,7 @@ import {
   type SizeConfidence,
   buildOrderText,
   channelLink,
+  adviceArmOf,
   imageArmOf,
   storefrontEndpoints,
   supportsPrefilledText,
@@ -13,7 +14,7 @@ import {
 import { productImageAlt, t } from '@stylist/i18n';
 import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { sessionId, track } from '../../lib/analytics';
+import { deviceId, sessionId, track } from '../../lib/analytics';
 import { searchRef } from '../../lib/search-ref';
 import { addToCart } from '../../lib/cart';
 import { Outfits } from './Outfits';
@@ -97,6 +98,12 @@ export function ProductBuy({
     noSubscribe,
     () => (product.imageExperiment ? imageArmOf(sessionId(), product.id) : null),
     () => null,
+  );
+  // M3.3 (ADR 0031): the size-advice test group; the HIDDEN group sees no size advisor.
+  const adviceHidden = useSyncExternalStore(
+    noSubscribe,
+    () => product.adviceExperiment && adviceArmOf(deviceId(), slug) === 'HIDDEN',
+    () => false,
   );
   useEffect(() => {
     // With the test on, the product view is recorded here, with its group.
@@ -353,13 +360,15 @@ export function ProductBuy({
             );
           })}
         </div>
-        <SizeAdvisor
-          shopSlug={slug}
-          product={product}
-          isAvailable={sizeAvailable}
-          onChoose={setSize}
-          onAdvice={setAdvice}
-        />
+        {adviceHidden ? null : (
+          <SizeAdvisor
+            shopSlug={slug}
+            product={product}
+            isAvailable={sizeAvailable}
+            onChoose={setSize}
+            onAdvice={setAdvice}
+          />
+        )}
       </fieldset>
 
       <section aria-label={t('storefront.orderTitle')} className="flex flex-col gap-2">
@@ -374,7 +383,13 @@ export function ProductBuy({
         ) : (
           orderButtons(false)
         )}
-        <TryOn slug={slug} product={product} color={color} orderButtons={orderButtons(true)} />
+        <TryOn
+          slug={slug}
+          product={product}
+          color={color}
+          orderButtons={orderButtons(true)}
+          adviceHidden={adviceHidden}
+        />
         <Button variant="ghost" onClick={() => void share()} data-testid="share">
           {t('storefront.share')}
         </Button>

@@ -135,6 +135,16 @@ class FAIC_Api {
 	}
 
 	/**
+	 * Completed and refunded order lines (M3.3, Sales).
+	 *
+	 * @param array<string, mixed> $body
+	 * @return array<string, mixed>
+	 */
+	public function sales_events( array $body, string $delivery ): array {
+		return $this->request( 'POST', self::BASE . '/plugin/sales-events', $body, array(), $delivery );
+	}
+
+	/**
 	 * Cached status for admin screens (60 s), null when the platform cannot be reached.
 	 *
 	 * @return array<string, mixed>|null

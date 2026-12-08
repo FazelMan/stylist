@@ -20,6 +20,8 @@ const product = (over: Partial<PublicProduct> = {}): PublicProduct => ({
   modelWearsSize: 'M',
   showAiBadge: false,
   imageExperiment: false,
+  adviceExperiment: false,
+  fitEvidence: [],
   images: [
     {
       id: 'm1',

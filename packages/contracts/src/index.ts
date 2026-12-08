@@ -16,6 +16,7 @@ export * from './notifications';
 export * from './admin';
 export * from './admin-ops';
 export * from './referrals';
+export * from './returns';
 export * from './stylist';
 export * from './evaluation';
 export * from './enrichment';

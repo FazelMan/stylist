@@ -89,6 +89,7 @@ const NOT_SHOP_SCOPED = new Set([
   'POST /v1/integrations/woocommerce/plugin/categories/suggest',
   'PUT /v1/integrations/woocommerce/plugin/categories',
   'POST /v1/integrations/woocommerce/plugin/sync',
+  'POST /v1/integrations/woocommerce/plugin/sales-events', // M3.3: signed plugin call
   'POST /v1/integrations/woocommerce/plugin/photoshoot',
   'GET /v1/integrations/woocommerce/plugin/photoshoot/:batchId',
   'POST /v1/integrations/woocommerce/plugin/photoshoot/:batchId/publish',

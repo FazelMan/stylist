@@ -31,6 +31,24 @@ export function sessionId(): string {
   }
 }
 
+const DEVICE_KEY = 'stylist.ab.device';
+
+/**
+ * M3.3 (ADR 0031): a random id kept on this device (localStorage), so a shopper stays in one
+ * size-advice test group across tabs and visits. No cookie and never sent except as the group.
+ */
+export function deviceId(): string {
+  try {
+    const known = localStorage.getItem(DEVICE_KEY);
+    if (known) return known;
+    const fresh = crypto.randomUUID().replaceAll('-', '');
+    localStorage.setItem(DEVICE_KEY, fresh);
+    return fresh;
+  } catch {
+    return sessionId();
+  }
+}
+
 export function flush(): void {
   if (timer) clearTimeout(timer);
   timer = null;

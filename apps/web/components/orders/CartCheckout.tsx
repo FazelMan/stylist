@@ -3,6 +3,7 @@ import {
   CART_MAX_QUANTITY,
   ORDER_PAYMENT_METHODS,
   type OrderPaymentMethod,
+  adviceArmOf,
   authEndpoints,
   orderEndpoints,
 } from '@stylist/contracts';
@@ -12,6 +13,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type SubmitEvent, useEffect, useState } from 'react';
 import { ApiError } from '@stylist/contracts';
+import { deviceId } from '../../lib/analytics';
 import { authedCall, messageOf } from '../../lib/api';
 import { useSignedIn } from '../../lib/buyer';
 import { useCart } from '../../lib/cart';
@@ -80,6 +82,8 @@ export function CartCheckout({ slug, onlinePayment }: { slug: string; onlinePaym
           ...form,
           note: note.trim() || null,
           payment,
+          // M3.3: the size-advice test group (kept by the server only while the shop runs it).
+          adviceArm: adviceArmOf(deviceId(), slug),
           items: lines.map((l) => ({
             productId: l.productId,
             variantId: l.variantId,

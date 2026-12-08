@@ -115,66 +115,61 @@ describe('feed mapping (M2.7)', () => {
     expect(attributeValue('fit', 'خیلی گشاد')).toBeNull();
   });
 
-  it.each(['merchant.xml', 'merchant.json', 'merchant.csv'])(
-    '%s → the same 7 products',
-    (file) => {
-      const c = counts();
-      const format = detectFormat(fixture(file), 'AUTO');
-      const products = mapFeed(parseFeed(fixture(file), format).items, 'IRR', c);
-      expect(products.map((p) => p.product.externalId)).toEqual([
-        'HD-2041',
-        'SL-1180',
-        'TS-3302',
-        'ST-0907',
-        'TM-5521',
-        'LG-7710',
-        'KD-0303',
-      ]);
-      // The dollar item has no rial price: its variant and its product are dropped and counted.
-      expect(c).toEqual({ droppedVariants: 1, droppedAttributes: 0, invalid: 1 });
+  it.each(['merchant.xml', 'merchant.json', 'merchant.csv'])('%s → the same 7 products', (file) => {
+    const c = counts();
+    const format = detectFormat(fixture(file), 'AUTO');
+    const products = mapFeed(parseFeed(fixture(file), format).items, 'IRR', c);
+    expect(products.map((p) => p.product.externalId)).toEqual([
+      'HD-2041',
+      'SL-1180',
+      'TS-3302',
+      'ST-0907',
+      'TM-5521',
+      'LG-7710',
+      'KD-0303',
+    ]);
+    // The dollar item has no rial price: its variant and its product are dropped and counted.
+    expect(c).toEqual({ droppedVariants: 1, droppedAttributes: 0, invalid: 1 });
 
-      const hoodie = products[0];
-      expect(hoodie?.feedCategory).toBe('پوشاک زنانه > هودی و سویشرت');
-      expect(hoodie?.product).toMatchObject({
-        title: 'هودی دورس زنانه یقه گرد',
-        description: 'هودی دورس پنبه‌ای با کلاه و جیب کانگورویی، مناسب ورزش و پیاده‌روی.',
-        gender: 'FEMALE',
-        kids: false,
-        publish: true,
-        attributes: {
-          fit: 'OVERSIZED',
-          material: [
-            { name: 'پنبه', pct: 80 },
-            { name: 'پلی‌استر', pct: 20 },
-          ],
-          pattern: 'SOLID',
-        },
-      });
-      expect(hoodie?.product.variants).toHaveLength(6);
-      const blackS = hoodie?.product.variants.find(
-        (v) => v.colorName === 'مشکی' && v.size === 'S',
-      );
-      expect(blackS).toMatchObject({ priceRial: 24_500_000n, compareAtRial: 28_900_000n });
-      const greyM = hoodie?.product.variants.find(
-        (v) => v.colorName === 'طوسی ملانژ' && v.size === 'M',
-      );
-      expect(greyM).toMatchObject({ priceRial: 28_900_000n, compareAtRial: null });
-      expect(hoodie?.product.measurements).toContainEqual({
-        size: 'L',
-        key: 'chest_flat',
-        valueCm: 58,
-      });
-      expect(hoodie?.images.map((i) => i.url)).toEqual([
-        `${BASE}/garment-1200x1600.jpg`,
-        `${BASE}/garment-600x800.jpg`,
-      ]);
+    const hoodie = products[0];
+    expect(hoodie?.feedCategory).toBe('پوشاک زنانه > هودی و سویشرت');
+    expect(hoodie?.product).toMatchObject({
+      title: 'هودی دورس زنانه یقه گرد',
+      description: 'هودی دورس پنبه‌ای با کلاه و جیب کانگورویی، مناسب ورزش و پیاده‌روی.',
+      gender: 'FEMALE',
+      kids: false,
+      publish: true,
+      attributes: {
+        fit: 'OVERSIZED',
+        material: [
+          { name: 'پنبه', pct: 80 },
+          { name: 'پلی‌استر', pct: 20 },
+        ],
+        pattern: 'SOLID',
+      },
+    });
+    expect(hoodie?.product.variants).toHaveLength(6);
+    const blackS = hoodie?.product.variants.find((v) => v.colorName === 'مشکی' && v.size === 'S');
+    expect(blackS).toMatchObject({ priceRial: 24_500_000n, compareAtRial: 28_900_000n });
+    const greyM = hoodie?.product.variants.find(
+      (v) => v.colorName === 'طوسی ملانژ' && v.size === 'M',
+    );
+    expect(greyM).toMatchObject({ priceRial: 28_900_000n, compareAtRial: null });
+    expect(hoodie?.product.measurements).toContainEqual({
+      size: 'L',
+      key: 'chest_flat',
+      valueCm: 58,
+    });
+    expect(hoodie?.images.map((i) => i.url)).toEqual([
+      `${BASE}/garment-1200x1600.jpg`,
+      `${BASE}/garment-600x800.jpg`,
+    ]);
 
-      expect(products[3]?.product.attributes?.pattern).toBe('STRIPED');
-      const leggings = products[5]?.product.variants ?? [];
-      expect(leggings.find((v) => v.size === 'L')?.isAvailable).toBe(false);
-      expect(products[6]?.product.kids).toBe(true);
-    },
-  );
+    expect(products[3]?.product.attributes?.pattern).toBe('STRIPED');
+    const leggings = products[5]?.product.variants ?? [];
+    expect(leggings.find((v) => v.size === 'L')?.isAvailable).toBe(false);
+    expect(products[6]?.product.kids).toBe(true);
+  });
 
   it('the content hash changes only when the product does', () => {
     const items = parseFeed(fixture('merchant.json'), 'JSON').items;
@@ -210,6 +205,8 @@ describe('feed export (M2.7)', () => {
     modelWearsSize: 'M',
     showAiBadge: false,
     imageExperiment: false,
+    adviceExperiment: false,
+    fitEvidence: [],
     images: [image('i1', 'مشکی'), image('i2', 'طوسی')],
     variants: [
       {
@@ -257,7 +254,11 @@ describe('feed export (M2.7)', () => {
       salePriceRial: '24500000',
       available: true,
     });
-    expect(items[1]).toMatchObject({ priceRial: '28900000', salePriceRial: null, available: false });
+    expect(items[1]).toMatchObject({
+      priceRial: '28900000',
+      salePriceRial: null,
+      available: false,
+    });
   });
 
   it('Google XML reads back through our own parser (round trip)', () => {
@@ -274,12 +275,10 @@ describe('feed export (M2.7)', () => {
       gender: 'FEMALE',
       attributes: { fit: 'OVERSIZED' },
     });
-    expect(mapped[0]?.product.variants.map((v) => [v.size, v.priceRial, v.compareAtRial])).toEqual(
-      [
-        ['M', 24_500_000n, 28_900_000n],
-        ['L', 28_900_000n, null],
-      ],
-    );
+    expect(mapped[0]?.product.variants.map((v) => [v.size, v.priceRial, v.compareAtRial])).toEqual([
+      ['M', 24_500_000n, 28_900_000n],
+      ['L', 28_900_000n, null],
+    ]);
     expect(mapped[0]?.product.measurements).toEqual([
       { size: 'M', key: 'length', valueCm: 68 },
       { size: 'L', key: 'length', valueCm: 70 },

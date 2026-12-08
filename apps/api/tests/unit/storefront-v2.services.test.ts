@@ -65,7 +65,11 @@ function orders(opts: {
     },
   };
   const catalog = {
-    orderLines: (_tx: unknown, _shopId: string, lines: { variantId: string; quantity: number }[]) => {
+    orderLines: (
+      _tx: unknown,
+      _shopId: string,
+      lines: { variantId: string; quantity: number }[],
+    ) => {
       lineCalls.push(lines);
       return Promise.resolve(
         lines.map((l) => ({
@@ -101,13 +105,14 @@ const body = (
   note: null,
   payment,
   items,
+  adviceArm: null,
 });
 
 describe('OrdersService (M2.6)', () => {
   it('refuses a missing or inactive shop and a shop without checkout', async () => {
-    expect(await errorCode(orders({ shop: null }).service.create('u1', 'boutique', body('ARRANGE')))).toBe(
-      'SHOP_NOT_FOUND',
-    );
+    expect(
+      await errorCode(orders({ shop: null }).service.create('u1', 'boutique', body('ARRANGE'))),
+    ).toBe('SHOP_NOT_FOUND');
     expect(
       await errorCode(
         orders({ shop: shopOf('SUSPENDED') }).service.create('u1', 'boutique', body('ARRANGE')),
@@ -194,11 +199,7 @@ describe('DomainsService (M2.6)', () => {
 
 describe('BuyerService (M2.6)', () => {
   it('adds to the wishlist only from an ACTIVE shop', async () => {
-    const service = new BuyerService(
-      prismaWith({}),
-      shopsWith(shopOf('SUSPENDED')),
-      {} as never,
-    );
+    const service = new BuyerService(prismaWith({}), shopsWith(shopOf('SUSPENDED')), {} as never);
     expect(await errorCode(service.wishlistAdd('u1', 'boutique', 'p1'))).toBe('SHOP_NOT_FOUND');
   });
 

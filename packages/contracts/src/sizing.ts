@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { FitEvidence } from './returns';
 import { type DataSource, type Gender, normalizeSize, sortSizes } from './catalog';
 
 /**
@@ -53,6 +54,11 @@ export interface SizingProduct {
   sizes: readonly string[];
   measurements: readonly { size: string; key: string; valueCm: number; source: DataSource }[];
   attributes: readonly { key: string; value: unknown }[];
+  /**
+   * M3.3 (ADR 0031): sizes the size model says run small or large (feedback and returns); the
+   * advice weighs them with the measurements. Absent = measurements only.
+   */
+  fitEvidence?: readonly FitEvidence[];
 }
 
 export const FITS = ['SLIM', 'REGULAR', 'RELAXED', 'OVERSIZED'] as const;
@@ -287,6 +293,8 @@ export const CONFIDENCE_REASONS = [
   'MEASUREMENTS_DECLARED',
   'MEASUREMENTS_ESTIMATED',
   'FIT_UNKNOWN',
+  /** M3.3: feedback and returns moved the suggestion off what the measurements alone say. */
+  'FEEDBACK_ADJUSTED',
 ] as const;
 export type ConfidenceReason = (typeof CONFIDENCE_REASONS)[number];
 /** Why there is no advice. */
@@ -343,6 +351,26 @@ function sourceReason(sources: DataSource[]): ConfidenceReason | null {
     return 'MEASUREMENTS_ESTIMATED';
   if (sources.some((s) => s !== 'MERCHANT_MEASURED')) return 'MEASUREMENTS_DECLARED';
   return null;
+}
+
+/** [پیکربندی] Score of a size the model is sure runs small or large (≈ 2 cm too tight). */
+const EVIDENCE_PENALTY = 8;
+
+/**
+ * M3.3: sizes the size model is sure run small (or large) score as that much tighter (looser).
+ * Returns the best size by the measurements alone, to tell when the evidence moved the advice.
+ */
+function withEvidence(verdicts: SizeVerdict[], evidence: readonly FitEvidence[] | undefined) {
+  const measuredBest = pick(verdicts).best.size;
+  // Verdicts are in size order: a size that runs small makes it and every smaller size tighter
+  // than measured; one that runs large, it and every larger size looser.
+  verdicts.forEach((v, i) => {
+    const e = evidence?.find((f) => f.size === v.size);
+    if (e?.runs !== 'SMALL' && e?.runs !== 'LARGE') return;
+    const hit = e.runs === 'SMALL' ? verdicts.slice(0, i + 1) : verdicts.slice(i);
+    for (const h of hit) h.score += EVIDENCE_PENALTY * e.probability;
+  });
+  return measuredBest;
 }
 
 function confidenceOf(reasons: ConfidenceReason[]): SizeConfidence {
@@ -416,8 +444,10 @@ function adviseByGarment(
     if (checks.length === keys.length && checks.length > 0) verdicts.push({ size, checks, score });
   }
   if (verdicts.length === 0) return { ok: false, reason: 'NO_MEASUREMENTS' };
+  const measuredBest = withEvidence(verdicts, p.fitEvidence);
   const { best, second } = pick(verdicts);
   const reasons: ConfidenceReason[] = ['GARMENT_REFERENCE'];
+  if (best.size !== measuredBest) reasons.push('FEEDBACK_ADJUSTED');
   const fromSource = sourceReason(sources);
   if (fromSource) reasons.push(fromSource);
   return {
@@ -493,6 +523,7 @@ export function adviseSize(product: SizingProduct, profile: SizeProfile): SizeAd
     if (checks.length === keys.length) verdicts.push({ size, checks, score });
   }
   if (verdicts.length === 0) return { ok: false, reason: 'NO_MEASUREMENTS' };
+  const measuredBest = withEvidence(verdicts, product.fitEvidence);
   const { best, second } = pick(verdicts);
 
   const reasons: ConfidenceReason[] = [];
@@ -502,6 +533,7 @@ export function adviseSize(product: SizingProduct, profile: SizeProfile): SizeAd
   const fromSource = sourceReason(sources);
   if (fromSource) reasons.push(fromSource);
   if (knownFit === null) reasons.push('FIT_UNKNOWN');
+  if (best.size !== measuredBest) reasons.push('FEEDBACK_ADJUSTED');
   return {
     ok: true,
     size: best.size,

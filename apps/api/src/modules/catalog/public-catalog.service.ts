@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  type FitEvidence,
   type OutfitProduct,
   type PublicImage,
   type PublicProduct,
@@ -52,12 +53,28 @@ interface ListRow {
  * published images only (public-media URLs, never signed private URLs). Every query runs in the
  * caller's `forShop` transaction and names the shop.
  */
+export type FitEvidenceSource = (
+  tx: TenantTx,
+  shopId: string,
+  productId: string,
+  categoryId: string,
+) => Promise<FitEvidence[]>;
+
 @Injectable()
 export class PublicCatalogService {
   constructor(
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(ProductMediaService) private readonly media: ProductMediaService,
   ) {}
+
+  /**
+   * M3.3 (ADR 0031): the size model lives in the returns module, which reads the catalog; it
+   * registers its evidence here at start-up (no module cycle). Unset = no evidence.
+   */
+  private fitEvidence: FitEvidenceSource | null = null;
+  provideFitEvidence(fn: FitEvidenceSource): void {
+    this.fitEvidence = fn;
+  }
 
   private image(row: MediaRow): PublicImage {
     return {
@@ -222,6 +239,7 @@ export class PublicCatalogService {
     productId: string,
     showAiBadge: boolean,
     imageAbTest = false,
+    adviceExperiment = false,
   ): Promise<PublicProduct> {
     const p = await tx.product.findFirst({
       where: { id: productId, shopId, status: 'ACTIVE' },
@@ -271,6 +289,8 @@ export class PublicCatalogService {
       showAiBadge,
       imageExperiment:
         imageAbTest && images.some((i) => i.aiGenerated) && images.some((i) => !i.aiGenerated),
+      adviceExperiment,
+      fitEvidence: this.fitEvidence ? await this.fitEvidence(tx, shopId, p.id, p.categoryId) : [],
       images,
       variants,
       colors: [...new Set(p.variants.map((v) => v.colorName))],

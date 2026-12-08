@@ -32,6 +32,8 @@ interface ShopRow {
   tryOnShowCount: boolean;
   checkoutEnabled: boolean;
   imageAbTest: boolean;
+  returnsConsent: boolean;
+  adviceExperiment: boolean;
 }
 
 const SHOP_SELECT = {
@@ -49,6 +51,8 @@ const SHOP_SELECT = {
   tryOnShowCount: true,
   checkoutEnabled: true,
   imageAbTest: true,
+  returnsConsent: true,
+  adviceExperiment: true,
 } as const;
 
 const ADMIN_SHOP_SELECT = {

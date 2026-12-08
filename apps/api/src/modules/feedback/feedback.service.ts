@@ -59,6 +59,27 @@ export class FeedbackService {
     @Inject(REDIS) private readonly redis: RedisLike,
   ) {}
 
+  /**
+   * M3.3 (ADR 0031): «سایز مناسب بود؟» answers of a shop, counted by product, size and answer.
+   * Only codes and counts; nothing about the shopper.
+   */
+  async sizeFitCounts(
+    shopId: string,
+    productIds?: readonly string[],
+  ): Promise<{ productId: string; size: string | null; fit: string; count: number }[]> {
+    const only = productIds ? [...productIds] : null;
+    const rows = await this.prisma.client.$queryRaw<
+      { productId: string; size: string | null; fit: string; count: number }[]
+    >`
+      SELECT "productId", meta->>'size' AS size, meta->>'fit' AS fit, count(*)::int AS count
+      FROM feedback
+      WHERE "shopId" = ${shopId} AND target = 'SIZE_FIT' AND "productId" IS NOT NULL
+        AND meta->>'fit' IS NOT NULL
+        AND (${only}::text[] IS NULL OR "productId" = ANY(${only}::text[]))
+      GROUP BY 1, 2, 3`;
+    return rows;
+  }
+
   async record(input: FeedbackInput): Promise<{ id: string }> {
     if (!TARGETS.has(input.target)) throw new DomainError('FEEDBACK_INVALID');
     const reasons = [...new Set(input.reasons ?? [])];

@@ -31,6 +31,7 @@ require_once FAIC_DIR . '/includes/class-settings.php';
 require_once FAIC_DIR . '/includes/class-api.php';
 require_once FAIC_DIR . '/includes/class-handshake.php';
 require_once FAIC_DIR . '/includes/class-webhooks.php';
+require_once FAIC_DIR . '/includes/class-sales.php';
 require_once FAIC_DIR . '/includes/class-measurements.php';
 require_once FAIC_DIR . '/includes/class-admin.php';
 require_once FAIC_DIR . '/includes/class-photoshoot.php';
@@ -57,6 +58,7 @@ add_action(
 		$api      = new FAIC_Api( $settings );
 		( new FAIC_Handshake( $settings ) )->register();
 		( new FAIC_Webhooks( $settings, $api ) )->register();
+		( new FAIC_Sales( $settings, $api ) )->register();
 		( new FAIC_Measurements( $settings, $api ) )->register();
 		( new FAIC_Admin( $settings, $api ) )->register();
 		( new FAIC_Photoshoot( $settings, $api ) )->register();

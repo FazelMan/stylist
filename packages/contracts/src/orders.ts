@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { phoneSchema, toAsciiDigits } from './common';
 import { defineEndpoint, noBody } from './endpoint';
+import { adviceArmSchema } from './returns';
 
 // Storefront orders (phase-2 M2.6, ADR 0025): a small cart, an address, the order status and an
 // online payment through a licensed payment facilitator (T16). Amounts are rial strings (rule 4).
@@ -99,6 +100,8 @@ export const createOrderBody = orderAddressSchema.extend({
   items: z.array(cartLineSchema).min(1).max(CART_MAX_LINES),
   note: text(1, 200).nullable().default(null),
   payment: z.enum(ORDER_PAYMENT_METHODS),
+  /** M3.3: the buyer's size-advice test group; kept only while the shop runs the test. */
+  adviceArm: adviceArmSchema.nullable().default(null),
 });
 export type CreateOrderBody = z.input<typeof createOrderBody>;
 

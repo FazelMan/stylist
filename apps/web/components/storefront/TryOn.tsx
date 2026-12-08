@@ -96,6 +96,7 @@ export function TryOn({
   color,
   orderButtons,
   embedded = false,
+  adviceHidden = false,
 }: {
   slug: string;
   product: PublicProduct;
@@ -104,6 +105,8 @@ export function TryOn({
   orderButtons: ReactNode;
   /** The WooCommerce widget (iframe): the sheet is the whole page, open at once. */
   embedded?: boolean;
+  /** M3.3 (ADR 0031): the control group of the size-advice test sees no size advice here either. */
+  adviceHidden?: boolean;
 }) {
   const [available, setAvailable] = useState(false);
   const [count, setCount] = useState<number | null>(null);
@@ -435,6 +438,7 @@ export function TryOn({
           canDelete={photoId !== null}
           onDelete={() => void deletePhoto()}
           orderButtons={orderButtons}
+          adviceHidden={adviceHidden}
         />
       ) : null}
     </div>
@@ -716,6 +720,7 @@ function Result({
   canDelete,
   onDelete,
   orderButtons,
+  adviceHidden,
 }: {
   slug: string;
   product: PublicProduct;
@@ -724,6 +729,7 @@ function Result({
   canDelete: boolean;
   onDelete: () => void;
   orderButtons: ReactNode;
+  adviceHidden: boolean;
 }) {
   const [split, setSplit] = useState(50);
   const [reported, setReported] = useState(false);
@@ -778,7 +784,7 @@ function Result({
           />
         </label>
       ) : null}
-      <Ease product={product} size={job.size} height={height} />
+      {adviceHidden ? null : <Ease product={product} size={job.size} height={height} />}
       <ul className="flex flex-col gap-1" data-testid="tryon-labels">
         {job.labels.map((l) => (
           <li key={l} className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">

@@ -742,3 +742,65 @@ async function lockedPack(s: Seller): Promise<IdentityPackView> {
       .expect(200)
   ).body as IdentityPackView;
 }
+
+describe('M3.3 sales and return events from the plugin (ADR 0031)', () => {
+  it('skipped without consent; with it, applied once per line; unknown products skipped', async () => {
+    const l = await connect('woo-returns');
+    const product = await db.product.create({
+      data: {
+        shopId: l.seller.shopId,
+        title: 'شلوار جین زنانه',
+        categoryId: 'bottom.jeans',
+        gender: 'FEMALE',
+        status: 'ACTIVE',
+        source: 'WOOCOMMERCE',
+        externalId: '501',
+      },
+    });
+    const path = '/v1/integrations/woocommerce/plugin/sales-events';
+    const events = {
+      events: [
+        { kind: 'SALE', lineId: '9001', wooProductId: '501', size: '38', quantity: 2 },
+        {
+          kind: 'RETURN',
+          lineId: '9001',
+          wooProductId: '501',
+          size: '38',
+          quantity: 1,
+          reason: 'SMALL',
+        },
+        { kind: 'SALE', lineId: '9002', wooProductId: '999', size: null, quantity: 1 },
+      ],
+    };
+    expect((await signed(l, 'POST', path, events).expect(200)).body).toEqual({
+      accepted: 0,
+      skipped: 3,
+    });
+    expect(await db.saleEvent.count({ where: { shopId: l.seller.shopId } })).toBe(0);
+
+    await http()
+      .patch(`/v1/shops/${l.seller.shopId}`)
+      .set(bearer(l.seller.token))
+      .send({ returnsConsent: true })
+      .expect(200);
+    expect((await signed(l, 'POST', path, events).expect(200)).body).toEqual({
+      accepted: 2,
+      skipped: 1,
+    });
+    // The plugin retries: nothing doubles.
+    await signed(l, 'POST', path, events).expect(200);
+    expect(await db.saleEvent.count({ where: { shopId: l.seller.shopId } })).toBe(1);
+    const r = await db.returnEvent.findMany({ where: { shopId: l.seller.shopId } });
+    expect(r).toEqual([
+      expect.objectContaining({
+        productId: product.id,
+        size: '38',
+        reason: 'SMALL',
+        source: 'WOOCOMMERCE',
+        externalLineId: '9001',
+      }),
+    ]);
+    // Unsigned: refused.
+    await http().post(path).send(events).expect(401);
+  }, 120_000);
+});

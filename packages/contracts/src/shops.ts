@@ -43,6 +43,10 @@ export const shopSchema = z.object({
   checkoutEnabled: z.boolean(),
   /** M2.8: photo-order A/B test on product pages (ADR 0027). */
   imageAbTest: z.boolean(),
+  /** M3.3: «اجازه ثبت سفارش و مرجوعی برای تحلیل سایز» (ADR 0031). */
+  returnsConsent: z.boolean(),
+  /** M3.3: size-advice A/B test; half of the shoppers see no size advisor. */
+  adviceExperiment: z.boolean(),
   /** Role of the calling user in this shop. */
   role: shopRoleSchema,
 });
@@ -64,6 +68,10 @@ export const updateShopBody = z
     checkoutEnabled: z.boolean(),
     /** M2.8: original-first vs AI-first photo order on product pages (ADR 0027). */
     imageAbTest: z.boolean(),
+    /** M3.3 (ADR 0031): consent to record order and return events for size analysis. */
+    returnsConsent: z.boolean(),
+    /** M3.3: size-advice A/B test (needs `returnsConsent` to be measured). */
+    adviceExperiment: z.boolean(),
   })
   .partial();
 

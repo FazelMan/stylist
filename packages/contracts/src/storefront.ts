@@ -3,6 +3,7 @@ import { toAsciiDigits } from './common';
 import { defineEndpoint, noBody } from './endpoint';
 import { messengerTypeSchema } from './messenger';
 import { dataSourceSchema, genderSchema } from './catalog';
+import { fitEvidenceSchema } from './returns';
 import { SIZE_CONFIDENCES } from './sizing';
 
 // Public storefront (phase-1 M1.4): no login, cacheable responses, no private signed URLs.
@@ -108,6 +109,13 @@ export const publicProductSchema = z.object({
    * an original photo; the page orders them by the shopper's group.
    */
   imageExperiment: z.boolean(),
+  /**
+   * M3.3 (ADR 0031): the shop runs the size-advice A/B test; the shopper's group
+   * (`adviceArmOf(session, shopSlug)`) decides whether the size advisor is shown.
+   */
+  adviceExperiment: z.boolean(),
+  /** M3.3: sizes the size model is sure run small, large, short or long (empty = none). */
+  fitEvidence: z.array(fitEvidenceSchema),
   images: z.array(publicImageSchema),
   variants: z.array(publicVariantSchema),
   /** Colors and sizes in display order. */

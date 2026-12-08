@@ -220,6 +220,8 @@ export class OrdersService {
           address: body.address,
           postalCode: body.postalCode,
           note: body.note,
+          // M3.3: the A/B group counts only while the shop runs the test.
+          adviceArm: shop.adviceExperiment ? body.adviceArm : null,
         },
         select: { id: true },
       });
@@ -480,6 +482,86 @@ export class OrdersService {
   }
 
   // ---------- ratings ----------
+
+  /** M3.3: one line of an order of this shop, for recording its return. */
+  async lineForReturn(
+    tx: TenantTx,
+    shopId: string,
+    orderItemId: string,
+  ): Promise<{
+    productId: string;
+    size: string;
+    quantity: number;
+    adviceArm: string | null;
+  } | null> {
+    const row = await tx.orderItem.findFirst({
+      where: {
+        id: orderItemId,
+        shopId,
+        order: { status: { notIn: ['CANCELED', 'PENDING_PAYMENT'] } },
+      },
+      select: {
+        productId: true,
+        size: true,
+        quantity: true,
+        order: { select: { adviceArm: true } },
+      },
+    });
+    return row
+      ? {
+          productId: row.productId,
+          size: row.size,
+          quantity: row.quantity,
+          adviceArm: row.order.adviceArm,
+        }
+      : null;
+  }
+
+  /**
+   * M3.3: units sold on the storefront (placed orders, not canceled), by product and size, and
+   * orders by size-advice test group.
+   */
+  async soldUnits(
+    tx: TenantTx,
+    shopId: string,
+  ): Promise<{
+    lines: { productId: string; size: string; units: number }[];
+    ordersByArm: Record<string, number>;
+  }> {
+    const live = { status: { notIn: ['CANCELED', 'PENDING_PAYMENT'] as OrderStatus[] } };
+    const lines = await tx.orderItem.groupBy({
+      by: ['productId', 'size'],
+      where: { shopId, order: live },
+      _sum: { quantity: true },
+    });
+    const arms = await tx.order.groupBy({
+      by: ['adviceArm'],
+      where: { shopId, ...live, adviceArm: { not: null } },
+      _count: { _all: true },
+    });
+    return {
+      lines: lines.map((l) => ({
+        productId: l.productId,
+        size: l.size,
+        units: l._sum.quantity ?? 0,
+      })),
+      ordersByArm: Object.fromEntries(arms.map((a) => [a.adviceArm ?? '', a._count._all])),
+    };
+  }
+
+  /** M3.3: the order of each given line of this shop (the A/B counts orders, not lines). */
+  async ordersOfLines(
+    tx: TenantTx,
+    shopId: string,
+    lineIds: string[],
+  ): Promise<{ lineId: string; orderId: string }[]> {
+    if (lineIds.length === 0) return [];
+    const rows = await tx.orderItem.findMany({
+      where: { shopId, id: { in: lineIds } },
+      select: { id: true, orderId: true },
+    });
+    return rows.map((r) => ({ lineId: r.id, orderId: r.orderId }));
+  }
 
   /** Count and average of a shop's ratings; no average below RATING_MIN_COUNT (ADR 0025). */
   async ratingOf(tx: TenantTx, shopId: string): Promise<ShopRatingSummary> {

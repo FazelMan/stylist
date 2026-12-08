@@ -368,6 +368,38 @@ export class ProductsService {
     return new Map(rows.map((r) => [r.id, r.title]));
   }
 
+  /** M3.3: category and sizes of products (the size model pools by category). */
+  async sizingBriefs(
+    tx: TenantTx,
+    shopId: string,
+    ids: readonly string[],
+  ): Promise<Map<string, { title: string; categoryId: string; sizes: string[] }>> {
+    if (ids.length === 0) return new Map();
+    const rows = await tx.product.findMany({
+      where: { shopId, id: { in: [...ids] } },
+      select: { id: true, title: true, categoryId: true, variants: { select: { size: true } } },
+    });
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        {
+          title: r.title,
+          categoryId: r.categoryId,
+          sizes: [...new Set(r.variants.map((v) => v.size))],
+        },
+      ]),
+    );
+  }
+
+  /** M3.3: products of the shop in one category (the pool of the size model). */
+  async idsInCategory(tx: TenantTx, shopId: string, categoryId: string): Promise<string[]> {
+    const rows = await tx.product.findMany({
+      where: { shopId, categoryId },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
+
   async mustFind(tx: TenantTx, shopId: string, productId: string) {
     const p = await tx.product.findUnique({
       where: { id_shopId: { id: productId, shopId } },

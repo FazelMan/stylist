@@ -5,6 +5,7 @@ import { CreditsModule } from '../../credits';
 import { JobsModule } from '../../jobs';
 import { MediaModule } from '../../media';
 import { NotificationsModule } from '../../notifications';
+import { ReturnsModule } from '../../returns';
 import { ShopsModule } from '../../shops';
 import { StudioModule } from '../../studio';
 import {
@@ -29,6 +30,7 @@ import { WooWebhookService } from './woo-webhook.service';
     JobsModule,
     MediaModule,
     NotificationsModule,
+    ReturnsModule,
     ShopsModule,
     StudioModule,
   ],

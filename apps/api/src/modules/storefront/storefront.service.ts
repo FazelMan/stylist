@@ -106,7 +106,14 @@ export class StorefrontService {
   async product(slug: string, productId: string): Promise<PublicProduct> {
     const shop = await this.active(slug);
     return this.prisma.forShop(shop.id, (tx) =>
-      this.catalog.get(tx, shop.id, productId, shop.showAiBadgeOnProductPhotos, shop.imageAbTest),
+      this.catalog.get(
+        tx,
+        shop.id,
+        productId,
+        shop.showAiBadgeOnProductPhotos,
+        shop.imageAbTest,
+        shop.adviceExperiment,
+      ),
     );
   }
 
