@@ -11,6 +11,7 @@ const LINKS = [
   { href: '/account/orders', label: 'orders.myOrders' },
   { href: '/account/wishlist', label: 'buyer.wishlist' },
   { href: '/account/closet', label: 'closet.title' },
+  { href: '/account/agent', label: 'agent.myPlans' },
   { href: '/account/credits', label: 'credits.myTitle' },
   { href: '/shops', label: 'directory.title' },
 ] as const;

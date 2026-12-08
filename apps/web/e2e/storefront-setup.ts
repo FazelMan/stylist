@@ -34,7 +34,7 @@ export async function call<T>(
   return (text ? JSON.parse(text) : null) as T;
 }
 
-async function apiLogin(request: APIRequestContext, phone: ReturnType<typeof randomPhone>) {
+export async function apiLogin(request: APIRequestContext, phone: ReturnType<typeof randomPhone>) {
   await request.post(`${API}/v1/auth/otp/request`, { data: { phone: phone.local } });
   const code = await lastCodeFor(request, phone.e164);
   const res = await request.post(`${API}/v1/auth/otp/verify`, {

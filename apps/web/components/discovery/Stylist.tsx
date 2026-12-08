@@ -5,13 +5,15 @@ import {
   type StylistSlot,
   type StylistOutfit,
   type StylistResponse,
+  agentEndpoints,
   stylistEndpoints,
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, formatToman, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { api, messageOf } from '../../lib/api';
+import { api, authedCall, hasSignedInHint, messageOf } from '../../lib/api';
 
 const TOMAN = 10n;
 const toAscii = (s: string) =>
@@ -48,6 +50,33 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
   const [res, setRes] = useState<StylistResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  const [buying, setBuying] = useState<number | null>(null);
+
+  /** M4.4: hand the outfit to the shopping agent; each shop is confirmed and paid on its page. */
+  async function buyWithAgent(o: StylistOutfit, index: number) {
+    if (!hasSignedInHint()) {
+      router.push(`/login?next=${encodeURIComponent('/stylist')}`);
+      return;
+    }
+    setBuying(index);
+    setError(null);
+    try {
+      const plan = await authedCall(agentEndpoints.plan, {
+        source: 'STYLIST',
+        lines: o.items.map((i) => ({
+          shopSlug: i.shopSlug,
+          productId: i.productId,
+          variantId: i.variantId,
+          quantity: 1,
+        })),
+      });
+      router.push(`/account/agent/${plan.id}`);
+    } catch (err) {
+      setError(messageOf(err));
+      setBuying(null);
+    }
+  }
 
   async function ask(patch: Partial<StylistNeed> = {}) {
     const digits = toAscii(budget).replace(/\D/g, '');
@@ -209,7 +238,7 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
       ) : null}
 
       <div className="grid gap-3 md:grid-cols-3">
-        {res?.outfits.map((o) => (
+        {res?.outfits.map((o, index) => (
           <section
             key={o.kind}
             className="flex flex-col gap-3 rounded-xl bg-white p-3 shadow-sm"
@@ -299,6 +328,15 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
             >
               {label('cheaper')}
             </Button>
+            <Button
+              loading={buying === index}
+              disabled={buying !== null}
+              onClick={() => void buyWithAgent(o, index)}
+              data-testid="stylist-agent-buy"
+            >
+              {t('agent.buy')}
+            </Button>
+            <p className="text-xs text-gray-500">{t('agent.buyHint')}</p>
           </section>
         ))}
       </div>

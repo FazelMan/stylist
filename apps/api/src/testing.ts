@@ -34,6 +34,7 @@ import { SearchIndexer } from './modules/search';
 import { TrendsService } from './modules/trends';
 import { MarketsService } from './modules/markets';
 import { TrainingService } from './modules/training';
+import { AgentService } from './modules/agent';
 import { ClosetService } from './modules/closet';
 import { OpenSearchClient } from './modules/search/opensearch.client';
 import { VISUAL_STORAGE } from './modules/search/visual-search.service';
@@ -82,6 +83,8 @@ export interface TestApi {
   training: TrainingService;
   /** M4.2: the buyer closet (operator metric and switch). */
   closet: ClosetService;
+  /** M4.4: the shopping agent (operator metric and switch). */
+  agent: AgentService;
   /** Gives a wallet credits through an admin grant (tests that create AI jobs need a balance). */
   fund(owner: { shopId: string } | { userId: string }, amount: number): Promise<void>;
   /** Sets a user's platform role (the CLI path; no HTTP route changes roles). */
@@ -261,6 +264,7 @@ export async function startTestApi(options: {
     markets: app.get(MarketsService),
     training: app.get(TrainingService),
     closet: app.get(ClosetService),
+    agent: app.get(AgentService),
     fund: async (owner, amount) => {
       await app.get(CreditsService).adminGrant({
         owner,

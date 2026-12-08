@@ -21,6 +21,7 @@ import { ReturnsModule } from './modules/returns';
 import { TrendsModule } from './modules/trends';
 import { MarketsModule } from './modules/markets';
 import { TrainingModule } from './modules/training';
+import { AgentModule } from './modules/agent';
 import { ClosetModule } from './modules/closet';
 import { StylistModule } from './modules/stylist';
 import { JobsModule } from './modules/jobs';
@@ -67,6 +68,7 @@ export class AppModule {
         MarketsModule,
         TrainingModule,
         ClosetModule,
+        AgentModule,
         DevModule.register(env),
       ],
       controllers: [HealthController],

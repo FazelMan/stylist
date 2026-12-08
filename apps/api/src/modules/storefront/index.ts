@@ -2,4 +2,4 @@
 export { StorefrontModule } from './storefront.module';
 export { OrderIntentsService } from './order-intents.service';
 export { StorefrontService } from './storefront.service';
-export { OrdersService } from './orders.service';
+export { type AgentQuote, OrdersService } from './orders.service';

@@ -25,6 +25,9 @@
 // M4.2 closet (ADR 0037), SUPER_ADMIN:
 //   pnpm --filter @stylist/api cli closet:metric --month 2027-01 --phone <...>
 //   pnpm --filter @stylist/api cli closet:enable --off --reason "…" --phone <...>
+// M4.4 shopping agent (ADR 0039), SUPER_ADMIN:
+//   pnpm --filter @stylist/api cli agent:metric --month 2027-01 --phone <...>
+//   pnpm --filter @stylist/api cli agent:enable --off --reason "…" --phone <...>
 import 'reflect-metadata';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -47,6 +50,7 @@ import { base32 } from './modules/admin/totp';
 import { TrendsService } from './modules/trends';
 import { MarketsService } from './modules/markets';
 import { TrainingService } from './modules/training';
+import { AgentService } from './modules/agent';
 import { ClosetService } from './modules/closet';
 
 const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
@@ -66,6 +70,8 @@ const USAGE = `usage:
   cli training:export --out <file.jsonl> --reason <text> --phone <SUPER_ADMIN phone>
   cli closet:metric --month <YYYY-MM> --phone <SUPER_ADMIN phone>
   cli closet:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
+  cli agent:metric --month <YYYY-MM> --phone <SUPER_ADMIN phone>
+  cli agent:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
 `;
 
 async function main(argv: string[]): Promise<void> {
@@ -235,6 +241,23 @@ async function main(argv: string[]): Promise<void> {
         if (values.on === values.off || reason.length < 3) throw new Error(USAGE);
         await closet.setEnabled(values.on === true, user.id, reason);
         process.stdout.write(`closet is now ${values.on ? 'ON' : 'OFF'}\n`);
+      } else {
+        throw new Error(USAGE);
+      }
+    } else if (command.startsWith('agent:')) {
+      if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
+        throw new Error('only a SUPER_ADMIN may run the agent commands');
+      }
+      const agent = app.get(AgentService);
+      if (command === 'agent:metric') {
+        process.stdout.write(
+          `${JSON.stringify(await agent.metric(values.month ?? ''), null, 2)}\n`,
+        );
+      } else if (command === 'agent:enable') {
+        const reason = (values.reason ?? '').trim();
+        if (values.on === values.off || reason.length < 3) throw new Error(USAGE);
+        await agent.setEnabled(values.on === true, user.id, reason);
+        process.stdout.write(`agent is now ${values.on ? 'ON' : 'OFF'}\n`);
       } else {
         throw new Error(USAGE);
       }

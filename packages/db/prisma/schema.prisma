@@ -254,6 +254,7 @@ model User {
   wishlist        WishlistItem[]
   sizeProfile     BuyerSizeProfile?
   closetItems     ClosetItem[]
+  agentPlans      AgentPlan[] // M4.4
   shopperSessions ShopperSession[]
   ratings         ShopRating[]
 
@@ -1749,6 +1750,34 @@ model TrendReport {
 
 /// M4.2 (ADR 0037): the buyer's digital closet. User data, not a shop's: no shopId (the shop and
 /// product are public references). No photo is ever stored here (rule 7).
+/// M4.4 (ADR 0039): a buyer's agentic-shopping plan (a quote of a look across shops). User data.
+model AgentPlan {
+  id        String           @id @default(cuid())
+  userId    String
+  source    String // STYLIST | WISHLIST
+  lines     Json // [{shopSlug, productId, variantId, quantity}]
+  expiresAt DateTime
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders    AgentPlanOrder[]
+
+  @@index([userId, createdAt])
+  @@map("agent_plans")
+}
+
+/// One shop's order of a plan, placed only on the buyer's confirmation of that shop's total.
+model AgentPlanOrder {
+  id        String    @id @default(cuid())
+  planId    String
+  shopSlug  String
+  orderId   String?   @unique
+  createdAt DateTime  @default(now())
+  plan      AgentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, shopSlug])
+  @@map("agent_plan_orders")
+}
+
 model ClosetItem {
   id          String   @id @default(cuid())
   userId      String

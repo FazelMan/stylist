@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { Inject, Injectable, Logger, forwardRef } from '@nestjs/common';
 import {
   BUYER_CANCELABLE,
+  type AgentBlock,
   CART_MAX_QUANTITY,
   type CreateOrderBody,
   type OrderStatus,
@@ -27,6 +28,14 @@ import { ShopsService } from '../shops';
 
 type PublicCatalog = InstanceType<typeof PublicCatalogService>;
 type Reader = 'BUYER' | 'SELLER';
+
+/** M4.4: one shop's quote for the shopping agent (`blocked` null: the buyer may confirm it). */
+export interface AgentQuote {
+  shop: { slug: string; name: string };
+  lines: Awaited<ReturnType<PublicCatalog['orderLines']>>;
+  totalRial: bigint;
+  blocked: AgentBlock | null;
+}
 
 /**
  * Cancels an order still in one of `from`. A paid order is marked REFUND_DUE: the facilitator owes
@@ -247,6 +256,63 @@ export class OrdersService {
     }
     const payUrl = await this.openPayment(order);
     return { order: this.view({ ...order }, 'BUYER'), payUrl };
+  }
+
+  /**
+   * M4.4 (ADR 0039): a priced quote of some lines of one shop, placing nothing: what the shopping
+   * agent shows before the buyer confirms. The same checks as `create`, as a reason instead of an
+   * error. Totals are those of an online payment (the agent buys online only).
+   */
+  async quote(
+    slug: string,
+    items: readonly { productId: string; variantId: string; quantity: number }[],
+  ): Promise<AgentQuote> {
+    const shop = await this.shops.findBySlug(slug.toLowerCase());
+    if (!shop || shop.status !== 'ACTIVE') {
+      return { shop: { slug, name: slug }, lines: [], totalRial: 0n, blocked: 'SHOP_UNAVAILABLE' };
+    }
+    const merged = new Map<string, { productId: string; variantId: string; quantity: number }>();
+    for (const l of items) {
+      const prev = merged.get(l.variantId);
+      merged.set(l.variantId, prev ? { ...l, quantity: prev.quantity + l.quantity } : { ...l });
+    }
+    let lines: Awaited<ReturnType<PublicCatalog['orderLines']>>;
+    try {
+      lines = await this.prisma.forShop(shop.id, (tx) =>
+        this.catalog.orderLines(tx, shop.id, [...merged.values()]),
+      );
+    } catch (err) {
+      if (err instanceof DomainError && err.code === 'PRODUCT_NOT_FOUND') {
+        return {
+          shop: { slug: shop.slug, name: shop.name },
+          lines: [],
+          totalRial: 0n,
+          blocked: 'ITEM_UNAVAILABLE',
+        };
+      }
+      throw err;
+    }
+    const { totalRial } = orderTotals(lines, true, this.env.ORDER_FEE_BPS);
+    const blocked = !shop.checkoutEnabled
+      ? 'CHECKOUT_DISABLED'
+      : !this.onlinePayment
+        ? 'ONLINE_PAYMENT_UNAVAILABLE'
+        : lines.some((l) => !l.orderable) || lines.some((l) => l.quantity > CART_MAX_QUANTITY)
+          ? 'ITEM_UNAVAILABLE'
+          : null;
+    return { shop: { slug: shop.slug, name: shop.name }, lines, totalRial, blocked };
+  }
+
+  /** M4.4: which of these orders are paid (the agent metric). */
+  async paidIds(ids: readonly string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.prisma
+      .unscoped('agent metric: paid flags of plan orders across shops, no buyer data')
+      .order.findMany({
+        where: { id: { in: [...ids] }, paidAt: { not: null } },
+        select: { id: true },
+      });
+    return new Set(rows.map((r) => r.id));
   }
 
   private async openPayment(o: { id: string; shopId: string; totalRial: bigint }): Promise<string> {
