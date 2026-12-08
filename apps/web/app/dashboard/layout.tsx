@@ -18,6 +18,7 @@ const NAV = [
   { href: '/dashboard/products', label: 'dashboard.products' },
   { href: '/dashboard/orders', label: 'orders.seller.title' },
   { href: '/dashboard/insights', label: 'dashboard.insights' },
+  { href: '/dashboard/trends', label: 'dashboard.trends' },
   { href: '/dashboard/returns', label: 'dashboard.returns' },
   { href: '/dashboard/studio', label: 'dashboard.studio' },
   { href: '/dashboard/photoshoot', label: 'dashboard.photoshoot' },

@@ -596,6 +596,25 @@ export class JobsService {
   }
 
   /**
+   * M3.6 (ADR 0034): consumer try-ons per category and shop in [from, to). Only the category, the
+   * shop id (counted, then dropped by the trends module) and a count leave this module.
+   */
+  async tryonTrendSignals(
+    from: Date,
+    to: Date,
+  ): Promise<{ category: string; shopId: string; n: number }[]> {
+    const rows = await this.prisma
+      .unscoped('trend counts across shops; only category, shop and count leave (M3.6)')
+      .$queryRaw<{ category: string; shopId: string; n: bigint }[]>`
+        SELECT input->'structured'->>'category' AS category, "shopId", count(*) AS n
+        FROM jobs
+        WHERE type = 'CONSUMER_TRYON' AND status = 'SUCCEEDED' AND "createdAt" >= ${from} AND "createdAt" < ${to}
+          AND input->'structured'->>'category' IS NOT NULL
+        GROUP BY 1, 2`;
+    return rows.map((r) => ({ category: r.category, shopId: r.shopId, n: Number(r.n) }));
+  }
+
+  /**
    * The caller's access to a job (GET /v1/jobs/:id is not under /v1/shops/:shopId; Decision Q87):
    * the job is looked up only among the shops the user belongs to, so another shop's job is never
    * read. Null means 404 JOB_NOT_FOUND.

@@ -1710,3 +1710,30 @@ model ShopSite {
   @@unique([shopId, origin])
   @@map("shop_sites")
 }
+/// M3.6 (ADR 0034): the trend index's daily aggregate. Platform data: no shop id, no person, no
+/// product, no query text — only a count and the number of distinct shops behind it.
+model TrendDaily {
+  day       DateTime @db.Date
+  signal    String // SEARCH | TRYON | CLICK
+  dimension String // CATEGORY | COLOR
+  key       String
+  count     Int
+  shops     Int? // distinct shops (try-on, click); null for searches
+  top       Int? // events of the largest single shop (try-on, click); null for searches
+
+  @@id([day, signal, dimension, key])
+  @@index([day])
+  @@map("trend_daily")
+}
+
+/// M3.6: a seasonal report; drafted by an operator, public once published (then never changed).
+model TrendReport {
+  season            String    @id // «1405-3»
+  status            String    @default("DRAFT") // DRAFT | PUBLISHED
+  payload           Json
+  generatedAt       DateTime  @default(now())
+  publishedAt       DateTime?
+  publishedByUserId String?
+
+  @@map("trend_reports")
+}

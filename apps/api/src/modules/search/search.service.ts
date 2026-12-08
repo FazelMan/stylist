@@ -11,6 +11,7 @@ import {
   normalizeFa,
   publicImageSchema,
   sortSizes,
+  trendColorOf,
 } from '@stylist/contracts';
 import { Prisma } from '@stylist/db';
 import { z } from 'zod';
@@ -285,6 +286,36 @@ export class SearchService {
       ORDER BY n DESC, query ASC
       LIMIT ${limit}`;
     return rows.map((r) => ({ query: r.query, count: Number(r.n) }));
+  }
+
+  /**
+   * M3.6 (ADR 0034): public searches per category and per color in [from, to). Counts only,
+   * from the parsed filters (never the query text); a color counts only as a canonical trend color.
+   * Distinct query texts are counted, so one person repeating a search does not make a trend.
+   */
+  async trendSignals(
+    from: Date,
+    to: Date,
+  ): Promise<{ dimension: 'CATEGORY' | 'COLOR'; key: string; n: number }[]> {
+    const rows = await this.db.$queryRaw<{ dim: string; key: string; n: bigint }[]>`
+      SELECT 'CATEGORY' AS dim, filters->>'category' AS key, count(DISTINCT query) AS n
+      FROM search_logs
+      WHERE at >= ${from} AND at < ${to} AND filters->>'category' IS NOT NULL
+      GROUP BY 2
+      UNION ALL
+      SELECT 'COLOR' AS dim, filters->>'color' AS key, count(DISTINCT query) AS n
+      FROM search_logs
+      WHERE at >= ${from} AND at < ${to} AND filters->>'color' IS NOT NULL
+      GROUP BY 2`;
+    const out = new Map<string, { dimension: 'CATEGORY' | 'COLOR'; key: string; n: number }>();
+    for (const r of rows) {
+      const dimension = r.dim === 'COLOR' ? 'COLOR' : 'CATEGORY';
+      const key = dimension === 'COLOR' ? trendColorOf(r.key) : r.key;
+      if (!key) continue;
+      const k = `${dimension}|${key}`;
+      out.set(k, { dimension, key, n: (out.get(k)?.n ?? 0) + Number(r.n) });
+    }
+    return [...out.values()];
   }
 
   /**

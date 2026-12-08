@@ -109,6 +109,8 @@ export const envSchema = z
     OPS_SCHEDULER: bool.default(true),
     RETENTION_INTERVAL_MS: positiveInt.default(86_400_000),
     ALERTS_INTERVAL_MS: positiveInt.default(3_600_000),
+    /** M3.6: the trend index re-aggregates yesterday and today this often (with OPS_SCHEDULER). */
+    TRENDS_INTERVAL_MS: positiveInt.default(21_600_000),
     /**
      * M1.12 «AI در دسترس نیست»: with at least this many AI jobs failed by the provider (timeout,
      * network, 5xx) and none delivered in the window, new AI jobs are refused before any credit.

@@ -37,3 +37,4 @@ export * from './buyer';
 export * from './domains';
 export * from './integrations';
 export * from './insights';
+export * from './trends';

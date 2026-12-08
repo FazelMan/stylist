@@ -8,6 +8,26 @@ export class OrderIntentsService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   /**
+   * M3.6 (ADR 0034): order clicks per product category, variant color name and shop in
+   * [from, to). Counts only: the trends module maps the color, counts distinct shops and drops ids.
+   */
+  async trendSignals(
+    from: Date,
+    to: Date,
+  ): Promise<{ categoryId: string; colorName: string | null; shopId: string; n: number }[]> {
+    const rows = await this.prisma
+      .unscoped('trend counts across shops; only category, color, shop and count leave (M3.6)')
+      .$queryRaw<{ categoryId: string; colorName: string | null; shopId: string; n: bigint }[]>`
+        SELECT p."categoryId", v."colorName", oi."shopId", count(*) AS n
+        FROM order_intents oi
+        JOIN products p ON p.id = oi."productId" AND p."shopId" = oi."shopId"
+        LEFT JOIN variants v ON v.id = oi."variantId" AND v."shopId" = oi."shopId"
+        WHERE oi."createdAt" >= ${from} AND oi."createdAt" < ${to}
+        GROUP BY 1, 2, 3`;
+    return rows.map((r) => ({ ...r, n: Number(r.n) }));
+  }
+
+  /**
    * Stores one click. Only the columns below are written: no phone, name, IP or cookie
    * (task 2: "بدون داده شخصی"; Decision Q78: sessionId stays null until M1.9).
    */

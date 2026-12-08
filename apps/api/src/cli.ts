@@ -10,11 +10,16 @@
 // (scripts/layered_benchmark.py in the worker):
 //   pnpm --filter @stylist/api cli tryon:multi --mode RESEARCH --shop <id> --phone <SUPER_ADMIN>
 //   pnpm --filter @stylist/api cli tryon:multi --mode PUBLIC --report <layered_benchmark.json> --phone <...>
+// M3.6 trend index (ADR 0034), SUPER_ADMIN, audited:
+//   pnpm --filter @stylist/api cli trends:aggregate --from 2026-09-23 --to 2026-12-08 --phone <...>
+//   pnpm --filter @stylist/api cli trends:report --season 1405-3 --phone <...>            (draft)
+//   pnpm --filter @stylist/api cli trends:report --season 1405-3 --publish --reason "…" --phone <...>
+//   pnpm --filter @stylist/api cli trends:dashboard --shop <id> --add|--remove --reason "…" --phone <...>
 import 'reflect-metadata';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { NestFactory } from '@nestjs/core';
-import { phoneSchema, tryonMultiConfigSchema } from '@stylist/contracts';
+import { phoneSchema, seasonKeySchema, tryonMultiConfigSchema } from '@stylist/contracts';
 import { z } from 'zod';
 import { AppModule } from './app.module';
 import { loadEnv } from './config/env';
@@ -23,6 +28,7 @@ import { AdminAuthService, type PlatformRoleName } from './modules/admin';
 import { AuditService } from './modules/audit';
 import { UsersService } from './modules/auth';
 import { base32 } from './modules/admin/totp';
+import { TrendsService } from './modules/trends';
 
 const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
 const USAGE = `usage:
@@ -30,6 +36,9 @@ const USAGE = `usage:
   cli admin:totp-enroll --phone <phone>
   cli ai:switch --off|--on --phone <SUPER_ADMIN phone>
   cli tryon:multi --mode OFF|RESEARCH|PUBLIC [--shop <id>]... [--add] [--report <layered_benchmark output>] --phone <SUPER_ADMIN phone>
+  cli trends:aggregate --from <YYYY-MM-DD> [--to <YYYY-MM-DD>] --phone <SUPER_ADMIN phone>
+  cli trends:report --season <1405-3> [--publish --reason <text>] --phone <SUPER_ADMIN phone>
+  cli trends:dashboard --shop <id> --add|--remove --reason <text> --phone <SUPER_ADMIN phone>
 `;
 
 async function main(argv: string[]): Promise<void> {
@@ -46,6 +55,12 @@ async function main(argv: string[]): Promise<void> {
       shop: { type: 'string', multiple: true },
       report: { type: 'string' },
       add: { type: 'boolean' },
+      remove: { type: 'boolean' },
+      from: { type: 'string' },
+      to: { type: 'string' },
+      season: { type: 'string' },
+      publish: { type: 'boolean' },
+      reason: { type: 'string' },
     },
   });
   const rawPhone = values.phone ?? process.env.ADMIN_PHONE;
@@ -131,6 +146,11 @@ async function main(argv: string[]): Promise<void> {
         meta: { before: before ?? null, after, via: 'cli' },
       });
       process.stdout.write(`layered try-on: ${JSON.stringify(after)}\n`);
+    } else if (command.startsWith('trends:')) {
+      if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
+        throw new Error('only a SUPER_ADMIN may run the trend index commands');
+      }
+      await trendsCommand(app.get(TrendsService), command, values, user.id);
     } else {
       throw new Error(USAGE);
     }
@@ -138,6 +158,52 @@ async function main(argv: string[]): Promise<void> {
     await app.close();
   }
 }
+
+/** M3.6 operator commands of the trend index (ADR 0034). */
+async function trendsCommand(
+  trends: TrendsService,
+  command: string,
+  values: {
+    from?: string;
+    to?: string;
+    season?: string;
+    publish?: boolean;
+    reason?: string;
+    shop?: string[];
+    add?: boolean;
+    remove?: boolean;
+  },
+  actorUserId: string,
+): Promise<void> {
+  const reason = (values.reason ?? '').trim();
+  if (command === 'trends:aggregate') {
+    const from = z.iso.date().parse(values.from);
+    const to = z.iso.date().parse(values.to ?? values.from);
+    for (let d = from; d <= to; d = nextDay(d)) {
+      process.stdout.write(`${d}: ${String(await trends.aggregate(d))} cells\n`);
+    }
+  } else if (command === 'trends:report') {
+    const season = seasonKeySchema.parse(values.season);
+    if (values.publish) {
+      if (reason.length < 3) throw new Error('--reason is required to publish');
+      const report = await trends.publish(season, actorUserId, reason);
+      process.stdout.write(`published ${season} (${String(report.rows.length)} rows)\n`);
+    } else {
+      const report = await trends.draft(season, actorUserId);
+      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    }
+  } else if (command === 'trends:dashboard') {
+    const shopId = values.shop?.[0];
+    if (!shopId || values.add === values.remove || reason.length < 3) throw new Error(USAGE);
+    await trends.grantDashboard(shopId, values.add === true, actorUserId, reason);
+    process.stdout.write(`dashboard ${values.add ? 'granted to' : 'revoked from'} ${shopId}\n`);
+  } else {
+    throw new Error(USAGE);
+  }
+}
+
+const nextDay = (d: string) =>
+  new Date(Date.parse(`${d}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /** The JSON printed by apps/ai-worker/scripts/layered_benchmark.py; refused unless it passed. */
 function goldenReport(file: string): { rate: number; layered_version: string; items: number } {

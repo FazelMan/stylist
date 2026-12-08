@@ -31,6 +31,7 @@ import { SHOP_ROLE_KEY, ShopRoleGuard } from './modules/shops';
 import { seal } from './common/secret-box';
 import { WooSyncService } from './modules/integrations/woocommerce';
 import { SearchIndexer } from './modules/search';
+import { TrendsService } from './modules/trends';
 import { OpenSearchClient } from './modules/search/opensearch.client';
 import { VISUAL_STORAGE } from './modules/search/visual-search.service';
 import { z } from 'zod';
@@ -71,6 +72,8 @@ export interface TestApi {
   createAiJob(shopId: string, req: CreateAiJob): Promise<{ id: string; created: boolean }>;
   /** The app's CreditsService instance (to spy on reservations). */
   credits: CreditsService;
+  /** M3.6: the trend index (aggregate a day, build a report). */
+  trends: TrendsService;
   /** Gives a wallet credits through an admin grant (tests that create AI jobs need a balance). */
   fund(owner: { shopId: string } | { userId: string }, amount: number): Promise<void>;
   /** Sets a user's platform role (the CLI path; no HTTP route changes roles). */
@@ -246,6 +249,7 @@ export async function startTestApi(options: {
         .get(PrismaService)
         .forShop(shopId, (tx) => app.get(JobsService).createAiJob(tx, shopId, req)),
     credits: app.get(CreditsService),
+    trends: app.get(TrendsService),
     fund: async (owner, amount) => {
       await app.get(CreditsService).adminGrant({
         owner,

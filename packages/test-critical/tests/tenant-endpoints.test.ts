@@ -177,6 +177,10 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v2/search',
   'POST /v2/stylist',
   'GET /v2/usage',
+  // M3.6 (ADR 0034): published seasonal trend reports — aggregated, anonymous platform data with
+  // no shop in it (trends-anonymity.test.ts).
+  'GET /v1/public/trends/reports',
+  'GET /v1/public/trends/reports/:season',
 ]);
 
 let api: TestApi;
