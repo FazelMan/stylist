@@ -124,6 +124,8 @@ export function channelLink(type: MessengerType, value: string, orderText?: stri
 }
 
 export interface OrderTextInput {
+  /** M3.7: the words of the storefront's language (default: Persian). */
+  labels?: { greeting: string; color: string; size: string };
   title: string;
   color?: string | null;
   size?: string | null;
@@ -139,10 +141,11 @@ export function buildOrderText({
   size,
   productUrl,
   fitUrl,
+  labels = { greeting: 'سلام، این محصول را می‌خواهم:', color: 'رنگ', size: 'سایز' },
 }: OrderTextInput): string {
-  const parts = [`سلام، این محصول را می‌خواهم: ${title}`];
-  if (color) parts.push(`رنگ ${color}`);
-  if (size) parts.push(`سایز ${size}`);
+  const parts = [`${labels.greeting} ${title}`];
+  if (color) parts.push(`${labels.color} ${color}`);
+  if (size) parts.push(`${labels.size} ${size}`);
   parts.push(productUrl);
   const text = parts.join(' — ');
   // M1.9 task 8: the seller can forward this link after delivery («سایز مناسب بود؟»).

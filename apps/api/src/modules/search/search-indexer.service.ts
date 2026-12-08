@@ -18,6 +18,7 @@ import { INDEX_SCHEMA_VERSION, indexBody } from './analysis';
 import { OpenSearchClient, OpenSearchError } from './opensearch.client';
 import { shopScore } from './shop-score';
 import { SynonymsService } from './synonyms.service';
+import { MARKET_INFO, translateQuery } from '@stylist/contracts';
 
 const BATCH = 500;
 export const VECTOR_MODEL_SETTING = 'visual.embeddingModel';
@@ -57,6 +58,8 @@ export interface SearchDoc {
   shopSlug: string;
   shopName: string;
   shopCity: string | null;
+  /** M3.7: the shop's market; a search covers one market (one currency) only. */
+  market: string;
   title: string;
   description: string | null;
   categoryText: string;
@@ -110,11 +113,19 @@ export function toSearchDoc(
     shopSlug: shop.slug,
     shopName: shop.name,
     shopCity: shop.city,
+    market: shop.market,
     title: p.title,
     description: p.description,
     categoryText: p.categoryNames.join(' '),
     attributeText: attributeText(p),
-    colorText: p.colors.join(' '),
+    // M3.7: a color name in the market's language also carries the canonical Persian color, so the
+    // color filter is the same in every market («Kırmızı» is also «قرمز»).
+    colorText: [
+      ...p.colors,
+      ...p.colors.map((c) => translateQuery(c, MARKET_INFO[shop.market].locale).understood),
+    ]
+      .filter((w) => w.length > 0)
+      .join(' '),
     categoryId: p.categoryId,
     categoryPath: p.categoryPath,
     gender: p.gender,
@@ -340,14 +351,7 @@ export class SearchIndexer implements OnApplicationBootstrap, OnApplicationShutd
           );
         }
       }
-      const old = await this.currentIndex();
-      await this.os.request('POST', '/_aliases', ack, {
-        actions: [
-          ...(old ? [{ remove: { index: old, alias: this.os.alias } }] : []),
-          { add: { index: name, alias: this.os.alias } },
-        ],
-      });
-      if (old) await this.os.request('DELETE', `/${old}`, ack, undefined, { allow404: true });
+      await this.swapAlias(name);
     } catch (err) {
       await this.os.request('DELETE', `/${name}`, ack, undefined, { allow404: true });
       throw err;
@@ -356,6 +360,32 @@ export class SearchIndexer implements OnApplicationBootstrap, OnApplicationShutd
     }
     await this.os.request('POST', `/${name}/_refresh`, ack);
     return { index: name, documents };
+  }
+
+  /**
+   * Points the alias at `name` in one atomic action and deletes the index it left. Another
+   * instance may swap at the same moment (two admins, or two processes starting on a new schema
+   * version): then the index read here is already gone, so read it again and retry.
+   */
+  private async swapAlias(name: string): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      const old = await this.currentIndex();
+      try {
+        await this.os.request('POST', '/_aliases', ack, {
+          actions: [
+            ...(old && old !== name ? [{ remove: { index: old, alias: this.os.alias } }] : []),
+            { add: { index: name, alias: this.os.alias } },
+          ],
+        });
+      } catch (err) {
+        if (attempt >= 3) throw err;
+        continue;
+      }
+      if (old && old !== name) {
+        await this.os.request('DELETE', `/${old}`, ack, undefined, { allow404: true });
+      }
+      return;
+    }
   }
 
   /** Makes written documents searchable now (tests and the admin reindex). */

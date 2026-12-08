@@ -4,6 +4,7 @@ import {
   type CsvImportResult,
   planCsvImport,
   sizeSystemOf,
+  MARKET_INFO,
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { DomainError } from '../../common/domain-error';
@@ -11,6 +12,7 @@ import { PrismaService } from '../../infra/prisma.service';
 import { CatalogSettingsService } from './catalog-settings.service';
 import { CategoriesService } from './categories.service';
 import { ProvenanceService } from './provenance.service';
+import { ShopsService } from '../shops';
 
 /**
  * CSV import (task 7, Decision Q69): validated and grouped by planCsvImport, then each product is
@@ -25,6 +27,7 @@ export class CsvImportService {
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(CatalogSettingsService) private readonly settings: CatalogSettingsService,
     @Inject(ProvenanceService) private readonly provenance: ProvenanceService,
+    @Inject(ShopsService) private readonly shops: ShopsService,
   ) {}
 
   async import(shopId: string, file: Buffer): Promise<CsvImportResult> {
@@ -35,11 +38,13 @@ export class CsvImportService {
     } catch {
       throw new DomainError('CSV_INVALID');
     }
-    const [categories, ranges] = await Promise.all([
+    const [categories, ranges, market] = await Promise.all([
       this.categories.all(),
       this.settings.measurementRanges(),
+      this.shops.marketOf(shopId),
     ]);
-    const plan = planCsvImport(text, categories, ranges);
+    // M3.7: prices in the displayed unit of the shop's currency.
+    const plan = planCsvImport(text, categories, ranges, MARKET_INFO[market].currency);
     const errors = [...plan.errors];
     const productIds: string[] = [];
     let rowsImported = 0;

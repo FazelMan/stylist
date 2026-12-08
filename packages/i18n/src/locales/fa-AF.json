@@ -1,0 +1,151 @@
+{
+  "common": {
+    "appName": "استایلیست",
+    "loading": "در حال بارگیری…",
+    "close": "بستن",
+    "retry": "دوباره کوشش کنید",
+    "empty": "چیزی برای نمایش نیست",
+    "toman": "افغانی",
+    "save": "ذخیره",
+    "saved": "ذخیره شد.",
+    "next": "ادامه",
+    "back": "برگشت",
+    "skip": "فعلاً بگذر",
+    "cancel": "لغو",
+    "remove": "حذف",
+    "confirm": "تأیید",
+    "copy": "کاپی",
+    "copied": "کاپی شد.",
+    "moveUp": "بالا",
+    "moveDown": "پایین",
+    "readOnly": "تنها مالک دکان می‌تواند این بخش را تغییر دهد.",
+    "change": "تغییر",
+    "search": "جستجو…",
+    "noResults": "چیزی پیدا نشد.",
+    "aiUnavailable": "ساختن تصویر با هوش مصنوعی فعلاً در دسترس نیست. ویترین و فرمایش‌ها عادی کار می‌کنند؛ کمی بعد دوباره کوشش کنید."
+  },
+  "storefront": {
+    "categories": "کتگوری‌ها",
+    "allProducts": "همه",
+    "filter": "فلتر",
+    "filterTitle": "فلتر اجناس",
+    "sort": "ترتیب",
+    "sorts": {
+      "newest": "تازه‌ترین",
+      "price_asc": "ارزان‌ترین",
+      "price_desc": "قیمت‌ترین"
+    },
+    "category": "کتگوری",
+    "color": "رنگ",
+    "size": "اندازه",
+    "anyCategory": "همه کتگوری‌ها",
+    "anyColor": "همه رنگ‌ها",
+    "anySize": "همه اندازه‌ها",
+    "priceRange": "محدوده قیمت",
+    "minPrice": "از",
+    "maxPrice": "تا",
+    "apply": "نمایش نتایج",
+    "clear": "پاک کردن فلترها",
+    "close": "بستن",
+    "empty": "جنسی پیدا نشد.",
+    "emptyFiltered": "با این فلترها جنسی پیدا نشد.",
+    "emptyShop": "این دکان هنوز جنسی نشر نکرده است.",
+    "loadMore": "اجناس بیشتر",
+    "priceFrom": "از {price}",
+    "contact": "راه‌های فرمایش",
+    "backToShop": "برگشت به دکان",
+    "gallery": "تصاویر جنس",
+    "imageAlt": "{title} — تصویر {n}",
+    "altColor": "رنگ",
+    "altMaterial": "جنس",
+    "altImage": "تصویر",
+    "aiBadge": "ساخته‌شده با هوش مصنوعی",
+    "chooseColor": "رنگ",
+    "chooseSize": "اندازه",
+    "unavailable": "موجود نیست",
+    "sizeTable": "جدول اندازه (سانتی‌متر، اندازه هموار)",
+    "sizeVerified": "اندازه تأییدشده",
+    "sizeVerifiedHint": "فروشنده همه اندازه‌ها را با متر اندازه گرفته است.",
+    "noSizeTable": "فروشنده هنوز جدول اندازه ثبت نکرده است.",
+    "model": "قد مُدل {height} سانتی‌متر، اندازه تن مُدل {size}",
+    "modelHeight": "قد مُدل {height} سانتی‌متر",
+    "modelSize": "اندازه تن مُدل {size}",
+    "attributes": "ویژگی‌ها",
+    "description": "توضیحات",
+    "order": "فرمایش از {messenger}",
+    "orderPhone": "تماس برای فرمایش",
+    "orderTitle": "فرمایش",
+    "orderPickSize": "اول اندازه را انتخاب کنید.",
+    "copiedTitle": "متن فرمایش کاپی شد",
+    "copiedBody": "حالا در {messenger} به دکان بفرستید.",
+    "copyFailed": "کاپی خودکار نشد. متن زیر را نگه دارید و کاپی کنید.",
+    "openMessenger": "باز کردن {messenger}",
+    "orderText": "متن فرمایش",
+    "noChannels": "دکان هنوز راه فرمایشی ثبت نکرده است.",
+    "share": "شریک‌سازی",
+    "linkCopied": "لینک کاپی شد.",
+    "suspendedTitle": "دکان موقتاً غیرفعال است",
+    "suspendedBody": "این دکان فعلاً فرمایش نمی‌گیرد. بعداً دوباره سر بزنید.",
+    "notFoundTitle": "صفحه پیدا نشد",
+    "notFoundBody": "این صفحه وجود ندارد یا برداشته شده است.",
+    "home": "صفحه اصلی",
+    "metaDescription": "{title} — {price} — {shop}",
+    "orderGreeting": "سلام، این جنس را می‌خواهم:",
+    "orderColor": "رنگ",
+    "orderSize": "اندازه"
+  },
+  "report": {
+    "link": "گزارش تخلف",
+    "title": "گزارش تخلف",
+    "reason": "دلیل",
+    "details": "توضیح (اختیاری)",
+    "detailsHint": "شماره تلفون یا ایمیل ننویسید.",
+    "send": "فرستادن گزارش",
+    "done": "گزارش شما ثبت شد. تشکر."
+  },
+  "market": {
+    "displayIn": "نمایش قیمت به",
+    "approx": "≈ {price}",
+    "approxNote": "قیمت به {currency} تخمینی است (نرخ {date}). فرمایش به {own} است.",
+    "currency": {
+      "IRR": "تومان",
+      "AFN": "افغانی",
+      "TJS": "سامانی",
+      "IQD": "دینار",
+      "TRY": "لیره"
+    },
+    "names": {
+      "IR": "ایران",
+      "AF": "افغانستان",
+      "TJ": "تاجیکستان",
+      "IQ": "عراق",
+      "TR": "ترکیه"
+    }
+  },
+  "admin": {
+    "reports": {
+      "reasonCOUNTERFEIT": "جنس تقلبی",
+      "reasonOFFENSIVE": "محتوای توهین‌آمیز",
+      "reasonMISLEADING": "معلومات گمراه‌کننده",
+      "reasonSTOLEN_PHOTO": "عکس دزدی",
+      "reasonOTHER": "دیگر"
+    }
+  },
+  "channels": {
+    "types": {
+      "WHATSAPP": "واتس‌اپ",
+      "TELEGRAM": "تلگرام",
+      "BALE": "بله",
+      "EITAA": "ایتا",
+      "RUBIKA": "روبیکا",
+      "PHONE": "تماس تلفونی",
+      "INSTAGRAM": "انستاگرام"
+    }
+  },
+  "directory": {
+    "profile": "درباره دکان"
+  },
+  "errors": {
+    "INTERNAL_ERROR": "خطای غیرمنتظره رخ داد. دوباره کوشش کنید."
+  }
+}

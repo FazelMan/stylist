@@ -38,3 +38,5 @@ export * from './domains';
 export * from './integrations';
 export * from './insights';
 export * from './trends';
+export * from './markets';
+export * from './lexicon';

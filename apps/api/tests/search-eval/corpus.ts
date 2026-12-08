@@ -340,6 +340,7 @@ export function corpusItem(i: number, r: () => number, now: Date): CorpusItem {
     shopId: shop.id,
     shopSlug: shop.slug,
     shopName: shop.name,
+    market: 'IR',
     shopCity: shop.city,
     title,
     description: pick(r, DESCRIPTIONS),

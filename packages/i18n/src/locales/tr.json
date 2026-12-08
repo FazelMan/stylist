@@ -1,0 +1,151 @@
+{
+  "common": {
+    "appName": "Stylist",
+    "loading": "Yükleniyor…",
+    "close": "Kapat",
+    "retry": "Tekrar dene",
+    "empty": "Gösterilecek bir şey yok",
+    "toman": "TL",
+    "save": "Kaydet",
+    "saved": "Kaydedildi.",
+    "next": "Devam",
+    "back": "Geri",
+    "skip": "Şimdilik geç",
+    "cancel": "Vazgeç",
+    "remove": "Sil",
+    "confirm": "Onayla",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı.",
+    "moveUp": "Yukarı",
+    "moveDown": "Aşağı",
+    "readOnly": "Bu bölümü yalnızca mağaza sahibi değiştirebilir.",
+    "change": "Değiştir",
+    "search": "Ara…",
+    "noResults": "Sonuç bulunamadı.",
+    "aiUnavailable": "Yapay zekâ ile görsel oluşturma şu an kullanılamıyor. Vitrin ve siparişler normal çalışıyor; biraz sonra tekrar deneyin."
+  },
+  "storefront": {
+    "categories": "Kategoriler",
+    "allProducts": "Tümü",
+    "filter": "Filtre",
+    "filterTitle": "Ürünleri filtrele",
+    "sort": "Sırala",
+    "sorts": {
+      "newest": "En yeni",
+      "price_asc": "En ucuz",
+      "price_desc": "En pahalı"
+    },
+    "category": "Kategori",
+    "color": "Renk",
+    "size": "Beden",
+    "anyCategory": "Tüm kategoriler",
+    "anyColor": "Tüm renkler",
+    "anySize": "Tüm bedenler",
+    "priceRange": "Fiyat aralığı",
+    "minPrice": "En az",
+    "maxPrice": "En çok",
+    "apply": "Sonuçları göster",
+    "clear": "Filtreleri temizle",
+    "close": "Kapat",
+    "empty": "Ürün bulunamadı.",
+    "emptyFiltered": "Bu filtrelerle ürün bulunamadı.",
+    "emptyShop": "Bu mağaza henüz ürün yayınlamadı.",
+    "loadMore": "Daha fazla ürün",
+    "priceFrom": "{price} başlayan fiyatlarla",
+    "contact": "Sipariş yolları",
+    "backToShop": "Mağazaya dön",
+    "gallery": "Ürün görselleri",
+    "imageAlt": "{title} — görsel {n}",
+    "altColor": "renk",
+    "altMaterial": "kumaş",
+    "altImage": "görsel",
+    "aiBadge": "Yapay zekâ ile oluşturuldu",
+    "chooseColor": "Renk",
+    "chooseSize": "Beden",
+    "unavailable": "Stokta yok",
+    "sizeTable": "Beden tablosu (cm, düz serilmiş)",
+    "sizeVerified": "Doğrulanmış ölçüler",
+    "sizeVerifiedHint": "Satıcı tüm bedenleri mezura ile ölçtü.",
+    "noSizeTable": "Satıcı henüz beden tablosu girmedi.",
+    "model": "Model boyu {height} cm, modelin bedeni {size}",
+    "modelHeight": "Model boyu {height} cm",
+    "modelSize": "Modelin bedeni {size}",
+    "attributes": "Özellikler",
+    "description": "Açıklama",
+    "order": "{messenger} ile sipariş ver",
+    "orderPhone": "Sipariş için ara",
+    "orderTitle": "Sipariş",
+    "orderPickSize": "Önce bedeni seçin.",
+    "copiedTitle": "Sipariş metni kopyalandı",
+    "copiedBody": "Şimdi {messenger} üzerinden mağazaya gönderin.",
+    "copyFailed": "Otomatik kopyalanamadı. Aşağıdaki metni saklayıp kopyalayın.",
+    "openMessenger": "{messenger} uygulamasını aç",
+    "orderText": "Sipariş metni",
+    "noChannels": "Mağaza henüz bir sipariş yolu eklemedi.",
+    "share": "Paylaş",
+    "linkCopied": "Bağlantı kopyalandı.",
+    "suspendedTitle": "Mağaza geçici olarak kapalı",
+    "suspendedBody": "Bu mağaza şu an sipariş almıyor. Daha sonra tekrar uğrayın.",
+    "notFoundTitle": "Sayfa bulunamadı",
+    "notFoundBody": "Bu sayfa yok ya da kaldırıldı.",
+    "home": "Ana sayfa",
+    "metaDescription": "{title} — {price} — {shop}",
+    "orderGreeting": "Merhaba, bu ürünü istiyorum:",
+    "orderColor": "renk",
+    "orderSize": "beden"
+  },
+  "report": {
+    "link": "İhlal bildir",
+    "title": "İhlal bildir",
+    "reason": "Neden",
+    "details": "Açıklama (isteğe bağlı)",
+    "detailsHint": "Telefon numarası ya da e-posta yazmayın.",
+    "send": "Bildirimi gönder",
+    "done": "Bildiriminiz alındı. Teşekkürler."
+  },
+  "market": {
+    "displayIn": "Fiyatı göster:",
+    "approx": "≈ {price}",
+    "approxNote": "{currency} fiyatı yaklaşıktır ({date} kuru). Sipariş {own} üzerindendir.",
+    "currency": {
+      "IRR": "tümen",
+      "AFN": "afgani",
+      "TJS": "somoni",
+      "IQD": "dinar",
+      "TRY": "TL"
+    },
+    "names": {
+      "IR": "İran",
+      "AF": "Afganistan",
+      "TJ": "Tacikistan",
+      "IQ": "Irak",
+      "TR": "Türkiye"
+    }
+  },
+  "admin": {
+    "reports": {
+      "reasonCOUNTERFEIT": "Sahte ürün",
+      "reasonOFFENSIVE": "Saldırgan içerik",
+      "reasonMISLEADING": "Yanıltıcı bilgi",
+      "reasonSTOLEN_PHOTO": "Çalıntı fotoğraf",
+      "reasonOTHER": "Diğer"
+    }
+  },
+  "channels": {
+    "types": {
+      "WHATSAPP": "WhatsApp",
+      "TELEGRAM": "Telegram",
+      "BALE": "Bale",
+      "EITAA": "Eitaa",
+      "RUBIKA": "Rubika",
+      "PHONE": "Telefonla ara",
+      "INSTAGRAM": "Instagram"
+    }
+  },
+  "directory": {
+    "profile": "Mağaza hakkında"
+  },
+  "errors": {
+    "INTERNAL_ERROR": "Beklenmeyen bir hata oluştu. Tekrar deneyin."
+  }
+}

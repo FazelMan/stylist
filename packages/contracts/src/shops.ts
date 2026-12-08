@@ -3,6 +3,7 @@ import { phoneSchema } from './common';
 import { defineEndpoint, emptyResponse, noBody } from './endpoint';
 import { messengerTypeSchema, normalizeChannelValue } from './messenger';
 import { SLUG_PATTERN, checkSlug } from './slug';
+import { marketSchema } from './markets';
 
 export const shopRoleSchema = z.enum(['OWNER', 'EDITOR', 'VIEWER']);
 export type ShopRoleName = z.infer<typeof shopRoleSchema>;
@@ -51,6 +52,8 @@ export const shopSchema = z.object({
   whiteLabel: z.boolean().default(false),
   whiteLabelTermsUrl: z.string().nullable().default(null),
   whiteLabelPrivacyUrl: z.string().nullable().default(null),
+  /** M3.7: the shop's regional market (set by the platform console only; ADR 0035). */
+  market: marketSchema.default('IR'),
   /** Role of the calling user in this shop. */
   role: shopRoleSchema,
 });

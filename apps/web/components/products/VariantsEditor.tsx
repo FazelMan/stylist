@@ -3,17 +3,20 @@ import {
   type ProductView,
   catalogEndpoints,
   normalizeSize,
-  parseToman,
+  type Currency,
+  MARKET_INFO,
+  displayAmountInput,
+  parseDisplayAmount,
   rialToToman,
   sizeSchema,
   sortSizes,
   toAsciiDigits,
-  tomanToRial,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Input, toFaDigits, useToast } from '@stylist/ui';
 import { useState } from 'react';
 import { authedCall, messageOf } from '../../lib/api';
+import { useShop } from '../../lib/dashboard-context';
 
 interface Row {
   colorName: string;
@@ -33,12 +36,16 @@ const QUICK_SIZES = [
 
 const sameColor = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-function rowsOf(product: ProductView): Row[] {
+function rowsOf(product: ProductView, currency: Currency): Row[] {
   return product.variants.map((v) => ({
     colorName: v.colorName,
     colorHex: v.colorHex,
     size: v.size,
-    price: toFaDigits(rialToToman(v.priceRial).toString()),
+    // M3.7: prices are typed in the displayed unit of the shop's currency (toman for Iran).
+    price:
+      currency === 'IRR'
+        ? toFaDigits(rialToToman(v.priceRial).toString())
+        : displayAmountInput(BigInt(v.priceRial), currency),
     stock: v.stock === null ? '' : toFaDigits(v.stock),
     isAvailable: v.isAvailable,
     sku: v.sku,
@@ -61,7 +68,12 @@ export function VariantsEditor({
   onSaved: (p: ProductView) => void;
 }) {
   const toast = useToast();
-  const [rows, setRows] = useState<Row[]>(() => rowsOf(product));
+  const { currency } = MARKET_INFO[useShop().market];
+  const priceLabel =
+    currency === 'IRR'
+      ? t('variants.price')
+      : t('variants.priceIn', { currency: t(`market.currency.${currency}`) });
+  const [rows, setRows] = useState<Row[]>(() => rowsOf(product, currency));
   const [colors, setColors] = useState<string[]>(() => [
     ...new Set(product.variants.map((v) => v.colorName)),
   ]);
@@ -112,9 +124,15 @@ export function VariantsEditor({
   async function save() {
     const variants = [];
     for (const r of rows) {
-      const toman = parseToman(r.price);
-      if (toman === null || toman < 100n) {
-        toast.show(t('variants.priceRequired'), 'error');
+      const base = parseDisplayAmount(r.price, currency);
+      // At least 100 toman in Iran (1,000 rial); 1,000 base units elsewhere.
+      if (base === null || base < 1000n) {
+        toast.show(
+          currency === 'IRR'
+            ? t('variants.priceRequired')
+            : t('variants.priceRequiredIn', { currency: t(`market.currency.${currency}`) }),
+          'error',
+        );
         return;
       }
       const stock = r.stock.trim() ? Number(toAsciiDigits(r.stock.trim())) : null;
@@ -122,7 +140,7 @@ export function VariantsEditor({
         colorName: r.colorName,
         colorHex: r.colorHex,
         size: r.size,
-        priceRial: tomanToRial(toman).toString(),
+        priceRial: base.toString(),
         stock: stock !== null && Number.isInteger(stock) && stock >= 0 ? stock : null,
         isAvailable: r.isAvailable,
         sku: r.sku,
@@ -135,7 +153,7 @@ export function VariantsEditor({
         { variants },
         { params: { shopId, productId: product.id } },
       );
-      setRows(rowsOf(saved));
+      setRows(rowsOf(saved, currency));
       onSaved(saved);
       toast.show(t('variants.saved'), 'success');
     } catch (err) {
@@ -245,7 +263,7 @@ export function VariantsEditor({
             ))}
           </div>
           <Input
-            label={t('variants.defaultPrice')}
+            label={currency === 'IRR' ? t('variants.defaultPrice') : priceLabel}
             inputMode="numeric"
             value={defaultPrice}
             onChange={(e) => {
@@ -282,7 +300,7 @@ export function VariantsEditor({
           <h3 className="font-medium">{color}</h3>
           <div className="grid grid-cols-[3rem_1fr_4.5rem_auto_auto] items-center gap-2 text-xs text-gray-500">
             <span>{t('variants.size')}</span>
-            <span>{t('variants.price')}</span>
+            <span>{priceLabel}</span>
             <span>{t('variants.stock')}</span>
             <span>{t('variants.available')}</span>
             <span className="sr-only">{t('variants.remove')}</span>
@@ -300,7 +318,7 @@ export function VariantsEditor({
                 <input
                   className={inputClass}
                   inputMode="numeric"
-                  aria-label={`${t('variants.price')} ${color} ${r.size}`}
+                  aria-label={`${priceLabel} ${color} ${r.size}`}
                   value={r.price}
                   disabled={readOnly}
                   onChange={(e) => {

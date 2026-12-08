@@ -1,6 +1,7 @@
+'use client';
 import type { PublicProductCard } from '@stylist/contracts';
-import { t } from '@stylist/i18n';
-import { formatToman } from '@stylist/ui';
+import { moneyText } from '../../lib/market';
+import { useMarket, useTl } from './MarketContext';
 import Link from 'next/link';
 
 /** One product in the grid: image (WebP srcset), title, lowest price (Decision Q76). */
@@ -13,7 +14,9 @@ export function ProductCard({
   product: PublicProductCard;
   eager?: boolean;
 }) {
-  const price = formatToman(BigInt(product.minPriceRial));
+  const { locale, currency } = useMarket();
+  const tl = useTl();
+  const price = moneyText(BigInt(product.minPriceRial), currency, locale);
   const img = product.image;
   return (
     <li>
@@ -41,7 +44,7 @@ export function ProductCard({
         </span>
         <span className="line-clamp-2 text-sm font-medium">{product.title}</span>
         <span className="text-sm font-bold text-gray-900" data-testid="storefront-price">
-          {product.priceVaries ? t('storefront.priceFrom', { price }) : price}
+          {product.priceVaries ? tl('storefront.priceFrom', { price }) : price}
         </span>
       </Link>
     </li>

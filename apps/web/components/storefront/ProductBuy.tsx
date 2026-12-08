@@ -11,12 +11,14 @@ import {
   storefrontEndpoints,
   supportsPrefilledText,
 } from '@stylist/contracts';
-import { productImageAlt, t } from '@stylist/i18n';
-import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
+import { productImageAlt } from '@stylist/i18n';
+import { Button, Modal, cn, useToast } from '@stylist/ui';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { deviceId, sessionId, track } from '../../lib/analytics';
 import { searchRef } from '../../lib/search-ref';
 import { addToCart } from '../../lib/cart';
+import { digitsFor, moneyText } from '../../lib/market';
+import { Price, useMarket, useTl } from './MarketContext';
 import { Outfits } from './Outfits';
 import { SizeAdvisor } from './SizeAdvisor';
 import { TryOn } from './TryOn';
@@ -81,6 +83,11 @@ export function ProductBuy({
   privacyUrl?: string | null;
 }) {
   const toast = useToast();
+  const tl = useTl();
+  const { locale, currency, market } = useMarket();
+  const digits = digitsFor(locale);
+  // M3.7: buyer accounts, size advice and outfits are Iranian only until translated and reviewed.
+  const iran = market === 'IR';
   const firstColor =
     product.variants.find((v) => v.available)?.colorName ?? product.colors[0] ?? null;
   const [color, setColor] = useState<string | null>(firstColor);
@@ -128,16 +135,25 @@ export function ProductBuy({
   const variant = product.variants.find((v) => v.colorName === color && v.size === size) ?? null;
   const sizeAvailable = (s: string) =>
     product.variants.some((v) => v.colorName === color && v.size === s && v.available);
-  const price = variant
-    ? formatToman(BigInt(variant.priceRial))
-    : product.minPriceRial === product.maxPriceRial
-      ? formatToman(BigInt(product.minPriceRial))
-      : t('storefront.priceFrom', { price: formatToman(BigInt(product.minPriceRial)) });
-  const orderText = buildOrderText({ title: product.title, color, size, productUrl: url });
+  const price = variant ? (
+    <Price amount={BigInt(variant.priceRial)} />
+  ) : product.minPriceRial === product.maxPriceRial ? (
+    <Price amount={BigInt(product.minPriceRial)} />
+  ) : (
+    tl('storefront.priceFrom', {
+      price: moneyText(BigInt(product.minPriceRial), currency, locale),
+    })
+  );
+  const labels = {
+    greeting: tl('storefront.orderGreeting'),
+    color: tl('storefront.orderColor'),
+    size: tl('storefront.orderSize'),
+  };
+  const orderText = buildOrderText({ title: product.title, color, size, productUrl: url, labels });
   const label = (c: PublicChannel) =>
     c.type === 'PHONE'
-      ? t('storefront.orderPhone')
-      : t('storefront.order', { messenger: t(`channels.types.${c.type}`) });
+      ? tl('storefront.orderPhone')
+      : tl('storefront.order', { messenger: tl(`channels.types.${c.type}`) });
   /**
    * M1.9 task 8: every order gets a random link token, made at the click, so the seller can ask
    * «سایز مناسب بود؟» after delivery. Returns the order text with that link.
@@ -154,8 +170,9 @@ export function ProductBuy({
       fitToken,
       sizeAdvice: advice,
     });
-    const fitUrl = `${new URL(url).origin}/s/${slug}/fit/${fitToken}`;
-    return buildOrderText({ title: product.title, color, size, productUrl: url, fitUrl });
+    // The «سایز مناسب بود؟» page is Persian: Iranian shops only for now.
+    const fitUrl = iran ? `${new URL(url).origin}/s/${slug}/fit/${fitToken}` : null;
+    return buildOrderText({ title: product.title, color, size, productUrl: url, fitUrl, labels });
   };
 
   async function order(c: PublicChannel, afterTryOn: boolean) {
@@ -199,7 +216,7 @@ export function ProductBuy({
   /** M2.6: the chosen variant into this shop's cart (the server re-reads price and stock). */
   function toCart() {
     if (!variant?.available) {
-      toast.show(t('orders.chooseSizeFirst'), 'error');
+      toast.show(tl('orders.chooseSizeFirst'), 'error');
       return;
     }
     const image = images.find((i) => i.colorName === variant.colorName) ?? images[0];
@@ -213,7 +230,7 @@ export function ProductBuy({
       priceRial: variant.priceRial,
       image: image?.w400 ?? null,
     });
-    toast.show(ok ? t('orders.added') : t('orders.unavailableLines'), ok ? 'success' : 'error');
+    toast.show(ok ? tl('orders.added') : tl('orders.unavailableLines'), ok ? 'success' : 'error');
   }
 
   async function share() {
@@ -225,12 +242,12 @@ export function ProductBuy({
         // cancelled or unavailable: fall back to copying
       }
     }
-    if (await copy(url)) toast.show(t('storefront.linkCopied'), 'success');
+    if (await copy(url)) toast.show(tl('storefront.linkCopied'), 'success');
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <section aria-label={t('storefront.gallery')} className="flex flex-col gap-2">
+      <section aria-label={tl('storefront.gallery')} className="flex flex-col gap-2">
         <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-gray-100">
           {main ? (
             // eslint-disable-next-line @next/next/no-img-element -- WebP srcset from public-media
@@ -258,7 +275,7 @@ export function ProductBuy({
               className="absolute bottom-2 start-2 rounded-full bg-black/70 px-2.5 py-1 text-xs text-white"
               data-testid="ai-badge"
             >
-              {t('storefront.aiBadge')}
+              {tl('storefront.aiBadge')}
             </span>
           ) : null}
         </div>
@@ -271,9 +288,9 @@ export function ProductBuy({
                   onClick={() => {
                     setShown(i);
                   }}
-                  aria-label={t('storefront.imageAlt', {
+                  aria-label={tl('storefront.imageAlt', {
                     title: product.title,
-                    n: toFaDigits(i + 1),
+                    n: digits(i + 1),
                   })}
                   aria-current={i === shown ? 'true' : undefined}
                   className={cn(
@@ -308,7 +325,7 @@ export function ProductBuy({
 
       {product.colors.length > 0 ? (
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium">{t('storefront.chooseColor')}</legend>
+          <legend className="mb-1 text-sm font-medium">{tl('storefront.chooseColor')}</legend>
           <div className="flex flex-wrap gap-2">
             {product.colors.map((c) => (
               <button
@@ -334,7 +351,7 @@ export function ProductBuy({
       ) : null}
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium">{t('storefront.chooseSize')}</legend>
+        <legend className="mb-1 text-sm font-medium">{tl('storefront.chooseSize')}</legend>
         <div className="flex flex-wrap gap-2">
           {product.sizes.map((s) => {
             const ok = sizeAvailable(s);
@@ -347,9 +364,7 @@ export function ProductBuy({
                 onClick={() => {
                   setSize(s);
                 }}
-                aria-label={
-                  ok ? toFaDigits(s) : `${toFaDigits(s)} (${t('storefront.unavailable')})`
-                }
+                aria-label={ok ? digits(s) : `${digits(s)} (${tl('storefront.unavailable')})`}
                 className={cn(
                   'min-h-11 min-w-11 rounded-lg border px-3 text-sm',
                   s === size
@@ -358,12 +373,12 @@ export function ProductBuy({
                   !ok && 'cursor-not-allowed text-gray-500 line-through',
                 )}
               >
-                {toFaDigits(s)}
+                {digits(s)}
               </button>
             );
           })}
         </div>
-        {adviceHidden ? null : (
+        {adviceHidden || !iran ? null : (
           <SizeAdvisor
             shopSlug={slug}
             product={product}
@@ -374,15 +389,15 @@ export function ProductBuy({
         )}
       </fieldset>
 
-      <section aria-label={t('storefront.orderTitle')} className="flex flex-col gap-2">
+      <section aria-label={tl('storefront.orderTitle')} className="flex flex-col gap-2">
         {checkout.enabled ? (
           <Button className="h-12" onClick={toCart} data-testid="add-to-cart">
-            {t('orders.addToCart')}
+            {tl('orders.addToCart')}
           </Button>
         ) : null}
-        <WishButton shopSlug={slug} productId={product.id} />
+        {iran ? <WishButton shopSlug={slug} productId={product.id} /> : null}
         {channels.length === 0 ? (
-          <p className="text-sm text-gray-600">{t('storefront.noChannels')}</p>
+          <p className="text-sm text-gray-600">{tl('storefront.noChannels')}</p>
         ) : (
           orderButtons(false)
         )}
@@ -395,16 +410,16 @@ export function ProductBuy({
           privacyUrl={privacyUrl}
         />
         <Button variant="ghost" onClick={() => void share()} data-testid="share">
-          {t('storefront.share')}
+          {tl('storefront.share')}
         </Button>
       </section>
 
-      <Outfits shopSlug={slug} productId={product.id} color={color} />
+      {iran ? <Outfits shopSlug={slug} productId={product.id} color={color} /> : null}
 
       <Modal
         open={sheet !== null}
-        title={sheet?.copied ? t('storefront.copiedTitle') : t('storefront.orderTitle')}
-        closeLabel={t('storefront.close')}
+        title={sheet?.copied ? tl('storefront.copiedTitle') : tl('storefront.orderTitle')}
+        closeLabel={tl('storefront.close')}
         onClose={() => {
           setSheet(null);
         }}
@@ -413,13 +428,13 @@ export function ProductBuy({
           <div className="flex flex-col gap-3" data-testid="order-sheet">
             <p>
               {sheet.copied
-                ? t('storefront.copiedBody', {
-                    messenger: t(`channels.types.${sheet.channel.type}`),
+                ? tl('storefront.copiedBody', {
+                    messenger: tl(`channels.types.${sheet.channel.type}`),
                   })
-                : t('storefront.copyFailed')}
+                : tl('storefront.copyFailed')}
             </p>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">{t('storefront.orderText')}</span>
+              <span className="font-medium">{tl('storefront.orderText')}</span>
               <textarea
                 readOnly
                 value={sheet.text}
@@ -434,8 +449,8 @@ export function ProductBuy({
               rel="noopener"
               className="inline-flex h-12 items-center justify-center rounded-lg bg-gray-900 px-4 text-sm font-medium text-white"
             >
-              {t('storefront.openMessenger', {
-                messenger: t(`channels.types.${sheet.channel.type}`),
+              {tl('storefront.openMessenger', {
+                messenger: tl(`channels.types.${sheet.channel.type}`),
               })}
             </a>
           </div>

@@ -24,6 +24,7 @@ import {
   platformApiEndpoints as ep,
   v2SearchQuery,
   usageAmountRial,
+  marketAllows,
 } from '@stylist/contracts';
 import type { z } from 'zod';
 import { DomainError } from '../../../common/domain-error';
@@ -335,7 +336,9 @@ export class PlatformApiController {
     @Query(new ZodBodyPipe(v2SearchQuery)) query: z.output<typeof v2SearchQuery>,
   ): Res<'search'> {
     const { scope, ...q } = query;
-    return this.search.search(q, scope === 'SHOP' ? { shopIds: [c.shopId] } : {});
+    // M3.7: the key's shop market (one currency per answer).
+    const market = await this.shops.marketOf(c.shopId);
+    return this.search.search({ ...q, market }, scope === 'SHOP' ? { shopIds: [c.shopId] } : {});
   }
 
   @Post('stylist')
@@ -348,6 +351,10 @@ export class PlatformApiController {
   ): Res<'stylist'> {
     // Rate-limited per key (not per end-user IP, which the integrator's server hides).
     const { scope, ...request } = body;
+    // M3.7: the stylist's budget is in toman, so it serves Iranian shops' keys only for now.
+    if (!marketAllows(await this.shops.marketOf(c.shopId), 'STYLIST')) {
+      throw new DomainError('MARKET_FEATURE_UNAVAILABLE');
+    }
     return this.stylist.plan(
       request,
       `api:${c.keyId}`,

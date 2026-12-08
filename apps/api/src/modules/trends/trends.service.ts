@@ -29,6 +29,7 @@ import { CategoriesService } from '../catalog';
 import { CreditsService } from '../credits';
 import { JobsService } from '../jobs';
 import { SearchService } from '../search';
+import { ShopsService } from '../shops';
 import { OrderIntentsService } from '../storefront';
 
 export const TRENDS_CONFIG_KEY = 'trends.config';
@@ -68,6 +69,7 @@ export class TrendsService {
     @Inject(BillingService) private readonly billing: BillingService,
     @Inject(CreditsService) private readonly credits: CreditsService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(ShopsService) private readonly shops: ShopsService,
   ) {}
 
   private get db() {
@@ -84,11 +86,15 @@ export class TrendsService {
   async aggregate(day: string): Promise<number> {
     const from = tehranStart(day);
     const to = tehranStart(addDays(day, 1));
-    const [searches, tryons, clicks] = await Promise.all([
+    const [searches, allTryons, allClicks, foreign] = await Promise.all([
       this.search.trendSignals(from, to),
       this.jobs.tryonTrendSignals(from, to),
       this.intents.trendSignals(from, to),
+      this.shops.idsOutsideIran(),
     ]);
+    // M3.7: the index is Iran's; shops of other markets are left out.
+    const tryons = allTryons.filter((r) => !foreign.has(r.shopId));
+    const clicks = allClicks.filter((r) => !foreign.has(r.shopId));
     const cells = [
       ...this.fold(
         'SEARCH',

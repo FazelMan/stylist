@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  MARKET_INFO,
+  translateQuery,
   type ClusterOffer,
   type Gender,
   type PublicCluster,
@@ -120,7 +122,25 @@ export class SearchService {
     await this.assertOn();
     const started = Date.now();
     const all = await this.categories.all();
-    const parsed = parseQuery(q.q, { categories: all });
+    // M3.7: a query in another market's language: the understood words (as Persian) give the
+    // filters; the other words stay as typed for the text match. Prices are read in Persian only.
+    const lang = q.lang ?? MARKET_INFO[q.market].locale;
+    const parsed = (() => {
+      if (lang === 'fa') return parseQuery(q.q, { categories: all });
+      const t = translateQuery(q.q, lang);
+      // Dari is close enough to Persian for the Persian parser to read all of it.
+      if (lang === 'fa-AF') {
+        const p = parseQuery(`${t.understood} ${t.rest}`, { categories: all });
+        return { ...p, minRial: null, maxRial: null };
+      }
+      const p = parseQuery(t.understood, { categories: all });
+      return {
+        ...p,
+        text: [p.text, t.rest].filter((w) => w.length > 0).join(' '),
+        minRial: null,
+        maxRial: null,
+      };
+    })();
     const filters = {
       text: parsed.text,
       category: q.category ?? parsed.category,
@@ -132,6 +152,7 @@ export class SearchService {
       minRial: q.min !== undefined ? BigInt(q.min) : parsed.minRial,
       maxRial: q.max !== undefined ? BigInt(q.max) : parsed.maxRial,
       ...(scope.shopIds ? { shopIds: scope.shopIds } : {}),
+      market: q.market,
     };
     const query = (relaxed: boolean) => {
       const body = buildSearchBody(filters, {
@@ -159,6 +180,7 @@ export class SearchService {
         ? await this.log(q.q, filters, total, Date.now() - started).catch(() => null)
         : null;
     return {
+      currency: MARKET_INFO[q.market].currency,
       items,
       total,
       page: q.page,
@@ -301,11 +323,13 @@ export class SearchService {
       SELECT 'CATEGORY' AS dim, filters->>'category' AS key, count(DISTINCT query) AS n
       FROM search_logs
       WHERE at >= ${from} AND at < ${to} AND filters->>'category' IS NOT NULL
+        AND coalesce(filters->>'market', 'IR') = 'IR'
       GROUP BY 2
       UNION ALL
       SELECT 'COLOR' AS dim, filters->>'color' AS key, count(DISTINCT query) AS n
       FROM search_logs
       WHERE at >= ${from} AND at < ${to} AND filters->>'color' IS NOT NULL
+        AND coalesce(filters->>'market', 'IR') = 'IR'
       GROUP BY 2`;
     const out = new Map<string, { dimension: 'CATEGORY' | 'COLOR'; key: string; n: number }>();
     for (const r of rows) {

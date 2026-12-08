@@ -10,7 +10,8 @@ import {
   sortSizes,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Skeleton, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
+import { Button, Skeleton, cn, toFaDigits, useToast } from '@stylist/ui';
+import { shopMoney } from '../../lib/market';
 import { useEffect, useState } from 'react';
 import { authedCall, messageOf } from '../../lib/api';
 import { SocialTemplateEditor } from './SocialTemplateEditor';
@@ -29,7 +30,7 @@ export function SocialKit({
   shopId: string;
   shopSlug: string;
   /** M2.5: name and brand colour on the social templates. */
-  shop: Pick<ShopView, 'name' | 'brandColor'>;
+  shop: Pick<ShopView, 'name' | 'brandColor' | 'market'>;
 }) {
   const toast = useToast();
   const [kit, setKit] = useState<Kit | null>(null);
@@ -58,7 +59,7 @@ export function SocialKit({
       ? ''
       : socialText(platform, {
           title: product.title,
-          priceText: formatToman(min),
+          priceText: shopMoney(min, shop.market),
           priceVaries: prices.some((p) => p !== min),
           sizes: sortSizes([...new Set(available.map((v) => v.size))]).map((s) => toFaDigits(s)),
           url,

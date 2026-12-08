@@ -20,6 +20,7 @@ import {
   fakeCompleteBody,
   shopPaymentBody,
   userPaymentBody,
+  marketAllows,
 } from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
@@ -167,6 +168,7 @@ export class BillingController {
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
     @Inject(ORDER_FACILITATOR) private readonly facilitator: PaymentGateway,
     @Inject(ENV) private readonly env: Env,
+    @Inject(ShopsService) private readonly shopsForMarket: ShopsService,
   ) {}
 
   @Get('v1/plans')
@@ -183,6 +185,10 @@ export class BillingController {
     @Body(new ZodBodyPipe(shopPaymentBody)) body: z.output<typeof shopPaymentBody>,
     @Headers('idempotency-key') key: string | undefined,
   ): Promise<ResponseOf<typeof creditEndpoints.shopPayment>> {
+    // M3.7: the rial gateway is for Iranian shops until a market's payment review [تأیید شود].
+    if (!marketAllows(await this.shopsForMarket.marketOf(access.shopId), 'CREDIT_PURCHASE')) {
+      throw new DomainError('MARKET_FEATURE_UNAVAILABLE');
+    }
     return this.idempotency.run(`payments:shop:${access.shopId}`, key, body, () =>
       this.billing.start({ shopId: access.shopId }, body),
     );

@@ -1,11 +1,13 @@
 'use client';
 import { ApiError, REPORT_REASONS, reportEndpoints } from '@stylist/contracts';
-import { type MessageKey, t } from '@stylist/i18n';
+import type { MessageKey } from '@stylist/i18n';
 import { Button, Input, Modal, Select } from '@stylist/ui';
 import { useState } from 'react';
+import { useTl } from './MarketContext';
 
 /** "Report abuse" on a storefront product (Q146): reason code and optional text, no login. */
 export function ReportLink({ shopSlug, productId }: { shopSlug: string; productId: string }) {
+  const tl = useTl();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<(typeof REPORT_REASONS)[number]>('COUNTERFEIT');
   const [details, setDetails] = useState('');
@@ -35,13 +37,13 @@ export function ReportLink({ shopSlug, productId }: { shopSlug: string; productI
         } | null;
         throw new ApiError(
           'REPORT_FAILED',
-          parsed?.error?.message ?? t('errors.INTERNAL_ERROR'),
+          parsed?.error?.message ?? tl('errors.INTERNAL_ERROR'),
           res.status,
         );
       }
       setDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('errors.INTERNAL_ERROR'));
+      setError(err instanceof Error ? err.message : tl('errors.INTERNAL_ERROR'));
     } finally {
       setBusy(false);
     }
@@ -57,24 +59,24 @@ export function ReportLink({ shopSlug, productId }: { shopSlug: string; productI
         }}
         data-testid="report-link"
       >
-        {t('report.link')}
+        {tl('report.link')}
       </button>
       <Modal
         open={open}
-        title={t('report.title')}
-        closeLabel={t('common.close')}
+        title={tl('report.title')}
+        closeLabel={tl('common.close')}
         onClose={() => {
           setOpen(false);
         }}
       >
         {done ? (
           <p className="text-sm text-green-700" role="status" data-testid="report-done">
-            {t('report.done')}
+            {tl('report.done')}
           </p>
         ) : (
           <div className="flex flex-col gap-3">
             <Select
-              label={t('report.reason')}
+              label={tl('report.reason')}
               value={reason}
               onChange={(e) => {
                 const r = REPORT_REASONS.find((x) => x === e.target.value);
@@ -82,13 +84,13 @@ export function ReportLink({ shopSlug, productId }: { shopSlug: string; productI
               }}
               options={REPORT_REASONS.map((r) => ({
                 value: r,
-                label: t(`admin.reports.reason${r}` as MessageKey),
+                label: tl(`admin.reports.reason${r}` as MessageKey),
               }))}
               data-testid="report-reason"
             />
             <Input
-              label={t('report.details')}
-              hint={t('report.detailsHint')}
+              label={tl('report.details')}
+              hint={tl('report.detailsHint')}
               value={details}
               maxLength={500}
               onChange={(e) => {
@@ -101,7 +103,7 @@ export function ReportLink({ shopSlug, productId }: { shopSlug: string; productI
               </p>
             ) : null}
             <Button loading={busy} onClick={() => void send()} data-testid="report-send">
-              {t('report.send')}
+              {tl('report.send')}
             </Button>
           </div>
         )}

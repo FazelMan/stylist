@@ -12,6 +12,12 @@ import {
   buildOutfits,
   type orderIntentBody,
   type storefrontEndpoints,
+  MARKETS_CONFIG_DEFAULT,
+  MARKETS_CONFIG_KEY,
+  MARKET_INFO,
+  type Market,
+  displayCurrencies,
+  marketsConfigSchema,
 } from '@stylist/contracts';
 import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
@@ -26,6 +32,7 @@ import { PublicCatalogService } from '../catalog';
 import { ChannelsService, ShopsService } from '../shops';
 import { OrderIntentsService } from './order-intents.service';
 import { OrdersService } from './orders.service';
+import { SettingsService } from '../../infra/settings.service';
 
 type LiveShop = NonNullable<Awaited<ReturnType<ShopsService['findBySlug']>>>;
 
@@ -54,6 +61,7 @@ export class StorefrontService {
     @Inject(FeedbackService) private readonly feedback: FeedbackService,
     @Inject(OrdersService) private readonly orders: OrdersService,
     @Inject(ReferralsService) private readonly referrals: ReferralsService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
   ) {}
 
   /** ACTIVE or SUSPENDED shop; anything else is SHOP_NOT_FOUND. */
@@ -89,6 +97,7 @@ export class StorefrontService {
         shop.whiteLabel && shop.whiteLabelTermsUrl && shop.whiteLabelPrivacyUrl
           ? { termsUrl: shop.whiteLabelTermsUrl, privacyUrl: shop.whiteLabelPrivacyUrl }
           : null,
+      ...(await this.marketView(shop.market)),
     };
     if (shop.status === 'SUSPENDED') {
       return { ...base, status: 'SUSPENDED', channels: [], categories: [], colors: [], sizes: [] };
@@ -98,6 +107,24 @@ export class StorefrontService {
       .map((c) => ({ type: c.type, value: c.value, link: c.link }));
     const facets = await this.prisma.forShop(shop.id, (tx) => this.catalog.facets(tx, shop.id));
     return { ...base, status: 'ACTIVE', channels, ...facets };
+  }
+
+  /** M3.7 (ADR 0035): language, currency and the currencies a visitor may see prices in. */
+  private async marketView(market: Market) {
+    const config = await this.settings.get(
+      MARKETS_CONFIG_KEY,
+      marketsConfigSchema,
+      MARKETS_CONFIG_DEFAULT,
+    );
+    const { locale, currency } = MARKET_INFO[market];
+    const currencies = displayCurrencies(currency, config);
+    const rates = Object.fromEntries(
+      currencies.flatMap((c) => {
+        const r = config.rates[c];
+        return r ? [[c, r]] : [];
+      }),
+    );
+    return { market, locale, currency, display: { currencies, rates } };
   }
 
   async products(

@@ -124,7 +124,10 @@ async function photoSearch(image: Buffer): Promise<{ id: string; key: string }> 
   return { id: u.id, key: row.imageKey ?? '' };
 }
 
-const ids = (items: { productId: string }[]) => items.map((i) => i.productId);
+// The index is shared with the other integration files (try-on leaves red products too), so
+// only this file's products count; their order among themselves is what is checked.
+const ids = (items: { productId: string }[]) =>
+  items.map((i) => i.productId).filter((id) => [A, B, C, D].includes(id));
 
 let A = ''; // red top, 10M, shop 1
 let B = ''; // same red top, 8M, shop 2 (the same item cheaper)
@@ -230,7 +233,8 @@ describe('search with a photo', () => {
     const r = res.body as VisualResults;
     const found = ids(r.items);
     expect(found.slice(0, 3).sort()).toEqual([A, B, D].sort());
-    expect(found.indexOf(C)).toBeGreaterThan(2);
+    // C (blue, not similar) ranks after them, or past the first page of the shared index.
+    expect(found.indexOf(C) === -1 || found.indexOf(C) > 2).toBe(true);
 
     const tops = await http()
       .get(`/v1/public/visual-search/${search.id}/results?category=top`)

@@ -1,4 +1,4 @@
-import { jsonLdScript, productJsonLd, rialToToman } from '@stylist/contracts';
+import { LOCALE_INFO, jsonLdScript, productJsonLd } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -10,6 +10,8 @@ import { ShopHeader } from '../../../../../components/storefront/ShopHeader';
 import { Suspended } from '../../../../../components/storefront/Suspended';
 import { TrackInView, TrackView } from '../../../../../components/storefront/Track';
 import { getProduct, getShop, productPath, siteUrl } from '../../../../../lib/storefront';
+import { marketOf, moneyText, tlFor } from '../../../../../lib/market';
+import { CurrencySwitch, MarketProvider } from '../../../../../components/storefront/MarketContext';
 
 export const revalidate = 60; // Decision Q81
 
@@ -31,10 +33,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!data?.product) return { title: t('storefront.notFoundTitle'), robots: { index: false } };
   const { shop, product } = data;
   const url = siteUrl(productPath(shop.slug, product.id));
-  const price = rialToToman(product.minPriceRial).toLocaleString('fa-IR');
+  // Persian keeps «… — ۱۲۵٬۰۰۰ تومان — …» (the unit is in the sentence); the others carry it.
+  const own = moneyText(BigInt(product.minPriceRial), shop.currency, shop.locale);
+  const price = shop.locale === 'fa' ? own.replace(/\s*تومان$/, '') : own;
   const description =
     product.description?.slice(0, 160) ??
-    t('storefront.metaDescription', { title: product.title, price, shop: shop.name });
+    tlFor(shop.locale)('storefront.metaDescription', {
+      title: product.title,
+      price,
+      shop: shop.name,
+    });
   const image = product.images[0];
   return {
     title: `${product.title} | ${shop.name}`,
@@ -46,7 +54,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: product.title,
       description,
       siteName: shop.name,
-      locale: 'fa_IR',
+      locale: LOCALE_INFO[shop.locale].tag.replace('-', '_'),
       ...(image
         ? {
             images: [
@@ -68,50 +76,59 @@ export default async function ProductPage({ params }: Props) {
   const { shop, product } = data;
   if (!product) return <Suspended shop={shop} />;
   const url = siteUrl(productPath(shop.slug, product.id));
-  const ld = productJsonLd({ product, shopName: shop.name, url });
-
+  const ld = productJsonLd({ product, shopName: shop.name, url, currency: shop.currency });
+  const tl = tlFor(shop.locale);
+  const loc = LOCALE_INFO[shop.locale];
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 pb-10">
-      <ShopHeader shop={shop} compact />
-      {product.imageExperiment ? null : (
-        // With the photo-order test on, ProductBuy records the view with the shopper's group.
-        <TrackView
-          name="storefront.product_view"
-          shopSlug={shop.slug}
-          props={{ productId: product.id }}
-        />
-      )}
-      <main className="flex flex-col gap-6 px-4 md:grid md:grid-cols-2 md:items-start md:gap-8">
-        <div className="flex flex-col gap-2">
-          <Link href={`/s/${shop.slug}`} className="text-sm text-gray-700 underline">
-            {t('storefront.backToShop')}
-          </Link>
-          <ProductBuy
-            slug={shop.slug}
-            product={product}
-            channels={shop.channels}
-            url={url}
-            checkout={shop.checkout}
-            privacyUrl={shop.whiteLabel?.privacyUrl ?? null}
-          />
-        </div>
-        <div className="flex flex-col gap-6">
-          <TrackInView
-            name="storefront.size_table_opened"
+    <MarketProvider value={marketOf(shop)}>
+      <div
+        lang={loc.tag}
+        dir={loc.dir}
+        className="relative mx-auto flex overflow-x-clip min-h-dvh max-w-5xl flex-col gap-4 pb-10"
+        data-testid="storefront-root"
+      >
+        <ShopHeader shop={shop} compact />
+        {product.imageExperiment ? null : (
+          // With the photo-order test on, ProductBuy records the view with the shopper's group.
+          <TrackView
+            name="storefront.product_view"
             shopSlug={shop.slug}
             props={{ productId: product.id }}
-          >
-            <SizeTable product={product} />
-          </TrackInView>
-          <ProductFacts product={product} />
-          <ReportLink shopSlug={shop.slug} productId={product.id} />
-        </div>
-      </main>
-      <script
-        type="application/ld+json"
-        // JSON-LD (task 3); jsonLdScript escapes "<" so the text cannot close the tag.
-        dangerouslySetInnerHTML={{ __html: jsonLdScript(ld) }}
-      />
-    </div>
+          />
+        )}
+        <main className="flex flex-col gap-6 px-4 md:grid md:grid-cols-2 md:items-start md:gap-8">
+          <div className="flex flex-col gap-2">
+            <Link href={`/s/${shop.slug}`} className="text-sm text-gray-700 underline">
+              {tl('storefront.backToShop')}
+            </Link>
+            <CurrencySwitch />
+            <ProductBuy
+              slug={shop.slug}
+              product={product}
+              channels={shop.channels}
+              url={url}
+              checkout={shop.checkout}
+              privacyUrl={shop.whiteLabel?.privacyUrl ?? null}
+            />
+          </div>
+          <div className="flex flex-col gap-6">
+            <TrackInView
+              name="storefront.size_table_opened"
+              shopSlug={shop.slug}
+              props={{ productId: product.id }}
+            >
+              <SizeTable product={product} locale={shop.locale} />
+            </TrackInView>
+            <ProductFacts product={product} locale={shop.locale} />
+            <ReportLink shopSlug={shop.slug} productId={product.id} />
+          </div>
+        </main>
+        <script
+          type="application/ld+json"
+          // JSON-LD (task 3); jsonLdScript escapes "<" so the text cannot close the tag.
+          dangerouslySetInnerHTML={{ __html: jsonLdScript(ld) }}
+        />
+      </div>
+    </MarketProvider>
   );
 }

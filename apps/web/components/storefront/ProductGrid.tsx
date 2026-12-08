@@ -1,9 +1,9 @@
 'use client';
 import { type PublicProductCard, storefrontEndpoints } from '@stylist/contracts';
-import { t } from '@stylist/i18n';
 import { Button, useToast } from '@stylist/ui';
 import { useState } from 'react';
 import { api, messageOf } from '../../lib/api';
+import { useTl } from './MarketContext';
 import { ProductCard } from './ProductCard';
 
 /** Server-rendered first page plus "more" pages fetched with the cursor. */
@@ -19,6 +19,7 @@ export function ProductGrid({
   initialCursor: string | null;
 }) {
   const toast = useToast();
+  const tl = useTl();
   const [items, setItems] = useState(initial);
   const [cursor, setCursor] = useState(initialCursor);
   const [busy, setBusy] = useState(false);
@@ -50,7 +51,7 @@ export function ProductGrid({
       {cursor ? (
         <div className="flex justify-center px-4">
           <Button variant="secondary" loading={busy} onClick={() => void more()}>
-            {t('storefront.loadMore')}
+            {tl('storefront.loadMore')}
           </Button>
         </div>
       ) : null}

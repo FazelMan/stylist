@@ -1,0 +1,151 @@
+{
+  "common": {
+    "appName": "Стайлист",
+    "loading": "Бор шуда истодааст…",
+    "close": "Пӯшидан",
+    "retry": "Аз нав кӯшиш кунед",
+    "empty": "Чизе барои нишон додан нест",
+    "toman": "сомонӣ",
+    "save": "Нигоҳ доштан",
+    "saved": "Нигоҳ дошта шуд.",
+    "next": "Идома",
+    "back": "Бозгашт",
+    "skip": "Ҳоло гузаштан",
+    "cancel": "Бекор кардан",
+    "remove": "Нест кардан",
+    "confirm": "Тасдиқ",
+    "copy": "Нусха",
+    "copied": "Нусха гирифта шуд.",
+    "moveUp": "Боло",
+    "moveDown": "Поён",
+    "readOnly": "Танҳо соҳиби мағоза ин қисмро тағйир дода метавонад.",
+    "change": "Тағйир",
+    "search": "Ҷустуҷӯ…",
+    "noResults": "Чизе ёфт нашуд.",
+    "aiUnavailable": "Сохтани тасвир бо зеҳни сунъӣ ҳоло дастрас нест. Витрина ва фармоишҳо муқаррарӣ кор мекунанд; каме баъд боз кӯшиш кунед."
+  },
+  "storefront": {
+    "categories": "Категорияҳо",
+    "allProducts": "Ҳама",
+    "filter": "Филтр",
+    "filterTitle": "Филтри маҳсулот",
+    "sort": "Тартиб",
+    "sorts": {
+      "newest": "Навтарин",
+      "price_asc": "Арзонтарин",
+      "price_desc": "Қиматтарин"
+    },
+    "category": "Категория",
+    "color": "Ранг",
+    "size": "Андоза",
+    "anyCategory": "Ҳамаи категорияҳо",
+    "anyColor": "Ҳамаи рангҳо",
+    "anySize": "Ҳамаи андозаҳо",
+    "priceRange": "Доираи нарх",
+    "minPrice": "аз",
+    "maxPrice": "то",
+    "apply": "Нишон додани натиҷаҳо",
+    "clear": "Тоза кардани филтрҳо",
+    "close": "Пӯшидан",
+    "empty": "Маҳсулот ёфт нашуд.",
+    "emptyFiltered": "Бо ин филтрҳо маҳсулот ёфт нашуд.",
+    "emptyShop": "Ин мағоза ҳоло маҳсулот нашр накардааст.",
+    "loadMore": "Маҳсулоти бештар",
+    "priceFrom": "аз {price}",
+    "contact": "Роҳҳои фармоиш",
+    "backToShop": "Бозгашт ба мағоза",
+    "gallery": "Тасвирҳои маҳсулот",
+    "imageAlt": "{title} — тасвири {n}",
+    "altColor": "ранг",
+    "altMaterial": "мавод",
+    "altImage": "тасвир",
+    "aiBadge": "Бо зеҳни сунъӣ сохта шудааст",
+    "chooseColor": "Ранг",
+    "chooseSize": "Андоза",
+    "unavailable": "Мавҷуд нест",
+    "sizeTable": "Ҷадвали андоза (сантиметр, ҳамвор)",
+    "sizeVerified": "Андозаи тасдиқшуда",
+    "sizeVerifiedHint": "Фурӯшанда ҳамаи андозаҳоро бо метр чен кардааст.",
+    "noSizeTable": "Фурӯшанда ҳоло ҷадвали андоза сабт накардааст.",
+    "model": "Қади модел {height} см, андозаи модел {size}",
+    "modelHeight": "Қади модел {height} см",
+    "modelSize": "Андозаи модел {size}",
+    "attributes": "Хусусиятҳо",
+    "description": "Тавсиф",
+    "order": "Фармоиш тавассути {messenger}",
+    "orderPhone": "Занг барои фармоиш",
+    "orderTitle": "Фармоиш",
+    "orderPickSize": "Аввал андозаро интихоб кунед.",
+    "copiedTitle": "Матни фармоиш нусха гирифта шуд",
+    "copiedBody": "Акнун онро дар {messenger} ба мағоза фиристед.",
+    "copyFailed": "Нусхаи худкор нашуд. Матни зеринро нигоҳ доред ва нусха гиред.",
+    "openMessenger": "Кушодани {messenger}",
+    "orderText": "Матни фармоиш",
+    "noChannels": "Мағоза ҳоло роҳи фармоиш сабт накардааст.",
+    "share": "Мубодила",
+    "linkCopied": "Пайванд нусха гирифта шуд.",
+    "suspendedTitle": "Мағоза муваққатан ғайрифаъол аст",
+    "suspendedBody": "Ин мағоза ҳоло фармоиш қабул намекунад. Баъдтар боз ворид шавед.",
+    "notFoundTitle": "Саҳифа ёфт нашуд",
+    "notFoundBody": "Ин саҳифа вуҷуд надорад ё бардошта шудааст.",
+    "home": "Саҳифаи асосӣ",
+    "metaDescription": "{title} — {price} — {shop}",
+    "orderGreeting": "Салом, ин маҳсулотро мехоҳам:",
+    "orderColor": "ранг",
+    "orderSize": "андоза"
+  },
+  "report": {
+    "link": "Шикоят",
+    "title": "Шикоят аз вайронкорӣ",
+    "reason": "Сабаб",
+    "details": "Тавзеҳ (ихтиёрӣ)",
+    "detailsHint": "Рақами телефон ё почтаи электрониро нанависед.",
+    "send": "Фиристодани шикоят",
+    "done": "Шикояти шумо сабт шуд. Ташаккур."
+  },
+  "market": {
+    "displayIn": "Нишон додани нарх бо",
+    "approx": "≈ {price}",
+    "approxNote": "Нарх бо {currency} тахминӣ аст (қурби {date}). Фармоиш бо {own} аст.",
+    "currency": {
+      "IRR": "туман",
+      "AFN": "афғонӣ",
+      "TJS": "сомонӣ",
+      "IQD": "динор",
+      "TRY": "лира"
+    },
+    "names": {
+      "IR": "Эрон",
+      "AF": "Афғонистон",
+      "TJ": "Тоҷикистон",
+      "IQ": "Ироқ",
+      "TR": "Туркия"
+    }
+  },
+  "admin": {
+    "reports": {
+      "reasonCOUNTERFEIT": "Моли қалбакӣ",
+      "reasonOFFENSIVE": "Мундариҷаи таҳқиромез",
+      "reasonMISLEADING": "Маълумоти гумроҳкунанда",
+      "reasonSTOLEN_PHOTO": "Акси дуздида",
+      "reasonOTHER": "Дигар"
+    }
+  },
+  "channels": {
+    "types": {
+      "WHATSAPP": "WhatsApp",
+      "TELEGRAM": "Telegram",
+      "BALE": "Bale",
+      "EITAA": "Eitaa",
+      "RUBIKA": "Rubika",
+      "PHONE": "Занги телефонӣ",
+      "INSTAGRAM": "Instagram"
+    }
+  },
+  "directory": {
+    "profile": "Дар бораи мағоза"
+  },
+  "errors": {
+    "INTERNAL_ERROR": "Хатои ғайричашмдошт рух дод. Аз нав кӯшиш кунед."
+  }
+}

@@ -84,6 +84,8 @@ export function candidatePairs(rows: Hashed[]): { a: Hashed; b: Hashed; distance
 const docSchema = z.object({
   productId: z.string(),
   shopId: z.string(),
+  /** M3.7: absent on documents indexed before schema version 3 (all Iranian). */
+  market: z.string().default('IR'),
   shopSlug: z.string(),
   shopName: z.string(),
   title: z.string(),
@@ -139,6 +141,8 @@ export class ClustersService {
       const a = docs.get(p.a.productId);
       const b = docs.get(p.b.productId);
       if (!a || !b) return []; // not public
+      // M3.7: a cluster compares offers by price, so it never spans two markets (currencies).
+      if (a.market !== b.market) return [];
       if (a.clusterId && a.clusterId === b.clusterId) return [];
       const sim = titleSimilarity(a.title, b.title);
       if (p.distance > NEAR_IDENTICAL && sim < MIN_TITLE_SIMILARITY) return [];

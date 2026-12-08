@@ -10,6 +10,7 @@ import {
   tomanToRial,
 } from './catalog';
 import { toAsciiDigits } from './common';
+import { type Currency, parseDisplayAmount } from './markets';
 
 // Decision Q69: one row per variant; rows with the same product_ref (or, without it, the same
 // title) form one product. A bad row rejects its whole product; other products are imported.
@@ -252,6 +253,8 @@ export function planCsvImport(
   text: string,
   categories: readonly CsvCategory[],
   ranges: MeasurementRanges,
+  /** M3.7: the shop's currency; `price_toman` is read in its displayed unit (toman for Iran). */
+  currency: Currency = 'IRR',
 ): CsvPlan {
   const fail = (code: CsvErrorCode, column: string | null = null): CsvPlan => ({
     rowCount: 0,
@@ -322,8 +325,12 @@ export function planCsvImport(
     }
     let priceRial: bigint | undefined;
     if (cell('price_toman') !== '') {
-      const toman = parseToman(cell('price_toman'));
-      priceRial = toman === null ? undefined : tomanToRial(toman);
+      if (currency === 'IRR') {
+        const toman = parseToman(cell('price_toman'));
+        priceRial = toman === null ? undefined : tomanToRial(toman);
+      } else {
+        priceRial = parseDisplayAmount(cell('price_toman'), currency) ?? undefined;
+      }
       if (priceRial === undefined || priceRial < MIN_PRICE_RIAL) {
         err('CSV_PRICE_INVALID', 'price_toman');
       }

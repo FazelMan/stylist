@@ -315,6 +315,7 @@ model Shop {
   whiteLabelTermsUrl         String? // M3.5: the brand's own terms page
   whiteLabelPrivacyUrl       String? // M3.5: the brand's own privacy page
   slaTier                    String     @default("NONE") // M3.5: NONE | STANDARD | PREMIUM
+  market                     String     @default("IR") // M3.7: IR | AF | TJ | IQ | TR (ADR 0035)
   adviceExperiment           Boolean    @default(false) // M3.3: size advisor A/B, half see none (ADR 0031)
   createdAt                  DateTime   @default(now())
 

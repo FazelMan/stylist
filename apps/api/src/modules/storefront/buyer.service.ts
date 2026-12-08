@@ -4,6 +4,7 @@ import {
   type WishlistItem,
   type sizeProfileResponse,
   sizeProfileSchema,
+  marketAllows,
 } from '@stylist/contracts';
 import { Prisma } from '@stylist/db';
 import type { z } from 'zod';
@@ -33,6 +34,9 @@ export class BuyerService {
   async wishlistAdd(userId: string, shopSlug: string, productId: string): Promise<void> {
     const shop = await this.shops.findBySlug(shopSlug.toLowerCase());
     if (!shop || shop.status !== 'ACTIVE') throw new DomainError('SHOP_NOT_FOUND');
+    // M3.7: buyer accounts (Iranian SMS OTP) are Iranian only until a market is reviewed.
+    if (!marketAllows(shop.market, 'BUYER_ACCOUNT'))
+      throw new DomainError('MARKET_FEATURE_UNAVAILABLE');
     await this.prisma.forShop(shop.id, async (tx) => {
       await this.catalog.assertOrderable(tx, shop.id, productId, null);
       try {

@@ -12,7 +12,8 @@ import {
   saleAllowed,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Select, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
+import { Button, Select, cn, toFaDigits, useToast } from '@stylist/ui';
+import { shopMoney } from '../../lib/market';
 import { useEffect, useRef, useState } from 'react';
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -27,7 +28,7 @@ export function SocialTemplateEditor({
   shop,
 }: {
   product: ProductView;
-  shop: Pick<ShopView, 'name' | 'brandColor'>;
+  shop: Pick<ShopView, 'name' | 'brandColor' | 'market'>;
 }) {
   const toast = useToast();
   const images = product.media.filter(
@@ -121,11 +122,11 @@ export function SocialTemplateEditor({
       ctx.textAlign = 'left';
       ctx.fillStyle = brand;
       ctx.font = `700 50px ${font}`;
-      ctx.fillText(formatToman(BigInt(cheapest.priceRial)), 48, out.height - band + 80);
+      ctx.fillText(shopMoney(BigInt(cheapest.priceRial), shop.market), 48, out.height - band + 80);
       if (template === 'SALE' && cheapest.compareAtRial) {
         ctx.fillStyle = '#9CA3AF';
         ctx.font = `400 36px ${font}`;
-        const old = formatToman(BigInt(cheapest.compareAtRial));
+        const old = shopMoney(BigInt(cheapest.compareAtRial), shop.market);
         ctx.fillText(old, 48, out.height - 40);
         const w = ctx.measureText(old).width;
         ctx.fillRect(48, out.height - 52, w, 3);

@@ -11,6 +11,9 @@ export const RANKING_FIELDS = ['updatedAt', 'shopScore', 'healthScore'] as const
 export const TEXT_FIELDS = [
   'title^4',
   'title.stem^2',
+  // M3.7: titles in Turkish and Arabic (Tajik and Dari match the standard tokens of `title`).
+  'title.tr^2',
+  'title.ar^2',
   'categoryText^3',
   'attributeText^2',
   'colorText^2',
@@ -33,6 +36,8 @@ export const FILTER_FIELDS = [
   'clusterId',
   // M3.5: a platform-API key's own shop (a filter only).
   'shopId',
+  // M3.7: one market per search (amounts of two currencies are never compared).
+  'market',
 ] as const;
 
 /**
@@ -65,6 +70,8 @@ export interface SearchFilters {
   adultOnly?: boolean;
   /** M3.5: only these shops (a platform-API key that embeds its own catalog). */
   shopIds?: string[];
+  /** M3.7: one market (default IR): amounts of two currencies are never compared. */
+  market?: string;
 }
 
 export function buildSearchBody(
@@ -99,6 +106,7 @@ export function buildSearchBody(
   if (f.categories) filter.push({ terms: { categoryPath: f.categories } });
   if (f.adultOnly) filter.push({ term: { ageGroup: 'ADULT' } });
   if (f.shopIds) filter.push({ terms: { shopId: f.shopIds } });
+  filter.push({ term: { market: f.market ?? 'IR' } });
 
   const must: unknown[] = f.text
     ? [
@@ -201,6 +209,8 @@ export interface KnnFilters {
   cheaperThan?: bigint | null;
   /** Leave out this product group (`collapseKey`: the product itself and its cluster). */
   excludeCollapseKey?: string | null;
+  /** M3.7: one market (default IR); a price filter compares one currency only. */
+  market?: string;
 }
 
 /**
@@ -234,6 +244,7 @@ export function buildKnnBody(
   if (f.maxRial != null) range.lte = f.maxRial.toString();
   if (f.cheaperThan != null) range.lt = f.cheaperThan.toString();
   if (Object.keys(range).length > 0) filter.push({ range: { minPrice: range } });
+  filter.push({ term: { market: f.market ?? 'IR' } });
   const mustNot: unknown[] = f.excludeCollapseKey
     ? [{ term: { collapseKey: f.excludeCollapseKey } }]
     : [];

@@ -1,6 +1,8 @@
 import type { PublicProduct } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
-import { toFaDigits } from '@stylist/ui';
+import type { Locale } from '@stylist/contracts';
+import { toFaDigits as faDigits } from '@stylist/ui';
+import { digitsFor, tlFor } from '../../lib/market';
 
 function label(key: MessageKey, fallback: string): string {
   try {
@@ -20,7 +22,7 @@ export function attributeText(key: string, value: unknown): string {
         if (typeof v === 'string') return one(v);
         if (v && typeof v === 'object' && 'name' in v) {
           const m = v as { name: string; pct: number | null };
-          return m.pct ? `${m.name} ${toFaDigits(m.pct)}٪` : m.name;
+          return m.pct ? `${m.name} ${faDigits(m.pct)}٪` : m.name;
         }
         return '';
       })
@@ -31,7 +33,9 @@ export function attributeText(key: string, value: unknown): string {
 }
 
 /** Size table with real garment measurements (task 1) and the verified-size badge (docs/02 §4). */
-export function SizeTable({ product }: { product: PublicProduct }) {
+export function SizeTable({ product, locale = 'fa' }: { product: PublicProduct; locale?: Locale }) {
+  const tl = tlFor(locale);
+  const toFaDigits = digitsFor(locale);
   const keys = product.measurementKeys.filter((k) => product.measurements.some((m) => m.key === k));
   const value = (size: string, key: string) =>
     product.measurements.find((m) => m.size === size && m.key === key)?.valueCm;
@@ -39,27 +43,27 @@ export function SizeTable({ product }: { product: PublicProduct }) {
     <section className="flex flex-col gap-2" aria-labelledby="size-table-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="size-table-title" className="font-bold">
-          {t('storefront.sizeTable')}
+          {tl('storefront.sizeTable')}
         </h2>
         {product.sizeVerified ? (
           <span
             className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-800"
-            title={t('storefront.sizeVerifiedHint')}
+            title={tl('storefront.sizeVerifiedHint')}
             data-testid="size-verified"
           >
-            ✓ {t('storefront.sizeVerified')}
+            ✓ {tl('storefront.sizeVerified')}
           </span>
         ) : null}
       </div>
       {keys.length === 0 ? (
-        <p className="text-sm text-gray-600">{t('storefront.noSizeTable')}</p>
+        <p className="text-sm text-gray-600">{tl('storefront.noSizeTable')}</p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-gray-200">
           <table className="w-full min-w-max text-sm" data-testid="size-table">
             <thead className="bg-gray-50">
               <tr>
                 <th scope="col" className="p-2 text-start font-medium">
-                  {t('storefront.size')}
+                  {tl('storefront.size')}
                 </th>
                 {keys.map((k) => (
                   <th key={k} scope="col" className="p-2 text-start font-medium">
@@ -93,13 +97,21 @@ export function SizeTable({ product }: { product: PublicProduct }) {
 }
 
 /** Model height and size, verified attributes, description. */
-export function ProductFacts({ product }: { product: PublicProduct }) {
+export function ProductFacts({
+  product,
+  locale = 'fa',
+}: {
+  product: PublicProduct;
+  locale?: Locale;
+}) {
+  const tl = tlFor(locale);
+  const toFaDigits = digitsFor(locale);
   const model = [
     product.modelHeightCm
-      ? t('storefront.modelHeight', { height: toFaDigits(product.modelHeightCm) })
+      ? tl('storefront.modelHeight', { height: toFaDigits(product.modelHeightCm) })
       : null,
     product.modelWearsSize
-      ? t('storefront.modelSize', { size: toFaDigits(product.modelWearsSize) })
+      ? tl('storefront.modelSize', { size: toFaDigits(product.modelWearsSize) })
       : null,
   ].filter(Boolean);
   const attributes = product.attributes
@@ -119,7 +131,7 @@ export function ProductFacts({ product }: { product: PublicProduct }) {
       {attributes.length > 0 ? (
         <section className="flex flex-col gap-2" aria-labelledby="attributes-title">
           <h2 id="attributes-title" className="font-bold">
-            {t('storefront.attributes')}
+            {tl('storefront.attributes')}
           </h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             {attributes.map((a) => (
@@ -134,7 +146,7 @@ export function ProductFacts({ product }: { product: PublicProduct }) {
       {product.description ? (
         <section className="flex flex-col gap-2" aria-labelledby="description-title">
           <h2 id="description-title" className="font-bold">
-            {t('storefront.description')}
+            {tl('storefront.description')}
           </h2>
           <p className="text-sm leading-7 whitespace-pre-line text-gray-800">
             {product.description}

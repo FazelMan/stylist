@@ -1,4 +1,9 @@
-import { STOREFRONT_SORTS, type StorefrontSort, storefrontProductsQuery } from '@stylist/contracts';
+import {
+  LOCALE_INFO,
+  STOREFRONT_SORTS,
+  type StorefrontSort,
+  storefrontProductsQuery,
+} from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -10,6 +15,8 @@ import { Suspended } from '../../../components/storefront/Suspended';
 import { TrackView } from '../../../components/storefront/Track';
 import { getProducts, getShop, siteUrl } from '../../../lib/storefront';
 import { LegalLinks } from '../../../components/LegalLinks';
+import { CurrencySwitch, MarketProvider } from '../../../components/storefront/MarketContext';
+import { marketOf, tlFor } from '../../../lib/market';
 
 export const revalidate = 60; // Decision Q81
 
@@ -55,7 +62,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: shop.name,
       description,
       siteName: shop.name,
-      locale: 'fa_IR',
+      locale: LOCALE_INFO[shop.locale].tag.replace('-', '_'),
       ...(shop.logoUrl ? { images: [{ url: shop.logoUrl }] } : {}),
     },
   };
@@ -72,43 +79,53 @@ export default async function ShopPage({ params, searchParams }: Props) {
   if (!page) notFound();
   const filtered = Boolean(state.category ?? state.color ?? state.size ?? state.min ?? state.max);
   const query = Object.fromEntries(new URLSearchParams(filterQuery(state)));
+  const tl = tlFor(shop.locale);
+  const loc = LOCALE_INFO[shop.locale];
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 pb-10">
-      <ShopHeader shop={shop} />
-      <TrackView name="storefront.shop_view" shopSlug={shop.slug} />
-      <main className="flex flex-col gap-4">
-        <h1 className="sr-only">{shop.name}</h1>
-        <Filters shop={shop} state={state} />
-        {page.items.length === 0 ? (
-          <p className="px-4 py-10 text-center text-gray-600" data-testid="storefront-empty">
-            {filtered ? t('storefront.emptyFiltered') : t('storefront.emptyShop')}
-          </p>
-        ) : (
-          <ProductGrid
-            key={filterQuery(state)}
-            slug={shop.slug}
-            query={query}
-            initial={page.items}
-            initialCursor={page.nextCursor}
-          />
-        )}
-      </main>
-      <footer className="px-4 pt-6">
-        {shop.whiteLabel ? (
-          // M3.5 (ADR 0033): a White Label storefront links the brand's own pages.
-          <nav className="flex justify-center gap-4 text-xs" data-testid="white-label-legal">
-            <a href={shop.whiteLabel.termsUrl} rel="noopener" className="underline">
-              {t('legal.links.terms')}
-            </a>
-            <a href={shop.whiteLabel.privacyUrl} rel="noopener" className="underline">
-              {t('legal.links.privacy')}
-            </a>
-          </nav>
-        ) : (
-          <LegalLinks only={['terms', 'privacy']} className="flex justify-center gap-4 text-xs" />
-        )}
-      </footer>
-    </div>
+    <MarketProvider value={marketOf(shop)}>
+      <div
+        lang={loc.tag}
+        dir={loc.dir}
+        className="relative mx-auto flex overflow-x-clip min-h-dvh max-w-5xl flex-col gap-4 pb-10"
+        data-testid="storefront-root"
+      >
+        <ShopHeader shop={shop} />
+        <TrackView name="storefront.shop_view" shopSlug={shop.slug} />
+        <main className="flex flex-col gap-4">
+          <h1 className="sr-only">{shop.name}</h1>
+          <CurrencySwitch />
+          <Filters shop={shop} state={state} />
+          {page.items.length === 0 ? (
+            <p className="px-4 py-10 text-center text-gray-600" data-testid="storefront-empty">
+              {filtered ? tl('storefront.emptyFiltered') : tl('storefront.emptyShop')}
+            </p>
+          ) : (
+            <ProductGrid
+              key={filterQuery(state)}
+              slug={shop.slug}
+              query={query}
+              initial={page.items}
+              initialCursor={page.nextCursor}
+            />
+          )}
+        </main>
+        <footer className="px-4 pt-6">
+          {shop.whiteLabel ? (
+            // M3.5 (ADR 0033): a White Label storefront links the brand's own pages.
+            <nav className="flex justify-center gap-4 text-xs" data-testid="white-label-legal">
+              <a href={shop.whiteLabel.termsUrl} rel="noopener" className="underline">
+                {tl('legal.links.terms')}
+              </a>
+              <a href={shop.whiteLabel.privacyUrl} rel="noopener" className="underline">
+                {tl('legal.links.privacy')}
+              </a>
+            </nav>
+          ) : (
+            <LegalLinks only={['terms', 'privacy']} className="flex justify-center gap-4 text-xs" />
+          )}
+        </footer>
+      </div>
+    </MarketProvider>
   );
 }

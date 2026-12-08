@@ -544,7 +544,9 @@ describe('CsvImportService', () => {
       measurementRanges: () => Promise.resolve({ waist_flat: { min: 15, max: 80 } }),
     } as unknown as CatalogSettingsService;
     return {
-      service: new CsvImportService(prisma, cats, settings, new ProvenanceService()),
+      service: new CsvImportService(prisma, cats, settings, new ProvenanceService(), {
+        marketOf: () => Promise.resolve('IR'),
+      } as never),
       scoped,
     };
   };

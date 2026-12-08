@@ -3,7 +3,7 @@ import path from 'node:path';
 import { normalizeFa } from '@stylist/contracts';
 
 /** Bump when mappings or analyzers change: a new versioned index is built behind the alias. */
-export const INDEX_SCHEMA_VERSION = 2; // 2: imageVector (M2.2, ADR 0021)
+export const INDEX_SCHEMA_VERSION = 3; // 2: imageVector (M2.2, ADR 0021); 3: market, title.tr/ar (M3.7)
 
 /** Dimension of the image vectors (SigLIP base; the worker's FakeEmbedder has the same). */
 export const IMAGE_VECTOR_DIMENSION = 768;
@@ -145,12 +145,17 @@ export function indexBody(synonyms: string[]): Record<string, unknown> {
           search_analyzer: 'fa_search',
         },
         shopCity: { type: 'keyword', normalizer: 'fa_keyword' },
+        market: { type: 'keyword' },
         title: {
           type: 'text',
           analyzer: 'fa_index',
           search_analyzer: 'fa_search',
           fields: {
             stem: { type: 'text', analyzer: 'fa_stem_index', search_analyzer: 'fa_stem_search' },
+            // M3.7 (ADR 0035): titles in the regional markets' languages (built-in analyzers:
+            // Turkish dotted/dotless i and suffixes; Arabic normalization and light stemming).
+            tr: { type: 'text', analyzer: 'turkish' },
+            ar: { type: 'text', analyzer: 'arabic' },
           },
         },
         description: {

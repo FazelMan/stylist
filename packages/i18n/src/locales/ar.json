@@ -1,0 +1,151 @@
+{
+  "common": {
+    "appName": "ستايليست",
+    "loading": "جارٍ التحميل…",
+    "close": "إغلاق",
+    "retry": "إعادة المحاولة",
+    "empty": "لا يوجد ما يُعرض",
+    "toman": "دينار",
+    "save": "حفظ",
+    "saved": "تم الحفظ.",
+    "next": "متابعة",
+    "back": "رجوع",
+    "skip": "تخطٍّ الآن",
+    "cancel": "إلغاء",
+    "remove": "حذف",
+    "confirm": "تأكيد",
+    "copy": "نسخ",
+    "copied": "تم النسخ.",
+    "moveUp": "أعلى",
+    "moveDown": "أسفل",
+    "readOnly": "يمكن لمالك المتجر فقط تعديل هذا القسم.",
+    "change": "تغيير",
+    "search": "بحث…",
+    "noResults": "لم يُعثر على نتائج.",
+    "aiUnavailable": "إنشاء الصور بالذكاء الاصطناعي غير متاح حاليًا. الواجهة والطلبات تعمل بشكل طبيعي؛ حاول مرة أخرى بعد قليل."
+  },
+  "storefront": {
+    "categories": "الفئات",
+    "allProducts": "الكل",
+    "filter": "تصفية",
+    "filterTitle": "تصفية المنتجات",
+    "sort": "ترتيب",
+    "sorts": {
+      "newest": "الأحدث",
+      "price_asc": "الأرخص",
+      "price_desc": "الأغلى"
+    },
+    "category": "الفئة",
+    "color": "اللون",
+    "size": "المقاس",
+    "anyCategory": "كل الفئات",
+    "anyColor": "كل الألوان",
+    "anySize": "كل المقاسات",
+    "priceRange": "نطاق السعر",
+    "minPrice": "من",
+    "maxPrice": "إلى",
+    "apply": "عرض النتائج",
+    "clear": "مسح التصفية",
+    "close": "إغلاق",
+    "empty": "لم يُعثر على منتجات.",
+    "emptyFiltered": "لا توجد منتجات بهذه التصفية.",
+    "emptyShop": "لم ينشر هذا المتجر أي منتج بعد.",
+    "loadMore": "منتجات أكثر",
+    "priceFrom": "من {price}",
+    "contact": "طرق الطلب",
+    "backToShop": "العودة إلى المتجر",
+    "gallery": "صور المنتج",
+    "imageAlt": "{title} — الصورة {n}",
+    "altColor": "اللون",
+    "altMaterial": "الخامة",
+    "altImage": "صورة",
+    "aiBadge": "مُنشأة بالذكاء الاصطناعي",
+    "chooseColor": "اللون",
+    "chooseSize": "المقاس",
+    "unavailable": "غير متوفر",
+    "sizeTable": "جدول المقاسات (سم، القطعة مفرودة)",
+    "sizeVerified": "مقاسات مُتحقق منها",
+    "sizeVerifiedHint": "قاس البائع كل المقاسات بالمتر.",
+    "noSizeTable": "لم يسجل البائع جدول المقاسات بعد.",
+    "model": "طول العارضة {height} سم، ومقاسها {size}",
+    "modelHeight": "طول العارضة {height} سم",
+    "modelSize": "مقاس العارضة {size}",
+    "attributes": "المواصفات",
+    "description": "الوصف",
+    "order": "اطلب عبر {messenger}",
+    "orderPhone": "اتصل للطلب",
+    "orderTitle": "الطلب",
+    "orderPickSize": "اختر المقاس أولًا.",
+    "copiedTitle": "تم نسخ نص الطلب",
+    "copiedBody": "أرسله الآن إلى المتجر عبر {messenger}.",
+    "copyFailed": "تعذّر النسخ التلقائي. احتفظ بالنص أدناه وانسخه.",
+    "openMessenger": "فتح {messenger}",
+    "orderText": "نص الطلب",
+    "noChannels": "لم يسجل المتجر أي طريقة للطلب بعد.",
+    "share": "مشاركة",
+    "linkCopied": "تم نسخ الرابط.",
+    "suspendedTitle": "المتجر متوقف مؤقتًا",
+    "suspendedBody": "لا يستقبل هذا المتجر طلبات حاليًا. عد لاحقًا.",
+    "notFoundTitle": "الصفحة غير موجودة",
+    "notFoundBody": "هذه الصفحة غير موجودة أو أُزيلت.",
+    "home": "الصفحة الرئيسية",
+    "metaDescription": "{title} — {price} — {shop}",
+    "orderGreeting": "مرحبًا، أريد هذا المنتج:",
+    "orderColor": "اللون",
+    "orderSize": "المقاس"
+  },
+  "report": {
+    "link": "إبلاغ عن مخالفة",
+    "title": "إبلاغ عن مخالفة",
+    "reason": "السبب",
+    "details": "توضيح (اختياري)",
+    "detailsHint": "لا تكتب رقم هاتف أو بريدًا إلكترونيًا.",
+    "send": "إرسال البلاغ",
+    "done": "تم تسجيل بلاغك. شكرًا لك."
+  },
+  "market": {
+    "displayIn": "عرض السعر بـ",
+    "approx": "≈ {price}",
+    "approxNote": "السعر بـ{currency} تقريبي (سعر صرف {date}). الطلب بـ{own}.",
+    "currency": {
+      "IRR": "تومان",
+      "AFN": "أفغاني",
+      "TJS": "سوموني",
+      "IQD": "دينار",
+      "TRY": "ليرة"
+    },
+    "names": {
+      "IR": "إيران",
+      "AF": "أفغانستان",
+      "TJ": "طاجيكستان",
+      "IQ": "العراق",
+      "TR": "تركيا"
+    }
+  },
+  "admin": {
+    "reports": {
+      "reasonCOUNTERFEIT": "بضاعة مقلدة",
+      "reasonOFFENSIVE": "محتوى مسيء",
+      "reasonMISLEADING": "معلومات مضللة",
+      "reasonSTOLEN_PHOTO": "صورة مسروقة",
+      "reasonOTHER": "أخرى"
+    }
+  },
+  "channels": {
+    "types": {
+      "WHATSAPP": "واتساب",
+      "TELEGRAM": "تيليجرام",
+      "BALE": "بله",
+      "EITAA": "إيتا",
+      "RUBIKA": "روبيكا",
+      "PHONE": "اتصال هاتفي",
+      "INSTAGRAM": "إنستغرام"
+    }
+  },
+  "directory": {
+    "profile": "عن المتجر"
+  },
+  "errors": {
+    "INTERNAL_ERROR": "حدث خطأ غير متوقع. حاول مرة أخرى."
+  }
+}

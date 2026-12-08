@@ -3,6 +3,7 @@ import { toAsciiDigits } from './common';
 import { defineEndpoint, emptyResponse, noBody } from './endpoint';
 import { genderSchema } from './catalog';
 import { publicImageSchema } from './storefront';
+import { currencySchema, localeSchema, marketSchema } from './markets';
 
 // Public search across shops (phase-2 M2.1, ADR 0020). No login; nothing personal is sent or logged.
 
@@ -57,6 +58,12 @@ export const searchQuerySchema = z.object({
   sort: z.enum(SEARCH_SORTS).default('relevance'),
   page: z.coerce.number().int().min(1).max(SEARCH_MAX_PAGE).default(1),
   limit: z.coerce.number().int().min(1).max(48).default(SEARCH_PAGE_SIZE),
+  /**
+   * M3.7 (ADR 0035): one market per search (its shops, its currency: amounts of two currencies
+   * are never compared), and the query language (default: the market's).
+   */
+  market: marketSchema.default('IR'),
+  lang: localeSchema.optional(),
 });
 export type SearchQuery = z.output<typeof searchQuerySchema>;
 
@@ -104,6 +111,8 @@ export const searchResponseSchema = z.object({
   }),
   /** Id of this search in the anonymous search log, for the click report; null when not logged. */
   logId: z.string().nullable(),
+  /** M3.7: the currency of every amount in this answer (the market's; base unit). */
+  currency: currencySchema.default('IRR'),
 });
 export type SearchResponse = z.infer<typeof searchResponseSchema>;
 

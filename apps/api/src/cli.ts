@@ -15,11 +15,20 @@
 //   pnpm --filter @stylist/api cli trends:report --season 1405-3 --phone <...>            (draft)
 //   pnpm --filter @stylist/api cli trends:report --season 1405-3 --publish --reason "…" --phone <...>
 //   pnpm --filter @stylist/api cli trends:dashboard --shop <id> --add|--remove --reason "…" --phone <...>
+//   pnpm --filter @stylist/api cli markets:enable --market TR --on|--off --reason "…" --phone <...>
+//   pnpm --filter @stylist/api cli markets:rate --currency TRY --rial 25000 --reason "…" --phone <...>
+//   pnpm --filter @stylist/api cli markets:shop --shop <id> --market TR --reason "…" --phone <...>
 import 'reflect-metadata';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { NestFactory } from '@nestjs/core';
-import { phoneSchema, seasonKeySchema, tryonMultiConfigSchema } from '@stylist/contracts';
+import {
+  currencySchema,
+  marketSchema,
+  phoneSchema,
+  seasonKeySchema,
+  tryonMultiConfigSchema,
+} from '@stylist/contracts';
 import { z } from 'zod';
 import { AppModule } from './app.module';
 import { loadEnv } from './config/env';
@@ -29,6 +38,7 @@ import { AuditService } from './modules/audit';
 import { UsersService } from './modules/auth';
 import { base32 } from './modules/admin/totp';
 import { TrendsService } from './modules/trends';
+import { MarketsService } from './modules/markets';
 
 const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
 const USAGE = `usage:
@@ -39,6 +49,9 @@ const USAGE = `usage:
   cli trends:aggregate --from <YYYY-MM-DD> [--to <YYYY-MM-DD>] --phone <SUPER_ADMIN phone>
   cli trends:report --season <1405-3> [--publish --reason <text>] --phone <SUPER_ADMIN phone>
   cli trends:dashboard --shop <id> --add|--remove --reason <text> --phone <SUPER_ADMIN phone>
+  cli markets:enable --market <IR|AF|TJ|IQ|TR> --on|--off --reason <text> --phone <SUPER_ADMIN phone>
+  cli markets:rate --currency <AFN|TJS|IQD|TRY> --rial <decimal> --reason <text> --phone <SUPER_ADMIN phone>
+  cli markets:shop --shop <id> --market <IR|AF|TJ|IQ|TR> --reason <text> --phone <SUPER_ADMIN phone>
 `;
 
 async function main(argv: string[]): Promise<void> {
@@ -61,6 +74,9 @@ async function main(argv: string[]): Promise<void> {
       season: { type: 'string' },
       publish: { type: 'boolean' },
       reason: { type: 'string' },
+      market: { type: 'string' },
+      currency: { type: 'string' },
+      rial: { type: 'string' },
     },
   });
   const rawPhone = values.phone ?? process.env.ADMIN_PHONE;
@@ -151,6 +167,33 @@ async function main(argv: string[]): Promise<void> {
         throw new Error('only a SUPER_ADMIN may run the trend index commands');
       }
       await trendsCommand(app.get(TrendsService), command, values, user.id);
+    } else if (command.startsWith('markets:')) {
+      if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
+        throw new Error('only a SUPER_ADMIN may change the markets');
+      }
+      const markets = app.get(MarketsService);
+      const reason = (values.reason ?? '').trim();
+      if (reason.length < 3) throw new Error('--reason is required');
+      if (command === 'markets:enable') {
+        if (values.on === values.off) throw new Error(USAGE);
+        const c = await markets.setEnabled(
+          marketSchema.parse(values.market),
+          values.on === true,
+          user.id,
+          reason,
+        );
+        process.stdout.write(`enabled markets: ${c.enabled.join(', ')}\n`);
+      } else if (command === 'markets:rate') {
+        await markets.setRate(currencySchema.parse(values.currency), values.rial ?? '', user.id, reason);
+        process.stdout.write(`rate of ${String(values.currency)} set\n`);
+      } else if (command === 'markets:shop') {
+        const shopId = values.shop?.[0];
+        if (!shopId) throw new Error(USAGE);
+        const r = await markets.setShopMarket(shopId, marketSchema.parse(values.market), user.id, reason);
+        process.stdout.write(`shop ${shopId}: ${r.before} → ${r.after}\n`);
+      } else {
+        throw new Error(USAGE);
+      }
     } else {
       throw new Error(USAGE);
     }

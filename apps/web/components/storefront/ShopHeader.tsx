@@ -1,12 +1,13 @@
 import type { PublicShop } from '@stylist/contracts';
-import { t } from '@stylist/i18n';
 import Link from 'next/link';
 import { CartLink } from './CartLink';
 import { ShopperWallet } from './ShopperWallet';
+import { tlFor } from '../../lib/market';
 
 /** Logo, name, bio and the shop's order channels (task 1). */
 export function ShopHeader({ shop, compact = false }: { shop: PublicShop; compact?: boolean }) {
   const initial = shop.name.trim().charAt(0);
+  const tl = tlFor(shop.locale);
   return (
     <header className="flex flex-col gap-3 bg-white px-4 pt-4 pb-3 shadow-sm">
       <div className="flex items-center justify-between gap-3">
@@ -37,17 +38,18 @@ export function ShopHeader({ shop, compact = false }: { shop: PublicShop; compac
         </Link>
         <div className="flex shrink-0 items-center gap-2">
           {shop.checkout.enabled ? <CartLink slug={shop.slug} /> : null}
-          <ShopperWallet />
+          {/* M3.7: the buyer wallet (try-on credits) is Iranian only for now. */}
+          {shop.market === 'IR' ? <ShopperWallet /> : null}
         </div>
       </div>
       {!compact && shop.bio ? <p className="text-sm text-gray-700">{shop.bio}</p> : null}
       {!compact ? (
         <Link href={`/s/${shop.slug}/about`} className="self-start text-sm text-gray-700 underline">
-          {t('directory.profile')}
+          {tl('directory.profile')}
         </Link>
       ) : null}
       {!compact && shop.channels.length > 0 ? (
-        <nav aria-label={t('storefront.contact')} className="flex flex-wrap gap-2">
+        <nav aria-label={tl('storefront.contact')} className="flex flex-wrap gap-2">
           {shop.channels.map((c) => (
             <a
               key={`${c.type}:${c.value}`}
@@ -55,7 +57,7 @@ export function ShopHeader({ shop, compact = false }: { shop: PublicShop; compac
               rel="noopener"
               className="rounded-full border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50"
             >
-              {t(`channels.types.${c.type}`)}
+              {tl(`channels.types.${c.type}`)}
             </a>
           ))}
         </nav>

@@ -6,22 +6,14 @@ import {
   catalogEndpoints,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import {
-  Button,
-  EmptyState,
-  Input,
-  Select,
-  Skeleton,
-  formatToman,
-  toFaDigits,
-  useToast,
-} from '@stylist/ui';
+import { Button, EmptyState, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { CategorySelect } from '../../../components/products/CategorySelect';
 import { authedCall, messageOf } from '../../../lib/api';
 import { categoryLabel, useCategories } from '../../../lib/catalog';
 import { useShop } from '../../../lib/dashboard-context';
+import { shopMoney } from '../../../lib/market';
 
 type Sort = (typeof PRODUCT_SORTS)[number];
 
@@ -197,7 +189,9 @@ export default function ProductsPage() {
                     <span>{t('products.variantCount', { count: toFaDigits(p.variantCount) })}</span>
                     <span>
                       {p.minPriceRial
-                        ? t('products.priceFrom', { price: formatToman(BigInt(p.minPriceRial)) })
+                        ? t('products.priceFrom', {
+                            price: shopMoney(BigInt(p.minPriceRial), shop.market),
+                          })
                         : t('products.noPrice')}
                     </span>
                     <span>{t('products.health', { score: toFaDigits(p.healthScore) })}</span>

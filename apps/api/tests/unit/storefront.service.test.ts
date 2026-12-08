@@ -14,6 +14,7 @@ function setup(status: ShopStatus = 'ACTIVE', env: Record<string, string> = {}) 
   const shop = {
     id: 's1',
     slug: 'shop',
+    market: 'IR',
     name: 'فروشگاه',
     logoUrl: null,
     brandColor: null,
@@ -99,6 +100,7 @@ function setup(status: ShopStatus = 'ACTIVE', env: Record<string, string> = {}) 
     { record: () => Promise.resolve({ id: 'f1' }) } as never,
     { onlinePayment: false } as never,
     referrals as never,
+    { get: (_k: string, _s: unknown, fallback: unknown) => Promise.resolve(fallback) } as never,
   );
   return { service, intents, scoped, calls, redis, accrued };
 }

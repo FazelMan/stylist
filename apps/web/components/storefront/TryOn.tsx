@@ -306,7 +306,9 @@ export function TryOn({
           {error}
         </p>
       ) : null}
-      {step.kind === 'consent' ? <Consent onAgree={() => void consent()} privacyUrl={privacyUrl} /> : null}
+      {step.kind === 'consent' ? (
+        <Consent onAgree={() => void consent()} privacyUrl={privacyUrl} />
+      ) : null}
       {step.kind === 'upload' ? (
         <div className="flex flex-col gap-3" data-testid="tryon-upload">
           <h3 className="font-bold">{t('tryon.uploadTitle')}</h3>
@@ -508,13 +510,7 @@ export function TryOn({
   );
 }
 
-function Consent({
-  onAgree,
-  privacyUrl,
-}: {
-  onAgree: () => void;
-  privacyUrl: string | null;
-}) {
+function Consent({ onAgree, privacyUrl }: { onAgree: () => void; privacyUrl: string | null }) {
   const [own, setOwn] = useState(false);
   const [agree, setAgree] = useState(false);
   return (

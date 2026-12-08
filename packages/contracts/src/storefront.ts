@@ -5,6 +5,14 @@ import { messengerTypeSchema } from './messenger';
 import { dataSourceSchema, genderSchema } from './catalog';
 import { fitEvidenceSchema } from './returns';
 import { SIZE_CONFIDENCES } from './sizing';
+import {
+  CURRENCY_INFO,
+  type Currency,
+  currencySchema,
+  localeSchema,
+  marketSchema,
+  marketsConfigSchema,
+} from './markets';
 
 // Public storefront (phase-1 M1.4): no login, cacheable responses, no private signed URLs.
 
@@ -41,6 +49,17 @@ export const publicShopSchema = z.object({
     .object({ termsUrl: z.string(), privacyUrl: z.string() })
     .nullable()
     .default(null),
+  /**
+   * M3.7 (ADR 0035): the shop's market fixes the storefront language and the currency of every
+   * amount (its base unit). `display` lists the currencies a visitor may see prices in, with the
+   * operator's rates; a converted price is always approximate («≈»).
+   */
+  market: marketSchema.default('IR'),
+  locale: localeSchema.default('fa'),
+  currency: currencySchema.default('IRR'),
+  display: z
+    .object({ currencies: z.array(currencySchema), rates: marketsConfigSchema.shape.rates })
+    .default({ currencies: ['IRR'], rates: {} }),
 });
 export type PublicShop = z.infer<typeof publicShopSchema>;
 
@@ -267,6 +286,16 @@ export interface JsonLdInput {
   product: PublicProduct;
   shopName: string;
   url: string;
+  /** M3.7: the shop's currency (amounts in its base unit); default IRR. */
+  currency?: Currency;
+}
+
+/** A base-unit amount as the major-unit decimal Schema.org expects («149990» kuruş → «1499.90»). */
+function majorPrice(amount: string, currency: Currency): string {
+  const d = CURRENCY_INFO[currency].baseDecimals;
+  if (d === 0) return amount;
+  const padded = amount.padStart(d + 1, '0');
+  return `${padded.slice(0, -d)}.${padded.slice(-d)}`;
 }
 
 const AVAILABILITY = {
@@ -278,7 +307,12 @@ const AVAILABILITY = {
  * Schema.org `Product` with an `Offer` (one price) or `AggregateOffer` (price range). `price` is
  * the rial amount and `priceCurrency` is IRR (Decision Q32); toman is for the UI only.
  */
-export function productJsonLd({ product, shopName, url }: JsonLdInput): Record<string, unknown> {
+export function productJsonLd({
+  product,
+  shopName,
+  url,
+  currency = 'IRR',
+}: JsonLdInput): Record<string, unknown> {
   const anyAvailable = product.variants.some((v) => v.available);
   const availability = anyAvailable ? AVAILABILITY.in : AVAILABILITY.out;
   const seller = { '@type': 'Organization', name: shopName };
@@ -287,8 +321,8 @@ export function productJsonLd({ product, shopName, url }: JsonLdInput): Record<s
       ? {
           '@type': 'Offer',
           url,
-          price: product.minPriceRial,
-          priceCurrency: 'IRR',
+          price: majorPrice(product.minPriceRial, currency),
+          priceCurrency: currency,
           availability,
           itemCondition: 'https://schema.org/NewCondition',
           seller,
@@ -296,11 +330,11 @@ export function productJsonLd({ product, shopName, url }: JsonLdInput): Record<s
       : {
           '@type': 'AggregateOffer',
           url,
-          lowPrice: product.minPriceRial,
-          highPrice: product.maxPriceRial,
+          lowPrice: majorPrice(product.minPriceRial, currency),
+          highPrice: majorPrice(product.maxPriceRial, currency),
           // Every variant is an offer (out-of-stock ones too), so the count is never 0.
           offerCount: product.variants.length,
-          priceCurrency: 'IRR',
+          priceCurrency: currency,
           availability,
           seller,
         };

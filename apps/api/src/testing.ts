@@ -32,6 +32,7 @@ import { seal } from './common/secret-box';
 import { WooSyncService } from './modules/integrations/woocommerce';
 import { SearchIndexer } from './modules/search';
 import { TrendsService } from './modules/trends';
+import { MarketsService } from './modules/markets';
 import { OpenSearchClient } from './modules/search/opensearch.client';
 import { VISUAL_STORAGE } from './modules/search/visual-search.service';
 import { z } from 'zod';
@@ -74,6 +75,7 @@ export interface TestApi {
   credits: CreditsService;
   /** M3.6: the trend index (aggregate a day, build a report). */
   trends: TrendsService;
+  markets: MarketsService;
   /** Gives a wallet credits through an admin grant (tests that create AI jobs need a balance). */
   fund(owner: { shopId: string } | { userId: string }, amount: number): Promise<void>;
   /** Sets a user's platform role (the CLI path; no HTTP route changes roles). */
@@ -250,6 +252,7 @@ export async function startTestApi(options: {
         .forShop(shopId, (tx) => app.get(JobsService).createAiJob(tx, shopId, req)),
     credits: app.get(CreditsService),
     trends: app.get(TrendsService),
+    markets: app.get(MarketsService),
     fund: async (owner, amount) => {
       await app.get(CreditsService).adminGrant({
         owner,
@@ -345,3 +348,4 @@ export {
   planOutfits,
   validateOutfit,
 } from '@stylist/contracts';
+export { CURRENCIES, type Currency, MARKETS, convertMoney, marketAllows } from '@stylist/contracts';

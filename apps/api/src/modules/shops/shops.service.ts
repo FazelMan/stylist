@@ -1,6 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  MARKETS,
+  type Market,
+  type MarketFeature,
   type ShopRoleName,
+  marketAllows,
   type ShopView,
   checkSlug,
   slugCandidates,
@@ -10,7 +14,7 @@ import {
 import { Prisma } from '@stylist/db';
 import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
-import { PrismaService } from '../../infra/prisma.service';
+import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { AnalyticsService } from '../analytics';
 import { AuditService } from '../audit';
 import { CreditsService } from '../credits';
@@ -37,6 +41,12 @@ interface ShopRow {
   whiteLabel: boolean;
   whiteLabelTermsUrl: string | null;
   whiteLabelPrivacyUrl: string | null;
+  market: string;
+}
+
+/** The stored market (a CHECK constraint keeps it in the list). */
+function asMarket(value: string): Market {
+  return (MARKETS as readonly string[]).includes(value) ? (value as Market) : 'IR';
 }
 
 const SHOP_SELECT = {
@@ -59,6 +69,7 @@ const SHOP_SELECT = {
   whiteLabel: true,
   whiteLabelTermsUrl: true,
   whiteLabelPrivacyUrl: true,
+  market: true,
 } as const;
 
 const ADMIN_SHOP_SELECT = {
@@ -82,6 +93,7 @@ export interface SearchShopProfile {
   city: string | null;
   status: 'DRAFT' | 'ACTIVE' | 'SUSPENDED';
   createdAt: Date;
+  market: Market;
 }
 
 export interface AdminShopRow {
@@ -127,8 +139,8 @@ export class ShopsService {
   ) {}
 
   private view(shop: ShopRow, role: ShopRoleName): ShopView {
-    const { logoKey, ...rest } = shop;
-    return { ...rest, logoUrl: this.media.publicUrl(logoKey), role };
+    const { logoKey, market, ...rest } = shop;
+    return { ...rest, market: asMarket(market), logoUrl: this.media.publicUrl(logoKey), role };
   }
 
   /**
@@ -245,9 +257,17 @@ export class ShopsService {
     if (ids.length === 0) return new Map();
     const rows = await this.prisma.client.shop.findMany({
       where: { id: { in: ids } },
-      select: { id: true, slug: true, name: true, city: true, status: true, createdAt: true },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        city: true,
+        status: true,
+        createdAt: true,
+        market: true,
+      },
     });
-    return new Map(rows.map((r) => [r.id, r]));
+    return new Map(rows.map((r) => [r.id, { ...r, market: asMarket(r.market) }]));
   }
 
   /** ACTIVE shops (full search reindex). */
@@ -342,6 +362,84 @@ export class ShopsService {
     return adminShopRow(shop);
   }
 
+  /** M3.7: refuses a feature the shop's market does not have yet (MARKET_FEATURE_UNAVAILABLE). */
+  private async assertMarketAllows(
+    tx: TenantTx,
+    shopId: string,
+    features: readonly MarketFeature[],
+  ): Promise<void> {
+    const row = await tx.shop.findUnique({ where: { id: shopId }, select: { market: true } });
+    if (!row) throw new DomainError('SHOP_NOT_FOUND');
+    const market = asMarket(row.market);
+    if (features.some((f) => !marketAllows(market, f))) {
+      throw new DomainError('MARKET_FEATURE_UNAVAILABLE');
+    }
+  }
+
+  /** M3.7: shops outside Iran (kept out of the Iran trend index, M3.6). */
+  async idsOutsideIran(): Promise<Set<string>> {
+    const rows = await this.prisma.client.shop.findMany({
+      where: { market: { not: 'IR' } },
+      select: { id: true },
+    });
+    return new Set(rows.map((r) => r.id));
+  }
+
+  /** M3.7: the market of a shop (its currency and language). */
+  async marketOf(shopId: string): Promise<Market> {
+    const row = await this.prisma.client.shop.findUnique({
+      where: { id: shopId },
+      select: { market: true },
+    });
+    if (!row) throw new DomainError('SHOP_NOT_FOUND');
+    return asMarket(row.market);
+  }
+
+  /**
+   * M3.7 (ADR 0035): moves a shop to another market (platform console, audited). The caller has
+   * checked that the market is enabled and that the shop has no product yet (its amounts are in
+   * the market's currency). Features the new market does not have yet are switched off.
+   */
+  async setMarket(
+    shopId: string,
+    market: Market,
+    actorUserId: string,
+    reason: string,
+  ): Promise<{ before: Market; after: Market; switchedOff: string[] }> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      const current = await tx.shop.findUnique({
+        where: { id: shopId },
+        select: { market: true, checkoutEnabled: true, tryOnEnabled: true, feedExportEnabled: true },
+      });
+      if (!current) throw new DomainError('SHOP_NOT_FOUND');
+      const before = asMarket(current.market);
+      const switchedOff = [
+        ...(current.checkoutEnabled && !marketAllows(market, 'CHECKOUT') ? ['checkoutEnabled'] : []),
+        ...(current.tryOnEnabled && !marketAllows(market, 'CONSUMER_TRYON') ? ['tryOnEnabled'] : []),
+        ...(current.feedExportEnabled && !marketAllows(market, 'FEEDS') ? ['feedExportEnabled'] : []),
+      ];
+      await tx.shop.update({
+        where: { id: shopId },
+        data: {
+          market,
+          ...Object.fromEntries(switchedOff.map((f) => [f, false])),
+        },
+      });
+      await this.audit.record(
+        {
+          actorUserId,
+          shopId,
+          action: 'SHOP_MARKET_CHANGED',
+          targetType: 'Shop',
+          targetId: shopId,
+          meta: { before, after: market, switchedOff, reason },
+        },
+        tx,
+      );
+      return { before, after: market, switchedOff };
+    });
+  }
+
   async setSuspended(
     shopId: string,
     suspended: boolean,
@@ -388,8 +486,8 @@ export class ShopsService {
   async findBySlug(slug: string): Promise<Omit<ShopView, 'role'> | null> {
     const shop = await this.prisma.client.shop.findUnique({ where: { slug }, select: SHOP_SELECT });
     if (!shop) return null;
-    const { logoKey, ...rest } = shop;
-    return { ...rest, logoUrl: this.media.publicUrl(logoKey) };
+    const { logoKey, market, ...rest } = shop;
+    return { ...rest, market: asMarket(market), logoUrl: this.media.publicUrl(logoKey) };
   }
 
   /** ACTIVE shops for the public directory (M2.6): newest first, optional city; no paid order. */
@@ -439,6 +537,7 @@ export class ShopsService {
   /** M2.7: the OWNER turns the public product feeds on or off (audited). */
   async setFeedExport(access: ShopAccess, enabled: boolean): Promise<void> {
     await this.prisma.client.$transaction(async (tx) => {
+      if (enabled) await this.assertMarketAllows(tx, access.shopId, ['FEEDS']);
       await tx.shop.update({ where: { id: access.shopId }, data: { feedExportEnabled: enabled } });
       await this.audit.record(
         {
@@ -458,9 +557,17 @@ export class ShopsService {
   async feedExportShop(slug: string): Promise<{ id: string; slug: string; name: string } | null> {
     const s = await this.prisma.client.shop.findUnique({
       where: { slug },
-      select: { id: true, slug: true, name: true, status: true, feedExportEnabled: true },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        status: true,
+        feedExportEnabled: true,
+        market: true,
+      },
     });
-    if (!s || s.status !== 'ACTIVE' || !s.feedExportEnabled) return null;
+    if (!s || s.status !== 'ACTIVE' || !s.feedExportEnabled || !marketAllows(asMarket(s.market), 'FEEDS'))
+      return null;
     return { id: s.id, slug: s.slug, name: s.name };
   }
 
@@ -471,8 +578,8 @@ export class ShopsService {
       select: SHOP_SELECT,
     });
     if (!shop) throw new DomainError('SHOP_NOT_FOUND');
-    const { logoKey, ...rest } = shop;
-    return { ...rest, logoUrl: this.media.publicUrl(logoKey) };
+    const { logoKey, market, ...rest } = shop;
+    return { ...rest, market: asMarket(market), logoUrl: this.media.publicUrl(logoKey) };
   }
 
   async get(access: ShopAccess): Promise<ShopView> {
@@ -487,6 +594,12 @@ export class ShopsService {
   async update(access: ShopAccess, input: z.output<typeof updateShopBody>): Promise<ShopView> {
     try {
       const shop = await this.prisma.client.$transaction(async (tx) => {
+        // M3.7: payment and buyer try-on wait for the market's legal and payment review.
+        const needs: MarketFeature[] = [
+          ...(input.checkoutEnabled === true ? (['CHECKOUT'] as const) : []),
+          ...(input.tryOnEnabled === true ? (['CONSUMER_TRYON'] as const) : []),
+        ];
+        if (needs.length > 0) await this.assertMarketAllows(tx, access.shopId, needs);
         const updated = await tx.shop.update({
           where: { id: access.shopId },
           data: input,
