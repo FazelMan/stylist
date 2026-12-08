@@ -22,6 +22,9 @@
 //   pnpm --filter @stylist/api cli ai:domestic-only --on|--off --reason "…" --phone <...>
 //   pnpm --filter @stylist/api cli training:consent --shop <id> --on --ref <contract> --reason "…" --phone <...>
 //   pnpm --filter @stylist/api cli training:export --out manifest.jsonl --reason "…" --phone <...>
+// M4.2 closet (ADR 0037), SUPER_ADMIN:
+//   pnpm --filter @stylist/api cli closet:metric --month 2027-01 --phone <...>
+//   pnpm --filter @stylist/api cli closet:enable --off --reason "…" --phone <...>
 import 'reflect-metadata';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -44,6 +47,7 @@ import { base32 } from './modules/admin/totp';
 import { TrendsService } from './modules/trends';
 import { MarketsService } from './modules/markets';
 import { TrainingService } from './modules/training';
+import { ClosetService } from './modules/closet';
 
 const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
 const USAGE = `usage:
@@ -60,6 +64,8 @@ const USAGE = `usage:
   cli ai:domestic-only --on|--off --reason <text> --phone <SUPER_ADMIN phone>
   cli training:consent --shop <id> --on --ref <contract> | --off --reason <text> --phone <SUPER_ADMIN phone>
   cli training:export --out <file.jsonl> --reason <text> --phone <SUPER_ADMIN phone>
+  cli closet:metric --month <YYYY-MM> --phone <SUPER_ADMIN phone>
+  cli closet:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
 `;
 
 async function main(argv: string[]): Promise<void> {
@@ -87,6 +93,7 @@ async function main(argv: string[]): Promise<void> {
       rial: { type: 'string' },
       ref: { type: 'string' },
       out: { type: 'string' },
+      month: { type: 'string' },
     },
   });
   const rawPhone = values.phone ?? process.env.ADMIN_PHONE;
@@ -211,6 +218,23 @@ async function main(argv: string[]): Promise<void> {
           reason,
         );
         process.stdout.write(`shop ${shopId}: ${r.before} → ${r.after}\n`);
+      } else {
+        throw new Error(USAGE);
+      }
+    } else if (command.startsWith('closet:')) {
+      if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
+        throw new Error('only a SUPER_ADMIN may run the closet commands');
+      }
+      const closet = app.get(ClosetService);
+      if (command === 'closet:metric') {
+        process.stdout.write(
+          `${JSON.stringify(await closet.metric(values.month ?? ''), null, 2)}\n`,
+        );
+      } else if (command === 'closet:enable') {
+        const reason = (values.reason ?? '').trim();
+        if (values.on === values.off || reason.length < 3) throw new Error(USAGE);
+        await closet.setEnabled(values.on === true, user.id, reason);
+        process.stdout.write(`closet is now ${values.on ? 'ON' : 'OFF'}\n`);
       } else {
         throw new Error(USAGE);
       }

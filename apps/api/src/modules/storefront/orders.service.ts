@@ -297,6 +297,44 @@ export class OrdersService {
     };
   }
 
+  /**
+   * M4.2 (ADR 0037): the lines of the buyer's delivered orders, for their closet. Only the
+   * caller's own orders (user id from the token).
+   */
+  async deliveredLines(userId: string): Promise<
+    {
+      orderItemId: string;
+      shopId: string;
+      shopSlug: string;
+      productId: string;
+      title: string;
+      colorName: string;
+    }[]
+  > {
+    const orders = await this.prisma
+      .unscoped("closet: a buyer's delivered orders across shops, by their own user id")
+      .order.findMany({
+        where: { userId, status: 'DELIVERED' },
+        select: {
+          shopId: true,
+          shop: { select: { slug: true } },
+          items: { select: { id: true, productId: true, title: true, colorName: true } },
+        },
+        orderBy: { createdAt: 'desc' }, // the newest first: a long history never hides new purchases
+        take: 200,
+      });
+    return orders.flatMap((o) =>
+      o.items.map((i) => ({
+        orderItemId: i.id,
+        shopId: o.shopId,
+        shopSlug: o.shop.slug,
+        productId: i.productId,
+        title: i.title,
+        colorName: i.colorName,
+      })),
+    );
+  }
+
   /** A new payment attempt for an unpaid online order. */
   async pay(userId: string, orderId: string): Promise<{ payUrl: string }> {
     const o = await this.ownOrder(userId, orderId);

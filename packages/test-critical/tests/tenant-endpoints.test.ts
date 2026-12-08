@@ -133,6 +133,12 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/me/wishlist/ids',
   'POST /v1/me/wishlist',
   'DELETE /v1/me/wishlist/:productId',
+  // M4.2 (ADR 0037): the buyer's own closet (user id from the token; no shop data).
+  'GET /v1/me/closet',
+  'POST /v1/me/closet/link',
+  'POST /v1/me/closet/photo',
+  'POST /v1/me/closet/capsule',
+  'DELETE /v1/me/closet/:itemId',
   'GET /v1/me/size-profile',
   'PUT /v1/me/size-profile',
   'DELETE /v1/me/size-profile',

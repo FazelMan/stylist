@@ -577,6 +577,20 @@ export class PublicCatalogService {
     return out;
   }
 
+  /** M4.2: the category of each product (any status; a past purchase may be archived). */
+  async categoriesOf(
+    tx: TenantTx,
+    shopId: string,
+    ids: readonly string[],
+  ): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await tx.product.findMany({
+      where: { shopId, id: { in: [...ids] } },
+      select: { id: true, categoryId: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.categoryId]));
+  }
+
   /** Number of ACTIVE products per shop (directory, M2.6). */
   async activeCount(tx: TenantTx, shopId: string): Promise<number> {
     return tx.product.count({ where: { shopId, status: 'ACTIVE' } });

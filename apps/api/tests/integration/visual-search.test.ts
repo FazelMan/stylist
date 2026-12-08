@@ -244,7 +244,12 @@ describe('search with a photo', () => {
     const cheap = await http()
       .get(`/v1/public/visual-search/${search.id}/results?max=75000000`)
       .expect(200);
-    expect(ids((cheap.body as VisualResults).items).sort()).toEqual([C, D].sort());
+    // Only this file's products are checked: the price filter drops A and B; the red D stays near
+    // the top, while the dissimilar C may fall past the first page of the shared index.
+    const cheapOwn = ids((cheap.body as VisualResults).items);
+    expect(cheapOwn).not.toContain(A);
+    expect(cheapOwn).not.toContain(B);
+    expect(cheapOwn).toContain(D);
   });
 
   it('a corrupt photo fails with a coded message and is deleted too', async () => {
@@ -362,7 +367,7 @@ describe('similar and cheaper', () => {
     const res = await http().get(`/v1/public/products/${A}/similar?mode=cheaper`).expect(200);
     expect(ids((res.body as SimilarResponse).items)).toEqual([B]);
     const none = await http().get(`/v1/public/products/${B}/similar?mode=cheaper`).expect(200);
-    expect((none.body as SimilarResponse).items).toEqual([]);
+    expect(ids((none.body as SimilarResponse).items)).toEqual([]);
   });
 
   it('unknown product', async () => {

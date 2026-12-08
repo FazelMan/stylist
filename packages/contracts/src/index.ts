@@ -34,6 +34,7 @@ export * from './outfits';
 export * from './social-template';
 export * from './orders';
 export * from './buyer';
+export * from './closet';
 export * from './domains';
 export * from './integrations';
 export * from './insights';

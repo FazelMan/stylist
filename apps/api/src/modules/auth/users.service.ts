@@ -49,6 +49,19 @@ export class UsersService {
     @Inject(CreditsService) private readonly credits: CreditsService,
   ) {}
 
+  /**
+   * M4.2: users who came back in [from, to): every visit refreshes the session, and each refresh
+   * is a new `auth_sessions` row. Ids only.
+   */
+  async activeUserIds(from: Date, to: Date): Promise<Set<string>> {
+    const rows = await this.prisma.client.authSession.findMany({
+      where: { createdAt: { gte: from, lt: to } },
+      select: { userId: true },
+      distinct: ['userId'],
+    });
+    return new Set(rows.map((r) => r.userId));
+  }
+
   /** The user with this phone; a new user gets the USER_CREATED welcome grant if enabled (Q142). */
   async findOrCreateByPhone(phone: string): Promise<Me> {
     const found = await this.prisma.client.user.findUnique({ where: { phone }, select: ME_SELECT });

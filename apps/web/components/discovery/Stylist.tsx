@@ -2,6 +2,7 @@
 import {
   STYLIST_OCCASIONS,
   type StylistNeed,
+  type StylistSlot,
   type StylistOutfit,
   type StylistResponse,
   stylistEndpoints,
@@ -39,9 +40,10 @@ function factText(f: StylistOutfit['facts'][number]): string {
  * was understood and asks for a missing key field. Each answer is checked on the server (price,
  * stock, size, budget) before it is shown; nothing here computes a price.
  */
-export function Stylist() {
+export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
   const [text, setText] = useState('');
-  const [need, setNeed] = useState<Partial<StylistNeed>>({});
+  // M4.2: slots the buyer's closet already fills (from /account/closet); only the rest is offered.
+  const [need, setNeed] = useState<Partial<StylistNeed>>(owned.length ? { owned } : {});
   const [budget, setBudget] = useState('');
   const [res, setRes] = useState<StylistResponse | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,6 +74,14 @@ export function Stylist() {
   const sizes = need.sizes ?? {};
   return (
     <div className="flex flex-col gap-4 px-4">
+      {owned.length > 0 ? (
+        <p
+          className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900"
+          data-testid="stylist-from-closet"
+        >
+          {t('closet.fromCloset', { slots: owned.map((s) => label(`slots.${s}`)).join('، ') })}
+        </p>
+      ) : null}
       <form
         className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm"
         onSubmit={(e) => {
