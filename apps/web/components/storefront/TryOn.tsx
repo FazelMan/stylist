@@ -6,16 +6,20 @@ import {
   type PublicProduct,
   REPORT_REASONS,
   type ShopperPhotoView,
+  type SizeCheck,
   type TryonJobView,
   type TryonPersona,
+  adviseSize,
   reportEndpoints,
+  toAsciiDigits,
   tryonEndpoints as ep,
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Modal, Select, cn, toFaDigits } from '@stylist/ui';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, messageOf } from '../../lib/api';
 import { LegalLinks } from '../LegalLinks';
+import { loadProfile } from './SizeAdvisor';
 
 type Step =
   | { kind: 'consent' }
@@ -42,6 +46,11 @@ const SHOPPER_REASONS = FEEDBACK_REASONS.filter((r) =>
   ].includes(r),
 );
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** The height a try-on accepts (createTryonJobBody); outside it the height is not used. */
+function heightOf(text: string): number | null {
+  const h = Number(toAsciiDigits(text).trim());
+  return text.trim() !== '' && Number.isInteger(h) && h >= 140 && h <= 210 ? h : null;
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const storeKey = (slug: string, productId: string) => `tryon.job.${slug}.${productId}`;
 
@@ -103,6 +112,10 @@ export function TryOn({
   const [step, setStep] = useState<Step>({ kind: 'consent' });
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // M3.2 (ADR 0030): the height and size of this try-on. The height is typed here (prefilled from
+  // the profile on this device) and sent with this one job only.
+  const [height, setHeight] = useState('');
+  const [size, setSize] = useState<string>(product.modelWearsSize ?? product.sizes[0] ?? '');
   const alive = useRef(true);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -153,6 +166,9 @@ export function TryOn({
 
   /** Session and step to show; also the first thing the embedded widget does. */
   const begin = useCallback(async () => {
+    // Prefill the height from the profile on this device (never sent unless a try-on is made).
+    const h = loadProfile().heightCm;
+    if (h !== undefined) setHeight((prev) => prev || toFaDigits(String(h)));
     const running = remembered(slug, product.id);
     if (running) {
       void follow(running);
@@ -193,9 +209,17 @@ export function TryOn({
   async function create(body: { photoId: string | null; personaId: string | null }) {
     setError(null);
     try {
+      const heightCm = body.photoId !== null ? heightOf(height) : null;
       const job = await api.call(
         ep.create,
-        { shopSlug: slug, productId: product.id, colorName: color, ...body },
+        {
+          shopSlug: slug,
+          productId: product.id,
+          colorName: color,
+          ...body,
+          heightCm,
+          size: size || null,
+        },
         { headers: { 'Idempotency-Key': crypto.randomUUID() } },
       );
       remember(slug, product.id, job.id);
@@ -288,6 +312,13 @@ export function TryOn({
               e.target.value = '';
               if (file) void upload(file);
             }}
+          />
+          <FitInputs
+            sizes={product.sizes}
+            size={size}
+            onSize={setSize}
+            height={height}
+            onHeight={setHeight}
           />
           <Button className="h-12" onClick={() => fileInput.current?.click()}>
             {t('tryon.pickPhoto')}
@@ -398,6 +429,8 @@ export function TryOn({
       {step.kind === 'result' ? (
         <Result
           slug={slug}
+          product={product}
+          height={height}
           job={step.job}
           canDelete={photoId !== null}
           onDelete={() => void deletePhoto()}
@@ -578,14 +611,115 @@ function Lookalike({
   );
 }
 
+/** Height (optional) and the size to try (M3.2): the size's real length is drawn. */
+function FitInputs({
+  sizes,
+  size,
+  onSize,
+  height,
+  onHeight,
+}: {
+  sizes: string[];
+  size: string;
+  onSize: (s: string) => void;
+  height: string;
+  onHeight: (h: string) => void;
+}) {
+  return (
+    <fieldset className="grid grid-cols-2 gap-2 text-sm" data-testid="tryon-fit">
+      <legend className="mb-1 font-medium">{t('tryon.fitInput.title')}</legend>
+      <label className="flex flex-col gap-1">
+        <span>{t('tryon.fitInput.height')}</span>
+        <input
+          inputMode="numeric"
+          maxLength={3}
+          value={height}
+          onChange={(e) => {
+            onHeight(e.target.value);
+          }}
+          className="h-10 rounded-lg border border-gray-300 p-2"
+          data-testid="tryon-fit-height"
+          aria-invalid={height.trim() !== '' && heightOf(height) === null}
+        />
+        {height.trim() !== '' && heightOf(height) === null ? (
+          <span className="text-xs text-red-700" role="alert" data-testid="tryon-height-error">
+            {t('tryon.fitInput.heightRange')}
+          </span>
+        ) : null}
+      </label>
+      {sizes.length > 0 ? (
+        <Select
+          label={t('tryon.fitInput.size')}
+          value={size}
+          onChange={(e) => {
+            onSize(e.target.value);
+          }}
+          options={sizes.map((s) => ({ value: s, label: toFaDigits(s) }))}
+          data-testid="tryon-size"
+        />
+      ) : null}
+      <p className="col-span-2 text-xs text-gray-600">{t('tryon.fitInput.hint')}</p>
+    </fieldset>
+  );
+}
+
+/**
+ * Ease of the tried size against the shopper's body, as numbers beside the image (M3.2 item 4):
+ * computed on this device from the profile; tightness is never drawn into the picture.
+ */
+function Ease({
+  product,
+  size,
+  height,
+}: {
+  product: PublicProduct;
+  size: string | null;
+  height: string;
+}) {
+  const checks = useMemo((): SizeCheck[] => {
+    if (!size) return [];
+    const h = heightOf(height);
+    const advice = adviseSize(product, {
+      ...loadProfile(),
+      ...(h !== null ? { heightCm: h } : {}),
+    });
+    if (!advice.ok || advice.mode !== 'BODY') return [];
+    return advice.sizes.find((v) => v.size === size)?.checks ?? [];
+  }, [product, size, height]);
+  if (!size || checks.length === 0) return null;
+  return (
+    <div className="rounded-lg bg-gray-50 p-3 text-sm" data-testid="tryon-ease">
+      <p className="font-medium">{t('tryon.ease.title', { size: toFaDigits(size) })}</p>
+      <ul className="mt-1 flex flex-col gap-0.5">
+        {checks.map((c) => (
+          <li key={c.key} data-testid="tryon-ease-row">
+            {t('tryon.ease.row', {
+              key: t(`sizing.bodyKeys.${c.key as 'chest'}`),
+              diff: toFaDigits(Math.abs(c.diffCm)),
+              direction: t(c.diffCm >= 0 ? 'sizing.bigger' : 'sizing.smaller'),
+              low: toFaDigits(c.lowCm),
+              high: toFaDigits(c.highCm),
+            })}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-xs text-gray-600">{t('tryon.ease.note')}</p>
+    </div>
+  );
+}
+
 function Result({
   slug,
+  product,
+  height,
   job,
   canDelete,
   onDelete,
   orderButtons,
 }: {
   slug: string;
+  product: PublicProduct;
+  height: string;
   job: TryonJobView;
   canDelete: boolean;
   onDelete: () => void;
@@ -644,6 +778,7 @@ function Result({
           />
         </label>
       ) : null}
+      <Ease product={product} size={job.size} height={height} />
       <ul className="flex flex-col gap-1" data-testid="tryon-labels">
         {job.labels.map((l) => (
           <li key={l} className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">

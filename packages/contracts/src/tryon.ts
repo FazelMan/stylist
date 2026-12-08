@@ -81,6 +81,13 @@ export const createTryonJobBody = z
     /** The shopper's own approved photo, or a public persona («مدل شبیه من»): exactly one. */
     photoId: id.nullable().default(null),
     personaId: id.nullable().default(null),
+    /**
+     * M3.2 (ADR 0030): the shopper's height (cm), typed for this try-on only; never stored with
+     * the photo. With a persona the persona's height is used and this is ignored.
+     */
+    heightCm: z.number().int().min(140).max(210).nullable().default(null),
+    /** M3.2: the size to try (its real length is drawn); null = the size the model wears. */
+    size: z.string().trim().min(1).max(12).nullable().default(null),
   })
   .strict()
   .refine((b) => (b.photoId === null) !== (b.personaId === null), {
@@ -90,7 +97,13 @@ export const createTryonJobBody = z
 export type CreateTryonJobBody = z.infer<typeof createTryonJobBody>;
 
 /** Labels shown on the result (step 5); the AI label is always shown (CLAUDE.md rule 8). */
-export const TRYON_LABELS = ['PREVIEW_ONLY', 'LENGTH_UNKNOWN', 'DETAILS_MAY_DIFFER'] as const;
+export const TRYON_LABELS = [
+  'PREVIEW_ONLY',
+  'LENGTH_UNKNOWN',
+  'DETAILS_MAY_DIFFER',
+  /** M3.2: only with a MERCHANT_MEASURED length and a height the shopper entered. */
+  'LENGTH_FROM_MEASUREMENTS',
+] as const;
 
 export const tryonJobViewSchema = z.object({
   id: z.string(),
@@ -105,6 +118,8 @@ export const tryonJobViewSchema = z.object({
   /** The shopper's photo, or the garment image for a persona try-on (before/after slider). */
   beforeUrl: z.string().nullable(),
   labels: z.array(z.enum(TRYON_LABELS)),
+  /** M3.2: the size whose real length was drawn (null on older jobs). */
+  size: z.string().nullable(),
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   feedbackGiven: z.boolean(),

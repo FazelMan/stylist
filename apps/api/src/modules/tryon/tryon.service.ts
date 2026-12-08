@@ -17,6 +17,7 @@ import {
   type tryonUploadBody,
   type tryonUploadResponse,
   aiJobInputSchema,
+  hemPlan,
   photoRejectReasonSchema,
 } from '@stylist/contracts';
 import { z } from 'zod';
@@ -385,16 +386,35 @@ export class TryonService {
     if (!image) throw new DomainError('TRYON_UNAVAILABLE');
     refs.push({ mediaId: image.id, role: 'GARMENT' });
 
-    const size = product.modelWearsSize;
-    const length = product.measurements.find(
-      (m) => m.key === 'length' && (size === null || m.size === size),
+    // M3.2 (ADR 0030): the size tried (the shopper's choice, else the model's) gives the real
+    // length; the shopper's height (or the persona's) places the hem.
+    const sizes = new Set(product.variants.map((v) => v.size));
+    const size = body.size !== null && sizes.has(body.size) ? body.size : product.modelWearsSize;
+    const measured = (key: string) =>
+      product.measurements.find((m) => m.key === key && (size === null || m.size === size));
+    const length = measured('length');
+    const inseam = measured('inseam');
+    const shopperHeight = body.photoId !== null ? body.heightCm : null;
+    if (shopperHeight !== null) modelHeightCm = shopperHeight;
+    const category = await this.categories.find(product.categoryId);
+    const garmentKind = category?.garmentKind ?? null;
+    // The label needs a real plan: a kind the plan knows, a measured length and the height.
+    const plan = hemPlan(
+      garmentKind,
+      { length: length?.valueCm ?? null, inseam: inseam?.valueCm ?? null },
+      shopperHeight,
     );
+    const lengthSource = length?.source ?? inseam?.source ?? null;
     const meta: TryonJobMeta = {
       productId: product.id,
       colorName,
       photoId: body.photoId,
       personaId: body.personaId,
-      lengthUnknown: length === undefined,
+      lengthUnknown: length === undefined && inseam === undefined,
+      // «طول بر اساس اندازه واقعی» only when the merchant measured it and the shopper typed a
+      // height (docs/phases M3.2 item 3); a persona's height is not the shopper's.
+      lengthFromMeasurements: lengthSource === 'MERCHANT_MEASURED' && plan !== null,
+      size,
     };
     return aiJobInputSchema.parse({
       refs,
@@ -405,6 +425,10 @@ export class TryonService {
         legShape: merchantValue(product, 'leg_shape'),
         lengthCm: length?.valueCm ?? null,
         modelHeightCm,
+        garmentKind,
+        inseamCm: inseam?.valueCm ?? null,
+        sleeveCm: measured('sleeve_length')?.valueCm ?? null,
+        legOpeningCm: measured('leg_opening_flat')?.valueCm ?? null,
       },
       details: null,
       persona,
@@ -467,6 +491,7 @@ export class TryonService {
     }
     const labels: Label[] = ['PREVIEW_ONLY'];
     if (meta?.lengthUnknown) labels.push('LENGTH_UNKNOWN');
+    else if (meta?.lengthFromMeasurements) labels.push('LENGTH_FROM_MEASUREMENTS');
     if (borderline(job.qc)) labels.push('DETAILS_MAY_DIFFER');
     let etaSeconds: number | null = null;
     if (status === 'QUEUED' || status === 'RUNNING') {
@@ -485,6 +510,7 @@ export class TryonService {
       resultUrl,
       beforeUrl,
       labels,
+      size: meta?.size ?? null,
       errorCode,
       errorMessage: jobErrorMessage(errorCode),
       feedbackGiven: await this.feedback.exists(job.shopId, job.id, 'TRYON_RESULT'),

@@ -1,0 +1,5 @@
+{"id": "dress-midi-170", "kind": "ONE_PIECE", "length": 105, "promptVersion": "consumer_tryon/default@2", "heightCm": 170, "headY": 40, "feetY": 1560, "hemY": 1255}
+{"id": "shirt-172", "kind": "TOP", "length": 70, "heightCm": 172, "headY": 30, "feetY": 1570, "hemY": 935}
+{"id": "trousers-inseam-158", "kind": "BOTTOM", "inseam": 72, "heightCm": 158, "headY": 50, "feetY": 1550, "hemY": 1530}
+{"id": "manteau-long-off", "kind": "OUTERWEAR", "length": 110, "heightCm": 163, "headY": 60, "feetY": 1540, "hemY": 1380}
+{"id": "bag-no-plan", "kind": "ACCESSORY", "length": 30, "heightCm": 165, "headY": 60, "feetY": 1540, "hemY": 900}

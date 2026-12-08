@@ -383,6 +383,11 @@ export class StudioToolsService implements OnModuleInit {
       legShape: product ? merchantValue(product, 'leg_shape') : null,
       lengthCm: null,
       modelHeightCm: product?.modelHeightCm ?? null,
+      // The studio keeps its own geometry (photoshoot); the try-on plan is M3.2's.
+      garmentKind: null,
+      inseamCm: null,
+      sleeveCm: null,
+      legOpeningCm: null,
     };
     const meta: StudioJobMeta = {
       productId: product?.id ?? null,
@@ -429,9 +434,7 @@ export class StudioToolsService implements OnModuleInit {
           structured.lengthCm = length?.valueCm ?? null;
           const keys = category?.measurementKeys ?? [];
           const have = new Set(
-            product.measurements
-              .filter((m) => size === null || m.size === size)
-              .map((m) => m.key),
+            product.measurements.filter((m) => size === null || m.size === size).map((m) => m.key),
           );
           if (keys.some((k) => !have.has(k))) issue('MEASUREMENTS_MISSING', 'WARNING');
         }
@@ -453,7 +456,11 @@ export class StudioToolsService implements OnModuleInit {
         if (body.pose === null && body.background === null) issue('NOTHING_TO_CHANGE');
         imageRole = 'PERSONA';
         let scene: StudioScene | null = null;
-        if (body.background === 'WHITE' || body.background === 'GRAY' || body.background === 'BRAND') {
+        if (
+          body.background === 'WHITE' ||
+          body.background === 'GRAY' ||
+          body.background === 'BRAND'
+        ) {
           background = await this.plainBackground(tx, shopId, body.background, issue);
         } else if (body.background !== null) {
           scene = body.background;
@@ -515,6 +522,10 @@ export class StudioToolsService implements OnModuleInit {
         legShape: null,
         lengthCm: null,
         modelHeightCm: null,
+        garmentKind: null,
+        inseamCm: null,
+        sleeveCm: null,
+        legOpeningCm: null,
       },
       details: null,
       persona: null,
@@ -746,7 +757,8 @@ export class StudioToolsService implements OnModuleInit {
       }
       const type = job.type as AiJobType;
       const issues: StudioIssue[] = [];
-      if (await this.atCap(tx, shopId)) issues.push({ code: 'TOO_MANY_RUNNING', severity: 'ERROR' });
+      if (await this.atCap(tx, shopId))
+        issues.push({ code: 'TOO_MANY_RUNNING', severity: 'ERROR' });
       this.throwFor(issues);
       const meta = metaOf(type, job.input);
       const input =

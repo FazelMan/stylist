@@ -16,6 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image, ImageCms
 
+from ai_worker.ai.geometry import hem_plan
 from ai_worker.qc.color import FloatArray, ciede2000, rgb_to_lab
 
 FINISH_VERSION = "finish@1"
@@ -154,51 +155,17 @@ def webp_with_c2pa(webp: bytes, jumbf: bytes) -> bytes:
 
 # ---------- geometry plan (docs/08 §2 step 2) ----------
 
-# Heights of body landmarks as a share of stature (standard adult proportions, ~7.5 heads).
-_SHOULDER = 0.818
-_WAIST = 0.62
-_CROTCH = 0.47
-_LANDMARKS = (  # (share of height, phrase), from the top down
-    (0.66, "just below the bust"),
-    (0.60, "at the waist"),
-    (0.55, "at the high hip"),
-    (0.50, "at the hip"),
-    (0.44, "at the upper thigh"),
-    (0.38, "at mid-thigh"),
-    (0.31, "just above the knee"),
-    (0.27, "at the knee"),
-    (0.21, "just below the knee"),
-    (0.15, "at mid-calf"),
-    (0.07, "just above the ankle"),
-    (0.0, "at the ankle"),
-)
-_TOP_KINDS = {"TOP", "ONE_PIECE", "OUTERWEAR", "FULL_SET"}
-
-
-def _landmark(share: float) -> str:
-    return min(_LANDMARKS, key=lambda lm: abs(lm[0] - share))[1]
-
 
 def geometry_phrase(
     garment_kind: str, measurements: Mapping[str, float], model_height_cm: int
 ) -> str | None:
     """Where the hem falls on a model of this height, as a prompt sentence; None without the
-    needed length. Tops hang from the shoulder; bottoms from the waist (or the crotch for an
-    inseam)."""
-    h = float(model_height_cm)
-    if h <= 0:
+    needed length (the plan itself is `ai_worker.ai.geometry.hem_plan`, M3.2)."""
+    plan = hem_plan(garment_kind, measurements, model_height_cm)
+    if plan is None:
         return None
     length = measurements.get("length")
-    if garment_kind in _TOP_KINDS and length:
-        hem = _SHOULDER * h - length
-    elif garment_kind == "BOTTOM" and measurements.get("inseam"):
-        hem = _CROTCH * h - float(measurements["inseam"])
-    elif garment_kind == "BOTTOM" and length:
-        hem = _WAIST * h - length
-    else:
-        return None
-    share = max(0.0, hem / h)
-    return f"The hem falls {_landmark(share)} of the model (garment length {length or 0:g} cm)."
+    return f"The hem falls {plan.phrase} of the model (garment length {length or 0:g} cm)."
 
 
 # ---------- colour correction (docs/08 §2 step 6) ----------

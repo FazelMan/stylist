@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, noBody } from './endpoint';
+import { garmentKindSchema } from './catalog';
 
 // ---------- job types and statuses (docs/02, Job) ----------
 
@@ -72,6 +73,12 @@ export const structuredInputSchema = z.object({
   legShape: z.string().trim().max(40).nullable().default(null),
   lengthCm: z.number().positive().max(300).nullable().default(null),
   modelHeightCm: z.number().int().min(50).max(230).nullable().default(null),
+  /** M3.2 (ADR 0030): garment kind and inseam, for the geometry plan of a try-on. */
+  garmentKind: garmentKindSchema.nullable().default(null),
+  inseamCm: z.number().positive().max(200).nullable().default(null),
+  sleeveCm: z.number().positive().max(200).nullable().default(null),
+  /** Flat width of the leg opening (cm). */
+  legOpeningCm: z.number().positive().max(100).nullable().default(null),
 });
 
 /** Structured description of a synthetic model (docs/08 §1.2, M1.7 ب «ساخت مدل اختصاصی»). */
@@ -104,7 +111,12 @@ export const HEADWEAR = [
 ] as const;
 export const headwearSchema = z.enum(HEADWEAR);
 export type Headwear = z.infer<typeof headwearSchema>;
-export const FULL_COVER_HEADWEAR: readonly Headwear[] = ['SCARF', 'SHAWL', 'SPORTS_HIJAB', 'TURBAN'];
+export const FULL_COVER_HEADWEAR: readonly Headwear[] = [
+  'SCARF',
+  'SHAWL',
+  'SPORTS_HIJAB',
+  'TURBAN',
+];
 
 /**
  * The headwear a job uses: the choice (null = as in the model's photo), forced to a full cover
@@ -173,6 +185,13 @@ export const tryonJobMetaSchema = z
     personaId: z.string().max(64).nullable(),
     /** The garment length is not recorded: the result says «طول واقعی نامشخص». */
     lengthUnknown: z.boolean(),
+    /**
+     * M3.2: the length used was measured by the merchant (MERCHANT_MEASURED) and the shopper gave
+     * their height, so the result may say «طول بر اساس اندازه واقعی». Absent on older jobs.
+     */
+    lengthFromMeasurements: z.boolean().default(false),
+    /** M3.2: the size whose length was used (the shopper's choice or the model's size). */
+    size: z.string().max(12).nullable().default(null),
   })
   .strict();
 export type TryonJobMeta = z.infer<typeof tryonJobMetaSchema>;

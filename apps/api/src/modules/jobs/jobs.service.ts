@@ -1125,23 +1125,48 @@ export class JobsService {
    */
   async markOutputsPurged(shopId: string, jobId: string): Promise<void> {
     await this.prisma.forShop(shopId, async (tx) => {
-      const job = await tx.job.findFirst({ where: { id: jobId, shopId }, select: { qc: true } });
+      const job = await tx.job.findFirst({
+        where: { id: jobId, shopId },
+        select: { qc: true, input: true },
+      });
       const qc = job?.qc;
       const cleaned =
         qc && typeof qc === 'object' && !Array.isArray(qc)
           ? { ...(qc as Record<string, unknown>), outputs: [] }
           : qc;
+      // M3.2 (ADR 0030): the height a shopper typed for a try-on of their own photo is a body
+      // measurement; it goes with the photo and its results.
+      const input = job?.input;
+      const scrub = shopperHeightOf(input);
       await tx.job.update({
         where: { id: jobId, shopId },
         data: {
           outputKeys: [],
           ...(cleaned ? { qc: cleaned as Prisma.InputJsonValue } : {}),
+          ...(scrub ? { input: withoutHeight(input) as Prisma.InputJsonValue } : {}),
         },
       });
       await tx.generationTrace.updateMany({
         where: { jobId, shopId },
         data: { outputKey: null },
       });
+      if (scrub) {
+        const traces = await tx.generationTrace.findMany({
+          where: { jobId, shopId },
+          select: { id: true, structuredInput: true },
+        });
+        for (const tr of traces) {
+          await tx.generationTrace.update({
+            where: { id: tr.id },
+            data: {
+              structuredInput: {
+                ...(tr.structuredInput as Record<string, unknown>),
+                modelHeightCm: null,
+              },
+            },
+          });
+        }
+      }
     });
   }
 
@@ -1228,4 +1253,18 @@ export class JobsService {
     const oldest = r?.oldest ? (now.getTime() - r.oldest.getTime()) / 60_000 : 0;
     return { queued: Number(r?.n ?? 0n), oldestMinutes: Math.max(0, oldest) };
   }
+}
+
+/** A try-on of the shopper's own photo with a height they typed (M3.2): that height is personal. */
+function shopperHeightOf(input: unknown): boolean {
+  const i = input as {
+    structured?: { modelHeightCm?: unknown };
+    tryon?: { photoId?: unknown };
+  } | null;
+  return typeof i?.tryon?.photoId === 'string' && typeof i.structured?.modelHeightCm === 'number';
+}
+
+function withoutHeight(input: unknown): unknown {
+  const i = input as { structured: Record<string, unknown> };
+  return { ...i, structured: { ...i.structured, modelHeightCm: null } };
 }

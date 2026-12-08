@@ -25,7 +25,7 @@ import { useSignedIn } from '../../lib/buyer';
  * ADR 0022: the profile lives in this browser. Only a signed-in buyer who ticks «ذخیره در حسابم»
  * sends it to their account (owner decision, ADR 0025); otherwise nothing here reaches a server.
  */
-function loadProfile(): SizeProfile {
+export function loadProfile(): SizeProfile {
   try {
     const raw = window.localStorage.getItem(SIZE_PROFILE_STORAGE_KEY);
     const parsed = sizeProfileSchema.safeParse(raw ? JSON.parse(raw) : {});

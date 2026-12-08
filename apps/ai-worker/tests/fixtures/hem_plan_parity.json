@@ -1,0 +1,283 @@
+{
+ "version": "hem-2026-12-08.1",
+ "cases": [
+  {
+   "kind": "TOP",
+   "measurements": {
+    "length": 70
+   },
+   "heightCm": 172,
+   "plan": {
+    "hemCm": 70.7,
+    "share": 0.411,
+    "landmark": "UPPER_THIGH"
+   }
+  },
+  {
+   "kind": "TOP",
+   "measurements": {
+    "length": 50
+   },
+   "heightCm": 158,
+   "plan": {
+    "hemCm": 79.2,
+    "share": 0.5015,
+    "landmark": "HIP"
+   }
+  },
+  {
+   "kind": "ONE_PIECE",
+   "measurements": {
+    "length": 105
+   },
+   "heightCm": 170,
+   "plan": {
+    "hemCm": 34.1,
+    "share": 0.2004,
+    "landmark": "BELOW_KNEE"
+   }
+  },
+  {
+   "kind": "ONE_PIECE",
+   "measurements": {
+    "length": 135
+   },
+   "heightCm": 163,
+   "plan": {
+    "hemCm": 0.0,
+    "share": 0.0,
+    "landmark": "ANKLE"
+   }
+  },
+  {
+   "kind": "OUTERWEAR",
+   "measurements": {
+    "length": 95
+   },
+   "heightCm": 176,
+   "plan": {
+    "hemCm": 49.0,
+    "share": 0.2782,
+    "landmark": "KNEE"
+   }
+  },
+  {
+   "kind": "OUTERWEAR",
+   "measurements": {
+    "length": 118
+   },
+   "heightCm": 160,
+   "plan": {
+    "hemCm": 12.9,
+    "share": 0.0805,
+    "landmark": "ABOVE_ANKLE"
+   }
+  },
+  {
+   "kind": "FULL_SET",
+   "measurements": {
+    "length": 140
+   },
+   "heightCm": 168,
+   "plan": {
+    "hemCm": 0.0,
+    "share": 0.0,
+    "landmark": "ANKLE"
+   }
+  },
+  {
+   "kind": "BOTTOM",
+   "measurements": {
+    "inseam": 78
+   },
+   "heightCm": 172,
+   "plan": {
+    "hemCm": 2.8,
+    "share": 0.0165,
+    "landmark": "ANKLE"
+   }
+  },
+  {
+   "kind": "BOTTOM",
+   "measurements": {
+    "inseam": 62
+   },
+   "heightCm": 158,
+   "plan": {
+    "hemCm": 12.3,
+    "share": 0.0776,
+    "landmark": "ABOVE_ANKLE"
+   }
+  },
+  {
+   "kind": "BOTTOM",
+   "measurements": {
+    "length": 45
+   },
+   "heightCm": 165,
+   "plan": {
+    "hemCm": 57.3,
+    "share": 0.3473,
+    "landmark": "MID_THIGH"
+   }
+  },
+  {
+   "kind": "BOTTOM",
+   "measurements": {
+    "length": 102
+   },
+   "heightCm": 181,
+   "plan": {
+    "hemCm": 10.2,
+    "share": 0.0565,
+    "landmark": "ABOVE_ANKLE"
+   }
+  },
+  {
+   "kind": "BOTTOM",
+   "measurements": {
+    "length": 60,
+    "inseam": 20
+   },
+   "heightCm": 170,
+   "plan": {
+    "hemCm": 59.9,
+    "share": 0.3524,
+    "landmark": "MID_THIGH"
+   }
+  },
+  {
+   "kind": "TOP",
+   "measurements": {
+    "length": 200
+   },
+   "heightCm": 150,
+   "plan": {
+    "hemCm": 0.0,
+    "share": 0.0,
+    "landmark": "ANKLE"
+   }
+  },
+  {
+   "kind": "TOP",
+   "measurements": {},
+   "heightCm": 172,
+   "plan": null
+  },
+  {
+   "kind": "ACCESSORY",
+   "measurements": {
+    "length": 30
+   },
+   "heightCm": 172,
+   "plan": null
+  },
+  {
+   "kind": "TOP",
+   "measurements": {
+    "length": 70
+   },
+   "heightCm": null,
+   "plan": null
+  },
+  {
+   "kind": null,
+   "measurements": {
+    "length": 70
+   },
+   "heightCm": 170,
+   "plan": null
+  },
+  {
+   "kind": "OTHER",
+   "measurements": {
+    "length": 70
+   },
+   "heightCm": 170,
+   "plan": null
+  }
+ ],
+ "sleeves": [
+  {
+   "kind": "TOP",
+   "sleeveCm": 10,
+   "heightCm": 170,
+   "plan": {
+    "ratio": 0.1838,
+    "end": "CAP"
+   }
+  },
+  {
+   "kind": "TOP",
+   "sleeveCm": 22,
+   "heightCm": 165,
+   "plan": {
+    "ratio": 0.4167,
+    "end": "UPPER_ARM"
+   }
+  },
+  {
+   "kind": "TOP",
+   "sleeveCm": 30,
+   "heightCm": 170,
+   "plan": {
+    "ratio": 0.5515,
+    "end": "ELBOW"
+   }
+  },
+  {
+   "kind": "TOP",
+   "sleeveCm": 40,
+   "heightCm": 160,
+   "plan": {
+    "ratio": 0.7812,
+    "end": "THREE_QUARTER"
+   }
+  },
+  {
+   "kind": "TOP",
+   "sleeveCm": 58,
+   "heightCm": 170,
+   "plan": {
+    "ratio": 1.0662,
+    "end": "WRIST"
+   }
+  },
+  {
+   "kind": "OUTERWEAR",
+   "sleeveCm": 62,
+   "heightCm": 172,
+   "plan": {
+    "ratio": 1.1265,
+    "end": "PAST_WRIST"
+   }
+  },
+  {
+   "kind": "TOP",
+   "sleeveCm": 70,
+   "heightCm": 160,
+   "plan": {
+    "ratio": 1.3672,
+    "end": "PAST_WRIST"
+   }
+  },
+  {
+   "kind": "BOTTOM",
+   "sleeveCm": 50,
+   "heightCm": 170,
+   "plan": null
+  },
+  {
+   "kind": "TOP",
+   "sleeveCm": null,
+   "heightCm": 170,
+   "plan": null
+  },
+  {
+   "kind": "TOP",
+   "sleeveCm": 58,
+   "heightCm": null,
+   "plan": null
+  }
+ ]
+}

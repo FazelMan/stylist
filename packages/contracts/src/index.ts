@@ -23,6 +23,7 @@ export * from './photoshoot';
 export * from './woocommerce';
 export * from './studio';
 export * from './tryon';
+export * from './tryon-geometry';
 export * from './search';
 export * from './visual';
 export * from './sizing';

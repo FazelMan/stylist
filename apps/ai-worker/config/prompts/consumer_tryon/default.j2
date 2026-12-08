@@ -1,9 +1,13 @@
-{# version: consumer_tryon/default@1 #}
+{# version: consumer_tryon/default@2 #}
 {# docs/03 §3 and §3.1: roles of the images, structured garment data, fixed negative sentence. #}
+{# @2 (M3.2, ADR 0030): the geometry plan — where the hem falls on this person's height. #}
 {% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
 Dress the person of Image 1 in the garment of Image 2.
 {{ category }}. Keep exact garment silhouette: {{ length_class or "same length" }}, {{ fit or "same fit" }}, {{ leg_shape or "same leg shape" }}.
-{% if length_cm and model_height_cm %}Garment total length {{ length_cm }} cm on a {{ model_height_cm }} cm model.{% endif %}
+{% if length_cm and model_height_cm %}Garment total length {{ length_cm }} cm on a {{ model_height_cm }} cm person{% if inseam_cm %} (inseam {{ inseam_cm }} cm){% endif %}.{% endif %}
+{% if hem_phrase %}The hem must fall {{ hem_phrase }} of the person; do not lengthen or shorten the garment.{% endif %}
+{% if sleeve_phrase %}Draw {{ sleeve_phrase }}.{% endif %}
+{% if leg_phrase %}Keep the leg width: {{ leg_phrase }}.{% endif %}
 Preserve color, fabric texture, logos, buttons, pockets and stitching exactly.
 {% if details %}Important details: {{ details }}.{% endif %}
 Do not change the person's face, body shape or skin tone. Keep the background unchanged.

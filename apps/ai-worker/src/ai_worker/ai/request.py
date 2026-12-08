@@ -11,6 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_worker.ai.collage import COLLAGE_VERSION, collage_preamble, compose
+from ai_worker.ai.geometry import hem_plan, leg_opening_phrase, sleeve_plan
 from ai_worker.preprocess import PreparedImage, prepare_garment_image, prepare_person_image
 from ai_worker.prompts import Prompts
 from ai_worker.qc import QcInput
@@ -42,6 +43,11 @@ class Structured(BaseModel):
     leg_shape: str | None = Field(default=None, alias="legShape")
     length_cm: float | None = Field(default=None, alias="lengthCm")
     model_height_cm: int | None = Field(default=None, alias="modelHeightCm")
+    # M3.2 (ADR 0030): the garment kind and inseam give the geometry plan of a try-on.
+    garment_kind: str | None = Field(default=None, alias="garmentKind")
+    inseam_cm: float | None = Field(default=None, alias="inseamCm")
+    sleeve_cm: float | None = Field(default=None, alias="sleeveCm")
+    leg_opening_cm: float | None = Field(default=None, alias="legOpeningCm")
 
 
 Headwear = Literal[
@@ -254,6 +260,12 @@ def build_request_for(
     images = tuple(RefImage(r.prepared.data, r.prepared.mime, r.role) for r in refs)
     roles = [ROLE_WORDS[r.role] for r in refs]
     s = spec.structured
+    plan = hem_plan(
+        s.garment_kind, {"length": s.length_cm, "inseam": s.inseam_cm}, s.model_height_cm
+    )
+
+    sleeve = sleeve_plan(s.garment_kind, s.sleeve_cm, s.model_height_cm)
+    leg = leg_opening_phrase(s.garment_kind, s.leg_opening_cm)
 
     def request_for(route: Route) -> GenerationRequest:
         text, version = prompts.render(
@@ -267,6 +279,11 @@ def build_request_for(
                 "leg_shape": s.leg_shape,
                 "length_cm": s.length_cm,
                 "model_height_cm": s.model_height_cm,
+                "inseam_cm": s.inseam_cm,
+                # M3.2: where the hem falls on this person (None without height or length).
+                "hem_phrase": plan.phrase if plan else None,
+                "sleeve_phrase": sleeve.phrase if sleeve else None,
+                "leg_phrase": leg,
                 "details": spec.details,
                 "person": describe_person(spec.persona) if spec.persona else None,
                 "background": describe_background(spec.background),

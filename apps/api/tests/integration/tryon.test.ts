@@ -570,3 +570,91 @@ describe('M1.9 try-on: after the result', () => {
     expect(fb?.meta).toMatchObject({ fit: 'SHORT', adviceSize: 'M', adviceConfidence: 'HIGH' });
   }, 120_000);
 });
+
+describe('M3.2 size-aware try-on (ADR 0030)', () => {
+  const measure = (s: Seller, productId: string, measured: boolean) =>
+    http()
+      .put(`/v1/shops/${s.shopId}/products/${productId}/measurements`)
+      .set(bearer(s.token))
+      .send({ measured, values: [{ size: 'M', key: 'length', valueCm: 74 }] })
+      .expect(200);
+  const create = (
+    shop: ReturnType<typeof shopper>,
+    slug: string,
+    productId: string,
+    photoId: string,
+    extra: { heightCm?: number | null; size?: string | null },
+  ) =>
+    shop.agent
+      .post('/v1/public/tryon/jobs')
+      .send({ shopSlug: slug, productId, colorName: null, photoId, personaId: null, ...extra })
+      .expect(201)
+      .then((r) => r.body as TryonJobView);
+
+  it('height + a measured length: the plan goes to the worker and the label shows', async () => {
+    const s = await newSeller('tryon-geom');
+    const productId = await product(s);
+    await measure(s, productId, true);
+    const shop = shopper();
+    await shop.consent(s.slug);
+    const photo = await shop.photo(s.slug);
+
+    const withHeight = await create(shop, s.slug, productId, photo.id, {
+      heightCm: 168,
+      size: 'M',
+    });
+    expect(withHeight.labels).toContain('LENGTH_FROM_MEASUREMENTS');
+    expect(withHeight.labels).not.toContain('LENGTH_UNKNOWN');
+    expect(withHeight.size).toBe('M');
+    const job = await db.job.findUniqueOrThrow({ where: { id: withHeight.id } });
+    const input = job.input as {
+      structured: Record<string, unknown>;
+      tryon: Record<string, unknown>;
+    };
+    expect(input.structured).toMatchObject({
+      garmentKind: 'TOP',
+      lengthCm: 74,
+      modelHeightCm: 168,
+      inseamCm: null,
+      sleeveCm: null,
+      legOpeningCm: null,
+    });
+    expect(input.tryon).toMatchObject({ lengthFromMeasurements: true, size: 'M' });
+    // The height lives in this job's input only, never with the photo.
+    const photoRow = await db.shopperPhoto.findUniqueOrThrow({ where: { id: photo.id } });
+    expect(JSON.stringify(photoRow)).not.toContain('168');
+
+    // No height typed: the length is still drawn from the size, but no «اندازه واقعی» label.
+    const noHeight = await create(shop, s.slug, productId, photo.id, {});
+    expect(noHeight.labels).not.toContain('LENGTH_FROM_MEASUREMENTS');
+    const noHeightJob = await db.job.findUniqueOrThrow({ where: { id: noHeight.id } });
+    expect(
+      (noHeightJob.input as { structured: { modelHeightCm: unknown } }).structured,
+    ).toMatchObject({ modelHeightCm: null, lengthCm: 74 });
+
+    // An unknown size falls back to the model's size; out-of-range heights are refused.
+    await shop.agent
+      .post('/v1/public/tryon/jobs')
+      .send({
+        shopSlug: s.slug,
+        productId,
+        colorName: null,
+        photoId: photo.id,
+        personaId: null,
+        heightCm: 90,
+      })
+      .expect(400);
+  }, 180_000);
+
+  it('a declared (not tape-measured) length never gets the label, even with a height', async () => {
+    const s = await newSeller('tryon-geom-declared');
+    const productId = await product(s);
+    await measure(s, productId, false);
+    const shop = shopper();
+    await shop.consent(s.slug);
+    const photo = await shop.photo(s.slug);
+    const view = await create(shop, s.slug, productId, photo.id, { heightCm: 170, size: 'M' });
+    expect(view.labels).not.toContain('LENGTH_FROM_MEASUREMENTS');
+    expect(view.labels).not.toContain('LENGTH_UNKNOWN');
+  }, 180_000);
+});

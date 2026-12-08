@@ -19,6 +19,7 @@ const CATEGORIES = [
   { id: 'crit.tryon.swim', allowed: false },
   { id: 'crit.tryon.sleep', allowed: false },
   { id: 'kids.crit.tshirt', allowed: false },
+  { id: 'crit.tryon.scarf', allowed: true, kind: 'ACCESSORY' as const },
 ];
 
 beforeAll(async () => {
@@ -31,7 +32,7 @@ beforeAll(async () => {
       create: {
         id: c.id,
         nameFa: c.id,
-        garmentKind: 'TOP',
+        garmentKind: 'kind' in c && c.kind ? c.kind : 'TOP',
         consumerTryOnAllowed: c.allowed,
         measurementKeys: ['length'],
       },
@@ -122,7 +123,7 @@ async function finishedTryon(shopId: string, sessionId: string, photoId: string,
         { mediaId: photoId, role: 'PERSON' },
         { mediaId: 'garment', role: 'GARMENT' },
       ],
-      structured: { category: 'crit.tryon.shirt' },
+      structured: { category: 'crit.tryon.shirt', modelHeightCm: 171 },
       tryon: {
         productId: 'p',
         colorName: null,
@@ -271,8 +272,95 @@ describe('shopper session isolation and photo deletion', () => {
     expect((await db.shopperPhoto.findUniqueOrThrow({ where: { id: p.id } })).deletedAt).not.toBe(
       null,
     );
+    // M3.2: the height the shopper typed goes with the photo.
+    const input = (await db.job.findUniqueOrThrow({ where: { id: job.id } })).input as {
+      structured: { modelHeightCm: unknown };
+    };
+    expect(input.structured.modelHeightCm).toBeNull();
     const res = await call(`/v1/public/tryon/jobs/${job.id}`, a.cookie);
     expect(res.status).toBe(200);
     expect(((await res.json()) as { resultUrl: string | null }).resultUrl).toBeNull();
+  });
+});
+
+// M3.2 (ADR 0030), CLAUDE.md «هیچ نتیجه تخمینی نباید قطعی نمایش داده شود»: the label «طول بر اساس
+// اندازه واقعی» only when the length was tape-measured by the merchant AND the shopper typed a
+// height; every other source, or no height, never gets it.
+describe('«طول بر اساس اندازه واقعی» only from a measured length and the shopper’s height', () => {
+  const SOURCES = [
+    'MERCHANT_MEASURED',
+    'MERCHANT_DECLARED',
+    'SIZE_CHART',
+    'AI_EXTRACTED',
+    'USER_FEEDBACK',
+    'UNKNOWN',
+  ] as const;
+
+  const cases = [
+    ...SOURCES.map((source) => ({
+      source,
+      category: 'crit.tryon.shirt',
+      label: source === 'MERCHANT_MEASURED',
+    })),
+    // A measured length but no plan for this kind: no hem is drawn, so no label either.
+    { source: 'MERCHANT_MEASURED' as const, category: 'crit.tryon.scarf', label: false },
+  ];
+  it.each(cases)('$source on $category', async ({ source, category, label }) => {
+    const s = await shop();
+    const prod = await product(s.id, category);
+    await db.variant.create({
+      data: {
+        shopId: s.id,
+        productId: prod.id,
+        colorName: 'سفید',
+        size: 'M',
+        priceRial: 9_000_000n,
+        sku: `crit-${String(++n)}`,
+      },
+    });
+    await db.garmentMeasurement.create({
+      data: {
+        shopId: s.id,
+        productId: prod.id,
+        size: 'M',
+        key: 'length',
+        valueCm: 72,
+        source,
+        confidence: source === 'MERCHANT_MEASURED' ? 1 : 0.6,
+      },
+    });
+    await db.media.create({
+      data: {
+        shopId: s.id,
+        productId: prod.id,
+        kind: 'ORIGINAL',
+        status: 'APPROVED',
+        storageKey: `crit/garment-${String(++n)}`,
+        width: 1200,
+        height: 1600,
+        bytes: 1000,
+        sha256: 'x'.repeat(64),
+      },
+    });
+    const { cookie, id } = await session(s.slug);
+    const p = await photo(s.id, id, 'APPROVED');
+    const labels = async (extra: Record<string, unknown>) => {
+      const res = await call('/v1/public/tryon/jobs', cookie, {
+        method: 'POST',
+        body: JSON.stringify({
+          shopSlug: s.slug,
+          productId: prod.id,
+          colorName: null,
+          photoId: p.id,
+          personaId: null,
+          ...extra,
+        }),
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { labels: string[] }).labels;
+    };
+    const withHeight = await labels({ heightCm: 165, size: 'M' });
+    expect(withHeight.includes('LENGTH_FROM_MEASUREMENTS')).toBe(label);
+    expect(await labels({ size: 'M' })).not.toContain('LENGTH_FROM_MEASUREMENTS');
   });
 });
