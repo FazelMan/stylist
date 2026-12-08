@@ -14,6 +14,7 @@ import { productImageAlt, t } from '@stylist/i18n';
 import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { sessionId, track } from '../../lib/analytics';
+import { searchRef } from '../../lib/search-ref';
 import { addToCart } from '../../lib/cart';
 import { Outfits } from './Outfits';
 import { SizeAdvisor } from './SizeAdvisor';
@@ -34,7 +35,11 @@ function recordIntent(body: {
   fitToken: string | null;
   sizeAdvice: { size: string; confidence: SizeConfidence } | null;
 }): void {
-  const payload = storefrontEndpoints.orderIntent.request.parse(body);
+  // M2.9: the public search this tab came from, if any (checked on the server).
+  const payload = storefrontEndpoints.orderIntent.request.parse({
+    ...body,
+    searchLogId: searchRef(),
+  });
   void fetch(storefrontEndpoints.orderIntent.path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

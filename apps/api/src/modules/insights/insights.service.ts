@@ -7,6 +7,7 @@ import {
   abVerdict,
 } from '@stylist/contracts';
 import { AnalyticsService } from '../analytics';
+import { ReferralsService } from '../billing';
 import { CategoriesService, ProductsService } from '../catalog';
 import { JobsService } from '../jobs';
 import { SearchService } from '../search';
@@ -28,18 +29,20 @@ export class InsightsService {
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(SearchService) private readonly search: SearchService,
     @Inject(ShopsService) private readonly shops: ShopsService,
+    @Inject(ReferralsService) private readonly referrals: ReferralsService,
   ) {}
 
   async get(shopId: string, days: InsightPeriod, now: Date = new Date()): Promise<Insights> {
     const { from, to, keys } = periodOf(days, now);
     const shop = await this.shops.byId(shopId);
-    const [views, orders, tryons, missing, eligible, categoryIds] = await Promise.all([
+    const [views, orders, tryons, missing, eligible, categoryIds, referrals] = await Promise.all([
       this.analytics.shopViews(shopId, from, to),
       this.orders.stats(shopId, from, to),
       this.jobs.tryonStats(shopId, from, to),
       this.products.missingMeasurements(shopId),
       this.products.imageAbEligible(shopId),
       this.products.activeCategoryIds(shopId),
+      this.referrals.summary(shopId, from, to),
     ]);
     const terms: string[] = [];
     for (const id of categoryIds) {
@@ -71,7 +74,7 @@ export class InsightsService {
       to: to.toISOString(),
       views: { shop: views.shop, product: views.product },
       tryons: { started: tryons.started, delivered: tryons.delivered },
-      orderClicks: { total, byChannel: orders.byChannel },
+      orderClicks: { total, fromSearch: orders.fromSearch, byChannel: orders.byChannel },
       tryonToOrder: {
         tryons: tryons.delivered,
         orders: orders.afterTryOn,
@@ -85,6 +88,7 @@ export class InsightsService {
       })),
       missingMeasurements: missing,
       zeroResultSearches: zero,
+      searchReferrals: referrals,
       imageAb: {
         enabled: shop.imageAbTest,
         eligibleProducts: eligible,

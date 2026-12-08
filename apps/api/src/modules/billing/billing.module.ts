@@ -9,6 +9,7 @@ import { NotificationsModule } from '../notifications';
 import { ShopsModule } from '../shops';
 import { BillingController, CreditsController } from './billing.controller';
 import { BillingService } from './billing.service';
+import { ReferralsService } from './referrals.service';
 import { CreditsChangedListener } from './credits-changed.listener';
 import { FakeGateway, NoGateway, ORDER_FACILITATOR, PAYMENT_GATEWAY } from './payment-gateway';
 import { CreditsScheduler } from './credits.scheduler';
@@ -30,6 +31,7 @@ import { CreditsScheduler } from './credits.scheduler';
   controllers: [CreditsController, BillingController],
   providers: [
     BillingService,
+    ReferralsService,
     CreditsChangedListener,
     CreditsScheduler,
     {
@@ -45,6 +47,6 @@ import { CreditsScheduler } from './credits.scheduler';
         env.ORDER_PAYMENTS === 'fake' ? new FakeGateway(redis, env) : new NoGateway(),
     },
   ],
-  exports: [BillingService, CreditsChangedListener, ORDER_FACILITATOR],
+  exports: [BillingService, ReferralsService, CreditsChangedListener, ORDER_FACILITATOR],
 })
 export class BillingModule {}

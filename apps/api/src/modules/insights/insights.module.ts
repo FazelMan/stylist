@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AnalyticsModule } from '../analytics';
+import { BillingModule } from '../billing';
 import { CatalogModule } from '../catalog';
 import { JobsModule } from '../jobs';
 import { SearchModule } from '../search';
@@ -12,6 +13,7 @@ import { InsightsService } from './insights.service';
 @Module({
   imports: [
     AnalyticsModule,
+    BillingModule,
     CatalogModule,
     JobsModule,
     SearchModule,

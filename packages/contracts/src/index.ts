@@ -15,6 +15,7 @@ export * from './credits';
 export * from './notifications';
 export * from './admin';
 export * from './admin-ops';
+export * from './referrals';
 export * from './evaluation';
 export * from './enrichment';
 export * from './photoshoot';

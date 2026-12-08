@@ -22,7 +22,9 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 let api: TestApi;
 let db: PrismaClient;
 
-const PAID = /sponsor|paid|promot|advert|ads?\b|plan|credit|billing|payment|bid|boostShop/i;
+// M2.9 adds referral fees (CPC, commission): never a ranking or index field either.
+const PAID =
+  /sponsor|paid|promot|advert|ads?\b|plan|credit|billing|payment|bid|boostShop|referral|cpc|commission/i;
 
 interface Seeded {
   publicIds: string[];

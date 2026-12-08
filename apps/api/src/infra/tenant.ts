@@ -25,6 +25,7 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'CreditAccount',
   'ShopperPhoto',
   'OrderIntent',
+  'SearchReferralCharge', // M2.9 (ADR 0028)
   'WooConnection',
   'SyncRun',
   'WebhookEvent',

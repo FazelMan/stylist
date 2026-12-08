@@ -135,6 +135,12 @@ export const orderIntentBody = z.object({
   afterTryOn: z.boolean().default(false),
   /** M2.8: the photo-order group of the product page, when the shop runs the A/B test. */
   imageArm: z.enum(['ORIGINAL_FIRST', 'AI_FIRST']).nullable().default(null),
+  /** M2.9: the public search the shopper came from (`?sl=`); checked on the server. */
+  searchLogId: z
+    .string()
+    .regex(/^\d{1,18}$/)
+    .nullable()
+    .default(null),
   /** M1.9 task 8: random token of the «سایز مناسب بود؟» link written into the order text. */
   fitToken: z.uuid().nullable().default(null),
   /**

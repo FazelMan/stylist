@@ -20,6 +20,7 @@ import { PrismaService } from '../../infra/prisma.service';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
 // Direct file import: the storefront and catalog modules import each other (forwardRef).
 import { AnalyticsService } from '../analytics';
+import { ReferralsService } from '../billing';
 import { FeedbackService } from '../feedback';
 import { PublicCatalogService } from '../catalog';
 import { ChannelsService, ShopsService } from '../shops';
@@ -52,6 +53,7 @@ export class StorefrontService {
     @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
     @Inject(FeedbackService) private readonly feedback: FeedbackService,
     @Inject(OrdersService) private readonly orders: OrdersService,
+    @Inject(ReferralsService) private readonly referrals: ReferralsService,
   ) {}
 
   /** ACTIVE or SUSPENDED shop; anything else is SHOP_NOT_FOUND. */
@@ -192,9 +194,17 @@ export class StorefrontService {
     if (!channels.some((c) => c.enabled && c.type === input.channel)) {
       throw new DomainError('ORDER_CHANNEL_UNAVAILABLE');
     }
+    // M2.9 (ADR 0028): a click from public search is counted (and, under a price model, charged)
+    // only when the search module confirms the search; anything else is an ordinary click.
+    const searchLogId = await this.referrals.checkRef(input.searchLogId);
     const intent = await this.prisma.forShop(shop.id, async (tx) => {
-      await this.catalog.assertOrderable(tx, shop.id, input.productId, input.variantId);
-      return this.orderIntents.create(tx, shop.id, {
+      const { priceRial } = await this.catalog.assertOrderable(
+        tx,
+        shop.id,
+        input.productId,
+        input.variantId,
+      );
+      const created = await this.orderIntents.create(tx, shop.id, {
         productId: input.productId,
         variantId: input.variantId,
         channel: input.channel,
@@ -203,7 +213,18 @@ export class StorefrontService {
         sessionId,
         sizeAdvice: input.sizeAdvice,
         imageArm: input.imageArm,
+        searchLogId,
       });
+      if (searchLogId !== null) {
+        await this.referrals.accrue(tx, {
+          shopId: shop.id,
+          orderIntentId: created.id,
+          productId: input.productId,
+          searchLogId,
+          priceRial,
+        });
+      }
+      return created;
     });
     await this.analytics.track(
       'order_intent.clicked',

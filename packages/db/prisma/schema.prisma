@@ -312,43 +312,44 @@ model Shop {
   feedExportEnabled          Boolean    @default(false) // M2.7: public product feeds (ADR 0026)
   createdAt                  DateTime   @default(now())
 
-  members           ShopMember[]
-  channels          MessengerChannel[]
-  products          Product[]
-  variants          Variant[]
-  attributes        ProductAttribute[]
-  measurements      GarmentMeasurement[]
-  media             Media[]
-  personas          ModelPersona[]
-  identityPacks     IdentityPack[]
-  brandKit          BrandKit?
-  photoshootSpecs   PhotoshootSpec[]
-  garmentPhotos     GarmentPhoto[]
-  photoshootBatches PhotoshootBatch[]
-  jobs              Job[]
-  shopperPhotos     ShopperPhoto[]
-  orderIntents      OrderIntent[]
-  wooConnection     WooConnection?
-  syncRuns          SyncRun[]
-  webhookEvents     WebhookEvent[]
-  wooCategoryMaps   WooCategoryMap[]
-  credit            CreditAccount?
-  abuseReports      AbuseReport[]
-  searchOutbox      SearchOutbox[]
-  clusterMembers    ProductClusterMember[]
-  orders            Order[]
-  orderItems        OrderItem[]
-  wishlistItems     WishlistItem[]
-  ratings           ShopRating[]
-  domain            ShopDomain?
-  feedSource        FeedSource?
-  feedRuns          FeedRun[]
-  feedCategoryMaps  FeedCategoryMap[]
-  apiKeys           ApiKey[]
-  webhookEndpoints  WebhookEndpoint[]
-  webhookDeliveries WebhookDelivery[]
-  webhookOutbox     WebhookOutbox[]
-  sites             ShopSite[]
+  members               ShopMember[]
+  channels              MessengerChannel[]
+  products              Product[]
+  variants              Variant[]
+  attributes            ProductAttribute[]
+  measurements          GarmentMeasurement[]
+  media                 Media[]
+  personas              ModelPersona[]
+  identityPacks         IdentityPack[]
+  brandKit              BrandKit?
+  photoshootSpecs       PhotoshootSpec[]
+  garmentPhotos         GarmentPhoto[]
+  photoshootBatches     PhotoshootBatch[]
+  jobs                  Job[]
+  shopperPhotos         ShopperPhoto[]
+  orderIntents          OrderIntent[]
+  searchReferralCharges SearchReferralCharge[]
+  wooConnection         WooConnection?
+  syncRuns              SyncRun[]
+  webhookEvents         WebhookEvent[]
+  wooCategoryMaps       WooCategoryMap[]
+  credit                CreditAccount?
+  abuseReports          AbuseReport[]
+  searchOutbox          SearchOutbox[]
+  clusterMembers        ProductClusterMember[]
+  orders                Order[]
+  orderItems            OrderItem[]
+  wishlistItems         WishlistItem[]
+  ratings               ShopRating[]
+  domain                ShopDomain?
+  feedSource            FeedSource?
+  feedRuns              FeedRun[]
+  feedCategoryMaps      FeedCategoryMap[]
+  apiKeys               ApiKey[]
+  webhookEndpoints      WebhookEndpoint[]
+  webhookDeliveries     WebhookDelivery[]
+  webhookOutbox         WebhookOutbox[]
+  sites                 ShopSite[]
 
   @@map("shops")
 }
@@ -957,27 +958,53 @@ model ShopperPhoto {
 
 // ---------- storefront ----------
 model OrderIntent {
-  id               String    @id @default(cuid())
+  id               String                @id @default(cuid())
   shopId           String
   productId        String
   variantId        String?
   channel          Messenger
   sessionId        String?
-  afterTryOn       Boolean   @default(false)
-  fitToken         String?   @unique // M1.9 task 8: «سایز مناسب بود؟» link
+  afterTryOn       Boolean               @default(false)
+  fitToken         String?               @unique // M1.9 task 8: «سایز مناسب بود؟» link
   fitAnsweredAt    DateTime?
   // M2.3: size the advisor suggested and its confidence (HIGH | MEDIUM | LOW); never the body.
   adviceSize       String?
   adviceConfidence String?
   // M2.8 (ADR 0027): the photo-order group the shopper saw (ORIGINAL_FIRST | AI_FIRST), if any.
   imageArm         String?
-  createdAt        DateTime  @default(now())
-  shop             Shop      @relation(fields: [shopId], references: [id])
-  product          Product   @relation(fields: [productId, shopId], references: [id, shopId])
-  variant          Variant?  @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
+  // M2.9 (ADR 0028): the public search this click came from (search_logs.id), checked by the
+  // search module when the click is recorded; null otherwise.
+  searchLogId      BigInt?
+  createdAt        DateTime              @default(now())
+  shop             Shop                  @relation(fields: [shopId], references: [id])
+  product          Product               @relation(fields: [productId, shopId], references: [id, shopId])
+  variant          Variant?              @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
+  referralCharge   SearchReferralCharge?
 
+  @@unique([id, shopId])
   @@index([shopId, createdAt])
   @@map("order_intents")
+}
+
+/// M2.9 (ADR 0028): the fee of an order click that came from public search, under the referral
+/// pricing in force at the click (CPC or commission). Money in rial. One charge per search and
+/// product. Never read by any ranking (neutrality rule, critical test).
+model SearchReferralCharge {
+  id            String      @id @default(cuid())
+  shopId        String
+  orderIntentId String      @unique
+  productId     String
+  searchLogId   BigInt
+  model         String // CPC | COMMISSION
+  amountRial    BigInt
+  createdAt     DateTime    @default(now())
+  shop          Shop        @relation(fields: [shopId], references: [id])
+  orderIntent   OrderIntent @relation(fields: [orderIntentId, shopId], references: [id, shopId])
+
+  @@unique([orderIntentId, shopId])
+  @@unique([searchLogId, productId])
+  @@index([shopId, createdAt])
+  @@map("search_referral_charges")
 }
 
 // ---------- woocommerce ----------

@@ -220,6 +220,7 @@ describe('orderIntentBody', () => {
       fitToken: null,
       sizeAdvice: null,
       imageArm: null,
+      searchLogId: null,
     });
   });
 
@@ -237,6 +238,7 @@ describe('orderIntentBody', () => {
         'channel',
         'fitToken',
         'imageArm', // M2.8: photo-order arm, not personal
+        'searchLogId', // M2.9: the search log id only
         'productId',
         'shopSlug',
         'sizeAdvice', // M2.3: suggested size and confidence only (strict object)

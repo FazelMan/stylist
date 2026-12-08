@@ -3,6 +3,7 @@ import type { SearchHit } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { formatToman, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
+import { rememberSearch } from '../../lib/search-ref';
 
 /** Where a result leads: the cluster page when several shops sell it, else the shop's product. */
 export function hitHref(hit: SearchHit): string {
@@ -43,7 +44,10 @@ export function HitCard({
       <Link
         href={hitHref(hit)}
         onClick={() => {
-          if (logId) reportClick(logId, hit.productId, position);
+          if (logId) {
+            reportClick(logId, hit.productId, position);
+            rememberSearch(logId);
+          }
         }}
         className="flex flex-col gap-2 rounded-xl bg-white p-2 shadow-sm"
         data-testid="search-hit"

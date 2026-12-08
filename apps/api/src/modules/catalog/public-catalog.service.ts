@@ -378,12 +378,17 @@ export class PublicCatalogService {
   }
 
   /** Checks an order button click refers to an ACTIVE product of this shop (and its variant). */
+  /**
+   * The product is ACTIVE in this shop (and the variant is its own). Returns the clicked item's
+   * price in rial: the variant's, else the lowest of the available variants; null with none
+   * (M2.9: a commission is computed from it, never sent by the browser).
+   */
   async assertOrderable(
     tx: TenantTx,
     shopId: string,
     productId: string,
     variantId: string | null,
-  ): Promise<void> {
+  ): Promise<{ priceRial: bigint | null }> {
     const p = await tx.product.findFirst({
       where: { id: productId, shopId, status: 'ACTIVE' },
       select: { id: true },
@@ -392,10 +397,17 @@ export class PublicCatalogService {
     if (variantId) {
       const v = await tx.variant.findFirst({
         where: { id: variantId, shopId, productId },
-        select: { id: true },
+        select: { id: true, priceRial: true },
       });
       if (!v) throw new DomainError('VALIDATION_FAILED', { fields: ['variantId'] });
+      return { priceRial: v.priceRial };
     }
+    const variants = await tx.variant.findMany({
+      where: { shopId, productId },
+      select: { priceRial: true, isAvailable: true, stock: true },
+    });
+    const prices = variants.filter(isAvailable).map((v) => v.priceRial);
+    return { priceRial: prices.length > 0 ? prices.reduce((a, b) => (b < a ? b : a)) : null };
   }
 
   /**

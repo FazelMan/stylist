@@ -1,3 +1,5 @@
+import { BillingModule } from '../billing';
+import { SearchReferralLink } from './search-referral.link';
 import { Module } from '@nestjs/common';
 import { ENV, type Env } from '../../config/env';
 import { AdminModule } from '../admin';
@@ -23,13 +25,22 @@ import { VISUAL_STORAGE, VisualSearchService } from './visual-search.service';
  * and visual search (M2.2): `visual_searches` and the `v/` photos of shopper-private.
  */
 @Module({
-  imports: [AdminModule, AuditModule, CatalogModule, FeedbackModule, MediaModule, ShopsModule],
+  imports: [
+    AdminModule,
+    AuditModule,
+    BillingModule,
+    CatalogModule,
+    FeedbackModule,
+    MediaModule,
+    ShopsModule,
+  ],
   controllers: [SearchController, SearchAdminController, VisualSearchController],
   providers: [
     OpenSearchClient,
     SynonymsService,
     SearchIndexer,
     SearchService,
+    SearchReferralLink,
     ClustersService,
     SearchAdminService,
     VisualSearchService,

@@ -206,6 +206,17 @@ const CASES: Record<string, Case> = {
       };
     },
   },
+  // M2.9 (ADR 0028): the referral price model; the model stays OFF here, only the window moves.
+  'PUT /v1/admin/referral-pricing': {
+    action: 'REFERRAL_PRICING_CHANGED',
+    setup: async () => {
+      const current = (await call('GET', '/v1/admin/referral-pricing')).body;
+      return {
+        path: '/v1/admin/referral-pricing',
+        body: { ...current, windowHours: ((current.windowHours as number) % 100) + 2 },
+      };
+    },
+  },
   'PUT /v1/admin/credits/auto-grants/:ruleId': {
     action: 'CREDITS_AUTO_GRANT_CHANGED',
     setup: async () => {

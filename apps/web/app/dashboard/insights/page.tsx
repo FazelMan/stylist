@@ -7,7 +7,7 @@ import {
   shopEndpoints,
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
-import { Skeleton, formatJalali, toFaDigits, useToast } from '@stylist/ui';
+import { Skeleton, formatJalali, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { authedCall, messageOf } from '../../../lib/api';
@@ -184,6 +184,7 @@ export default function InsightsPage() {
             <Tile
               label={t('insights.orderClicks')}
               value={toFaDigits(data.orderClicks.total)}
+              hint={t('insights.fromSearch', { count: toFaDigits(data.orderClicks.fromSearch) })}
               testId="tile-orders"
             />
             <Tile
@@ -224,6 +225,36 @@ export default function InsightsPage() {
                 </tbody>
               </table>
             )}
+          </section>
+
+          <section
+            className="flex flex-col gap-2 rounded-xl bg-white p-4 shadow-sm"
+            data-testid="referrals"
+          >
+            <h2 className="font-bold">{t('insights.referrals.title')}</h2>
+            <dl className="grid grid-cols-3 gap-2 text-sm">
+              <div>
+                <dt className="text-gray-600">{t('insights.referrals.clicks')}</dt>
+                <dd className="font-bold">{toFaDigits(data.orderClicks.fromSearch)}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-600">{t('insights.referrals.charges')}</dt>
+                <dd className="font-bold">{toFaDigits(data.searchReferrals.charges)}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-600">{t('insights.referrals.total')}</dt>
+                <dd className="font-bold" data-testid="referrals-total">
+                  {formatToman(BigInt(data.searchReferrals.totalRial))}
+                </dd>
+              </div>
+            </dl>
+            <p className="text-xs text-gray-600">
+              {t('insights.referrals.model', {
+                model: t(`insights.referrals.models.${data.searchReferrals.model}` as MessageKey),
+              })}
+            </p>
+            <p className="text-xs text-gray-500">{t('insights.referrals.chargesHint')}</p>
+            <p className="text-xs text-gray-500">{t('insights.referrals.neutrality')}</p>
           </section>
 
           <section

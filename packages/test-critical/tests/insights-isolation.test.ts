@@ -102,9 +102,44 @@ describe('seller insights are per shop', () => {
       });
     }
     const zero = async (shopId: string, token: string) =>
-      ((await (await insights(shopId, token)).json()) as { zeroResultSearches: { query: string }[] })
-        .zeroResultSearches.map((z) => z.query);
+      (
+        (await (await insights(shopId, token)).json()) as {
+          zeroResultSearches: { query: string }[];
+        }
+      ).zeroResultSearches.map((z) => z.query);
     expect(await zero(a.shopId, a.token)).not.toContain(cat.nameFa);
     expect(await zero(b.shopId, b.token)).toContain(cat.nameFa);
+  });
+
+  it("B's search referral fees never appear in A's dashboard (M2.9)", async () => {
+    const a = await owner('crit-ins-ra');
+    const b = await owner('crit-ins-rb');
+    const log = await db.searchLog.create({
+      data: { query: 'پیراهن', filters: {}, resultCount: 4, tookMs: 5 },
+    });
+    const intent = await db.orderIntent.create({
+      data: { shopId: b.shopId, productId: b.productId, channel: 'WHATSAPP', searchLogId: log.id },
+    });
+    await db.searchReferralCharge.create({
+      data: {
+        shopId: b.shopId,
+        orderIntentId: intent.id,
+        productId: b.productId,
+        searchLogId: log.id,
+        model: 'CPC',
+        amountRial: 70_000n,
+      },
+    });
+    const body = async (shopId: string, token: string) =>
+      (await (await insights(shopId, token)).json()) as {
+        orderClicks: { fromSearch: number };
+        searchReferrals: { charges: number; totalRial: string };
+      };
+    const ofA = await body(a.shopId, a.token);
+    expect(ofA.orderClicks.fromSearch).toBe(0);
+    expect(ofA.searchReferrals).toMatchObject({ charges: 0, totalRial: '0' });
+    const ofB = await body(b.shopId, b.token);
+    expect(ofB.orderClicks.fromSearch).toBe(1);
+    expect(ofB.searchReferrals).toMatchObject({ charges: 1, totalRial: '70000' });
   });
 });

@@ -10,6 +10,7 @@ import { Button, Input, Skeleton, formatJalali, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { Section } from '../../../components/admin/CreditsNav';
+import { ReferralPricingSection } from '../../../components/admin/ReferralPricingSection';
 import { messageOf } from '../../../lib/api';
 import { parseAmount, useAdmin, useAdminData } from '../../../lib/admin';
 
@@ -286,6 +287,8 @@ export default function SettingsPage() {
           )}
         </div>
       </Section>
+
+      <ReferralPricingSection />
     </div>
   );
 }

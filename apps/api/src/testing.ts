@@ -201,10 +201,10 @@ export async function startTestApi(options: {
   const os = app.get(OpenSearchClient);
   const searchBodies: unknown[] = [];
   const request = os.request.bind(os);
-  os.request = ((method, path, schema, body, opts) => {
+  os.request = (method, path, schema, body, opts) => {
     if (path.endsWith('/_search')) searchBodies.push(body);
     return request(method, path, schema, body, opts);
-  });
+  };
   const indexer = app.get(SearchIndexer);
   await app.listen(0, '127.0.0.1');
   const baseUrl = (await app.getUrl()).replace('[::1]', '127.0.0.1');
@@ -326,3 +326,6 @@ export {
   fieldsOf,
 } from './modules/search/ranking';
 export { indexBody } from './modules/search/analysis';
+/** Organic ranking of shops and «با چی ست کنم؟», for the critical neutrality test (M2.9). */
+export { shopScore } from './modules/search/shop-score';
+export { buildOutfits, type OutfitProduct } from '@stylist/contracts';

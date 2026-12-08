@@ -18,6 +18,7 @@ import { AdminConsoleService } from './admin-console.service';
 import { AdminCreditsController } from './admin-credits.controller';
 import { AdminDirectoryController } from './admin-directory.controller';
 import { AdminOpsController, ReportsController } from './admin-ops.controller';
+import { AdminReferralsController } from './admin-referrals.controller';
 import { AdminQualityService } from './admin-quality.service';
 import { AdminReportsService } from './admin-reports.service';
 import { AdminOwnersProvider } from './admin-owners.provider';
@@ -50,6 +51,7 @@ import { OpsScheduler } from './ops.scheduler';
     AdminCreditsController,
     AdminDirectoryController,
     AdminOpsController,
+    AdminReferralsController,
     ReportsController,
   ],
   providers: [

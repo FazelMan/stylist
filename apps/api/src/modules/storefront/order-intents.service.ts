@@ -27,6 +27,8 @@ export class OrderIntentsService {
       sizeAdvice?: { size: string; confidence: string } | null;
       /** M2.8: the photo-order group of the page (ADR 0027). */
       imageArm?: string | null;
+      /** M2.9: the public search the click came from, already checked (ADR 0028). */
+      searchLogId?: bigint | null;
     },
   ): Promise<{ id: string }> {
     // A second click with the same link token (double tap) keeps the first intent's token.
@@ -50,6 +52,7 @@ export class OrderIntentsService {
         adviceSize: input.sizeAdvice?.size ?? null,
         adviceConfidence: input.sizeAdvice?.confidence ?? null,
         imageArm: input.imageArm ?? null,
+        searchLogId: input.searchLogId ?? null,
       },
       select: { id: true },
     });
@@ -126,14 +129,17 @@ export class OrderIntentsService {
   ): Promise<{
     byChannel: { channel: MessengerType; count: number }[];
     afterTryOn: number;
+    /** M2.9: clicks that came from public search. */
+    fromSearch: number;
     byArm: Record<string, number>;
     daily: Map<string, number>;
   }> {
     return this.prisma.forShop(shopId, async (tx) => {
       const where = { shopId, createdAt: { gte: from, lt: to } };
-      const [channels, afterTryOn, arms, days] = await Promise.all([
+      const [channels, afterTryOn, fromSearch, arms, days] = await Promise.all([
         tx.orderIntent.groupBy({ by: ['channel'], where, _count: { _all: true } }),
         tx.orderIntent.count({ where: { ...where, afterTryOn: true } }),
+        tx.orderIntent.count({ where: { ...where, searchLogId: { not: null } } }),
         tx.orderIntent.groupBy({
           by: ['imageArm'],
           where: { ...where, imageArm: { not: null } },
@@ -151,6 +157,7 @@ export class OrderIntentsService {
           .map((c) => ({ channel: c.channel, count: c._count._all }))
           .sort((a, b) => b.count - a.count),
         afterTryOn,
+        fromSearch,
         byArm: Object.fromEntries(arms.map((a) => [a.imageArm ?? '', a._count._all])),
         daily: new Map(days.map((d) => [d.day, Number(d.n)])),
       };

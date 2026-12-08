@@ -74,10 +74,19 @@ function setup(status: ShopStatus = 'ACTIVE', env: Record<string, string> = {}) 
     assertOrderable: (_tx: unknown, _shopId: string, productId: string) => {
       calls.push(`orderable:${productId}`);
       if (productId === 'draft') return Promise.reject(new Error('PRODUCT_NOT_FOUND'));
-      return Promise.resolve();
+      return Promise.resolve({ priceRial: 12_000_000n });
     },
   } as unknown as PublicCatalogService;
   const redis = new MemoryRedis();
+  // M2.9: only search log 77 is a real recent search; every accrue call is kept.
+  const accrued: Record<string, unknown>[] = [];
+  const referrals = {
+    checkRef: (raw: string | null) => Promise.resolve(raw === '77' ? 77n : null),
+    accrue: (_tx: unknown, click: Record<string, unknown>) => {
+      accrued.push(click);
+      return Promise.resolve(null);
+    },
+  };
   const service = new StorefrontService(
     testEnv(env),
     prisma,
@@ -89,8 +98,9 @@ function setup(status: ShopStatus = 'ACTIVE', env: Record<string, string> = {}) 
     { track: () => Promise.resolve(), trackClient: () => Promise.resolve(0) } as never,
     { record: () => Promise.resolve({ id: 'f1' }) } as never,
     { onlinePayment: false } as never,
+    referrals as never,
   );
-  return { service, intents, scoped, calls, redis };
+  return { service, intents, scoped, calls, redis, accrued };
 }
 
 const body = {
@@ -100,6 +110,7 @@ const body = {
   channel: 'WHATSAPP' as const,
   afterTryOn: false,
   imageArm: null,
+  searchLogId: null,
   fitToken: null,
   sizeAdvice: null,
 };
@@ -159,8 +170,33 @@ describe('StorefrontService — order intents', () => {
         adviceSize: null,
         adviceConfidence: null,
         imageArm: null,
+        searchLogId: null,
       },
     ]);
+  });
+
+  it('M2.9: a click from a confirmed search is recorded with it and passed on with the price', async () => {
+    const { service, intents, accrued } = setup();
+    await service.orderIntent({ ...body, searchLogId: '77' }, '1.2.3.4');
+    expect(intents[0]).toMatchObject({ searchLogId: 77n });
+    expect(accrued).toEqual([
+      {
+        shopId: 's1',
+        orderIntentId: 'oi1',
+        productId: 'p1',
+        searchLogId: 77n,
+        priceRial: 12_000_000n,
+      },
+    ]);
+  });
+
+  it('M2.9: an unknown or old search id is an ordinary click (not counted, not charged)', async () => {
+    const { service, intents, accrued } = setup();
+    await expect(service.orderIntent({ ...body, searchLogId: '78' }, '1.2.3.4')).resolves.toEqual({
+      id: 'oi1',
+    });
+    expect(intents[0]).toMatchObject({ searchLogId: null });
+    expect(accrued).toEqual([]);
   });
 
   it('rejects a channel the shop has not enabled', async () => {

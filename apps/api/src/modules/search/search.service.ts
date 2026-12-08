@@ -240,6 +240,21 @@ export class SearchService {
     return rows.map((r) => ({ query: r.query, count: Number(r.n) }));
   }
 
+  /**
+   * M2.9 (ADR 0028): whether a search log id names a public search with results made within the
+   * last `windowHours` (an order click from it counts as from search).
+   */
+  async validReferral(id: bigint, windowHours: number): Promise<boolean> {
+    const n = await this.db.searchLog.count({
+      where: {
+        id,
+        resultCount: { gt: 0 },
+        at: { gte: new Date(Date.now() - windowHours * 3_600_000) },
+      },
+    });
+    return n > 0;
+  }
+
   /** The first click of a logged search (position is 1-based). */
   async click(body: SearchClickBody): Promise<void> {
     await this.db.searchLog.updateMany({

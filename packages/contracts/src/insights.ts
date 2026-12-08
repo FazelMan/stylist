@@ -37,6 +37,8 @@ export const insightsSchema = z.object({
   tryons: z.object({ started: z.number().int(), delivered: z.number().int() }),
   orderClicks: z.object({
     total: z.number().int(),
+    /** M2.9: clicks that came from public search. */
+    fromSearch: z.number().int(),
     byChannel: z.array(z.object({ channel: messengerTypeSchema, count: z.number().int() })),
   }),
   /** Order clicks after a try-on ÷ delivered try-ons; null with no try-on. */
@@ -59,6 +61,13 @@ export const insightsSchema = z.object({
     items: z.array(z.object({ id: z.string(), title: z.string() })),
   }),
   zeroResultSearches: z.array(z.object({ query: z.string(), count: z.number().int() })),
+  /** M2.9 (ADR 0028): referral fees of order clicks from public search in the period. */
+  searchReferrals: z.object({
+    model: z.enum(['OFF', 'CPC', 'COMMISSION']),
+    charges: z.number().int(),
+    /** Sum in rial (string: BigInt). */
+    totalRial: z.string().regex(/^\d+$/),
+  }),
   imageAb: z.object({
     enabled: z.boolean(),
     /** Products with both an AI and an original published photo (eligible for the test). */
