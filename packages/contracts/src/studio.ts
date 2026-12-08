@@ -5,6 +5,7 @@ import { feedbackComment, feedbackReason } from './evaluation';
 import {
   type AiJobType,
   garmentExtractStyleSchema,
+  headwearSchema,
   jobStatusSchema,
   personaDescriptionSchema,
   qcCheckSummarySchema,
@@ -53,6 +54,13 @@ export const STUDIO_TEXT_MAX = 240;
 
 const id = z.string().min(1).max(64);
 const text = z.string().trim().max(STUDIO_TEXT_MAX).nullable().default(null);
+/**
+ * «فقط تصاویر با حجاب» (owner request 2026-12-08): a woman is shown with her hair covered.
+ * null = the shop's default in the brand kit.
+ */
+const hijabOnly = z.boolean().nullable().default(null);
+/** Head covering; null = the brand kit's default (which may be «as in the photo»). */
+const headwear = headwearSchema.nullable().default(null);
 
 export const studioBackgroundKindSchema = z.enum(['WHITE', 'GRAY', 'BRAND']);
 
@@ -70,6 +78,8 @@ export const createStudioJobBody = z.discriminatedUnion('tool', [
       /** null = the shop's «Persona برند» (M2.5, ADR 0024). */
       personaId: id.nullable().default(null),
       details: text,
+      hijabOnly,
+      headwear,
     })
     .strict(),
   z
@@ -78,6 +88,8 @@ export const createStudioJobBody = z.discriminatedUnion('tool', [
       name: z.string().trim().min(1).max(40),
       description: personaDescriptionSchema,
       text,
+      hijabOnly,
+      headwear,
     })
     .strict(),
   z
@@ -111,6 +123,8 @@ export const createStudioJobBody = z.discriminatedUnion('tool', [
       pose: studioPoseSchema.nullable().default(null),
       /** A plain background (WHITE, GRAY, BRAND) or a scene. */
       background: z.union([studioBackgroundKindSchema, studioSceneSchema]).nullable().default(null),
+      hijabOnly,
+      headwear,
     })
     .strict(),
   z
@@ -227,6 +241,8 @@ export const modelCreateJobInputSchema = z
     personaId: id,
     description: personaDescriptionSchema,
     text: z.string().max(STUDIO_TEXT_MAX).nullable(),
+    /** Head covering (2026-12-08); null = none asked. */
+    headwear: headwearSchema.nullable().default(null),
     /** The job this one makes again (bookkeeping, not read by the worker). */
     regenerateOf: id.nullable().default(null),
   })
@@ -265,6 +281,8 @@ export const studioBatchBody = z.discriminatedUnion('tool', [
       productIds: batchProducts,
       /** null = the shop's «Persona برند». */
       personaId: id.nullable().default(null),
+      hijabOnly,
+      headwear,
     })
     .strict(),
 ]);

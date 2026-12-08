@@ -44,6 +44,7 @@ interface PersonaRow {
 export interface PersonaForJob {
   id: string;
   public: boolean;
+  gender: 'FEMALE' | 'MALE';
   /** The persona's own image as a media row of this shop (null: described in words). */
   imageMediaId: string | null;
   description: PersonaDescription | null;
@@ -271,6 +272,7 @@ export class PersonaService {
     return {
       id: row.id,
       public: row.shopId === null,
+      gender: row.gender === 'MALE' ? 'MALE' : 'FEMALE',
       imageMediaId,
       description,
       heightCm: row.heightCm,

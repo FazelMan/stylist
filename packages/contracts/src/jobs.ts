@@ -87,6 +87,34 @@ export const personaDescriptionSchema = z
   .strict();
 export type PersonaDescription = z.infer<typeof personaDescriptionSchema>;
 
+/**
+ * Head covering of a person in a studio image (owner request 2026-12-08). The first four cover
+ * the hair fully («فقط تصاویر با حجاب»); the rest are partial coverings and accessories.
+ */
+export const HEADWEAR = [
+  'SCARF',
+  'SHAWL',
+  'SPORTS_HIJAB',
+  'TURBAN',
+  'HEADBAND',
+  'HAIRBAND',
+  'CAP',
+  'BEANIE',
+  'BUCKET_HAT',
+] as const;
+export const headwearSchema = z.enum(HEADWEAR);
+export type Headwear = z.infer<typeof headwearSchema>;
+export const FULL_COVER_HEADWEAR: readonly Headwear[] = ['SCARF', 'SHAWL', 'SPORTS_HIJAB', 'TURBAN'];
+
+/**
+ * The headwear a job uses: the choice (null = as in the model's photo), forced to a full cover
+ * (a headscarf by default) when only hijab images are allowed.
+ */
+export function effectiveHeadwear(choice: Headwear | null, hijabOnly: boolean): Headwear | null {
+  if (!hijabOnly) return choice;
+  return choice !== null && FULL_COVER_HEADWEAR.includes(choice) ? choice : 'SCARF';
+}
+
 /** Background of a product shot (M1.7 ب «عکس استودیویی محصول»). */
 export const studioBackgroundSchema = z
   .object({
@@ -168,6 +196,8 @@ export const aiJobInputSchema = z
     studio: studioJobMetaSchema.nullable().default(null),
     /** Shopper try-on bookkeeping (M1.9). */
     tryon: tryonJobMetaSchema.nullable().default(null),
+    /** Head covering (owner request 2026-12-08); null = as in the model's photo. */
+    headwear: headwearSchema.nullable().default(null),
   })
   .refine(
     (input) =>

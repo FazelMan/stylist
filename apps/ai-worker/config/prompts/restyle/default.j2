@@ -1,5 +1,6 @@
-{# version: restyle/default@1 #}
+{# version: restyle/default@2 #}
 {# M2.5 (ADR 0024): same model, same garment; only the pose and/or the background change. #}
+{# @2 (2026-12-08): «پوشش سر»: a full cover («فقط تصاویر با حجاب») or a partial one (headband, cap…). #}
 Image 1 shows a model wearing the {{ category }}.
 Make a new photo of the same model in exactly the same garment.
 {% if pose %}New pose: {{ pose }}. Standing, the whole garment visible, hands away from the garment.
@@ -9,6 +10,8 @@ Make a new photo of the same model in exactly the same garment.
 {% elif background_changed %}New background: {{ background }}, soft even studio light.
 {% else %}Keep the same background.
 {% endif %}
-Do not change the person's face, body shape, skin tone or hair.
+{% if headwear | default(none) %}Do not change the person's face, body shape or skin tone. {{ headwear }}
+{% else %}Do not change the person's face, body shape, skin tone or hair.
+{% endif %}
 Keep exact garment silhouette: {{ length_class or "same length" }}, {{ fit or "same fit" }}, {{ leg_shape or "same leg shape" }}.
 Preserve color, fabric texture, logos, buttons, pockets and stitching exactly.

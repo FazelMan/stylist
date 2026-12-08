@@ -2,6 +2,7 @@
 import {
   GARMENT_EXTRACT_STYLES,
   type GarmentExtractStyle,
+  type Headwear,
   type PersonaView,
   type ProductListItem,
   STUDIO_BATCH_MAX,
@@ -16,6 +17,7 @@ import { Button, Select, toFaDigits, useToast } from '@stylist/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useAiStatus } from '../../lib/ai-status';
 import { authedCall, messageOf } from '../../lib/api';
+import { HeadwearFields } from './HeadwearFields';
 import { PersonaPicker } from './PersonaPicker';
 
 type BatchTool = (typeof STUDIO_BATCH_TOOLS)[number];
@@ -31,12 +33,15 @@ export function StudioBatchSection({
   products,
   personas,
   defaultPersonaId,
+  headDefault,
   onCreated,
 }: {
   shopId: string;
   products: ProductListItem[];
   personas: PersonaView[];
   defaultPersonaId: string;
+  /** The brand kit's «فقط تصاویر با حجاب» and «پوشش سر». */
+  headDefault: { hijabOnly: boolean; headwear: Headwear | null };
   onCreated: () => Promise<void>;
 }) {
   const toast = useToast();
@@ -46,6 +51,8 @@ export function StudioBatchSection({
   const [background, setBackground] = useState<'WHITE' | 'GRAY' | 'BRAND'>('WHITE');
   const [style, setStyle] = useState<GarmentExtractStyle>('GHOST');
   const [personaId, setPersonaId] = useState('');
+  const [head, setHead] = useState<{ hijabOnly: boolean; headwear: Headwear | null } | null>(null);
+  const { hijabOnly, headwear } = head ?? headDefault;
   const [check, setCheck] = useState<StudioBatchPrecheck | null>(null);
   const [batch, setBatch] = useState<StudioBatchView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,7 +69,7 @@ export function StudioBatchSection({
   function body(): StudioBatchBody {
     if (tool === 'PRODUCT_SHOT') return { tool, productIds: chosen, background };
     if (tool === 'GARMENT_EXTRACT') return { tool, productIds: chosen, style };
-    return { tool, productIds: chosen, personaId: persona || null };
+    return { tool, productIds: chosen, personaId: persona || null, hijabOnly, headwear };
   }
 
   async function precheck() {
@@ -180,15 +187,26 @@ export function StudioBatchSection({
             }}
           />
         ) : (
-          <PersonaPicker
-            label={t('studio.persona')}
-            value={persona}
-            personas={personas}
-            onChange={(id) => {
-              setPersonaId(id);
-              changed();
-            }}
-          />
+          <div className="flex flex-col gap-2">
+            <PersonaPicker
+              label={t('studio.persona')}
+              value={persona}
+              personas={personas}
+              onChange={(id) => {
+                setPersonaId(id);
+                changed();
+              }}
+            />
+            <HeadwearFields
+              hijabOnly={hijabOnly}
+              headwear={headwear}
+              testId="studio-batch"
+              onChange={(next) => {
+                setHead(next);
+                changed();
+              }}
+            />
+          </div>
         )}
       </div>
       <fieldset className="flex flex-col gap-1">

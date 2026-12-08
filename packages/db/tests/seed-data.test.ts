@@ -32,9 +32,18 @@ describe('seed data', () => {
     for (const p of PLAN_SEED) expect(typeof p.priceRialMonthly).toBe('bigint');
   });
 
-  it('has the docs/03 and docs/08 job costs and 12 public personas', () => {
+  it('has the docs/03 and docs/08 job costs and 24 public personas', () => {
     expect(SETTING_SEED['credits.costs']).toMatchObject({ STUDIO_DRESS: 7, PHOTOSHOOT_SHOT: 10 });
-    expect(PERSONA_SEED).toHaveLength(12);
+    // 12 everyday models plus 12 sport/loungewear samples (owner request 2026-12-08): both
+    // genders, with and without hijab, each with its library photo.
+    expect(PERSONA_SEED).toHaveLength(24);
+    for (const g of ['FEMALE', 'MALE'] as const) {
+      expect(PERSONA_SEED.filter((p) => p.gender === g)).toHaveLength(12);
+    }
+    const hair = PERSONA_SEED.filter((p) => p.gender === 'FEMALE').map((p) => p.description.hair);
+    expect(hair).toContain('COVERED');
+    expect(hair.some((h) => h !== 'COVERED')).toBe(true);
+    expect(new Set(PERSONA_SEED.map((p) => p.id)).size).toBe(24);
   });
 
   it('has a measurement range for every key a category uses (Q64)', () => {

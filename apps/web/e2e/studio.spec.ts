@@ -73,9 +73,9 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
   await page.goto('/dashboard/studio');
   await expect(page.getByRole('heading', { name: 'استودیو' })).toBeVisible();
 
-  // The library has 12 public models.
+  // The library has 24 public models (12 everyday, 12 sport and loungewear).
   await page.getByTestId('studio-personas-link').click();
-  await expect(page.getByTestId('persona')).toHaveCount(12);
+  await expect(page.getByTestId('persona')).toHaveCount(24);
   await expectNoHorizontalScroll(page);
   await page.goBack();
 
@@ -86,7 +86,7 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
   // The model picker shows every model's photo and searches by name or height.
   await page.getByTestId('studio-persona').click();
   const picker = page.getByRole('dialog');
-  await expect(picker.getByRole('option')).toHaveCount(12);
+  await expect(picker.getByRole('option')).toHaveCount(24);
   await expect(picker.locator('img').first()).toBeVisible();
   await picker.getByRole('searchbox').fill('مرد ۴');
   await expect(picker.getByRole('option')).toHaveCount(1);
@@ -97,6 +97,13 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
     'data-value',
     'public-persona-m4',
   );
+  // «پوشش سر»: a headband is offered; «فقط تصاویر با حجاب» keeps only the full covers.
+  await choose(page.getByTestId('studio-headwear'), 'HEADBAND');
+  await page.getByTestId('studio-hijab').check();
+  await expect(page.getByTestId('studio-headwear')).toHaveValue('');
+  await expect(page.getByTestId('studio-headwear').locator('option[value="HEADBAND"]')).toHaveCount(0);
+  await page.getByTestId('studio-hijab').uncheck();
+  await choose(page.getByTestId('studio-headwear'), 'HAIRBAND');
   await page.getByTestId('studio-check').click();
   await expect(page.getByTestId('studio-precheck')).toContainText('۷');
   await expect(page.getByTestId('credit-available')).toContainText('۳۰');

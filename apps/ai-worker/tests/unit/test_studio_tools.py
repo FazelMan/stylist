@@ -77,7 +77,7 @@ def test_model_create_makes_one_jpeg_with_a_trace() -> None:
     assert req.images == ()
     assert "a woman around thirty, 167 cm tall, slim build" in req.prompt
     assert "Not a real person." in req.prompt
-    assert fin.qc["promptVersion"] == "model_create/default@2"
+    assert fin.qc["promptVersion"] == "model_create/default@3"
     assert "provenanceKept" in fin.qc["outputs"][0]
     assert fin.trace_common["structuredInput"]["personaId"] == "persona1"
     assert fin.trace_common["structuredInput"]["hasText"] is False
@@ -117,7 +117,7 @@ def test_dress_describes_a_persona_without_a_photo() -> None:
     prompt = seen[0].prompt
     assert "worn by a fictional fashion model: a woman around thirty" in prompt
     assert "hair covered by a plain headscarf" in prompt
-    assert repo.finished[0].qc["promptVersion"].startswith("garment_on_model/default@3")
+    assert repo.finished[0].qc["promptVersion"].startswith("garment_on_model/default@4")
 
 
 def test_product_shot_uses_the_chosen_background() -> None:

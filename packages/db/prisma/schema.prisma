@@ -569,6 +569,10 @@ model BrandKit {
   shotList       Json // per category: [ShotType + pose]
   // M2.5 «Persona برند»: a locked identity pack of this shop (ADR 0024, composite FK ADR 0013)
   identityPackId String?
+  // «فقط تصاویر با حجاب»: default of the studio's people tools (owner request 2026-12-08)
+  hijabOnly      Boolean       @default(false)
+  // Default head covering (HEADWEAR in @stylist/contracts); null = as in the model's photo
+  headwear       String?
   updatedAt      DateTime      @updatedAt
   shop           Shop          @relation(fields: [shopId], references: [id])
   identityPack   IdentityPack? @relation(fields: [identityPackId, shopId], references: [id, shopId], onDelete: Restrict)

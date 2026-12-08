@@ -214,6 +214,60 @@ describe('persona library (task 3)', () => {
 });
 
 describe('dress on a model (STUDIO_DRESS)', () => {
+  it('«پوشش سر» and «فقط تصاویر با حجاب»: per job, else the brand kit; a man gets no headscarf', async () => {
+    const s = await newSeller('studio-hijab');
+    const p = await product(s);
+    const headwear = async (id: string) =>
+      ((await db.job.findUniqueOrThrow({ where: { id } })).input as { headwear: string | null })
+        .headwear;
+    const dress = async (extra: object, personaId = 'public-persona-f7') => {
+      const job = await create(s, { tool: 'DRESS', productId: p.id, personaId, ...extra });
+      // At most 3 jobs wait per shop: these never need to run.
+      await db.job.update({ where: { id: job.id }, data: { status: 'FAILED' } });
+      return headwear(job.id);
+    };
+    expect(await dress({})).toBeNull();
+    expect(await dress({ hijabOnly: true })).toBe('SCARF');
+    expect(await dress({ headwear: 'HEADBAND' })).toBe('HEADBAND');
+    // Hijab-only keeps a full cover and replaces a partial one with a headscarf.
+    expect(await dress({ hijabOnly: true, headwear: 'TURBAN' })).toBe('TURBAN');
+    expect(await dress({ hijabOnly: true, headwear: 'CAP' })).toBe('SCARF');
+    // A man: no headscarf, even with hijab-only; a cap stays.
+    expect(await dress({ hijabOnly: true }, 'public-persona-m7')).toBeNull();
+    expect(await dress({ headwear: 'CAP' }, 'public-persona-m7')).toBe('CAP');
+
+    // The brand kit's defaults; a job may still override them.
+    const kit = await http().get(`/v1/shops/${s.shopId}/brand-kit`).set(bearer(s.token)).expect(200);
+    expect(kit.body).toMatchObject({ hijabOnly: false, headwear: null });
+    await http()
+      .put(`/v1/shops/${s.shopId}/brand-kit`)
+      .set(bearer(s.token))
+      .send({ ...(kit.body as object), hijabOnly: true, headwear: 'SHAWL' })
+      .expect(200);
+    expect(await dress({})).toBe('SHAWL');
+    expect(await dress({ hijabOnly: false, headwear: 'HAIRBAND' })).toBe('HAIRBAND');
+    await http()
+      .put(`/v1/shops/${s.shopId}/brand-kit`)
+      .set(bearer(s.token))
+      .send({ ...(kit.body as object), headwear: 'HELMET' })
+      .expect(400);
+
+    // A man's new model: no headscarf.
+    const man = await create(s, {
+      tool: 'MODEL_CREATE',
+      name: 'مدل مرد',
+      description: {
+        gender: 'MALE',
+        ageBand: '26_35',
+        heightCm: 180,
+        bodyShape: 'AVERAGE',
+        skinTone: 'MEDIUM',
+        hair: 'SHORT',
+      },
+    });
+    expect(await headwear(man.id)).toBeNull();
+  });
+
   it('precheck costs nothing and lists problems in codes', async () => {
     const s = await newSeller('studio-pre');
     const before = await wallet(s);

@@ -236,12 +236,17 @@ export interface PersonaSeed {
    */
   description: {
     gender: 'FEMALE' | 'MALE';
-    ageBand: '18_25' | '26_35' | '36_45';
+    ageBand: '18_25' | '26_35' | '36_45' | '46_60';
     heightCm: number;
-    bodyShape: 'SLIM' | 'AVERAGE' | 'PLUS';
-    skinTone: 'LIGHT' | 'MEDIUM' | 'OLIVE';
-    hair: 'COVERED' | 'SHORT';
+    bodyShape: 'SLIM' | 'AVERAGE' | 'ATHLETIC' | 'CURVY' | 'PLUS';
+    skinTone: 'LIGHT' | 'MEDIUM' | 'OLIVE' | 'TAN' | 'DARK';
+    hair: 'LONG_STRAIGHT' | 'LONG_WAVY' | 'SHOULDER' | 'SHORT' | 'COVERED';
   };
+  /**
+   * What the model wears in the library photo (English, for the one-time photo generation in
+   * apps/ai-worker/scripts/generate_library_personas.py). Not used by studio jobs.
+   */
+  outfitEn: string;
 }
 
 const BODIES = ['لاغر', 'متوسط', 'پُر'] as const;
@@ -266,6 +271,40 @@ function persona(gender: 'FEMALE' | 'MALE', heightCm: number, i: number): Person
       // Images published in Iran: women's hair covered (Q211).
       hair: gender === 'FEMALE' ? 'COVERED' : 'SHORT',
     },
+    outfitEn:
+      gender === 'FEMALE'
+        ? 'hair fully covered by a simple plain headscarf, plain neutral long-sleeve top and wide trousers, simple shoes'
+        : 'plain neutral long-sleeve shirt, chinos, simple shoes',
+  };
+}
+
+type Desc = PersonaSeed['description'];
+
+/**
+ * Sportswear and loungewear models (owner request 2026-12-08): with and without hijab, crop tops,
+ * varied builds, skin tones and ages — the range of Iranian sports and knitwear brands.
+ */
+function sport(
+  gender: 'FEMALE' | 'MALE',
+  i: number,
+  d: Omit<Desc, 'gender'>,
+  styleFa: string,
+  outfitEn: string,
+): PersonaSeed {
+  const letter = gender === 'FEMALE' ? 'f' : 'm';
+  return {
+    id: `public-persona-${letter}${i}`,
+    name: `مدل عمومی ${gender === 'FEMALE' ? 'زن' : 'مرد'} ${i} (${styleFa})`,
+    gender,
+    heightCm: d.heightCm,
+    bodyFa:
+      d.bodyShape === 'SLIM'
+        ? 'لاغر'
+        : d.bodyShape === 'PLUS' || d.bodyShape === 'CURVY'
+          ? 'پُر'
+          : 'متوسط',
+    description: { gender, ...d },
+    outfitEn,
   };
 }
 
@@ -273,4 +312,100 @@ function persona(gender: 'FEMALE' | 'MALE', heightCm: number, i: number): Person
 export const PERSONA_SEED: readonly PersonaSeed[] = [
   ...[158, 163, 167, 170, 174, 178].map((h, i) => persona('FEMALE', h, i)),
   ...[168, 173, 177, 181, 185, 190].map((h, i) => persona('MALE', h, i)),
+  sport(
+    'FEMALE',
+    7,
+    { ageBand: '18_25', heightCm: 165, bodyShape: 'SLIM', skinTone: 'LIGHT', hair: 'LONG_WAVY' },
+    'ورزشی، نیم‌تنه',
+    'black sports crop top and high-waist black leggings, white running shoes',
+  ),
+  sport(
+    'FEMALE',
+    8,
+    {
+      ageBand: '26_35',
+      heightCm: 170,
+      bodyShape: 'ATHLETIC',
+      skinTone: 'OLIVE',
+      hair: 'LONG_STRAIGHT',
+    },
+    'ورزشی، نیم‌تنه',
+    'sage green ribbed crop top with matching jogger pants, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    9,
+    { ageBand: '26_35', heightCm: 162, bodyShape: 'CURVY', skinTone: 'MEDIUM', hair: 'SHOULDER' },
+    'راحتی',
+    'oversized dusty pink hoodie and matching sweatpants, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    10,
+    { ageBand: '36_45', heightCm: 168, bodyShape: 'AVERAGE', skinTone: 'TAN', hair: 'SHORT' },
+    'ورزشی',
+    'navy half-zip sport top and straight navy track pants, grey trainers',
+  ),
+  sport(
+    'FEMALE',
+    11,
+    {
+      ageBand: '18_25',
+      heightCm: 172,
+      bodyShape: 'ATHLETIC',
+      skinTone: 'DARK',
+      hair: 'LONG_STRAIGHT',
+    },
+    'ورزشی، نیم‌تنه',
+    'white tank crop top and grey cycling shorts, white trainers',
+  ),
+  sport(
+    'FEMALE',
+    12,
+    { ageBand: '26_35', heightCm: 166, bodyShape: 'AVERAGE', skinTone: 'MEDIUM', hair: 'COVERED' },
+    'ورزشی، با حجاب',
+    'black sports hijab fully covering the hair, black zip-up track jacket and wide jogger pants, white trainers',
+  ),
+  sport(
+    'MALE',
+    7,
+    { ageBand: '18_25', heightCm: 178, bodyShape: 'ATHLETIC', skinTone: 'LIGHT', hair: 'SHORT' },
+    'ورزشی',
+    'grey sleeveless training tank and black running shorts, running shoes',
+  ),
+  sport(
+    'MALE',
+    8,
+    { ageBand: '26_35', heightCm: 182, bodyShape: 'AVERAGE', skinTone: 'OLIVE', hair: 'SHORT' },
+    'راحتی',
+    'charcoal hoodie and black jogger pants, white sneakers',
+  ),
+  sport(
+    'MALE',
+    9,
+    { ageBand: '36_45', heightCm: 175, bodyShape: 'PLUS', skinTone: 'MEDIUM', hair: 'SHORT' },
+    'ورزشی',
+    'navy polo shirt and grey track pants, trainers',
+  ),
+  sport(
+    'MALE',
+    10,
+    { ageBand: '26_35', heightCm: 186, bodyShape: 'ATHLETIC', skinTone: 'TAN', hair: 'SHORT' },
+    'ورزشی',
+    'fitted black compression t-shirt and olive training shorts, trainers',
+  ),
+  sport(
+    'MALE',
+    11,
+    { ageBand: '18_25', heightCm: 172, bodyShape: 'SLIM', skinTone: 'DARK', hair: 'SHORT' },
+    'راحتی',
+    'cream crew-neck sweatshirt and khaki cargo joggers, sneakers',
+  ),
+  sport(
+    'MALE',
+    12,
+    { ageBand: '46_60', heightCm: 176, bodyShape: 'AVERAGE', skinTone: 'LIGHT', hair: 'SHORT' },
+    'ورزشی',
+    'burgundy quarter-zip knit pullover and navy track pants, trainers',
+  ),
 ];

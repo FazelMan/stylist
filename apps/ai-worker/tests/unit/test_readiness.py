@@ -173,6 +173,6 @@ def test_router_and_qc_run_without_queue_db_or_storage(tmp_path: Path) -> None:
     assert report == {
         "ok": True,
         "verdict": "PASS",
-        "version": "garment_on_model/default@3",
+        "version": "garment_on_model/default@4",
         "forbidden": [],
     }

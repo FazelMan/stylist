@@ -49,7 +49,9 @@ from ai_worker.ai.photo_finish import (
     hex_to_lab,
 )
 from ai_worker.ai.request import (
+    HEADWEAR_WORDS,
     ROLE_WORDS,
+    Headwear,
     PersonaDescription,
     PreparedRef,
     Structured,
@@ -930,6 +932,8 @@ class ModelCreateInput(_In):
     persona_id: str = Field(alias="personaId", min_length=1, max_length=64)
     description: PersonaDescription
     text: str | None = Field(default=None, max_length=240)
+    # «پوشش سر» (owner request 2026-12-08).
+    headwear: Headwear | None = None
 
 
 def handle_model_create(job: Job, deps: AiDeps) -> str:
@@ -961,6 +965,7 @@ def handle_model_create(job: Job, deps: AiDeps) -> str:
                 # The merchant's free text (240 chars), after the likeness check above.
                 "notes": spec.text,
                 "details": None,
+                "headwear": HEADWEAR_WORDS[spec.headwear] if spec.headwear else None,
             },
         )
         versions[route.key] = version

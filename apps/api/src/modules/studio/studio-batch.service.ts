@@ -51,6 +51,8 @@ export function itemBody(body: StudioBatchBody, productId: string): CreateStudio
         garmentKind: null,
         personaId: body.personaId,
         details: null,
+        hijabOnly: body.hijabOnly,
+        headwear: body.headwear,
       };
   }
 }

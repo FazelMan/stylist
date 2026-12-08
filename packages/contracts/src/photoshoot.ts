@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { garmentKindSchema, type GarmentKind } from './catalog';
 import { defineEndpoint, noBody } from './endpoint';
 import { feedbackReason, type FeedbackReason } from './evaluation';
-import { personaDescriptionSchema, qcCheckSummarySchema } from './jobs';
+import { headwearSchema, personaDescriptionSchema, qcCheckSummarySchema } from './jobs';
 
 // ---------- virtual photoshoot (M1.7 الف, docs/08) ----------
 
@@ -199,6 +199,10 @@ export const brandKitSchema = z
     shotList: z.record(garmentKindSchema, z.array(shotTypeSchema).min(1).max(5)),
     /** M2.5 «Persona برند»: a locked identity pack, the default model everywhere (ADR 0024). */
     identityPackId: z.string().min(1).max(64).nullable().default(null),
+    /** Default of «فقط تصاویر با حجاب» in the studio (owner request 2026-12-08). */
+    hijabOnly: z.boolean().default(false),
+    /** Default head covering of the studio's people tools; null = as in the model's photo. */
+    headwear: headwearSchema.nullable().default(null),
   })
   .strict();
 export type BrandKit = z.infer<typeof brandKitSchema>;
@@ -213,6 +217,8 @@ export const DEFAULT_BRAND_KIT: BrandKit = {
   styleRefMediaIds: [],
   shotList: DEFAULT_SHOT_LIST,
   identityPackId: null,
+  hijabOnly: false,
+  headwear: null,
 };
 
 // ---------- PHOTOSHOOT_SHOT job input (self-contained, Q20) ----------
@@ -251,7 +257,13 @@ export const photoshootShotInputSchema = z.object({
   measurements: z.record(z.string(), z.number().positive().max(300)),
   modelSize: z.string().max(20),
   modelHeightCm: z.number().int().min(150).max(200),
-  brand: brandKitSchema.omit({ styleRefMediaIds: true, shotList: true, identityPackId: true }),
+  brand: brandKitSchema.omit({
+    styleRefMediaIds: true,
+    shotList: true,
+    identityPackId: true,
+    hijabOnly: true,
+    headwear: true,
+  }),
   colorTarget: z
     .string()
     .regex(/^#[0-9A-F]{6}$/)

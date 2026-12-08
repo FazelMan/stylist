@@ -21,6 +21,9 @@ import {
   type StudioScene,
   aiJobInputSchema,
   modelCreateJobInputSchema,
+  FULL_COVER_HEADWEAR,
+  type Headwear,
+  effectiveHeadwear,
 } from '@stylist/contracts';
 import { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
@@ -231,7 +234,12 @@ export class StudioToolsService implements OnModuleInit {
       if ((await tx.modelPersona.count({ where: { shopId } })) >= SHOP_PERSONA_LIMIT) {
         issue('PERSONA_LIMIT');
       }
-      input = { personaId: 'pending', description: body.description, text: body.text };
+      input = {
+        personaId: 'pending',
+        description: body.description,
+        text: body.text,
+        headwear: await this.headwear(tx, shopId, body, body.description.gender),
+      };
     } else {
       input = await this.garmentJob(tx, shopId, body, issue);
     }
@@ -299,6 +307,24 @@ export class StudioToolsService implements OnModuleInit {
     if (longSide(image) < PHOTO_MIN_PX) issue('IMAGE_TOO_SMALL');
     else if (longSide(image) < PHOTO_GOOD_PX) issue('IMAGE_SMALL', 'WARNING');
     return { image, noReferenceAngle };
+  }
+
+  /**
+   * «پوشش سر» and «فقط تصاویر با حجاب» (owner request 2026-12-08): the job's choices, else the
+   * brand kit's. Hijab-only forces a full cover; a man is never given a headscarf.
+   */
+  private async headwear(
+    tx: TenantTx,
+    shopId: string,
+    body: { hijabOnly?: boolean | null; headwear?: Headwear | null },
+    gender: 'FEMALE' | 'MALE' | null,
+  ): Promise<Headwear | null> {
+    const kit = await this.brandKits.headDefaults(tx, shopId);
+    const choice = body.headwear ?? kit.headwear;
+    if (gender === 'MALE') {
+      return choice !== null && FULL_COVER_HEADWEAR.includes(choice) ? null : choice;
+    }
+    return effectiveHeadwear(choice, body.hijabOnly ?? kit.hijabOnly);
   }
 
   /** A plain background (WHITE, GRAY, BRAND) as a colour, or null with an issue. */
@@ -369,6 +395,8 @@ export class StudioToolsService implements OnModuleInit {
     };
     const refs: AiJobInput['refs'] = [];
     let persona: AiJobInput['persona'] = null;
+    // The chosen model's gender (DRESS): a man is never given a headscarf.
+    let personaGender: 'FEMALE' | 'MALE' | null = null;
     let background: StudioBackground | null = null;
     let edit: AiJobInput['edit'] = null;
     let imageRole: 'GARMENT' | 'PERSONA' = 'GARMENT';
@@ -390,6 +418,7 @@ export class StudioToolsService implements OnModuleInit {
         else if (!p.ready) issue('PERSONA_NOT_READY');
         if (p?.imageMediaId) refs.push({ mediaId: p.imageMediaId, role: 'PERSONA' });
         else persona = p?.description ?? null;
+        personaGender = p?.gender ?? null;
         meta.personaId = personaId;
         if (p?.heightCm) structured.modelHeightCm = p.heightCm;
         if (product) {
@@ -443,6 +472,11 @@ export class StudioToolsService implements OnModuleInit {
       edit,
       studio: meta,
       tryon: null,
+      // Only the tools that show a person (owner request 2026-12-08).
+      headwear:
+        body.tool === 'DRESS' || body.tool === 'RESTYLE'
+          ? await this.headwear(tx, shopId, body, personaGender)
+          : null,
     };
   }
 
@@ -496,6 +530,7 @@ export class StudioToolsService implements OnModuleInit {
         productIds: body.productIds,
       },
       tryon: null,
+      headwear: null, // a rack shows no person
     };
   }
 

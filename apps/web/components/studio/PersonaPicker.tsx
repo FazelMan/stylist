@@ -24,6 +24,18 @@ function Thumb({ p, className }: { p: PersonaView; className?: string }) {
   );
 }
 
+const FILTERS = ['ALL', 'FEMALE', 'MALE', 'COVERED', 'UNCOVERED'] as const;
+type Filter = (typeof FILTERS)[number];
+
+/** Gender and hijab filters; a model without a description shows under «همه» and its gender. */
+function matches(p: PersonaView, f: Filter): boolean {
+  if (f === 'ALL') return true;
+  if (f === 'FEMALE' || f === 'MALE') return p.gender === f;
+  const hair = p.description?.hair;
+  if (p.gender !== 'FEMALE' || !hair) return false;
+  return f === 'COVERED' ? hair === 'COVERED' : hair !== 'COVERED';
+}
+
 const meta = (p: PersonaView) =>
   `${p.public ? t('studio.personaPublic') : t('studio.personaOwn')}${
     p.heightCm ? ` · ${toFaDigits(String(p.heightCm))}` : ''
@@ -49,14 +61,16 @@ export function PersonaPicker({
   const labelId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>('ALL');
   const chosen = personas.find((p) => p.id === value) ?? null;
   const shown = useMemo(() => {
     const q = normalizeSearch(query);
-    if (!q) return personas;
-    return personas.filter((p) =>
-      normalizeSearch(`${p.name} ${p.heightCm ? String(p.heightCm) : ''}`).includes(q),
+    return personas.filter(
+      (p) =>
+        matches(p, filter) &&
+        (!q || normalizeSearch(`${p.name} ${p.heightCm ? String(p.heightCm) : ''}`).includes(q)),
     );
-  }, [personas, query]);
+  }, [personas, query, filter]);
 
   return (
     <div className="flex flex-col gap-1">
@@ -104,6 +118,22 @@ export function PersonaPicker({
             }}
             className="h-10 w-full rounded-md border border-gray-300 px-3 text-base focus:ring-2 focus:ring-brand-500"
           />
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('studio.personaPick')}>
+            {FILTERS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={filter === f}
+                onClick={() => {
+                  setFilter(f);
+                }}
+                data-testid={`persona-filter-${f}`}
+                className="rounded-full border border-gray-200 px-3 py-1 text-sm aria-pressed:border-brand-600 aria-pressed:bg-brand-50 aria-pressed:text-brand-700"
+              >
+                {t(`studio.personaFilter.${f}`)}
+              </button>
+            ))}
+          </div>
           <p className="text-xs text-gray-600">{t('studio.personaPickHint')}</p>
           {shown.length === 0 ? (
             <p className="text-sm text-gray-500">{t('common.noResults')}</p>

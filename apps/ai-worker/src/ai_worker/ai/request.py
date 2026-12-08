@@ -44,6 +44,36 @@ class Structured(BaseModel):
     model_height_cm: int | None = Field(default=None, alias="modelHeightCm")
 
 
+Headwear = Literal[
+    "SCARF",
+    "SHAWL",
+    "SPORTS_HIJAB",
+    "TURBAN",
+    "HEADBAND",
+    "HAIRBAND",
+    "CAP",
+    "BEANIE",
+    "BUCKET_HAT",
+]
+
+_COVER = (
+    "If the model is a woman, her hair and neck are fully covered by {}; "
+    "it does not hide the garment."
+)
+# HEADWEAR in @stylist/contracts (owner request 2026-12-08): the sentence each choice adds.
+HEADWEAR_WORDS: dict[str, str] = {
+    "SCARF": _COVER.format("a plain headscarf that suits the outfit"),
+    "SHAWL": _COVER.format("a softly draped long shawl that suits the outfit"),
+    "SPORTS_HIJAB": _COVER.format("a fitted sports hijab"),
+    "TURBAN": _COVER.format("a fashionable turban-style head wrap with a matching neck cover"),
+    "HEADBAND": "The model wears a simple wide fabric headband that suits the outfit.",
+    "HAIRBAND": "The model wears a simple hairband (alice band) that suits the outfit.",
+    "CAP": "The model wears a plain baseball cap that suits the outfit.",
+    "BEANIE": "The model wears a plain knitted beanie that suits the outfit.",
+    "BUCKET_HAT": "The model wears a plain bucket hat that suits the outfit.",
+}
+
+
 class PersonaDescription(BaseModel):
     """Same shape as personaDescriptionSchema in @stylist/contracts (codes only)."""
 
@@ -160,6 +190,8 @@ class AiJobInput(BaseModel):
     studio: dict[str, Any] | None = None
     # M1.9: try-on bookkeeping (product, photo or persona); not used for the request.
     tryon: dict[str, Any] | None = None
+    # Owner request 2026-12-08: «پوشش سر» (full covers for «فقط تصاویر با حجاب», or partial).
+    headwear: Headwear | None = None
 
 
 @dataclass(frozen=True)
@@ -243,6 +275,7 @@ def build_request_for(
                 "pose": POSE_WORDS[spec.edit.pose] if spec.edit and spec.edit.pose else None,
                 "scene": SCENE_WORDS[spec.edit.scene] if spec.edit and spec.edit.scene else None,
                 "extract_style": spec.edit.extract_style if spec.edit else None,
+                "headwear": HEADWEAR_WORDS[spec.headwear] if spec.headwear else None,
             },
         )
         sent = images

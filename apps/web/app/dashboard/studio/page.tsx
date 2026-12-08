@@ -21,11 +21,13 @@ import {
   personaDescriptionSchema,
   photoshootEndpoints,
   studioEndpoints as ep,
+  type Headwear,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { HeadwearFields } from '../../../components/studio/HeadwearFields';
 import { PersonaPicker } from '../../../components/studio/PersonaPicker';
 import { StudioBatchSection } from '../../../components/studio/StudioBatchSection';
 import { StudioJobCard } from '../../../components/studio/StudioJobCard';
@@ -66,6 +68,13 @@ export default function StudioPage() {
   const [images, setImages] = useState<MediaView[]>([]);
   const [mediaId, setMediaId] = useState('');
   const [brandPersonaId, setBrandPersonaId] = useState<string | null>(null);
+  // «فقط تصاویر با حجاب»: null = the brand kit's default (owner request 2026-12-08).
+  // «پوشش سر» too: null = the brand kit's defaults.
+  const [head, setHead] = useState<{ hijabOnly: boolean; headwear: Headwear | null } | null>(null);
+  const [kitHead, setKitHead] = useState<{ hijabOnly: boolean; headwear: Headwear | null }>({
+    hijabOnly: false,
+    headwear: null,
+  });
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [desc, setDesc] = useState<PersonaDescription>({
@@ -130,6 +139,7 @@ export default function StudioPage() {
         if (cancelled) return;
         const pack = packs.find((p) => p.id === kit.identityPackId && p.status === 'LOCKED');
         setBrandPersonaId(pack?.personaId ?? null);
+        setKitHead({ hijabOnly: kit.hijabOnly, headwear: kit.headwear });
       })
       .catch(() => undefined);
     return () => {
@@ -186,9 +196,21 @@ export default function StudioPage() {
   const brandReady = readyPersonas.find((p) => p.id === brandPersonaId);
   const chosenPersona = personaId || brandReady?.id || readyPersonas[0]?.id || '';
 
+  const { hijabOnly, headwear } = head ?? kitHead;
+  // The tools that show a person; a man's new model needs no headscarf.
+  const headApplies = tool === 'DRESS' || tool === 'RESTYLE' || tool === 'MODEL_CREATE';
+  const hijabApplies = tool !== 'MODEL_CREATE' || desc.gender === 'FEMALE';
+
   function body(): CreateStudioJobBody {
     if (tool === 'MODEL_CREATE') {
-      return { tool, name: name.trim(), description: desc, text: text.trim() || null };
+      return {
+        tool,
+        name: name.trim(),
+        description: desc,
+        text: text.trim() || null,
+        hijabOnly,
+        headwear,
+      };
     }
     if (tool === 'PRODUCT_SHOT') {
       return { tool, productId: productId || null, colorName: null, mediaId: null, background };
@@ -211,6 +233,8 @@ export default function StudioPage() {
         mediaId,
         pose: pose || null,
         background: backdrop || null,
+        hijabOnly,
+        headwear,
       };
     }
     if (tool === 'RACK') {
@@ -224,6 +248,8 @@ export default function StudioPage() {
       garmentKind: productId ? null : garmentKind,
       personaId: chosenPersona || null,
       details: details.trim() || null,
+      hijabOnly,
+      headwear,
     };
   }
 
@@ -572,6 +598,18 @@ export default function StudioPage() {
             </>
           )}
 
+          {headApplies ? (
+            <HeadwearFields
+              hijabOnly={hijabOnly}
+              headwear={headwear}
+              showHijab={hijabApplies}
+              onChange={(next) => {
+                setHead(next);
+                changed();
+              }}
+            />
+          ) : null}
+
           {check ? (
             <div className="flex flex-col gap-2 text-sm" data-testid="studio-precheck">
               <p>
@@ -626,6 +664,7 @@ export default function StudioPage() {
           products={products}
           personas={readyPersonas}
           defaultPersonaId={chosenPersona}
+          headDefault={kitHead}
           onCreated={loadJobs}
         />
       )}

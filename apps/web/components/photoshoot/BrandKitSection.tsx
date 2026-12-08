@@ -12,6 +12,7 @@ import { t } from '@stylist/i18n';
 import { Button, Input, Select, useToast } from '@stylist/ui';
 import { useState } from 'react';
 import { authedCall, messageOf } from '../../lib/api';
+import { HeadwearFields } from '../studio/HeadwearFields';
 
 const GARMENT_KINDS = garmentKindSchema.options;
 
@@ -100,6 +101,17 @@ export function BrandKitSection({
         data-testid="brand-persona"
       />
       <p className="text-xs text-gray-600">{t('studio.brandPersonaHint')}</p>
+      <HeadwearFields
+        hijabOnly={kit.hijabOnly}
+        headwear={kit.headwear}
+        disabled={readOnly}
+        testId="brand"
+        hijabLabel={t('studio.hijabOnlyDefault')}
+        headwearLabel={t('studio.headwearDefault')}
+        onChange={(next) => {
+          setKit({ ...kit, ...next });
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-3">
         <Input
           label={t('photoshoot.brand.backgroundColor')}

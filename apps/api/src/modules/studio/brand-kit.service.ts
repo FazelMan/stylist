@@ -6,6 +6,8 @@ import {
   type GarmentKind,
   type ShotType,
   brandKitSchema,
+  type Headwear,
+  headwearSchema,
 } from '@stylist/contracts';
 import type { Prisma } from '@stylist/db';
 import { DomainError } from '../../common/domain-error';
@@ -52,6 +54,23 @@ export class BrandKitService {
       // Kinds the shop never set keep the default list.
       shotList: { ...DEFAULT_SHOT_LIST, ...(stored.success ? stored.data : {}) },
       identityPackId: row.identityPackId,
+      hijabOnly: row.hijabOnly,
+      headwear: headwearSchema.nullable().catch(null).parse(row.headwear),
+    };
+  }
+
+  /** The shop's defaults of «فقط تصاویر با حجاب» and «پوشش سر» (owner request 2026-12-08). */
+  async headDefaults(
+    tx: TenantTx,
+    shopId: string,
+  ): Promise<{ hijabOnly: boolean; headwear: Headwear | null }> {
+    const row = await tx.brandKit.findUnique({
+      where: { shopId },
+      select: { hijabOnly: true, headwear: true },
+    });
+    return {
+      hijabOnly: row?.hijabOnly ?? false,
+      headwear: headwearSchema.nullable().catch(null).parse(row?.headwear ?? null),
     };
   }
 
@@ -94,6 +113,8 @@ export class BrandKitService {
         styleRefKeys: ids.flatMap((id) => keyById.get(id) ?? []),
         shotList: body.shotList as Prisma.InputJsonValue,
         identityPackId: body.identityPackId,
+        hijabOnly: body.hijabOnly,
+        headwear: body.headwear,
       };
       await tx.brandKit.upsert({
         where: { shopId },

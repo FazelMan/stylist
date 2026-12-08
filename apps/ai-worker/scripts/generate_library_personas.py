@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -33,41 +35,25 @@ OUT_DIR = (
 )
 TRIES = 8  # ~30-40% of APInex image requests fail with a 502
 
-# Same formula as PERSONA_SEED in packages/db/src/seed-data.ts.
-SHAPES = ("SLIM", "AVERAGE", "PLUS")
-AGES = ("18_25", "26_35", "36_45")
-SKINS = ("MEDIUM", "LIGHT", "OLIVE")
+SEED_DATA = Path(__file__).resolve().parents[3] / "packages" / "db" / "dist" / "seed-data.js"
 
 
-def personas() -> list[tuple[str, PersonaDescription]]:
-    out: list[tuple[str, PersonaDescription]] = []
-    for gender, letter, heights in (
-        ("FEMALE", "f", (158, 163, 167, 170, 174, 178)),
-        ("MALE", "m", (168, 173, 177, 181, 185, 190)),
-    ):
-        for i, h in enumerate(heights):
-            d = PersonaDescription.model_validate(
-                {
-                    "gender": gender,
-                    "ageBand": AGES[(i // 2) % 3],
-                    "heightCm": h,
-                    "bodyShape": SHAPES[i % 3],
-                    "skinTone": SKINS[(i + 1) % 3],
-                    "hair": "COVERED" if gender == "FEMALE" else "SHORT",
-                }
-            )
-            out.append((f"public-persona-{letter}{i + 1}", d))
-    return out
+def personas() -> list[tuple[str, PersonaDescription, str]]:
+    """PERSONA_SEED of packages/db (built): the one list of library personas."""
+    out = subprocess.run(  # noqa: S603 - fixed local command, no user input
+        ["node", "-p", f"JSON.stringify(require({str(SEED_DATA)!r}).PERSONA_SEED)"],  # noqa: S607
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return [
+        (p["id"], PersonaDescription.model_validate(p["description"]), p["outfitEn"])
+        for p in json.loads(out)
+    ]
 
 
-def details(d: PersonaDescription) -> str:
-    # Library images are published in Iran: modest, neutral clothes (Q211).
-    if d.gender == "FEMALE":
-        return (
-            "Iranian fashion catalog photo. Hair fully covered by a simple plain headscarf, "
-            "plain neutral long-sleeve top and wide trousers, simple shoes"
-        )
-    return "Iranian fashion catalog photo. Plain neutral long-sleeve shirt, chinos, simple shoes"
+def details(outfit: str) -> str:
+    return f"Iranian fashion catalog photo. Outfit: {outfit}"
 
 
 def balance(key: str) -> str:
@@ -101,7 +87,7 @@ def main() -> int:
         print("balance before:", balance(key))
 
     failed: list[str] = []
-    for pid, d in personas():
+    for pid, d, outfit in personas():
         if args.only and pid not in args.only:
             continue
         out = OUT_DIR / f"{pid}.webp"
@@ -115,7 +101,8 @@ def main() -> int:
                 "person": describe_person(d),
                 "model_height_cm": d.height_cm,
                 "notes": None,
-                "details": details(d),
+                "headwear": None,  # the outfit text says what the model wears
+                "details": details(outfit),
             },
         )
         req = GenerationRequest(prompt=text, images=(), aspect_ratio="2:3")
