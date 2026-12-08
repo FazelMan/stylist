@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type ClusterOffer,
+  type Gender,
   type PublicCluster,
   type SearchClickBody,
   type SearchHit,
@@ -186,6 +187,47 @@ export class SearchService {
       },
       logId,
     };
+  }
+
+  /**
+   * M3.1 (ADR 0029): candidates of one stylist slot — public products in any of `categories`, of
+   * the gender (or unisex), in the size if given, up to the budget — in organic ranking order
+   * (relevance × freshness × shop score × data health; no paid field). Not logged.
+   */
+  async stylistCandidates(input: {
+    categories: readonly string[];
+    gender: Gender;
+    size: string | null;
+    maxRial: bigint;
+    limit: number;
+  }): Promise<SearchHit[]> {
+    await this.assertOn();
+    const body = buildSearchBody(
+      {
+        // No text: the slot's categories and filters decide; color preference is scored later.
+        text: '',
+        category: null,
+        categories: [...input.categories],
+        adultOnly: true,
+        gender: input.gender,
+        color: null,
+        size: input.size,
+        fit: null,
+        fitStrict: false,
+        minRial: null,
+        maxRial: input.maxRial,
+      },
+      {
+        sort: 'relevance',
+        from: 0,
+        size: input.limit,
+        now: new Date(),
+        facets: false,
+        relaxed: true,
+      },
+    );
+    const res = await this.run(body);
+    return res.hits.hits.map((h) => this.hit(h));
   }
 
   /** Search log row (M2.1 task 9): normalized, scrubbed query and filters; nothing personal. */

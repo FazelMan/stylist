@@ -91,7 +91,13 @@ async function uploadImage(
 export async function activeProduct(
   request: APIRequestContext,
   s: Seller,
-  body: { title: string; categoryId: string; description?: string; modelHeightCm?: number },
+  body: {
+    title: string;
+    categoryId: string;
+    description?: string;
+    modelHeightCm?: number;
+    gender?: 'FEMALE' | 'MALE' | 'UNISEX';
+  },
   variants: { colorName: string; size: string; priceRial: string; compareAtRial?: string }[],
   measurements: { size: string; key: string; valueCm: number }[] = [],
   /** Own PNG images instead of the JPEG fixtures (visual search, M2.2). */

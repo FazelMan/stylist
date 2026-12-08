@@ -10,9 +10,18 @@ export function SiteHeader({ q = '' }: { q?: string }) {
         <Link href="/" className="text-lg font-bold text-brand-700">
           {t('discovery.siteName')}
         </Link>
-        <Link href="/dashboard" className="text-sm text-gray-600 hover:text-gray-900">
-          {t('discovery.sellerLink')}
-        </Link>
+        <span className="flex items-center gap-4">
+          <Link
+            href="/stylist"
+            className="text-sm font-medium text-brand-700 hover:text-brand-800"
+            data-testid="stylist-link"
+          >
+            {t('stylist.navLink')}
+          </Link>
+          <Link href="/dashboard" className="text-sm text-gray-600 hover:text-gray-900">
+            {t('discovery.sellerLink')}
+          </Link>
+        </span>
       </div>
       <SearchBox q={q} />
     </header>

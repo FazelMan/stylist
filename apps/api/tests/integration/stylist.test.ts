@@ -1,0 +1,192 @@
+// docs/phases/phase-3-intelligence.md M3.1 (ADR 0029): the multi-shop stylist against real
+// Postgres and OpenSearch. Two shops sell a men's office wardrobe; the stylist asks for a missing
+// budget, then answers with outfits whose totals (items + one shipping per shop) fit the budget,
+// in the shopper's size, from in-stock variants only; «عوضش کن» and «این را دارم» work; P95 < 8 s.
+import type { ProductView, StylistResponse } from '@stylist/contracts';
+import { createPrismaClient, type PrismaClient } from '@stylist/db';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { SearchIndexer } from '../../src/modules/search';
+import { type TestApp, startApp } from './app';
+
+let t: TestApp;
+let db: PrismaClient;
+let indexer: SearchIndexer;
+let seq = 0;
+const http = () => request(t.app.getHttpServer());
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+const OURS = new Set<string>();
+
+async function seller(slug: string) {
+  const owner = await t.login(`+98938${String(5_000_000 + ++seq).slice(-7)}`);
+  const res = await http()
+    .post('/v1/shops')
+    .set(bearer(owner.token))
+    .send({ name: `فروشگاه ${slug}`, slug })
+    .expect(201);
+  const s = { token: owner.token, shopId: (res.body as { id: string }).id };
+  await http()
+    .put(`/v1/shops/${s.shopId}/channels`)
+    .set(bearer(s.token))
+    .send({ channels: [{ type: 'WHATSAPP', value: '09121234567' }] })
+    .expect(200);
+  await http().post(`/v1/shops/${s.shopId}/publish`).set(bearer(s.token)).expect(200);
+  return s;
+}
+
+async function product(
+  s: { token: string; shopId: string },
+  title: string,
+  categoryId: string,
+  variants: { colorName: string; size: string; priceRial: string; stock?: number }[],
+) {
+  const id = (
+    (
+      await http()
+        .post(`/v1/shops/${s.shopId}/products`)
+        .set(bearer(s.token))
+        .send({ title, categoryId, gender: 'MALE' })
+        .expect(201)
+    ).body as ProductView
+  ).id;
+  await http()
+    .put(`/v1/shops/${s.shopId}/products/${id}/variants`)
+    .set(bearer(s.token))
+    .send({ variants })
+    .expect(200);
+  await db.media.create({
+    data: {
+      shopId: s.shopId,
+      productId: id,
+      kind: 'ORIGINAL',
+      status: 'PUBLISHED',
+      storageKey: `shops/${s.shopId}/media/${id}/original`,
+      width: 600,
+      height: 800,
+      bytes: 1000,
+      sha256: id,
+    },
+  });
+  await http()
+    .patch(`/v1/shops/${s.shopId}/products/${id}`)
+    .set(bearer(s.token))
+    .send({ status: 'ACTIVE' })
+    .expect(200);
+  OURS.add(id);
+  return id;
+}
+
+const ask = async (body: object): Promise<StylistResponse> =>
+  (await http().post('/v1/public/stylist').send(body).expect(200)).body as StylistResponse;
+
+const P: Record<string, string> = {};
+
+beforeAll(async () => {
+  t = await startApp({
+    OPENSEARCH_URL: inject('opensearchUrl'),
+    OPENSEARCH_INDEX_PREFIX: 'itest-stylist',
+  });
+  db = createPrismaClient(inject('databaseUrl'));
+  indexer = t.app.get(SearchIndexer);
+  await indexer.ensureIndex();
+  const a = await seller('styl-a');
+  const b = await seller('styl-b');
+  P.shirtA = await product(a, 'پیراهن مردانه آکسفورد', 'top.shirt', [
+    { colorName: 'سفید', size: 'L', priceRial: '14500000' },
+    { colorName: 'آبی روشن', size: 'L', priceRial: '14500000' },
+    { colorName: 'سفید', size: 'M', priceRial: '14500000' },
+  ]);
+  P.shirtB = await product(b, 'پیراهن مردانه کتان', 'top.shirt', [
+    { colorName: 'سرمه‌ای', size: 'L', priceRial: '9800000' },
+  ]);
+  P.trousersA = await product(a, 'شلوار پارچه‌ای مردانه کلاسیک', 'bottom.trousers', [
+    { colorName: 'طوسی', size: '42', priceRial: '16500000' },
+    { colorName: 'مشکی', size: '44', priceRial: '16500000' },
+  ]);
+  P.trousersB = await product(b, 'شلوار کتان مردانه', 'bottom.trousers', [
+    { colorName: 'کرم', size: '42', priceRial: '11200000' },
+    { colorName: 'مشکی', size: '42', priceRial: '11200000', stock: 0 },
+  ]);
+  P.jacketA = await product(a, 'کت تک مردانه', 'outer.jacket', [
+    { colorName: 'سرمه‌ای', size: 'L', priceRial: '38000000' },
+  ]);
+  while ((await indexer.drain()) > 0) {
+    // the whole outbox
+  }
+  await indexer.refresh();
+}, 180_000);
+
+afterAll(async () => {
+  await db.$disconnect();
+  await t.app.close();
+});
+
+describe('M3.1 multi-shop stylist', () => {
+  it('asks for the budget first, then for nothing else when the text says it', async () => {
+    const r = await ask({ text: 'یه ست مردانه برای اداره می‌خوام' });
+    expect(r.question).toBe('BUDGET');
+    expect(r.need).toMatchObject({ occasion: 'OFFICE', gender: 'MALE' });
+    expect(r.outfits).toEqual([]);
+  });
+
+  it('answers within the budget, in the size, from stock, with facts', async () => {
+    const budget = 50_000_000n; // ۵ میلیون تومان
+    const r = await ask({
+      text: 'ست مردانه برای اداره تا ۵ میلیون تومن',
+      need: { sizes: { TOP: 'L', BOTTOM: '42' } },
+    });
+    expect(r.question).toBeNull();
+    expect(r.need.budgetRial).toBe(budget.toString());
+    expect(r.outfits.length).toBeGreaterThan(0);
+    for (const o of r.outfits) {
+      const items = o.items.reduce((a, i) => a + BigInt(i.priceRial), 0n);
+      expect(BigInt(o.totalRial)).toBe(items + BigInt(o.shippingRial));
+      expect(BigInt(o.totalRial) <= budget).toBe(true);
+      for (const i of o.items) {
+        expect(OURS.has(i.productId)).toBe(true);
+        if (i.slot === 'TOP' || i.slot === 'OUTER') expect(i.size).toBe('L');
+        if (i.slot === 'BOTTOM') expect(i.size).toBe('42');
+        // The black trousers of shop B are out of stock.
+        expect(!(i.productId === P.trousersB && i.color === 'مشکی')).toBe(true);
+      }
+      expect(o.facts.map((f) => f.code)).toContain('WITHIN_BUDGET');
+      expect(o.facts.map((f) => f.code)).toContain('YOUR_SIZE');
+    }
+    const single = r.outfits.find((o) => o.kind === 'SINGLE_SHOP');
+    if (single) expect(new Set(single.items.map((i) => i.shopSlug)).size).toBe(1);
+  });
+
+  it('«عوضش کن» excludes a piece; «… دارم» leaves its slot out', async () => {
+    const first = await ask({ text: 'ست مردانه اداری تا ۵ میلیون', need: { sizes: { TOP: 'L' } } });
+    const top = first.outfits[0]?.items.find((i) => i.slot === 'TOP')?.productId;
+    expect(top).toBeDefined();
+    const swapped = await ask({
+      text: 'ست مردانه اداری تا ۵ میلیون',
+      need: { sizes: { TOP: 'L' }, exclude: [top ?? ''] },
+    });
+    for (const o of swapped.outfits) expect(o.items.map((i) => i.productId)).not.toContain(top);
+    const owned = await ask({ text: 'ست مردانه اداری تا ۵ میلیون، شلوار مشکی دارم' });
+    expect(owned.need.owned).toContain('BOTTOM');
+    for (const o of owned.outfits) expect(o.items.map((i) => i.slot)).not.toContain('BOTTOM');
+  });
+
+  it('a budget below any outfit says so', async () => {
+    const r = await ask({ text: 'ست مردانه اداری تا ۵۰۰ هزار تومن' });
+    expect(r.outfits).toEqual([]);
+    expect(r.empty).toBe('NOTHING_FITS');
+  });
+
+  it('P95 of the answer stays under 8 seconds', async () => {
+    const times: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const started = Date.now();
+      await ask({
+        text: `ست مردانه برای اداره تا ${String(4 + (i % 3))} میلیون`,
+        need: { sizes: { TOP: 'L' } },
+      });
+      times.push(Date.now() - started);
+    }
+    times.sort((x, y) => x - y);
+    expect(times[Math.ceil(times.length * 0.95) - 1]).toBeLessThan(8_000);
+  });
+});

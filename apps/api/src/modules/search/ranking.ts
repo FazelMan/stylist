@@ -57,6 +57,10 @@ export interface SearchFilters {
   maxRial: bigint | null;
   /** Restrict to these products (a cluster page). */
   productIds?: string[];
+  /** M3.1: any of these category prefixes (a stylist slot). */
+  categories?: string[];
+  /** M3.1: adult products only (the stylist never dresses a child). */
+  adultOnly?: boolean;
 }
 
 export function buildSearchBody(
@@ -88,6 +92,8 @@ export function buildSearchBody(
     filter.push({ range: { minPrice: range } });
   }
   if (f.productIds) filter.push({ terms: { productId: f.productIds } });
+  if (f.categories) filter.push({ terms: { categoryPath: f.categories } });
+  if (f.adultOnly) filter.push({ term: { ageGroup: 'ADULT' } });
 
   const must: unknown[] = f.text
     ? [

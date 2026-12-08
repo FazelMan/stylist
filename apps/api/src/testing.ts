@@ -329,3 +329,14 @@ export { indexBody } from './modules/search/analysis';
 /** Organic ranking of shops and «با چی ست کنم؟», for the critical neutrality test (M2.9). */
 export { shopScore } from './modules/search/shop-score';
 export { buildOutfits, type OutfitProduct } from '@stylist/contracts';
+/** The stylist's pure core, for the critical constraint property test (M3.1). */
+export {
+  OUTFIT_KINDS,
+  SLOT_SIZE_GROUP,
+  type PlanOptions,
+  type SlotCandidates,
+  type StylistCandidate,
+  type FreshVariant,
+  planOutfits,
+  validateOutfit,
+} from '@stylist/contracts';

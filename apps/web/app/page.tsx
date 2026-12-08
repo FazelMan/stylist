@@ -35,6 +35,14 @@ export default async function Home() {
         <section className="flex flex-col gap-3 px-4">
           <h1 className="text-xl font-bold">{t('discovery.tagline')}</h1>
           <SearchBox />
+          <Link
+            href="/stylist"
+            className="flex items-center justify-between rounded-xl bg-brand-50 p-3 text-sm text-brand-800"
+            data-testid="stylist-link"
+          >
+            <span>{t('stylist.homeCta')}</span>
+            <span aria-hidden>←</span>
+          </Link>
         </section>
         {!home.ok ? (
           <p role="alert" className="px-4 text-sm text-gray-600">

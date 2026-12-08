@@ -1,0 +1,40 @@
+// M3.1 (ADR 0029): rule-based understanding of a Persian stylist request.
+import { describe, expect, it } from 'vitest';
+import { parseStylistText } from '../../src/modules/stylist/parse';
+
+const categories = [
+  { id: 'outer.manteau', nameFa: 'مانتو' },
+  { id: 'bottom.trousers', nameFa: 'شلوار' },
+];
+
+describe('parseStylistText', () => {
+  it('reads budget, occasion and gender', () => {
+    expect(parseStylistText('یه ست زنانه برای مهمونی تا ۵ میلیون تومن', categories)).toMatchObject({
+      budgetRial: '50000000',
+      occasion: 'PARTY',
+      gender: 'FEMALE',
+    });
+    expect(parseStylistText('لباس مردانه برای اداره زیر ۳ میلیون', categories)).toMatchObject({
+      budgetRial: '30000000',
+      occasion: 'OFFICE',
+      gender: 'MALE',
+    });
+  });
+
+  it('a wedding is WEDDING_GUEST, not PARTY; university and travel are found', () => {
+    expect(parseStylistText('برای عروسی دخترخاله‌ام', categories).occasion).toBe('WEDDING_GUEST');
+    expect(parseStylistText('ست دانشگاهی', categories).occasion).toBe('UNIVERSITY');
+    expect(parseStylistText('برای سفر شمال', categories).occasion).toBe('TRAVEL');
+  });
+
+  it('modest coverage and owned pieces', () => {
+    const p = parseStylistText('یه ست پوشیده می‌خوام، کفش مشکی دارم و شال هم دارم', categories);
+    expect(p.coverage).toBe('MODEST');
+    expect(p.owned?.sort()).toEqual(['SCARF', 'SHOES']);
+  });
+
+  it('nothing understood → nothing set (the API asks)', () => {
+    expect(parseStylistText('', categories)).toEqual({});
+    expect(parseStylistText('سلام', categories)).toEqual({});
+  });
+});

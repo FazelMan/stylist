@@ -411,6 +411,58 @@ export class PublicCatalogService {
   }
 
   /**
+   * M3.1 (ADR 0029): the variants of ACTIVE products of this shop, with price, size, color and
+   * whether a shopper can order them now; for the stylist's candidates and its re-check before
+   * answering. With `variantIds`, only those variants (fresh read).
+   */
+  async stylistVariants(
+    tx: TenantTx,
+    shopId: string,
+    productIds: readonly string[],
+    variantIds?: readonly string[],
+  ): Promise<
+    {
+      productId: string;
+      variantId: string;
+      colorName: string;
+      colorHex: string | null;
+      size: string;
+      priceRial: bigint;
+      available: boolean;
+    }[]
+  > {
+    if (productIds.length === 0) return [];
+    const rows = await tx.variant.findMany({
+      where: {
+        shopId,
+        productId: { in: [...productIds] },
+        ...(variantIds ? { id: { in: [...variantIds] } } : {}),
+        product: { shopId, status: 'ACTIVE' },
+      },
+      select: {
+        id: true,
+        productId: true,
+        colorName: true,
+        colorHex: true,
+        size: true,
+        priceRial: true,
+        isAvailable: true,
+        stock: true,
+      },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((v) => ({
+      productId: v.productId,
+      variantId: v.id,
+      colorName: v.colorName,
+      colorHex: v.colorHex,
+      size: v.size,
+      priceRial: v.priceRial,
+      available: isAvailable(v),
+    }));
+  }
+
+  /**
    * The variants a cart names (M2.6, ADR 0025): ACTIVE product of this shop, the variant of that
    * product, its current price and whether it can be ordered in that quantity. Prices come from
    * here, never from the browser.
