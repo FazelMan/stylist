@@ -17,7 +17,8 @@ const queue: QueuedEvent[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 let listening = false;
 
-function sessionId(): string {
+/** The tab's random analytics session id (also the key of the M2.8 photo-order group). */
+export function sessionId(): string {
   try {
     const known = sessionStorage.getItem(SESSION_KEY);
     if (known) return known;

@@ -16,6 +16,7 @@ import { FeedbackModule } from './modules/feedback';
 import { DeveloperModule } from './modules/integrations/developer';
 import { FeedsModule } from './modules/integrations/feeds';
 import { WooCommerceModule } from './modules/integrations/woocommerce';
+import { InsightsModule } from './modules/insights';
 import { JobsModule } from './modules/jobs';
 import { MediaModule } from './modules/media';
 import { NotificationsModule } from './modules/notifications';
@@ -53,6 +54,7 @@ export class AppModule {
         FeedbackModule,
         AnalyticsModule,
         SearchModule,
+        InsightsModule,
         DevModule.register(env),
       ],
       controllers: [HealthController],

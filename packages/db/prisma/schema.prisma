@@ -308,6 +308,7 @@ model Shop {
   showAiBadgeOnProductPhotos Boolean    @default(false) // Decision Q11, docs/08 §5
   tryOnShowCount             Boolean    @default(false) // M1.9 task 1: show the try-on count on the product page
   checkoutEnabled            Boolean    @default(false) // M2.6: cart and order on the storefront (ADR 0025)
+  imageAbTest                Boolean    @default(false) // M2.8: original-first vs AI-first photo order (ADR 0027)
   feedExportEnabled          Boolean    @default(false) // M2.7: public product feeds (ADR 0026)
   createdAt                  DateTime   @default(now())
 
@@ -968,6 +969,8 @@ model OrderIntent {
   // M2.3: size the advisor suggested and its confidence (HIGH | MEDIUM | LOW); never the body.
   adviceSize       String?
   adviceConfidence String?
+  // M2.8 (ADR 0027): the photo-order group the shopper saw (ORIGINAL_FIRST | AI_FIRST), if any.
+  imageArm         String?
   createdAt        DateTime  @default(now())
   shop             Shop      @relation(fields: [shopId], references: [id])
   product          Product   @relation(fields: [productId, shopId], references: [id, shopId])
@@ -1119,6 +1122,7 @@ model AnalyticsEvent {
   @@id([id, createdAt])
   @@index([name, createdAt])
   @@index([shopId, createdAt])
+  @@index([shopId, name, createdAt]) // M2.8 insights
   @@map("analytics_events")
 }
 

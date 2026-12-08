@@ -73,11 +73,14 @@ export default async function ProductPage({ params }: Props) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 pb-10">
       <ShopHeader shop={shop} compact />
-      <TrackView
-        name="storefront.product_view"
-        shopSlug={shop.slug}
-        props={{ productId: product.id }}
-      />
+      {product.imageExperiment ? null : (
+        // With the photo-order test on, ProductBuy records the view with the shopper's group.
+        <TrackView
+          name="storefront.product_view"
+          shopSlug={shop.slug}
+          props={{ productId: product.id }}
+        />
+      )}
       <main className="flex flex-col gap-6 px-4 md:grid md:grid-cols-2 md:items-start md:gap-8">
         <div className="flex flex-col gap-2">
           <Link href={`/s/${shop.slug}`} className="text-sm text-gray-700 underline">

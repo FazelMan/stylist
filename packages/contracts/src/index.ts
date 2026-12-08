@@ -31,3 +31,4 @@ export * from './orders';
 export * from './buyer';
 export * from './domains';
 export * from './integrations';
+export * from './insights';

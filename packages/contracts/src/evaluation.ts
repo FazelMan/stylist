@@ -114,14 +114,22 @@ export const ANALYTICS_EVENTS = {
   'studio.published': z.object({ jobId: id }).strict(),
   'studio.published_removed': z.object({ jobId: id }).strict(),
   'storefront.shop_view': none,
-  'storefront.product_view': z.object({ productId: id }).strict(),
+  'storefront.product_view': z
+    .object({ productId: id, arm: z.enum(['ORIGINAL_FIRST', 'AI_FIRST']).optional() })
+    .strict(),
   'storefront.size_table_opened': z.object({ productId: id }).strict(),
   /** M2.4: outfits shown under a product, and a click on one of their items. */
   'storefront.outfits_shown': z.object({ productId: id, count: code }).strict(),
   'storefront.outfit_item_clicked': z.object({ productId: id }).strict(),
   /** M2.3: the advisor showed a result; no body measurement, only the confidence code. */
   'storefront.size_advice_shown': z.object({ productId: id, confidence: code }).strict(),
-  'order_intent.clicked': z.object({ productId: id.nullable(), channel: code }).strict(),
+  'order_intent.clicked': z
+    .object({
+      productId: id.nullable(),
+      channel: code,
+      arm: z.enum(['ORIGINAL_FIRST', 'AI_FIRST']).optional(),
+    })
+    .strict(),
   'tryon.opened': z.object({ productId: id }).strict(),
   'tryon.photo_rejected': z.object({ reason: code }).strict(),
   'tryon.started': z.object({ jobId: id }).strict(),

@@ -104,7 +104,7 @@ export class StorefrontService {
   async product(slug: string, productId: string): Promise<PublicProduct> {
     const shop = await this.active(slug);
     return this.prisma.forShop(shop.id, (tx) =>
-      this.catalog.get(tx, shop.id, productId, shop.showAiBadgeOnProductPhotos),
+      this.catalog.get(tx, shop.id, productId, shop.showAiBadgeOnProductPhotos, shop.imageAbTest),
     );
   }
 
@@ -202,12 +202,17 @@ export class StorefrontService {
         fitToken: input.fitToken,
         sessionId,
         sizeAdvice: input.sizeAdvice,
+        imageArm: input.imageArm,
       });
     });
     await this.analytics.track(
       'order_intent.clicked',
       { shopId: shop.id },
-      { productId: input.productId, channel: input.channel },
+      {
+        productId: input.productId,
+        channel: input.channel,
+        ...(input.imageArm ? { arm: input.imageArm } : {}),
+      },
     );
     return intent;
   }

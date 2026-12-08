@@ -41,6 +41,8 @@ export const shopSchema = z.object({
   tryOnShowCount: z.boolean(),
   /** M2.6: cart and order on the storefront (ADR 0025). */
   checkoutEnabled: z.boolean(),
+  /** M2.8: photo-order A/B test on product pages (ADR 0027). */
+  imageAbTest: z.boolean(),
   /** Role of the calling user in this shop. */
   role: shopRoleSchema,
 });
@@ -60,6 +62,8 @@ export const updateShopBody = z
     tryOnMonthlyCap: z.number().int().min(0).max(100_000),
     tryOnShowCount: z.boolean(),
     checkoutEnabled: z.boolean(),
+    /** M2.8: original-first vs AI-first photo order on product pages (ADR 0027). */
+    imageAbTest: z.boolean(),
   })
   .partial();
 

@@ -1019,6 +1019,29 @@ export class JobsService {
     });
   }
 
+  /** M2.8 insights: try-ons of a shop started and delivered in [from, to), and per Tehran day. */
+  async tryonStats(
+    shopId: string,
+    from: Date,
+    to: Date,
+  ): Promise<{ started: number; delivered: number; daily: Map<string, number> }> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      const base = { shopId, type: 'CONSUMER_TRYON' as const };
+      const [started, delivered, days] = await Promise.all([
+        tx.job.count({ where: { ...base, createdAt: { gte: from, lt: to } } }),
+        tx.job.count({ where: { ...base, deliveredAt: { gte: from, lt: to } } }),
+        tx.$queryRaw<{ day: string; n: bigint }[]>`
+          SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD') AS day,
+                 count(*) AS n
+          FROM jobs
+          WHERE "shopId" = ${shopId} AND type = 'CONSUMER_TRYON'
+            AND "createdAt" >= ${from} AND "createdAt" < ${to}
+          GROUP BY 1`,
+      ]);
+      return { started, delivered, daily: new Map(days.map((d) => [d.day, Number(d.n)])) };
+    });
+  }
+
   /** Delivered try-ons of one product (the count the seller may show, M1.9 task 1). */
   tryonsOfProduct(tx: TenantTx, shopId: string, productId: string): Promise<number> {
     return tx.job.count({

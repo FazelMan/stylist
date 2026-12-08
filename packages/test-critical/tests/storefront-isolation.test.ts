@@ -227,6 +227,8 @@ describe('Order intents', () => {
         'fitAnsweredAt',
         'fitToken',
         'id',
+        // M2.8 (ADR 0027): the photo-order arm A/B only; not personal.
+        'imageArm',
         'productId',
         'sessionId',
         'shopId',

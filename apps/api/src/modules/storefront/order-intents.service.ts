@@ -25,6 +25,8 @@ export class OrderIntentsService {
       sessionId?: string | null;
       /** M2.3: the advisor's suggestion (size and confidence), never body measurements. */
       sizeAdvice?: { size: string; confidence: string } | null;
+      /** M2.8: the photo-order group of the page (ADR 0027). */
+      imageArm?: string | null;
     },
   ): Promise<{ id: string }> {
     // A second click with the same link token (double tap) keeps the first intent's token.
@@ -47,6 +49,7 @@ export class OrderIntentsService {
         sessionId: input.sessionId ?? null,
         adviceSize: input.sizeAdvice?.size ?? null,
         adviceConfidence: input.sizeAdvice?.confidence ?? null,
+        imageArm: input.imageArm ?? null,
       },
       select: { id: true },
     });
@@ -110,5 +113,47 @@ export class OrderIntentsService {
       ...rows.flatMap((r) => (r.variantId ? [r.variantId] : [])),
       ...ordered.map((r) => r.variantId),
     ]);
+  }
+
+  /**
+   * M2.8 insights: order clicks of a shop in [from, to): per channel, after a try-on, per photo
+   * group and per Tehran day. Counts only.
+   */
+  async stats(
+    shopId: string,
+    from: Date,
+    to: Date,
+  ): Promise<{
+    byChannel: { channel: MessengerType; count: number }[];
+    afterTryOn: number;
+    byArm: Record<string, number>;
+    daily: Map<string, number>;
+  }> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      const where = { shopId, createdAt: { gte: from, lt: to } };
+      const [channels, afterTryOn, arms, days] = await Promise.all([
+        tx.orderIntent.groupBy({ by: ['channel'], where, _count: { _all: true } }),
+        tx.orderIntent.count({ where: { ...where, afterTryOn: true } }),
+        tx.orderIntent.groupBy({
+          by: ['imageArm'],
+          where: { ...where, imageArm: { not: null } },
+          _count: { _all: true },
+        }),
+        tx.$queryRaw<{ day: string; n: bigint }[]>`
+          SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD') AS day,
+                 count(*) AS n
+          FROM order_intents
+          WHERE "shopId" = ${shopId} AND "createdAt" >= ${from} AND "createdAt" < ${to}
+          GROUP BY 1`,
+      ]);
+      return {
+        byChannel: channels
+          .map((c) => ({ channel: c.channel, count: c._count._all }))
+          .sort((a, b) => b.count - a.count),
+        afterTryOn,
+        byArm: Object.fromEntries(arms.map((a) => [a.imageArm ?? '', a._count._all])),
+        daily: new Map(days.map((d) => [d.day, Number(d.n)])),
+      };
+    });
   }
 }

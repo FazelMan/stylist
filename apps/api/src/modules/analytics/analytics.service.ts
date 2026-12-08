@@ -51,6 +51,51 @@ export class AnalyticsService {
     );
   }
 
+  /**
+   * M2.8 insights: a shop's storefront views in [from, to): shop and product views, product views
+   * per photo group, and views per Tehran day. Counts only.
+   */
+  async shopViews(
+    shopId: string,
+    from: Date,
+    to: Date,
+  ): Promise<{
+    shop: number;
+    product: number;
+    byArm: Record<string, number>;
+    daily: Map<string, number>;
+  }> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      const rows = await tx.$queryRaw<
+        { name: string; arm: string | null; day: string; n: bigint }[]
+      >`
+        SELECT name, props->>'arm' AS arm,
+               to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD') AS day,
+               count(*) AS n
+        FROM analytics_events
+        WHERE "shopId" = ${shopId}
+          AND name IN ('storefront.shop_view', 'storefront.product_view')
+          AND "createdAt" >= ${from} AND "createdAt" < ${to}
+        GROUP BY 1, 2, 3`;
+      const out = {
+        shop: 0,
+        product: 0,
+        byArm: {} as Record<string, number>,
+        daily: new Map<string, number>(),
+      };
+      for (const r of rows) {
+        const n = Number(r.n);
+        if (r.name === 'storefront.shop_view') out.shop += n;
+        else {
+          out.product += n;
+          if (r.arm) out.byArm[r.arm] = (out.byArm[r.arm] ?? 0) + n;
+        }
+        out.daily.set(r.day, (out.daily.get(r.day) ?? 0) + n);
+      }
+      return out;
+    });
+  }
+
   /** Creates the monthly partitions of the coming months (idempotent; daily by the scheduler). */
   async ensurePartitions(): Promise<number> {
     const rows = await this.prisma.unscoped('analytics partition maintenance').$queryRaw<

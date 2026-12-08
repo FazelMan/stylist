@@ -99,6 +99,7 @@ const body = {
   variantId: null,
   channel: 'WHATSAPP' as const,
   afterTryOn: false,
+  imageArm: null,
   fitToken: null,
   sizeAdvice: null,
 };
@@ -157,6 +158,7 @@ describe('StorefrontService — order intents', () => {
         sessionId: null,
         adviceSize: null,
         adviceConfidence: null,
+        imageArm: null,
       },
     ]);
   });

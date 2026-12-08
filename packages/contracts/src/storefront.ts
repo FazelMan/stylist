@@ -103,6 +103,11 @@ export const publicProductSchema = z.object({
   modelWearsSize: z.string().nullable(),
   /** Decision Q10: the AI label is shown only when the seller turned it on. */
   showAiBadge: z.boolean(),
+  /**
+   * M2.8 (ADR 0027): the shop runs the photo-order A/B test and this product has both an AI and
+   * an original photo; the page orders them by the shopper's group.
+   */
+  imageExperiment: z.boolean(),
   images: z.array(publicImageSchema),
   variants: z.array(publicVariantSchema),
   /** Colors and sizes in display order. */
@@ -128,6 +133,8 @@ export const orderIntentBody = z.object({
   variantId: z.string().min(1).max(60).nullable().default(null),
   channel: messengerTypeSchema,
   afterTryOn: z.boolean().default(false),
+  /** M2.8: the photo-order group of the product page, when the shop runs the A/B test. */
+  imageArm: z.enum(['ORIGINAL_FIRST', 'AI_FIRST']).nullable().default(null),
   /** M1.9 task 8: random token of the «سایز مناسب بود؟» link written into the order text. */
   fitToken: z.uuid().nullable().default(null),
   /**

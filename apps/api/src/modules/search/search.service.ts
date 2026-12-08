@@ -213,6 +213,33 @@ export class SearchService {
     return row.id.toString();
   }
 
+  /**
+   * M2.8 insights: the most frequent public searches with no result in [from, to) that concern a
+   * shop's market: a category filter among `categoryIds`, or query text holding one of `terms`.
+   * Only queries made at least `minCount` times (never one person's single search).
+   */
+  async zeroResultsFor(
+    scope: { categoryIds: string[]; terms: string[] },
+    from: Date,
+    to: Date,
+    minCount: number,
+    limit = 10,
+  ): Promise<{ query: string; count: number }[]> {
+    if (scope.categoryIds.length === 0 && scope.terms.length === 0) return [];
+    const patterns = scope.terms.map((t) => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    const rows = await this.db.$queryRaw<{ query: string; n: bigint }[]>`
+      SELECT query, count(*) AS n
+      FROM search_logs
+      WHERE "resultCount" = 0 AND at >= ${from} AND at < ${to} AND query <> ''
+        AND (filters->>'category' = ANY(${scope.categoryIds}::text[])
+             OR query ILIKE ANY(${patterns}::text[]))
+      GROUP BY query
+      HAVING count(*) >= ${minCount}
+      ORDER BY n DESC, query ASC
+      LIMIT ${limit}`;
+    return rows.map((r) => ({ query: r.query, count: Number(r.n) }));
+  }
+
   /** The first click of a logged search (position is 1-based). */
   async click(body: SearchClickBody): Promise<void> {
     await this.db.searchLog.updateMany({

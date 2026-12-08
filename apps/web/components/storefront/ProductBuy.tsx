@@ -1,21 +1,27 @@
 'use client';
 import {
+  type ImageArm,
   type PublicChannel,
   type PublicProduct,
   type SizeConfidence,
   buildOrderText,
   channelLink,
+  imageArmOf,
   storefrontEndpoints,
   supportsPrefilledText,
 } from '@stylist/contracts';
 import { productImageAlt, t } from '@stylist/i18n';
 import { Button, Modal, cn, formatToman, toFaDigits, useToast } from '@stylist/ui';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { sessionId, track } from '../../lib/analytics';
 import { addToCart } from '../../lib/cart';
 import { Outfits } from './Outfits';
 import { SizeAdvisor } from './SizeAdvisor';
 import { TryOn } from './TryOn';
 import { WishButton } from './WishButton';
+
+/** The A/B group never changes while the page is open: nothing to subscribe to. */
+const noSubscribe = () => () => undefined;
 
 /** Records the click (task 2). keepalive: the request survives the page opening the messenger. */
 function recordIntent(body: {
@@ -24,6 +30,7 @@ function recordIntent(body: {
   variantId: string | null;
   channel: PublicChannel['type'];
   afterTryOn: boolean;
+  imageArm: ImageArm | null;
   fitToken: string | null;
   sizeAdvice: { size: string; confidence: SizeConfidence } | null;
 }): void {
@@ -80,12 +87,27 @@ export function ProductBuy({
     text: string;
   } | null>(null);
 
+  // M2.8 (ADR 0027): the photo-order group of this shopper, only in the browser (no cookie).
+  const arm = useSyncExternalStore(
+    noSubscribe,
+    () => (product.imageExperiment ? imageArmOf(sessionId(), product.id) : null),
+    () => null,
+  );
+  useEffect(() => {
+    // With the test on, the product view is recorded here, with its group.
+    if (arm) track('storefront.product_view', slug, { productId: product.id, arm });
+  }, [arm, slug, product.id]);
   const images = useMemo(() => {
     const own = product.images.filter((i) => i.colorName === color);
     const shared = product.images.filter((i) => i.colorName === null);
     const list = [...own, ...shared];
-    return list.length > 0 ? list : product.images;
-  }, [product.images, color]);
+    const chosen = list.length > 0 ? list : product.images;
+    if (!arm) return chosen;
+    const aiFirst = arm === 'AI_FIRST';
+    return [...chosen].sort(
+      (a, b) => Number(b.aiGenerated === aiFirst) - Number(a.aiGenerated === aiFirst),
+    );
+  }, [product.images, color, arm]);
   const main = images[Math.min(shown, images.length - 1)];
 
   const variant = product.variants.find((v) => v.colorName === color && v.size === size) ?? null;
@@ -113,6 +135,7 @@ export function ProductBuy({
       variantId: variant?.id ?? null,
       channel: c.type,
       afterTryOn,
+      imageArm: arm,
       fitToken,
       sizeAdvice: advice,
     });

@@ -497,4 +497,52 @@ export class ProductsService {
       weights,
     );
   }
+
+  /** M2.8 insights: ACTIVE products without any garment measurement (count and the first few). */
+  async missingMeasurements(
+    shopId: string,
+    limit = 20,
+  ): Promise<{ count: number; items: { id: string; title: string }[] }> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      const where = { shopId, status: 'ACTIVE' as const, measurements: { none: {} } };
+      const [count, items] = await Promise.all([
+        tx.product.count({ where }),
+        tx.product.findMany({
+          where,
+          select: { id: true, title: true },
+          orderBy: { updatedAt: 'desc' },
+          take: limit,
+        }),
+      ]);
+      return { count, items };
+    });
+  }
+
+  /** M2.8 A/B: ACTIVE products with both a published AI photo and a published original photo. */
+  async imageAbEligible(shopId: string): Promise<number> {
+    return this.prisma.forShop(shopId, (tx) =>
+      tx.product.count({
+        where: {
+          shopId,
+          status: 'ACTIVE',
+          AND: [
+            { media: { some: { status: 'PUBLISHED', aiGenerated: true } } },
+            { media: { some: { status: 'PUBLISHED', aiGenerated: false } } },
+          ],
+        },
+      }),
+    );
+  }
+
+  /** M2.8: category ids of the shop's ACTIVE products (zero-result searches of its market). */
+  async activeCategoryIds(shopId: string): Promise<string[]> {
+    const rows = await this.prisma.forShop(shopId, (tx) =>
+      tx.product.findMany({
+        where: { shopId, status: 'ACTIVE' },
+        select: { categoryId: true },
+        distinct: ['categoryId'],
+      }),
+    );
+    return rows.map((r) => r.categoryId);
+  }
 }

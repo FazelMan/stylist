@@ -19,6 +19,7 @@ const product = (over: Partial<PublicProduct> = {}): PublicProduct => ({
   modelHeightCm: 170,
   modelWearsSize: 'M',
   showAiBadge: false,
+  imageExperiment: false,
   images: [
     {
       id: 'm1',
@@ -218,6 +219,7 @@ describe('orderIntentBody', () => {
       afterTryOn: false,
       fitToken: null,
       sizeAdvice: null,
+      imageArm: null,
     });
   });
 
@@ -234,6 +236,7 @@ describe('orderIntentBody', () => {
         'afterTryOn',
         'channel',
         'fitToken',
+        'imageArm', // M2.8: photo-order arm, not personal
         'productId',
         'shopSlug',
         'sizeAdvice', // M2.3: suggested size and confidence only (strict object)

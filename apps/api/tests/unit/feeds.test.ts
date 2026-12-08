@@ -209,6 +209,7 @@ describe('feed export (M2.7)', () => {
     modelHeightCm: 170,
     modelWearsSize: 'M',
     showAiBadge: false,
+    imageExperiment: false,
     images: [image('i1', 'مشکی'), image('i2', 'طوسی')],
     variants: [
       {

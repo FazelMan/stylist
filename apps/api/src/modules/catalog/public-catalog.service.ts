@@ -221,6 +221,7 @@ export class PublicCatalogService {
     shopId: string,
     productId: string,
     showAiBadge: boolean,
+    imageAbTest = false,
   ): Promise<PublicProduct> {
     const p = await tx.product.findFirst({
       where: { id: productId, shopId, status: 'ACTIVE' },
@@ -268,6 +269,8 @@ export class PublicCatalogService {
       modelHeightCm: p.modelHeightCm,
       modelWearsSize: p.modelWearsSize,
       showAiBadge,
+      imageExperiment:
+        imageAbTest && images.some((i) => i.aiGenerated) && images.some((i) => !i.aiGenerated),
       images,
       variants,
       colors: [...new Set(p.variants.map((v) => v.colorName))],

@@ -91,7 +91,10 @@ async function allIndexedIds(): Promise<string[]> {
   const res = await call('/v1/public/search?q=&limit=48');
   expect(res.status).toBe(200);
   const items = (res.json as { items: { productId: string }[] }).items;
-  return items.map((i) => i.productId);
+  // Other critical files share this database and may leave public products of their own shops;
+  // count only this file's products (public and hidden), which is what the rule is about.
+  const mine = new Set([...seeded.publicIds, ...seeded.hiddenIds]);
+  return items.map((i) => i.productId).filter((id) => mine.has(id));
 }
 
 let seeded: Seeded;

@@ -31,6 +31,7 @@ interface ShopRow {
   tryOnMonthlyCap: number;
   tryOnShowCount: boolean;
   checkoutEnabled: boolean;
+  imageAbTest: boolean;
 }
 
 const SHOP_SELECT = {
@@ -47,6 +48,7 @@ const SHOP_SELECT = {
   tryOnMonthlyCap: true,
   tryOnShowCount: true,
   checkoutEnabled: true,
+  imageAbTest: true,
 } as const;
 
 const ADMIN_SHOP_SELECT = {
