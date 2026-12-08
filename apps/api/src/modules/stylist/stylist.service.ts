@@ -79,7 +79,12 @@ export class StylistService {
     return stylistNeedSchema.parse({ ...EMPTY_NEED, ...parsed, ...defined });
   }
 
-  async plan(body: StylistRequestBody, ip: string): Promise<StylistResponse> {
+  /** `shopIds` (M3.5): a platform-API key that embeds its own catalog only. */
+  async plan(
+    body: StylistRequestBody,
+    ip: string,
+    scope: { shopIds?: string[] } = {},
+  ): Promise<StylistResponse> {
     const config = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
     await this.storefront.rateLimit(ip, 'stylist', config.perMinutePerIp, 60);
     const need = await this.need(body);
@@ -111,7 +116,7 @@ export class StylistService {
           const key = `${spec.slot}:${spec.categories.join(',')}`;
           let list = cache.get(key);
           if (!list) {
-            list = this.candidates(spec, need, opts, config.retrieve, offers);
+            list = this.candidates(spec, need, opts, config.retrieve, offers, scope.shopIds);
             cache.set(key, list);
           }
           return { slot: spec.slot, required: spec.required, candidates: await list };
@@ -137,6 +142,7 @@ export class StylistService {
     opts: PlanOptions,
     limit: number,
     offers: Map<string, Offer>,
+    shopIds?: string[],
   ): Promise<StylistCandidate[]> {
     const group = SLOT_SIZE_GROUP[spec.slot];
     const size = group ? (need.sizes[group] ?? null) : null;
@@ -147,6 +153,7 @@ export class StylistService {
         size,
         maxRial: opts.budgetRial,
         limit,
+        ...(shopIds ? { shopIds } : {}),
       })
     ).filter((h) => !need.exclude.includes(h.productId));
     const byShop = new Map<string, { hit: SearchHit; rank: number }[]>();

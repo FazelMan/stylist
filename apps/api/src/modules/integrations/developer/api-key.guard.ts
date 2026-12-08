@@ -47,6 +47,10 @@ export class ApiKeyGuard implements CanActivate {
     const m = /^Bearer\s+(\S+)$/i.exec(header);
     if (!m?.[1]) throw new DomainError('API_KEY_INVALID');
     const caller = await this.keys.authenticate(m[1]);
+    // M3.5 (ADR 0033): the sandbox lives in /v2 only; v1 writes real data and makes real jobs.
+    if (caller.mode === 'TEST' && !req.path.startsWith('/v2/')) {
+      throw new DomainError('API_SANDBOX_V2_ONLY');
+    }
     if (scope !== 'none' && !caller.scopes.includes(scope)) {
       throw new DomainError('API_SCOPE_MISSING');
     }

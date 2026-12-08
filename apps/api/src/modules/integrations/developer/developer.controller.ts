@@ -14,14 +14,21 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { type ResponseOf, integrationEndpoints as ep } from '@stylist/contracts';
+import {
+  type ResponseOf,
+  type apiUsagePanelEndpoint,
+  apiUsageQuery,
+  integrationEndpoints as ep,
+} from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { IntegrationsFlagGuard } from '../../../common/integrations-flag.guard';
 import { ZodBodyPipe } from '../../../common/zod-body.pipe';
 import { ENV, type Env } from '../../../config/env';
+import { SettingsService } from '../../../infra/settings.service';
 import { CurrentShop, type ShopAccess, ShopRole } from '../../shops';
 import { ApiKeysService } from './api-keys.service';
+import { usageReport } from './platform-api.controller';
 import { SitesService } from './sites.service';
 import { WebhooksService } from './webhooks.service';
 import { widgetV2Script } from './widget-script';
@@ -33,7 +40,20 @@ type Out<K extends keyof typeof ep> = Promise<ResponseOf<(typeof ep)[K]>>;
 @Controller('v1/shops/:shopId/api-keys')
 @UseGuards(IntegrationsFlagGuard)
 export class ApiKeysPanelController {
-  constructor(@Inject(ApiKeysService) private readonly keys: ApiKeysService) {}
+  constructor(
+    @Inject(ApiKeysService) private readonly keys: ApiKeysService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
+  ) {}
+
+  /** M3.5 (ADR 0033): /v2 calls and their rial amount per product (usage-based billing). */
+  @Get('usage')
+  @ShopRole('VIEWER')
+  usage(
+    @CurrentShop() a: ShopAccess,
+    @Query(new ZodBodyPipe(apiUsageQuery)) q: z.output<typeof apiUsageQuery>,
+  ): Promise<ResponseOf<typeof apiUsagePanelEndpoint>> {
+    return usageReport(this.keys, this.settings, a.shopId, q.from, q.to);
+  }
 
   @Get()
   @ShopRole('VIEWER')
@@ -104,7 +124,10 @@ export class WebhooksPanelController {
 
   @Get(':endpointId/deliveries')
   @ShopRole('VIEWER')
-  async deliveries(@CurrentShop() a: ShopAccess, @Param('endpointId') id: string): Out<'webhookDeliveries'> {
+  async deliveries(
+    @CurrentShop() a: ShopAccess,
+    @Param('endpointId') id: string,
+  ): Out<'webhookDeliveries'> {
     return { items: await this.hooks.deliveries(a.shopId, id) };
   }
 }

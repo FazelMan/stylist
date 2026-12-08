@@ -141,6 +141,15 @@ describe('ranking', () => {
     expect(json).toContain('"sizes":"M"');
   });
 
+  it('M3.5: a platform-API key embeds only its own shop (a filter, never a ranking signal)', () => {
+    const scoped = buildSearchBody(
+      { ...base, shopIds: ['shop_a'] },
+      { sort: 'relevance', from: 0, size: 24, now: new Date(), facets: false },
+    );
+    expect(JSON.stringify(scoped)).toContain('{"terms":{"shopId":["shop_a"]}}');
+    expect(JSON.stringify(body)).not.toContain('"shopId":[');
+  });
+
   it('reads only text, filter and quality fields — nothing paid', () => {
     const allowed = new Set<string>([
       ...RANKING_FIELDS,

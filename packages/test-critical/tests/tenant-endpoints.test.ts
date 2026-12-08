@@ -161,6 +161,22 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/api/jobs/:jobId',
   'POST /v1/api/studio/precheck',
   'POST /v1/api/studio/jobs',
+  // M3.5 (ADR 0033) platform API v2: the shop comes from the key, the end user from a hash of the
+  // key and the integrator's end-user id (integrations-isolation.test.ts). openapi.json is the
+  // public description of the API, no data.
+  'GET /v2/openapi.json',
+  'GET /v2/me',
+  'POST /v2/studio/jobs',
+  'GET /v2/jobs/:jobId',
+  'POST /v2/tryon/photos',
+  'POST /v2/tryon/photos/:photoId/check',
+  'POST /v2/tryon/photos/:photoId/delete',
+  'POST /v2/tryon/jobs',
+  'POST /v2/tryon/jobs/:jobId',
+  'POST /v2/size/advice',
+  'GET /v2/search',
+  'POST /v2/stylist',
+  'GET /v2/usage',
 ]);
 
 let api: TestApi;

@@ -34,6 +34,9 @@ interface ShopRow {
   imageAbTest: boolean;
   returnsConsent: boolean;
   adviceExperiment: boolean;
+  whiteLabel: boolean;
+  whiteLabelTermsUrl: string | null;
+  whiteLabelPrivacyUrl: string | null;
 }
 
 const SHOP_SELECT = {
@@ -53,6 +56,9 @@ const SHOP_SELECT = {
   imageAbTest: true,
   returnsConsent: true,
   adviceExperiment: true,
+  whiteLabel: true,
+  whiteLabelTermsUrl: true,
+  whiteLabelPrivacyUrl: true,
 } as const;
 
 const ADMIN_SHOP_SELECT = {
@@ -62,6 +68,10 @@ const ADMIN_SHOP_SELECT = {
   city: true,
   status: true,
   tryOnEnabled: true,
+  whiteLabel: true,
+  whiteLabelTermsUrl: true,
+  whiteLabelPrivacyUrl: true,
+  slaTier: true,
   createdAt: true,
 } as const;
 
@@ -81,11 +91,18 @@ export interface AdminShopRow {
   city: string | null;
   status: 'DRAFT' | 'ACTIVE' | 'SUSPENDED';
   tryOnEnabled: boolean;
+  whiteLabel: boolean;
+  whiteLabelTermsUrl: string | null;
+  whiteLabelPrivacyUrl: string | null;
+  slaTier: 'NONE' | 'STANDARD' | 'PREMIUM';
   createdAt: string;
 }
 
-function adminShopRow(s: Omit<AdminShopRow, 'createdAt'> & { createdAt: Date }): AdminShopRow {
-  return { ...s, createdAt: s.createdAt.toISOString() };
+function adminShopRow(
+  s: Omit<AdminShopRow, 'createdAt' | 'slaTier'> & { createdAt: Date; slaTier: string },
+): AdminShopRow {
+  const slaTier = s.slaTier === 'STANDARD' || s.slaTier === 'PREMIUM' ? s.slaTier : 'NONE';
+  return { ...s, slaTier, createdAt: s.createdAt.toISOString() };
 }
 
 function isSlugConflict(err: unknown): boolean {
@@ -278,6 +295,53 @@ export class ShopsService {
    * notice at once. Reinstating restores the status the shop had before (kept in the audit
    * entry), so a shop that was live goes live again.
    */
+  /** M3.5 (ADR 0033): White Label and SLA tier of a shop, set from the console and audited. */
+  async setWhiteLabel(
+    shopId: string,
+    v: {
+      whiteLabel: boolean;
+      termsUrl: string | null;
+      privacyUrl: string | null;
+      slaTier: 'NONE' | 'STANDARD' | 'PREMIUM';
+      reason: string;
+    },
+    actorUserId: string,
+    request: Record<string, string>,
+  ): Promise<AdminShopRow> {
+    const shop = await this.prisma.forShop(shopId, async (tx) => {
+      const current = await tx.shop.findUnique({ where: { id: shopId }, select: ADMIN_SHOP_SELECT });
+      if (!current) throw new DomainError('SHOP_NOT_FOUND');
+      const updated = await tx.shop.update({
+        where: { id: shopId },
+        data: {
+          whiteLabel: v.whiteLabel,
+          whiteLabelTermsUrl: v.termsUrl,
+          whiteLabelPrivacyUrl: v.privacyUrl,
+          slaTier: v.slaTier,
+        },
+        select: ADMIN_SHOP_SELECT,
+      });
+      await this.audit.record(
+        {
+          actorUserId,
+          shopId,
+          action: 'SHOP_WHITE_LABEL_CHANGED',
+          targetType: 'Shop',
+          targetId: shopId,
+          meta: {
+            before: { whiteLabel: current.whiteLabel, slaTier: current.slaTier },
+            after: { whiteLabel: v.whiteLabel, slaTier: v.slaTier },
+            reason: v.reason,
+            request,
+          },
+        },
+        tx,
+      );
+      return updated;
+    });
+    return adminShopRow(shop);
+  }
+
   async setSuspended(
     shopId: string,
     suspended: boolean,

@@ -114,7 +114,8 @@ export class SearchService {
     };
   }
 
-  async search(q: SearchQuery): Promise<SearchResponse> {
+  /** `shopIds` (M3.5): a platform-API key that embeds its own catalog only. */
+  async search(q: SearchQuery, scope: { shopIds?: string[] } = {}): Promise<SearchResponse> {
     await this.assertOn();
     const started = Date.now();
     const all = await this.categories.all();
@@ -129,6 +130,7 @@ export class SearchService {
       fitStrict: q.fit !== undefined,
       minRial: q.min !== undefined ? BigInt(q.min) : parsed.minRial,
       maxRial: q.max !== undefined ? BigInt(q.max) : parsed.maxRial,
+      ...(scope.shopIds ? { shopIds: scope.shopIds } : {}),
     };
     const query = (relaxed: boolean) => {
       const body = buildSearchBody(filters, {
@@ -200,6 +202,8 @@ export class SearchService {
     size: string | null;
     maxRial: bigint;
     limit: number;
+    /** M3.5: only these shops (a platform-API key). */
+    shopIds?: string[];
   }): Promise<SearchHit[]> {
     await this.assertOn();
     const body = buildSearchBody(
@@ -209,6 +213,7 @@ export class SearchService {
         category: null,
         categories: [...input.categories],
         adultOnly: true,
+        ...(input.shopIds ? { shopIds: input.shopIds } : {}),
         gender: input.gender,
         color: null,
         size: input.size,

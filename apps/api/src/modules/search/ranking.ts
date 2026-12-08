@@ -31,6 +31,8 @@ export const FILTER_FIELDS = [
   'productId',
   'collapseKey',
   'clusterId',
+  // M3.5: a platform-API key's own shop (a filter only).
+  'shopId',
 ] as const;
 
 /**
@@ -61,6 +63,8 @@ export interface SearchFilters {
   categories?: string[];
   /** M3.1: adult products only (the stylist never dresses a child). */
   adultOnly?: boolean;
+  /** M3.5: only these shops (a platform-API key that embeds its own catalog). */
+  shopIds?: string[];
 }
 
 export function buildSearchBody(
@@ -94,6 +98,7 @@ export function buildSearchBody(
   if (f.productIds) filter.push({ terms: { productId: f.productIds } });
   if (f.categories) filter.push({ terms: { categoryPath: f.categories } });
   if (f.adultOnly) filter.push({ term: { ageGroup: 'ADULT' } });
+  if (f.shopIds) filter.push({ terms: { shopId: f.shopIds } });
 
   const must: unknown[] = f.text
     ? [

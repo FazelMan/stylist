@@ -69,6 +69,7 @@ export function ProductBuy({
   channels,
   url,
   checkout = { enabled: false, onlinePayment: false },
+  privacyUrl = null,
 }: {
   slug: string;
   product: PublicProduct;
@@ -76,6 +77,8 @@ export function ProductBuy({
   url: string;
   /** M2.6: the shop takes orders on the site (cart). */
   checkout?: { enabled: boolean; onlinePayment: boolean };
+  /** M3.5 (ADR 0033): a White Label shop's own privacy page, shown with the try-on consent. */
+  privacyUrl?: string | null;
 }) {
   const toast = useToast();
   const firstColor =
@@ -389,6 +392,7 @@ export function ProductBuy({
           color={color}
           orderButtons={orderButtons(true)}
           adviceHidden={adviceHidden}
+          privacyUrl={privacyUrl}
         />
         <Button variant="ghost" onClick={() => void share()} data-testid="share">
           {t('storefront.share')}

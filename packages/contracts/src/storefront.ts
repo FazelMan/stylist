@@ -33,6 +33,14 @@ export const publicShopSchema = z.object({
   categories: z.array(z.object({ id: z.string(), nameFa: z.string() })),
   colors: z.array(z.string()),
   sizes: z.array(z.string()),
+  /**
+   * M3.5 (ADR 0033): a White Label storefront names no platform and links the brand's own terms
+   * and privacy pages; null = the platform's.
+   */
+  whiteLabel: z
+    .object({ termsUrl: z.string(), privacyUrl: z.string() })
+    .nullable()
+    .default(null),
 });
 export type PublicShop = z.infer<typeof publicShopSchema>;
 

@@ -90,15 +90,31 @@ export const feedExportViewSchema = z.object({
 export type FeedExportView = z.infer<typeof feedExportViewSchema>;
 
 // ---------- API keys ----------
-export const API_SCOPES = ['products:read', 'products:write', 'jobs:read', 'studio:write'] as const;
+export const API_SCOPES = [
+  'products:read',
+  'products:write',
+  'jobs:read',
+  'studio:write',
+  // M3.5 (ADR 0033): the /v2 products.
+  'tryon:write',
+  'size:read',
+  'search:read',
+  'stylist:read',
+] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 export const API_KEY_PREFIX = 'sk_live_';
+/** M3.5: a sandbox key: reads are real, nothing is generated or charged. */
+export const API_TEST_KEY_PREFIX = 'sk_test_';
+export const API_KEY_MODES = ['LIVE', 'TEST'] as const;
+export type ApiKeyMode = (typeof API_KEY_MODES)[number];
 
 export const apiKeyViewSchema = z.object({
   id: z.string(),
   name: z.string(),
   prefix: z.string(),
   scopes: z.array(z.enum(API_SCOPES)),
+  /** M3.5: LIVE, or TEST (sandbox). */
+  mode: z.enum(API_KEY_MODES),
   lastUsedAt: z.iso.datetime().nullable(),
   revokedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
@@ -112,6 +128,7 @@ export const createApiKeyBody = z.object({
     .min(1)
     .max(API_SCOPES.length)
     .transform((s) => [...new Set(s)]),
+  mode: z.enum(API_KEY_MODES).default('LIVE'),
 });
 
 /** The full key is in this response only; the platform keeps its hash. */
@@ -259,6 +276,7 @@ export const apiKeyInfoSchema = z.object({
   shopId: z.string(),
   name: z.string(),
   scopes: z.array(z.enum(API_SCOPES)),
+  mode: z.enum(API_KEY_MODES).default('LIVE'),
 });
 
 const shopPath = '/v1/shops/:shopId';

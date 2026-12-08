@@ -84,6 +84,11 @@ export class StorefrontService {
         onlinePayment:
           shop.status === 'ACTIVE' && shop.checkoutEnabled && this.orders.onlinePayment,
       },
+      // M3.5 (ADR 0033): the brand's own legal pages, and no platform name.
+      whiteLabel:
+        shop.whiteLabel && shop.whiteLabelTermsUrl && shop.whiteLabelPrivacyUrl
+          ? { termsUrl: shop.whiteLabelTermsUrl, privacyUrl: shop.whiteLabelPrivacyUrl }
+          : null,
     };
     if (shop.status === 'SUSPENDED') {
       return { ...base, status: 'SUSPENDED', channels: [], categories: [], colors: [], sizes: [] };

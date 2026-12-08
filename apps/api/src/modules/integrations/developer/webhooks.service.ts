@@ -109,7 +109,10 @@ export class WebhooksService {
     this.checkTarget(body.url);
     const secret = `whsec_${randomBytes(24).toString('base64url')}`;
     const row = await this.prisma.forShop(access.shopId, async (tx) => {
-      if ((await tx.webhookEndpoint.count({ where: { shopId: access.shopId } })) >= WEBHOOK_MAX_ENDPOINTS) {
+      if (
+        (await tx.webhookEndpoint.count({ where: { shopId: access.shopId } })) >=
+        WEBHOOK_MAX_ENDPOINTS
+      ) {
         throw new DomainError('WEBHOOK_LIMIT');
       }
       const created = await tx.webhookEndpoint.create({
@@ -147,7 +150,9 @@ export class WebhooksService {
         where: { id: endpointId, shopId: access.shopId },
         data: {
           ...(body.events ? { events: body.events } : {}),
-          ...(body.active === true ? { active: true, consecutiveFailures: 0, disabledAt: null } : {}),
+          ...(body.active === true
+            ? { active: true, consecutiveFailures: 0, disabledAt: null }
+            : {}),
           ...(body.active === false ? { active: false } : {}),
         },
       });
@@ -245,7 +250,11 @@ export class WebhooksService {
     const byShop = new Map<string, Map<string, Pending>>();
     for (const r of rows) {
       const m = byShop.get(r.shopId) ?? new Map<string, Pending>();
-      m.set(`${r.event}:${r.resourceId}`, { event: r.event, resourceId: r.resourceId, at: r.createdAt });
+      m.set(`${r.event}:${r.resourceId}`, {
+        event: r.event,
+        resourceId: r.resourceId,
+        at: r.createdAt,
+      });
       byShop.set(r.shopId, m);
     }
     let created = 0;
@@ -253,7 +262,10 @@ export class WebhooksService {
       try {
         created += await this.fanOut(shopId, [...events.values()]);
       } catch (err) {
-        this.logger.warn({ shopId, code: err instanceof Error ? err.name : 'ERROR' }, 'webhook fan-out failed');
+        this.logger.warn(
+          { shopId, code: err instanceof Error ? err.name : 'ERROR' },
+          'webhook fan-out failed',
+        );
       }
     }
     await db.webhookOutbox.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
@@ -383,9 +395,11 @@ export class WebhooksService {
     const ok = error === null;
     const attempts = d.attempts + 1;
     const dead = !ok && (attempts >= WEBHOOK_MAX_ATTEMPTS || error === 'ENDPOINT_DISABLED');
-    const delayMin = WEBHOOK_BACKOFF_MINUTES[Math.min(attempts, WEBHOOK_BACKOFF_MINUTES.length) - 1] ?? 1;
+    const delayMin =
+      WEBHOOK_BACKOFF_MINUTES[Math.min(attempts, WEBHOOK_BACKOFF_MINUTES.length) - 1] ?? 1;
     const failures = ok ? 0 : ep.consecutiveFailures + 1;
-    const disable = !ok && ep.active && error !== 'ENDPOINT_DISABLED' && failures >= WEBHOOK_DISABLE_AFTER;
+    const disable =
+      !ok && ep.active && error !== 'ENDPOINT_DISABLED' && failures >= WEBHOOK_DISABLE_AFTER;
     const updated = await this.prisma.forShop(shopId, async (tx) => {
       if (error !== 'ENDPOINT_DISABLED') {
         await tx.webhookEndpoint.update({

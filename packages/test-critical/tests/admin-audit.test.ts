@@ -253,6 +253,19 @@ const CASES: Record<string, Case> = {
       return { path: `/v1/admin/shops/${id}/unsuspend`, body: { reason: 'audit' } };
     },
   },
+  'PUT /v1/admin/shops/:shopId/white-label': {
+    action: 'SHOP_WHITE_LABEL_CHANGED',
+    setup: async () => ({
+      path: `/v1/admin/shops/${await shop()}/white-label`,
+      body: {
+        whiteLabel: true,
+        termsUrl: 'https://brand.example.ir/terms',
+        privacyUrl: 'https://brand.example.ir/privacy',
+        slaTier: 'STANDARD',
+        reason: 'audit',
+      },
+    }),
+  },
   'POST /v1/admin/jobs/:jobId/rerun': {
     action: 'JOB_RERUN',
     setup: async () => ({ path: `/v1/admin/jobs/${await finishedJob()}/rerun`, body: {} }),

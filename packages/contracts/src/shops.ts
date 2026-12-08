@@ -47,6 +47,10 @@ export const shopSchema = z.object({
   returnsConsent: z.boolean(),
   /** M3.3: size-advice A/B test; half of the shoppers see no size advisor. */
   adviceExperiment: z.boolean(),
+  /** M3.5: White Label (set by the platform console only; ADR 0033). */
+  whiteLabel: z.boolean().default(false),
+  whiteLabelTermsUrl: z.string().nullable().default(null),
+  whiteLabelPrivacyUrl: z.string().nullable().default(null),
   /** Role of the calling user in this shop. */
   role: shopRoleSchema,
 });

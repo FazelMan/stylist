@@ -25,6 +25,7 @@ export * from './woocommerce';
 export * from './studio';
 export * from './tryon';
 export * from './tryon-geometry';
+export * from './platform-api';
 export * from './search';
 export * from './visual';
 export * from './sizing';

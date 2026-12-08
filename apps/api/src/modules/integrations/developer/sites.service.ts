@@ -15,7 +15,12 @@ import { TryonService } from '../../tryon';
 const MAX_SITES = 10;
 
 function view(s: Prisma.ShopSiteGetPayload<object>): ShopSiteView {
-  return { id: s.id, origin: s.origin, publicKey: s.publicKey, createdAt: s.createdAt.toISOString() };
+  return {
+    id: s.id,
+    origin: s.origin,
+    publicKey: s.publicKey,
+    createdAt: s.createdAt.toISOString(),
+  };
 }
 
 /** `https://Shop.example.com/x?y` → `https://shop.example.com`; null when not a web origin. */
@@ -126,7 +131,12 @@ export class SitesService {
     origin: string | null,
     ip: string | null,
   ): Promise<WidgetV2Target> {
-    if (!publicKey.startsWith('pk_') || publicKey.length > 64 || ref.length === 0 || ref.length > 100) {
+    if (
+      !publicKey.startsWith('pk_') ||
+      publicKey.length > 64 ||
+      ref.length === 0 ||
+      ref.length > 100
+    ) {
       throw new DomainError('WIDGET_PRODUCT_NOT_FOUND');
     }
     // One key serves every shopper of a shop's site: a wider bucket than one address gets.

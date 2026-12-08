@@ -54,7 +54,7 @@ export class SellerApiController {
   @Get('me')
   @ApiScoped(null)
   me(@CurrentApiCaller() c: ApiCaller): Res<'me'> {
-    return Promise.resolve({ shopId: c.shopId, name: c.name, scopes: c.scopes });
+    return Promise.resolve({ shopId: c.shopId, name: c.name, scopes: c.scopes, mode: c.mode });
   }
 
   @Get('products')
@@ -167,7 +167,10 @@ export class SellerApiController {
     @Param('productId') id: string,
     @Body(new ZodBodyPipe(ep.attributes.request)) body: Req<'attributes'>,
   ): Res<'attributes'> {
-    return this.withOrigin(c.shopId, await this.products.putAttributes(c.shopId, id, body.attributes));
+    return this.withOrigin(
+      c.shopId,
+      await this.products.putAttributes(c.shopId, id, body.attributes),
+    );
   }
 
   @Get('jobs/:jobId')

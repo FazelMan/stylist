@@ -92,6 +92,7 @@ export default async function ProductPage({ params }: Props) {
             channels={shop.channels}
             url={url}
             checkout={shop.checkout}
+            privacyUrl={shop.whiteLabel?.privacyUrl ?? null}
           />
         </div>
         <div className="flex flex-col gap-6">

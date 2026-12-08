@@ -1,17 +1,21 @@
 'use client';
 import {
+  API_KEY_MODES,
   API_SCOPES,
+  type ApiKeyMode,
   type ApiKeyView,
+  type ApiUsage,
   type ApiScope,
   type ShopSiteView,
   WEBHOOK_EVENTS,
   type WebhookDeliveryView,
   type WebhookEndpointView,
   type WebhookEventName,
+  apiUsagePanelEndpoint,
   integrationEndpoints as ep,
 } from '@stylist/contracts';
 import { type MessageKey, fa, t } from '@stylist/i18n';
-import { Button, Input, formatJalali, toFaDigits, useToast } from '@stylist/ui';
+import { Button, Input, formatJalali, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { authedCall, messageOf } from '../../lib/api';
 import { useShop } from '../../lib/dashboard-context';
@@ -89,6 +93,7 @@ export function ApiKeysSection() {
   const { busy, run } = useRun();
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<ApiScope[]>(['products:read']);
+  const [mode, setMode] = useState<ApiKeyMode>('LIVE');
   const [secret, setSecret] = useState<string | null>(null);
 
   const fetchList = useCallback(
@@ -99,7 +104,7 @@ export function ApiKeysSection() {
 
   const create = () =>
     run(async () => {
-      const res = await authedCall(ep.apiKeyCreate, { name, scopes }, { params });
+      const res = await authedCall(ep.apiKeyCreate, { name, scopes, mode }, { params });
       setSecret(res.secret);
       setName('');
       setKeys((k) => [res.key, ...k]);
@@ -137,6 +142,24 @@ export function ApiKeysSection() {
             }}
             data-testid="api-key-name"
           />
+          <fieldset className="flex flex-col gap-1 text-sm" data-testid="api-key-mode">
+            <legend className="font-medium">{t('integrations.apiKeys.mode')}</legend>
+            {API_KEY_MODES.map((m) => (
+              <label key={m} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="api-key-mode"
+                  value={m}
+                  checked={mode === m}
+                  onChange={() => {
+                    setMode(m);
+                  }}
+                />
+                {t(`integrations.apiKeys.modes.${m}` as MessageKey)}
+              </label>
+            ))}
+            <p className="text-gray-500">{t('integrations.apiKeys.modeHelp')}</p>
+          </fieldset>
           <fieldset className="flex flex-col gap-1 text-sm">
             <legend className="font-medium">{t('integrations.apiKeys.scopes')}</legend>
             {API_SCOPES.map((s) => (
@@ -175,6 +198,14 @@ export function ApiKeysSection() {
               <div>
                 <div className="font-medium">
                   {k.name}{' '}
+                  {k.mode === 'TEST' ? (
+                    <span
+                      className="rounded bg-sky-100 px-1 text-xs text-sky-800"
+                      data-testid="api-key-test-badge"
+                    >
+                      {t('integrations.apiKeys.modes.TEST')}
+                    </span>
+                  ) : null}{' '}
                   <code dir="ltr" className="text-xs text-gray-500">
                     {k.prefix}…
                   </code>
@@ -200,7 +231,96 @@ export function ApiKeysSection() {
           ))}
         </ul>
       )}
+      <ApiUsageReport />
     </section>
+  );
+}
+
+/** Tehran calendar day as YYYY-MM-DD (the usage rows are kept per Tehran day). */
+const tehranDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Tehran' });
+
+/** M3.5: calls per product and the rial estimate for a date range (VIEWER and up). */
+function ApiUsageReport() {
+  const shop = useShop();
+  const { busy, run } = useRun();
+  const [to, setTo] = useState(() => tehranDay(new Date()));
+  const [from, setFrom] = useState(() => tehranDay(new Date(Date.now() - 29 * 86_400_000)));
+  const [report, setReport] = useState<ApiUsage | null>(null);
+
+  const load = useCallback(
+    () =>
+      run(async () => {
+        setReport(
+          await authedCall(apiUsagePanelEndpoint, undefined, {
+            params: { shopId: shop.id },
+            query: { from, to },
+          }),
+        );
+      }),
+    [run, shop.id, from, to],
+  );
+  useEffect(() => {
+    void load();
+    // Only the first load is automatic; later ranges load on the button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shop.id]);
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3" data-testid="api-usage">
+      <h3 className="font-medium">{t('integrations.apiKeys.usage.title')}</h3>
+      <p className="text-sm text-gray-600">{t('integrations.apiKeys.usage.help')}</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Input
+          type="date"
+          dir="ltr"
+          label={t('integrations.apiKeys.usage.from')}
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+          }}
+        />
+        <Input
+          type="date"
+          dir="ltr"
+          label={t('integrations.apiKeys.usage.to')}
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+          }}
+        />
+        <Button variant="ghost" onClick={() => void load()} disabled={busy}>
+          {t('integrations.apiKeys.usage.load')}
+        </Button>
+      </div>
+      {report === null ? null : report.rows.length === 0 ? (
+        <p className="text-sm text-gray-500">{t('integrations.apiKeys.usage.empty')}</p>
+      ) : (
+        <table className="w-full text-sm" data-testid="api-usage-table">
+          <thead>
+            <tr className="text-gray-500">
+              <th className="text-start">{t('integrations.apiKeys.usage.product')}</th>
+              <th className="text-start">{t('integrations.apiKeys.mode')}</th>
+              <th className="text-start">{t('integrations.apiKeys.usage.calls')}</th>
+              <th className="text-start">{t('integrations.apiKeys.usage.amount')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.rows.map((r) => (
+              <tr key={`${r.product}:${r.mode}`} data-testid="api-usage-row">
+                <td>{t(`integrations.apiKeys.usage.products.${r.product}` as MessageKey)}</td>
+                <td>{t(`integrations.apiKeys.modes.${r.mode}` as MessageKey)}</td>
+                <td>{toFaDigits(String(r.calls))}</td>
+                <td>{formatToman(BigInt(r.amountRial))}</td>
+              </tr>
+            ))}
+            <tr className="font-medium">
+              <td colSpan={3}>{t('integrations.apiKeys.usage.total')}</td>
+              <td data-testid="api-usage-total">{formatToman(BigInt(report.totalRial))}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
 

@@ -299,6 +299,11 @@ export const adminShopRowSchema = z.object({
   city: z.string().nullable(),
   status: z.enum(['DRAFT', 'ACTIVE', 'SUSPENDED']),
   tryOnEnabled: z.boolean(),
+  /** M3.5 (ADR 0033): White Label and its SLA tier. */
+  whiteLabel: z.boolean().default(false),
+  whiteLabelTermsUrl: z.string().nullable().default(null),
+  whiteLabelPrivacyUrl: z.string().nullable().default(null),
+  slaTier: z.enum(['NONE', 'STANDARD', 'PREMIUM']).default('NONE'),
   createdAt: z.string(),
 });
 export type AdminShopRow = z.infer<typeof adminShopRowSchema>;
@@ -329,6 +334,22 @@ export const adminShopDetailSchema = adminShopRowSchema.extend({
 export type AdminShopDetail = z.infer<typeof adminShopDetailSchema>;
 
 export const adminSuspendBody = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
+
+/** M3.5 (ADR 0033): White Label of a shop, SUPER_ADMIN only, audited with the reason. */
+export const SLA_TIERS = ['NONE', 'STANDARD', 'PREMIUM'] as const;
+export const adminWhiteLabelBody = z
+  .object({
+    whiteLabel: z.boolean(),
+    termsUrl: z.url({ protocol: /^https$/ }).max(500).nullable(),
+    privacyUrl: z.url({ protocol: /^https$/ }).max(500).nullable(),
+    slaTier: z.enum(SLA_TIERS),
+    reason: z.string().trim().min(3).max(500),
+  })
+  .strict()
+  .refine((b) => !b.whiteLabel || (b.termsUrl !== null && b.privacyUrl !== null), {
+    error: 'a White Label shop shows its own terms and privacy pages',
+    path: ['termsUrl'],
+  });
 
 export const adminUserRowSchema = z.object({
   id: z.string(),
@@ -565,6 +586,13 @@ export const adminDirectoryEndpoints = {
     method: 'POST',
     path: '/v1/admin/shops/:shopId/unsuspend',
     request: adminSuspendBody,
+    response: adminShopRowSchema,
+    auth: true,
+  }),
+  whiteLabel: defineEndpoint({
+    method: 'PUT',
+    path: '/v1/admin/shops/:shopId/white-label',
+    request: adminWhiteLabelBody,
     response: adminShopRowSchema,
     auth: true,
   }),

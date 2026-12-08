@@ -63,8 +63,13 @@ const product = (shopId: string, categoryId: string, ageGroup: 'ADULT' | 'KIDS' 
     data: { shopId, title: 'محصول', categoryId, gender: 'FEMALE', status: 'ACTIVE', ageGroup },
   });
 
-async function key(shopId: string, scopes: string[], revoked = false): Promise<string> {
-  const secret = `sk_live_crit${String(++n)}${'x'.repeat(30)}`;
+async function key(
+  shopId: string,
+  scopes: string[],
+  revoked = false,
+  mode: 'LIVE' | 'TEST' = 'LIVE',
+): Promise<string> {
+  const secret = `sk_${mode.toLowerCase()}_crit${String(++n)}${'x'.repeat(30)}`;
   await db.apiKey.create({
     data: {
       shopId,
@@ -72,6 +77,7 @@ async function key(shopId: string, scopes: string[], revoked = false): Promise<s
       prefix: secret.slice(0, 14),
       hash: createHash('sha256').update(secret).digest('hex'),
       scopes,
+      mode,
       createdByUserId: 'crit-owner',
       revokedAt: revoked ? new Date() : null,
     },
@@ -159,6 +165,167 @@ describe('seller API keys are bound to their shop', () => {
       balance: before.balance,
       reserved: before.reserved,
     });
+  });
+});
+
+// M3.5 (ADR 0033): the platform API v2 and its sandbox.
+describe('platform API v2', () => {
+  const ALL = ['jobs:read', 'studio:write', 'tryon:write', 'size:read'];
+  const post = (path: string, k: string, body: unknown, idem?: string) =>
+    call(path, k, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: idem ? { 'Idempotency-Key': idem } : {},
+    });
+  const wallet = async (shopId: string) => {
+    const w = await db.creditAccount.findFirstOrThrow({ where: { shopId } });
+    return { balance: w.balance, reserved: w.reserved };
+  };
+
+  it('a sandbox key never makes a job, never touches credits and never takes a photo', async () => {
+    const a = await shop();
+    const p = await product(a.id, 'crit.w2.shirt');
+    const k = await key(a.id, ALL, false, 'TEST');
+    const before = await wallet(a.id);
+    const ledger = await db.creditLedger.count();
+    const studio = await post('/v2/studio/jobs', k, { tool: 'DRESS', productId: p.id }, 'sb-1');
+    expect(studio.status).toBe(201);
+    const upload = await post('/v2/tryon/photos', k, {
+      endUserRef: 'u1',
+      contentType: 'image/jpeg',
+      bytes: 1000,
+      consent: true,
+    });
+    expect(upload.status).toBe(201);
+    const tryon = await post(
+      '/v2/tryon/jobs',
+      k,
+      { endUserRef: 'u1', productId: p.id, photoId: 'sandbox_photo' },
+      'sb-2',
+    );
+    expect(tryon.status).toBe(201);
+    expect(await db.job.count({ where: { shopId: a.id } })).toBe(0);
+    expect(await db.shopperPhoto.count({ where: { shopId: a.id } })).toBe(0);
+    expect(await db.creditLedger.count()).toBe(ledger);
+    expect(await wallet(a.id)).toEqual(before);
+    // The sandbox is v2 only: the v1 seller API (product writes) is closed to it.
+    expect((await call('/v1/api/me', k)).status).toBe(403);
+  });
+
+  it('a v2 key never reaches another shop; forbidden try-on categories stay refused', async () => {
+    const a = await shop();
+    const b = await shop();
+    const theirs = await product(b.id, 'crit.w2.shirt');
+    const kids = await product(a.id, 'kids.crit.w2.tshirt', 'KIDS');
+    const underwear = await product(a.id, 'crit.w2.underwear');
+    const k = await key(a.id, ALL);
+
+    const size = await post('/v2/size/advice', k, {
+      productId: theirs.id,
+      profile: { heightCm: 170 },
+    });
+    expect(size.status).toBe(404);
+    const { id: jobB } = await api.createAiJob(b.id, {
+      type: 'STUDIO_DRESS',
+      input: {
+        refs: [{ mediaId: 'm', role: 'GARMENT' }],
+        structured: { category: 'crit.w2.shirt' },
+      },
+      idempotencyKey: `crit-v2-${String(n)}`,
+    });
+    expect((await call(`/v2/jobs/${jobB}`, k)).status).toBe(404);
+    await api.cancelJob(b.id, jobB);
+
+    const jobsBefore = await db.job.count({ where: { shopId: a.id } });
+    for (const productId of [theirs.id, kids.id, underwear.id]) {
+      const res = await post(
+        '/v2/tryon/jobs',
+        k,
+        { endUserRef: 'u1', productId, photoId: 'none' },
+        `tj-${productId}`,
+      );
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(res.status).toBeLessThan(500);
+    }
+    expect(await db.job.count({ where: { shopId: a.id } })).toBe(jobsBefore);
+  });
+});
+
+describe('platform API v2: end users and metering', () => {
+  const keyId = async (secret: string) =>
+    (
+      await db.apiKey.findFirstOrThrow({
+        where: { hash: createHash('sha256').update(secret).digest('hex') },
+      })
+    ).id;
+  /** The try-on session of one end user of one key (same derivation as the API). */
+  const sessionOf = (id: string, ref: string) =>
+    `api${createHash('sha256').update(`${id}:${ref}`).digest('hex').slice(0, 40)}`;
+
+  it('an end user never reaches another end user’s photo; «delete my photo» removes it', async () => {
+    const a = await shop();
+    const k = await key(a.id, ['tryon:write']);
+    const sid = sessionOf(await keyId(k), 'user-a');
+    await db.shopperSession.create({ data: { id: sid, ipHash: 'api', consentAt: new Date() } });
+    const photo = await db.shopperPhoto.create({
+      data: {
+        sessionId: sid,
+        shopId: a.id,
+        storageKey: `p/crit${String(++n)}`,
+        consentAt: new Date(),
+        expiresAt: new Date(Date.now() + 86_400_000),
+        status: 'REJECTED',
+        rejectReason: 'BLURRY',
+      },
+    });
+    const check = (ref: string) =>
+      call(`/v2/tryon/photos/${photo.id}/check`, k, {
+        method: 'POST',
+        body: JSON.stringify({ endUserRef: ref }),
+      });
+    expect((await check('user-b')).status).toBe(404);
+    // Another key of the same shop with the same end-user id is another end user too.
+    const other = await key(a.id, ['tryon:write']);
+    const viaOther = await call(`/v2/tryon/photos/${photo.id}/check`, other, {
+      method: 'POST',
+      body: JSON.stringify({ endUserRef: 'user-a' }),
+    });
+    expect(viaOther.status).toBe(404);
+    const del = (ref: string) =>
+      call(`/v2/tryon/photos/${photo.id}/delete`, k, {
+        method: 'POST',
+        body: JSON.stringify({ endUserRef: ref }),
+      });
+    expect((await del('user-b')).status).toBe(404);
+    expect(
+      (await db.shopperPhoto.findUniqueOrThrow({ where: { id: photo.id } })).deletedAt,
+    ).toBeNull();
+    expect((await check('user-a')).status).toBe(200);
+    expect((await del('user-a')).status).toBe(200);
+    expect(
+      (await db.shopperPhoto.findUniqueOrThrow({ where: { id: photo.id } })).deletedAt,
+    ).not.toBeNull();
+    expect((await check('user-a')).status).toBe(404);
+  });
+
+  it('only answered calls are metered: a refused or failed call is never billed', async () => {
+    const a = await shop();
+    const b = await shop();
+    const theirs = await product(b.id, 'crit.w2.shirt');
+    const k = await key(a.id, ['size:read']);
+    const id = await keyId(k);
+    expect((await call('/v2/me', k)).status).toBe(200);
+    const notFound = await call('/v2/size/advice', k, {
+      method: 'POST',
+      body: JSON.stringify({ productId: theirs.id, profile: { heightCm: 170 } }),
+    });
+    expect(notFound.status).toBe(404);
+    const invalid = await call('/v2/size/advice', k, { method: 'POST', body: '{}' });
+    expect(invalid.status).toBe(400);
+    const noScope = await call('/v2/stylist', k, { method: 'POST', body: '{}' });
+    expect(noScope.status).toBe(403);
+    const rows = await db.apiUsage.findMany({ where: { keyId: id } });
+    expect(rows.map((r) => [r.product, r.calls])).toEqual([['CATALOG', 1]]);
   });
 });
 

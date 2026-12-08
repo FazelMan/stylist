@@ -3,7 +3,7 @@ import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { type Page, expect } from '@playwright/test';
-import { expectNoHorizontalScroll, login, test } from './helpers';
+import { API, expectNoHorizontalScroll, login, test } from './helpers';
 import { activeProduct, call, seller } from './storefront-setup';
 
 /* M2.7 (ADR 0026): the seller's integrations page — an inbound Google Merchant feed from a local
@@ -78,7 +78,7 @@ async function newShop(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 
-test('feed in and out, API key, webhook test and widget snippet', async ({ page }) => {
+test('feed in and out, API key, webhook test and widget snippet', async ({ page, request }) => {
   test.setTimeout(180_000);
   const site = await sellerSite();
   try {
@@ -110,6 +110,21 @@ test('feed in and out, API key, webhook test and widget snippet', async ({ page 
     expect(secret).toMatch(/^sk_live_/);
     await expect(page.getByTestId('api-key-list')).toContainText('حسابداری');
     await expect(page.getByTestId('api-key-list')).not.toContainText(secret);
+
+    // M3.5: a sandbox key, a v2 call with it, and the call in the usage report.
+    await page.getByTestId('api-key-name').fill('سندباکس');
+    await page.getByTestId('api-key-mode').getByLabel('آزمایشی (Sandbox)').check();
+    await page.getByTestId('api-key-create').click();
+    await expect(page.getByTestId('api-key-secret')).toContainText('sk_test_');
+    const sandbox = (await page.getByTestId('api-key-secret').textContent()) ?? '';
+    await expect(page.getByTestId('api-key-test-badge')).toHaveCount(1);
+    const me = await request.get(`${API}/v2/me`, {
+      headers: { authorization: `Bearer ${sandbox}` },
+    });
+    expect(((await me.json()) as { mode: string }).mode).toBe('TEST');
+    await page.getByTestId('api-usage').getByRole('button', { name: 'نمایش' }).click();
+    await expect(page.getByTestId('api-usage-row')).toContainText('کاتالوگ و حساب');
+    await expect(page.getByTestId('api-usage-total')).toContainText('۰');
 
     // Webhook and a test delivery to the receiver.
     await page.getByTestId('tab-webhooks').click();

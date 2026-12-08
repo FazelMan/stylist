@@ -311,6 +311,10 @@ model Shop {
   imageAbTest                Boolean    @default(false) // M2.8: original-first vs AI-first photo order (ADR 0027)
   feedExportEnabled          Boolean    @default(false) // M2.7: public product feeds (ADR 0026)
   returnsConsent             Boolean    @default(false) // M3.3: order and return events recorded (ADR 0031)
+  whiteLabel                 Boolean    @default(false) // M3.5: no platform name on the storefront (ADR 0033)
+  whiteLabelTermsUrl         String? // M3.5: the brand's own terms page
+  whiteLabelPrivacyUrl       String? // M3.5: the brand's own privacy page
+  slaTier                    String     @default("NONE") // M3.5: NONE | STANDARD | PREMIUM
   adviceExperiment           Boolean    @default(false) // M3.3: size advisor A/B, half see none (ADR 0031)
   createdAt                  DateTime   @default(now())
 
@@ -350,6 +354,7 @@ model Shop {
   feedRuns              FeedRun[]
   feedCategoryMaps      FeedCategoryMap[]
   apiKeys               ApiKey[]
+  apiUsage              ApiUsage[]
   webhookEndpoints      WebhookEndpoint[]
   webhookDeliveries     WebhookDelivery[]
   webhookOutbox         WebhookOutbox[]
@@ -1392,7 +1397,7 @@ model Order {
 }
 
 model OrderItem {
-  id            String  @id @default(cuid())
+  id            String       @id @default(cuid())
   orderId       String
   shopId        String
   productId     String
@@ -1402,10 +1407,10 @@ model OrderItem {
   size          String
   unitPriceRial BigInt
   quantity      Int
-  order         Order   @relation(fields: [orderId, shopId], references: [id, shopId], onDelete: Cascade)
-  product       Product @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Restrict)
-  variant       Variant @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
-  shop          Shop    @relation(fields: [shopId], references: [id])
+  order         Order        @relation(fields: [orderId, shopId], references: [id, shopId], onDelete: Cascade)
+  product       Product      @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Restrict)
+  variant       Variant      @relation(fields: [variantId, shopId], references: [id, shopId], onDelete: Restrict)
+  shop          Shop         @relation(fields: [shopId], references: [id])
   returnEvent   ReturnEvent?
 
   @@unique([id, shopId]) // ADR 0013
@@ -1591,21 +1596,41 @@ model FeedCategoryMap {
  * A seller's API key: only its SHA-256 is stored; the key is shown once.
  */
 model ApiKey {
-  id              String    @id @default(cuid())
+  id              String     @id @default(cuid())
   shopId          String
   name            String
   prefix          String // first characters, shown in the panel to tell keys apart
-  hash            String    @unique
+  hash            String     @unique
   scopes          String[]
   createdByUserId String
+  /// M3.5 (ADR 0033): LIVE (`sk_live_`) or TEST (`sk_test_`, the sandbox: nothing is charged or generated)
+  mode            String     @default("LIVE")
   lastUsedAt      DateTime?
   revokedAt       DateTime?
-  createdAt       DateTime  @default(now())
-  shop            Shop      @relation(fields: [shopId], references: [id])
+  createdAt       DateTime   @default(now())
+  shop            Shop       @relation(fields: [shopId], references: [id])
+  usage           ApiUsage[]
 
   @@unique([id, shopId]) // ADR 0013
   @@index([shopId])
   @@map("api_keys")
+}
+
+/// M3.5 (ADR 0033): calls of the /v2 API per key, day and product (usage-based billing).
+model ApiUsage {
+  id        String   @id @default(cuid())
+  shopId    String
+  keyId     String
+  day       DateTime @db.Date
+  product   String // STUDIO | TRYON | SIZE | SEARCH | STYLIST | CATALOG
+  calls     Int      @default(0)
+  updatedAt DateTime @updatedAt
+  shop      Shop     @relation(fields: [shopId], references: [id])
+  key       ApiKey   @relation(fields: [keyId, shopId], references: [id, shopId], onDelete: Cascade)
+
+  @@unique([keyId, day, product])
+  @@index([shopId, day])
+  @@map("api_usage")
 }
 
 /**

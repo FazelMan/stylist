@@ -187,7 +187,12 @@ describe('M2.7 seller API keys', () => {
     ).toBe(1);
 
     const me = await http().get('/v1/api/me').set(bearer(secret)).expect(200);
-    expect(me.body).toEqual({ shopId: s.shopId, name: 'ERP انبار', scopes: ['products:read'] });
+    expect(me.body).toEqual({
+      shopId: s.shopId,
+      name: 'ERP انبار',
+      scopes: ['products:read'],
+      mode: 'LIVE',
+    });
     expect(code(await http().get('/v1/api/me').set(bearer('sk_live_nope')).expect(401))).toBe(
       'API_KEY_INVALID',
     );

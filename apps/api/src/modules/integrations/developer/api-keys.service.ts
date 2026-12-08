@@ -2,7 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   API_KEY_PREFIX,
+  API_TEST_KEY_PREFIX,
+  type ApiKeyMode,
   type ApiKeyView,
+  type ApiProduct,
   type ApiScope,
   type createApiKeyBody,
 } from '@stylist/contracts';
@@ -23,6 +26,8 @@ export interface ApiCaller {
   scopes: ApiScope[];
   /** The OWNER who made the key: the user of jobs it creates. */
   userId: string;
+  /** M3.5 (ADR 0033): TEST = the sandbox (nothing generated, nothing charged). */
+  mode: ApiKeyMode;
 }
 
 const hashKey = (raw: string) => createHash('sha256').update(raw).digest('hex');
@@ -35,6 +40,7 @@ function view(k: Prisma.ApiKeyGetPayload<object>): ApiKeyView {
     name: k.name,
     prefix: k.prefix,
     scopes: k.scopes as ApiScope[],
+    mode: k.mode === 'TEST' ? 'TEST' : 'LIVE',
     lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
     revokedAt: k.revokedAt?.toISOString() ?? null,
     createdAt: k.createdAt.toISOString(),
@@ -66,13 +72,15 @@ export class ApiKeysService {
     access: ShopAccess,
     body: z.output<typeof createApiKeyBody>,
   ): Promise<{ key: ApiKeyView; secret: string }> {
-    const secret = `${API_KEY_PREFIX}${randomBytes(32).toString('base64url')}`;
+    const prefix = body.mode === 'TEST' ? API_TEST_KEY_PREFIX : API_KEY_PREFIX;
+    const secret = `${prefix}${randomBytes(32).toString('base64url')}`;
     const row = await this.prisma.forShop(access.shopId, async (tx) => {
       const created = await tx.apiKey.create({
         data: {
           shopId: access.shopId,
           name: body.name,
-          prefix: secret.slice(0, API_KEY_PREFIX.length + 6),
+          prefix: secret.slice(0, prefix.length + 6),
+          mode: body.mode,
           hash: hashKey(secret),
           scopes: body.scopes,
           createdByUserId: access.userId,
@@ -85,7 +93,7 @@ export class ApiKeysService {
           action: 'API_KEY_CREATED',
           targetType: 'ApiKey',
           targetId: created.id,
-          meta: { scopes: body.scopes },
+          meta: { scopes: body.scopes, mode: body.mode },
         },
         tx,
       );
@@ -121,7 +129,8 @@ export class ApiKeysService {
 
   /** The key behind a bearer token, or API_KEY_INVALID; counts it against its rate limit. */
   async authenticate(raw: string): Promise<ApiCaller> {
-    if (!raw.startsWith(API_KEY_PREFIX) || raw.length > 100) throw new DomainError('API_KEY_INVALID');
+    const known = raw.startsWith(API_KEY_PREFIX) || raw.startsWith(API_TEST_KEY_PREFIX);
+    if (!known || raw.length > 100) throw new DomainError('API_KEY_INVALID');
     const k = await this.prisma
       .unscoped('an API key names its shop; the shop is not known before the read')
       .apiKey.findUnique({ where: { hash: hashKey(raw) } });
@@ -138,7 +147,10 @@ export class ApiKeysService {
     const touch = `apikey:touch:${k.id}`;
     if ((await this.redis.set(touch, '1', 'EX', TOUCH_SECONDS, 'NX')) !== null) {
       await this.prisma.forShop(k.shopId, (tx) =>
-        tx.apiKey.update({ where: { id: k.id, shopId: k.shopId }, data: { lastUsedAt: new Date() } }),
+        tx.apiKey.update({
+          where: { id: k.id, shopId: k.shopId },
+          data: { lastUsedAt: new Date() },
+        }),
       );
     }
     return {
@@ -147,6 +159,50 @@ export class ApiKeysService {
       name: k.name,
       scopes: k.scopes as ApiScope[],
       userId: k.createdByUserId,
+      mode: k.mode === 'TEST' ? 'TEST' : 'LIVE',
     };
   }
+
+  /** M3.5: one call of a /v2 product, counted per key and Tehran day (usage-based billing). */
+  async meter(caller: ApiCaller, product: ApiProduct): Promise<void> {
+    const day = new Date(`${tehranDate(new Date())}T00:00:00.000Z`);
+    await this.prisma.forShop(caller.shopId, (tx) =>
+      tx.apiUsage.upsert({
+        where: { keyId_day_product: { keyId: caller.keyId, day, product }, shopId: caller.shopId },
+        create: { shopId: caller.shopId, keyId: caller.keyId, day, product, calls: 1 },
+        update: { calls: { increment: 1 } },
+      }),
+    );
+  }
+
+  /** M3.5: calls per product and key mode between two Tehran days (inclusive). */
+  async usage(
+    shopId: string,
+    from: string,
+    to: string,
+  ): Promise<{ product: ApiProduct; mode: ApiKeyMode; calls: number }[]> {
+    const rows = await this.prisma.forShop(shopId, (tx) =>
+      tx.apiUsage.findMany({
+        where: {
+          shopId,
+          day: { gte: new Date(`${from}T00:00:00.000Z`), lte: new Date(`${to}T00:00:00.000Z`) },
+        },
+        select: { product: true, calls: true, key: { select: { mode: true } } },
+      }),
+    );
+    const sums = new Map<string, number>();
+    for (const r of rows) {
+      const k = `${r.product}|${r.key.mode}`;
+      sums.set(k, (sums.get(k) ?? 0) + r.calls);
+    }
+    return [...sums].map(([k, calls]) => {
+      const [product, mode] = k.split('|') as [ApiProduct, ApiKeyMode];
+      return { product, mode, calls };
+    });
+  }
+}
+
+/** The calendar day in Tehran (UTC+3:30, no DST since 2022) as YYYY-MM-DD. */
+export function tehranDate(at: Date): string {
+  return new Date(at.getTime() + 3.5 * 3_600_000).toISOString().slice(0, 10);
 }

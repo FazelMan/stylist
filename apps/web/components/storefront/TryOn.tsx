@@ -98,6 +98,7 @@ export function TryOn({
   orderButtons,
   embedded = false,
   adviceHidden = false,
+  privacyUrl = null,
 }: {
   slug: string;
   product: PublicProduct;
@@ -108,6 +109,8 @@ export function TryOn({
   embedded?: boolean;
   /** M3.3 (ADR 0031): the control group of the size-advice test sees no size advice here either. */
   adviceHidden?: boolean;
+  /** M3.5 (ADR 0033): a White Label shop links its own privacy page in the consent. */
+  privacyUrl?: string | null;
 }) {
   const [available, setAvailable] = useState(false);
   const [count, setCount] = useState<number | null>(null);
@@ -303,7 +306,7 @@ export function TryOn({
           {error}
         </p>
       ) : null}
-      {step.kind === 'consent' ? <Consent onAgree={() => void consent()} /> : null}
+      {step.kind === 'consent' ? <Consent onAgree={() => void consent()} privacyUrl={privacyUrl} /> : null}
       {step.kind === 'upload' ? (
         <div className="flex flex-col gap-3" data-testid="tryon-upload">
           <h3 className="font-bold">{t('tryon.uploadTitle')}</h3>
@@ -505,14 +508,26 @@ export function TryOn({
   );
 }
 
-function Consent({ onAgree }: { onAgree: () => void }) {
+function Consent({
+  onAgree,
+  privacyUrl,
+}: {
+  onAgree: () => void;
+  privacyUrl: string | null;
+}) {
   const [own, setOwn] = useState(false);
   const [agree, setAgree] = useState(false);
   return (
     <div className="flex flex-col gap-3" data-testid="tryon-consent">
       <h3 className="font-bold">{t('tryon.consentTitle')}</h3>
       <p className="text-sm leading-7">{t('tryon.consentBody')}</p>
-      <LegalLinks only={['privacy']} className="text-sm" />
+      {privacyUrl ? (
+        <a href={privacyUrl} rel="noopener" className="text-sm underline">
+          {t('legal.links.privacy')}
+        </a>
+      ) : (
+        <LegalLinks only={['privacy']} className="text-sm" />
+      )}
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"

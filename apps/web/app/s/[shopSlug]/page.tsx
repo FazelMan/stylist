@@ -95,7 +95,19 @@ export default async function ShopPage({ params, searchParams }: Props) {
         )}
       </main>
       <footer className="px-4 pt-6">
-        <LegalLinks only={['terms', 'privacy']} className="flex justify-center gap-4 text-xs" />
+        {shop.whiteLabel ? (
+          // M3.5 (ADR 0033): a White Label storefront links the brand's own pages.
+          <nav className="flex justify-center gap-4 text-xs" data-testid="white-label-legal">
+            <a href={shop.whiteLabel.termsUrl} rel="noopener" className="underline">
+              {t('legal.links.terms')}
+            </a>
+            <a href={shop.whiteLabel.privacyUrl} rel="noopener" className="underline">
+              {t('legal.links.privacy')}
+            </a>
+          </nav>
+        ) : (
+          <LegalLinks only={['terms', 'privacy']} className="flex justify-center gap-4 text-xs" />
+        )}
       </footer>
     </div>
   );

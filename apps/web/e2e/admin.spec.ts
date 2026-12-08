@@ -142,6 +142,38 @@ test('suspending a shop takes its storefront down until it is restored', async (
   await expect(page.getByTestId('shop-status')).toHaveText('فعال');
 });
 
+// M3.5 (ADR 0033): White Label from the console; the storefront links the brand's own pages.
+test('White Label from the console shows the brand legal pages on the storefront', async ({
+  page,
+  request,
+}) => {
+  const s = await seller(request);
+  await activeProduct(request, s, { title: 'مانتو کتان', categoryId: 'outer.manteau' }, [
+    { colorName: 'کرم', size: 'M', priceRial: '4500000' },
+  ]);
+  await call(request, s.token, 'POST', `/v1/shops/${s.shopId}/publish`);
+
+  await consoleAdmin(page, 'SUPER_ADMIN');
+  await page.goto(`/admin/shops/${s.shopId}`);
+  const section = page.getByTestId('shop-white-label');
+  await section.getByTestId('white-label-on').check();
+  await section.getByTestId('white-label-terms').fill('https://brand.example.ir/terms');
+  await section.getByTestId('white-label-privacy').fill('https://brand.example.ir/privacy');
+  await section.getByTestId('white-label-sla').selectOption('PREMIUM');
+  await section.getByTestId('white-label-reason').fill('قرارداد سازمانی');
+  await section.getByTestId('white-label-save').click();
+  await expect(section).toContainText('ذخیره شد.');
+  await expect(section).toContainText('ویژه');
+
+  await page.goto(`/s/${s.slug}`);
+  const legal = page.getByTestId('white-label-legal');
+  await expect(legal.getByRole('link', { name: 'حریم خصوصی' })).toHaveAttribute(
+    'href',
+    'https://brand.example.ir/privacy',
+  );
+  await expectNoHorizontalScroll(page);
+});
+
 test('a storefront abuse report reaches the console and is dismissed', async ({
   page,
   request,

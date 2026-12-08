@@ -28,19 +28,17 @@ const candidate = fc
     color: fc.constantFrom(...COLORS),
     quality: fc.double({ min: 0, max: 1, noNaN: true }),
   })
-  .map(
-    (r): StylistCandidate => ({
-      productId: `p${String(++seq)}`,
-      variantId: `v${String(seq)}`,
-      shopId: `shop-${String(r.shop)}`,
-      priceRial: BigInt(r.toman) * 10n,
-      available: r.available,
-      size: r.size,
-      color: r.color,
-      colorHex: null,
-      quality: r.quality,
-    }),
-  );
+  .map((r): StylistCandidate => ({
+    productId: `p${String(++seq)}`,
+    variantId: `v${String(seq)}`,
+    shopId: `shop-${String(r.shop)}`,
+    priceRial: BigInt(r.toman) * 10n,
+    available: r.available,
+    size: r.size,
+    color: r.color,
+    colorHex: null,
+    quality: r.quality,
+  }));
 
 const request = fc.record({
   slots: fc.uniqueArray(

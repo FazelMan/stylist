@@ -44,7 +44,10 @@ describe('AI job idempotency', () => {
     expect(ids.size).toBe(1);
     expect(results.filter((r) => r.created)).toHaveLength(1);
     expect(await db.job.count({ where: { shopId, idempotencyKey: 'same-key-1' } })).toBe(1);
-    expect(reserve).toHaveBeenCalledOnce();
+    // The effect that matters: one committed RESERVE row. (A spy also counts a call inside a
+    // transaction that was rolled back under load, which the ledger never sees.)
+    expect(reserve).toHaveBeenCalled();
+    expect(await db.creditLedger.count({ where: { jobId: [...ids][0], kind: 'RESERVE' } })).toBe(1);
     // The wallet holds exactly one reservation of the job's cost (STUDIO_DRESS = 7).
     expect((await db.creditAccount.findFirstOrThrow({ where: { shopId } })).reserved).toBe(7);
     reserve.mockRestore();

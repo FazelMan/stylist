@@ -1,0 +1,10 @@
+{
+  "name": "@stylist/sdk-python",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Python SDK of the /v2 platform API (stdlib only); these scripts let turbo run its checks.",
+  "scripts": {
+    "lint": "uv run --project ../../apps/ai-worker --frozen ruff check . && uv run --project ../../apps/ai-worker --frozen ruff format --check .",
+    "test": "uv run --project ../../apps/ai-worker --frozen python -m unittest discover -s tests -t ."
+  }
+}

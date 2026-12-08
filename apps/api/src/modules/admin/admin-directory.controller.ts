@@ -15,6 +15,7 @@ import {
   type AdminUserDetail,
   adminRoleBody,
   adminSuspendBody,
+  adminWhiteLabelBody,
 } from '@stylist/contracts';
 import type { Request } from 'express';
 import type { z } from 'zod';
@@ -83,6 +84,18 @@ export class AdminDirectoryController {
       auth.sub,
       auditRequest(requestMeta(req)),
     );
+  }
+
+  /** M3.5 (ADR 0033): White Label and SLA tier; a change of who sees what brand, audited. */
+  @Put('shops/:shopId/white-label')
+  @AdminChange()
+  whiteLabel(
+    @CurrentAuth() auth: AccessClaims,
+    @Param('shopId') shopId: string,
+    @Body(new ZodBodyPipe(adminWhiteLabelBody)) body: z.output<typeof adminWhiteLabelBody>,
+    @Req() req: Request,
+  ) {
+    return this.shops.setWhiteLabel(shopId, body, auth.sub, auditRequest(requestMeta(req)));
   }
 
   @Post('shops/:shopId/unsuspend')

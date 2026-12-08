@@ -51,6 +51,21 @@ export class TryonSessionService {
     return row.id;
   }
 
+  /**
+   * M3.5: the session of one end user of a platform-API key (a derived id, no cookie). The
+   * integrator states the end user's consent on its own site; it is recorded like a widget
+   * consent. No IP or personal data: the hash marks the session as an API one.
+   */
+  async ensureApi(sessionId: string): Promise<void> {
+    const now = new Date();
+    await this.db.shopperSession.upsert({
+      where: { id: sessionId },
+      create: { id: sessionId, ipHash: 'api', consentAt: now },
+      update: {},
+    });
+    await this.consent(sessionId);
+  }
+
   /** The session of the request; TRYON_SESSION_REQUIRED is raised by the caller when null. */
   async consented(sessionId: string): Promise<boolean> {
     const row = await this.db.shopperSession.findUnique({
