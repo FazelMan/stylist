@@ -88,11 +88,40 @@ export const createTryonJobBody = z
     heightCm: z.number().int().min(140).max(210).nullable().default(null),
     /** M3.2: the size to try (its real length is drawn); null = the size the model wears. */
     size: z.string().trim().min(1).max(12).nullable().default(null),
+    /**
+     * M3.4 (ADR 0032): other pieces of the same shop worn with it (a layered try-on, research
+     * until proven). Only on the shopper's own photo.
+     */
+    extra: z
+      .array(
+        z
+          .object({
+            productId: id,
+            colorName: z.string().trim().min(1).max(40).nullable().default(null),
+            size: z.string().trim().min(1).max(12).nullable().default(null),
+          })
+          .strict(),
+      )
+      .max(2)
+      .default([]),
+    /**
+     * M3.4: an earlier layered try-on of this session; the pieces it shares from the lowest layer
+     * up are kept as they were (only the swapped piece and those over it are made again).
+     */
+    startFromJobId: id.nullable().default(null),
   })
   .strict()
   .refine((b) => (b.photoId === null) !== (b.personaId === null), {
     error: 'exactly one of photoId and personaId',
     path: ['photoId'],
+  })
+  .refine((b) => b.extra.length === 0 || b.photoId !== null, {
+    error: 'several pieces only on the shopper’s own photo',
+    path: ['extra'],
+  })
+  .refine((b) => b.startFromJobId === null || b.extra.length > 0, {
+    error: 'startFromJobId only for a layered try-on',
+    path: ['startFromJobId'],
   });
 export type CreateTryonJobBody = z.infer<typeof createTryonJobBody>;
 
@@ -120,6 +149,8 @@ export const tryonJobViewSchema = z.object({
   labels: z.array(z.enum(TRYON_LABELS)),
   /** M3.2: the size whose real length was drawn (null on older jobs). */
   size: z.string().nullable(),
+  /** M3.4: the products of a layered try-on in layer order (empty for one garment). */
+  pieces: z.array(z.string()),
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   feedbackGiven: z.boolean(),
@@ -166,6 +197,8 @@ export const tryonAvailabilitySchema = z.object({
    * clear message (phase-1 M1.12 task 5) instead of being hidden.
    */
   aiDown: z.boolean().default(false),
+  /** M3.4: layered try-on is offered for this shop (research list, or public after the gate). */
+  multi: z.boolean().default(false),
 });
 export type TryonAvailability = z.infer<typeof tryonAvailabilitySchema>;
 
@@ -261,3 +294,60 @@ export const tryonEndpoints = {
     auth: true,
   }),
 };
+
+// ---------- M3.4 layered try-on (ADR 0032) ----------
+
+/** The layer a piece is worn on, or null when it cannot be part of a layered try-on. */
+export function tryonLayerOf(
+  categoryId: string,
+  kind: 'TOP' | 'BOTTOM' | 'ONE_PIECE' | 'OUTERWEAR' | 'FULL_SET' | 'ACCESSORY' | 'OTHER' | null,
+): 'BOTTOM' | 'INNER' | 'TOP' | 'OUTER' | null {
+  switch (kind) {
+    case 'BOTTOM':
+      return 'BOTTOM';
+    case 'TOP':
+      // A t-shirt or a crop top is worn under a shirt or a knit.
+      return /^top\.(tshirt|crop)$/.test(categoryId) ? 'INNER' : 'TOP';
+    case 'ONE_PIECE':
+      return 'TOP';
+    case 'OUTERWEAR':
+      return 'OUTER';
+    default:
+      return null;
+  }
+}
+
+/** Golden-set acceptance needed before a layered try-on is offered to everyone (item 3). */
+export const TRYON_MULTI_MIN_ACCEPTANCE = 0.7;
+/** At least this many judged results of the current version (MIN_ITEMS in layered_benchmark). */
+export const TRYON_MULTI_MIN_ITEMS = 50;
+/** LAYERED_VERSION of the worker (a parity test keeps them equal; rule 12). */
+export const TRYON_LAYERED_VERSION = 'layered-2026-12-08.1';
+export const tryonMultiConfigSchema = z
+  .object({
+    mode: z.enum(['OFF', 'RESEARCH', 'PUBLIC']),
+    /** RESEARCH: the shops that may offer it before the gate. */
+    shopIds: z.array(z.string().max(64)).max(200),
+    /** The acceptance rate measured on the golden set (layered_benchmark), or null. */
+    goldenAcceptance: z.number().min(0).max(1).nullable(),
+    /** The layered version the golden result was measured on, and how many results. */
+    goldenVersion: z.string().max(60).nullable().default(null),
+    goldenItems: z.number().int().min(0).nullable().default(null),
+  })
+  .strict();
+export type TryonMultiConfig = z.input<typeof tryonMultiConfigSchema>;
+
+/**
+ * Public only after the golden set passed for the version running now (enough results, ≥ 70 %);
+ * a new layered version needs a new golden result. Until then only the research shops.
+ */
+export function tryonMultiOffered(config: TryonMultiConfig, shopId: string): boolean {
+  if (config.mode === 'OFF') return false;
+  const proven =
+    config.goldenAcceptance !== null &&
+    config.goldenAcceptance >= TRYON_MULTI_MIN_ACCEPTANCE &&
+    config.goldenVersion === TRYON_LAYERED_VERSION &&
+    (config.goldenItems ?? 0) >= TRYON_MULTI_MIN_ITEMS;
+  if (config.mode === 'PUBLIC' && proven) return true;
+  return config.shopIds.includes(shopId);
+}

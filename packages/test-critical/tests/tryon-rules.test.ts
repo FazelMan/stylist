@@ -5,6 +5,7 @@
 // - a try-on result is charged only on its first delivery; one never delivered is released (Q5);
 // - one shopper session never reaches another's photo or result;
 // - «حذف عکس من» removes the photo and every result made with it well under 60 seconds.
+// - M3.4: every piece of a layered try-on obeys the same category and kids rules.
 import { type TestApi, startTestApi } from '@stylist/api/testing';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -362,5 +363,139 @@ describe('«طول بر اساس اندازه واقعی» only from a measured 
     const withHeight = await labels({ heightCm: 165, size: 'M' });
     expect(withHeight.includes('LENGTH_FROM_MEASUREMENTS')).toBe(label);
     expect(await labels({ size: 'M' })).not.toContain('LENGTH_FROM_MEASUREMENTS');
+  });
+});
+
+describe('M3.4: a layered try-on never carries a forbidden or kids piece', () => {
+  it('any forbidden piece refuses the whole try-on: no job, no reservation', async () => {
+    const s = await shop();
+    await db.setting.upsert({
+      where: { key: 'tryon.multi' },
+      create: {
+        key: 'tryon.multi',
+        value: { mode: 'RESEARCH', shopIds: [s.id], goldenAcceptance: null },
+      },
+      update: { value: { mode: 'RESEARCH', shopIds: [s.id], goldenAcceptance: null } },
+    });
+    try {
+      const main = await product(s.id, 'crit.tryon.shirt');
+      await db.media.create({
+        data: {
+          shopId: s.id,
+          productId: main.id,
+          kind: 'ORIGINAL',
+          status: 'APPROVED',
+          storageKey: `crit/garment-${String(++n)}`,
+          width: 1200,
+          height: 1600,
+          bytes: 1000,
+          sha256: 'x'.repeat(64),
+        },
+      });
+      const { cookie, id } = await session(s.slug);
+      const p = await photo(s.id, id, 'APPROVED');
+      const before = await account(s.id);
+      const forbidden = [
+        await product(s.id, 'crit.tryon.underwear'),
+        await product(s.id, 'crit.tryon.swim'),
+        await product(s.id, 'crit.tryon.sleep'),
+        await product(s.id, 'kids.crit.tshirt'),
+        await product(s.id, 'crit.tryon.shirt', 'KIDS'),
+      ];
+      for (const extra of forbidden) {
+        const res = await call('/v1/public/tryon/jobs', cookie, {
+          method: 'POST',
+          body: JSON.stringify({
+            shopSlug: s.slug,
+            productId: main.id,
+            colorName: null,
+            photoId: p.id,
+            personaId: null,
+            extra: [{ productId: extra.id }],
+          }),
+        });
+        expect(res.status).toBe(403);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          'TRYON_NOT_ALLOWED',
+        );
+      }
+      expect(await db.job.count({ where: { shopId: s.id } })).toBe(0);
+      const after = await account(s.id);
+      expect({ b: after.balance, r: after.reserved }).toEqual({
+        b: before.balance,
+        r: before.reserved,
+      });
+    } finally {
+      await db.setting.update({
+        where: { key: 'tryon.multi' },
+        data: { value: { mode: 'OFF', shopIds: [], goldenAcceptance: null } },
+      });
+    }
+  });
+});
+
+describe('M3.4: a layered result is shown only whole, and its step images go with the photo', () => {
+  async function layeredJob(shopId: string, sessionId: string, photoId: string) {
+    const { id } = await api.createAiJob(shopId, {
+      type: 'CONSUMER_TRYON',
+      input: {
+        refs: [
+          { mediaId: photoId, role: 'PERSON' },
+          { mediaId: 'g1', role: 'GARMENT' },
+          { mediaId: 'g2', role: 'GARMENT' },
+        ],
+        structured: { category: 'crit.tryon.shirt' },
+        layers: [
+          { garment: 0, layer: 'BOTTOM', structured: { category: 'crit.tryon.shirt' } },
+          { garment: 1, layer: 'OUTER', structured: { category: 'crit.tryon.shirt' } },
+        ],
+        tryon: { productId: 'p', colorName: null, photoId, personaId: null, lengthUnknown: true },
+      },
+      shopperSessionId: sessionId,
+    });
+    return id;
+  }
+
+  it('a layered job whose final check of any piece failed never gives a result URL', async () => {
+    const s = await shop();
+    const { cookie, id } = await session(s.slug);
+    const p = await photo(s.id, id, 'APPROVED');
+    for (const status of ['NEEDS_REVIEW', 'FAILED'] as const) {
+      const jobId = await layeredJob(s.id, id, p.id);
+      await db.job.update({
+        where: { id: jobId },
+        data: {
+          status,
+          errorCode: 'QC_FAILED',
+          outputKeys: [],
+          qc: { failedPiece: 1, checks: [] },
+          finishedAt: new Date(),
+        },
+      });
+      await api.jobFinished(jobId);
+      const view = (await (await call(`/v1/public/tryon/jobs/${jobId}`, cookie)).json()) as {
+        status: string;
+        resultUrl: string | null;
+      };
+      expect(view).toMatchObject({ status: 'FAILED', resultUrl: null });
+      expect(await db.creditLedger.count({ where: { jobId, kind: 'CAPTURE' } })).toBe(0);
+    }
+  });
+
+  it('deleting the photo removes the result and every step image of a layered try-on', async () => {
+    const s = await shop();
+    const { cookie, id } = await session(s.slug);
+    const p = await photo(s.id, id, 'APPROVED');
+    const jobId = await layeredJob(s.id, id, p.id);
+    const keys = [`tryon/${jobId}/a1-s1.webp`, `tryon/${jobId}/a1-s0.webp`];
+    for (const k of keys) api.storage.shopper.objects.set(k, Buffer.from('step'));
+    await db.job.update({
+      where: { id: jobId },
+      data: { status: 'SUCCEEDED', outputKeys: keys, finishedAt: new Date() },
+    });
+    await api.jobFinished(jobId);
+    const res = await call(`/v1/public/tryon/photos/${p.id}`, cookie, { method: 'DELETE' });
+    expect(res.status).toBe(204);
+    for (const k of keys) expect(api.storage.shopper.objects.has(k)).toBe(false);
   });
 });

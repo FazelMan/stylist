@@ -484,6 +484,8 @@ export class StudioToolsService implements OnModuleInit {
         body.tool === 'DRESS' || body.tool === 'RESTYLE'
           ? await this.headwear(tx, shopId, body, personaGender)
           : null,
+      layers: null,
+      startFrom: null,
     };
   }
 
@@ -542,6 +544,8 @@ export class StudioToolsService implements OnModuleInit {
       },
       tryon: null,
       headwear: null, // a rack shows no person
+      layers: null,
+      startFrom: null,
     };
   }
 

@@ -113,6 +113,8 @@ export interface CreateAiJob {
   photoshootBatchId?: string | undefined;
   /** No charge (a free regeneration with a fidelity reason, docs/08 §4, Q184). */
   free?: boolean | undefined;
+  /** M3.4: generation steps of the job (a layered try-on pays each piece it makes); default 1. */
+  units?: number | undefined;
 }
 
 /** Input schema of each AI job type: enrichment has its own (M1.8), the rest share one. */
@@ -545,7 +547,10 @@ export class JobsService {
     const costs = await this.settings.get('credits.costs', costsSchema, DEFAULT_COSTS, tx);
     const base = costs[type.data] ?? DEFAULT_COSTS[type.data];
     const payerAccountId = await this.payer(tx, shopId, type.data, req);
-    const costCredits = req.free ? 0 : await this.credits.costFor(tx, payerAccountId, base);
+    const units = Math.max(1, Math.trunc(req.units ?? 1));
+    const costCredits = req.free
+      ? 0
+      : (await this.credits.costFor(tx, payerAccountId, base)) * units;
     const maxAttempts = await this.settings.get('jobs.maxAttempts', maxAttemptsSchema, 3, tx);
     const id = randomUUID();
     const tracer = trace.getTracer('stylist-api');

@@ -10,6 +10,7 @@ import {
   type TryonJobView,
   type TryonPersona,
   adviseSize,
+  outfitEndpoints,
   reportEndpoints,
   toAsciiDigits,
   tryonEndpoints as ep,
@@ -111,6 +112,10 @@ export function TryOn({
   const [available, setAvailable] = useState(false);
   const [count, setCount] = useState<number | null>(null);
   const [aiDown, setAiDown] = useState(false);
+  // M3.4 (ADR 0032): layered try-on, only where the shop offers it (research or after the gate).
+  const [multi, setMulti] = useState(false);
+  const [extra, setExtra] = useState<{ productId: string; colorName: string }[]>([]);
+  const [lastLayered, setLastLayered] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ kind: 'consent' });
   const [photoId, setPhotoId] = useState<string | null>(null);
@@ -130,6 +135,7 @@ export function TryOn({
         setAvailable(a.available);
         setCount(a.count);
         setAiDown(a.aiDown);
+        setMulti(a.multi);
       })
       .catch(() => {
         setAvailable(false);
@@ -222,9 +228,13 @@ export function TryOn({
           ...body,
           heightCm,
           size: size || null,
+          extra: body.photoId !== null ? extra : [],
+          // A layered retry keeps the pieces it shares with the last one (only the rest is made).
+          startFromJobId: body.photoId !== null && extra.length > 0 ? lastLayered : null,
         },
         { headers: { 'Idempotency-Key': crypto.randomUUID() } },
       );
+      if (job.pieces.length > 0) setLastLayered(job.id);
       remember(slug, product.id, job.id);
       setStep({ kind: 'processing', job });
       void follow(job.id);
@@ -439,6 +449,18 @@ export function TryOn({
           onDelete={() => void deletePhoto()}
           orderButtons={orderButtons}
           adviceHidden={adviceHidden}
+          layers={
+            multi && photoId !== null ? (
+              <Layers
+                slug={slug}
+                productId={product.id}
+                color={color}
+                picked={extra}
+                onPick={setExtra}
+                onRun={() => void create({ photoId, personaId: null })}
+              />
+            ) : null
+          }
         />
       ) : null}
     </div>
@@ -721,6 +743,7 @@ function Result({
   onDelete,
   orderButtons,
   adviceHidden,
+  layers,
 }: {
   slug: string;
   product: PublicProduct;
@@ -730,6 +753,8 @@ function Result({
   onDelete: () => void;
   orderButtons: ReactNode;
   adviceHidden: boolean;
+  /** M3.4: wear it with other pieces of the shop (research until proven). */
+  layers: ReactNode;
 }) {
   const [split, setSplit] = useState(50);
   const [reported, setReported] = useState(false);
@@ -785,6 +810,7 @@ function Result({
         </label>
       ) : null}
       {adviceHidden ? null : <Ease product={product} size={job.size} height={height} />}
+      {layers}
       <ul className="flex flex-col gap-1" data-testid="tryon-labels">
         {job.labels.map((l) => (
           <li key={l} className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -979,6 +1005,98 @@ function Survey({ job }: { job: TryonJobView }) {
           </Button>
         </>
       ) : null}
+    </section>
+  );
+}
+
+/**
+ * M3.4 (ADR 0032): pick up to two other pieces of this shop (from its outfit suggestions) to wear
+ * with this one. Changing one piece and trying again keeps the pieces under it as they were.
+ */
+function Layers({
+  slug,
+  productId,
+  color,
+  picked,
+  onPick,
+  onRun,
+}: {
+  slug: string;
+  productId: string;
+  color: string | null;
+  picked: { productId: string; colorName: string }[];
+  onPick: (next: { productId: string; colorName: string }[]) => void;
+  onRun: () => void;
+}) {
+  const [items, setItems] = useState<{ productId: string; title: string; color: string }[] | null>(
+    null,
+  );
+  useEffect(() => {
+    let live = true;
+    api
+      .call(outfitEndpoints.list, undefined, {
+        params: { slug, productId },
+        query: color ? { color } : {},
+      })
+      .then((r) => {
+        if (!live) return;
+        const seen = new Map<string, { productId: string; title: string; color: string }>();
+        for (const o of r.outfits) {
+          for (const i of o.items) {
+            if (i.productId !== productId && !seen.has(i.productId)) {
+              seen.set(i.productId, { productId: i.productId, title: i.title, color: i.color });
+            }
+          }
+        }
+        setItems([...seen.values()]);
+      })
+      .catch(() => {
+        if (live) setItems([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [slug, productId, color]);
+  if (!items || items.length === 0) return null;
+  const on = (id: string) => picked.some((p) => p.productId === id);
+  return (
+    <section
+      className="flex flex-col gap-2 rounded-xl border border-gray-200 p-3"
+      data-testid="tryon-layers"
+    >
+      <h3 className="text-sm font-bold">{t('tryon.layers.title')}</h3>
+      <p className="text-xs text-gray-600">{t('tryon.layers.hint')}</p>
+      <ul className="flex flex-col gap-1">
+        {items.map((i) => (
+          <li key={i.productId}>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={on(i.productId)}
+                disabled={!on(i.productId) && picked.length >= 2}
+                data-testid="tryon-layer-pick"
+                onChange={() => {
+                  onPick(
+                    on(i.productId)
+                      ? picked.filter((p) => p.productId !== i.productId)
+                      : [...picked, { productId: i.productId, colorName: i.color }],
+                  );
+                }}
+              />
+              {i.title} ({i.color})
+            </label>
+          </li>
+        ))}
+      </ul>
+      <Button
+        variant="secondary"
+        disabled={picked.length === 0}
+        onClick={onRun}
+        data-testid="tryon-layers-run"
+      >
+        {t('tryon.layers.run')}
+      </Button>
+      <p className="text-xs text-gray-500">{t('tryon.layers.research')}</p>
     </section>
   );
 }

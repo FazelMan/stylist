@@ -148,6 +148,12 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
         return _fail(job, deps, "CONTENT_REFUSED", {"input": {"reason": "LIKENESS_REQUEST"}})
 
     personal = job.type in PERSONAL_IMAGE_TYPES
+    if spec.layers is not None or spec.start_from is not None:
+        if job.type != "CONSUMER_TRYON":
+            return _fail(job, deps, "JOB_INPUT_INVALID", {"input": {"reason": "NOT_LAYERED"}})
+        from ai_worker.ai.layered import handle_layered
+
+        return handle_layered(job, deps, spec, capability)
     if personal and deps.shopper_storage is None:
         return _fail(job, deps, "JOB_INPUT_INVALID", {"input": {"reason": "NO_SHOPPER_STORAGE"}})
     rows = deps.repo.load_refs(

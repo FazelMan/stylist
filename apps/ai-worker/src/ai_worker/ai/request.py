@@ -180,6 +180,27 @@ class Edit(BaseModel):
     extract_style: Literal["GHOST", "FLAT"] | None = Field(default=None, alias="extractStyle")
 
 
+TryonLayer = Literal["BOTTOM", "INNER", "TOP", "OUTER"]
+
+
+class LayeredStep(BaseModel):
+    """M3.4 (ADR 0032): same shape as layeredStepSchema in @stylist/contracts."""
+
+    model_config = ConfigDict(extra="forbid")
+    garment: int = Field(ge=0, le=2)
+    layer: TryonLayer
+    structured: Structured
+
+
+class StartFrom(BaseModel):
+    """M3.4: the stored step of an earlier job of the same session (the locked pieces)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    job_id: str = Field(alias="jobId", min_length=1, max_length=64)
+    step: int = Field(ge=1, le=2)
+    key: str = Field(min_length=1, max_length=200)
+
+
 class AiJobInput(BaseModel):
     """Same shape as aiJobInputSchema in @stylist/contracts."""
 
@@ -198,6 +219,9 @@ class AiJobInput(BaseModel):
     tryon: dict[str, Any] | None = None
     # Owner request 2026-12-08: «پوشش سر» (full covers for «فقط تصاویر با حجاب», or partial).
     headwear: Headwear | None = None
+    # M3.4: a layered try-on (lowest layer first) and the locked start of a swap.
+    layers: list[LayeredStep] | None = Field(default=None, min_length=2, max_length=3)
+    start_from: StartFrom | None = Field(default=None, alias="startFrom")
 
 
 @dataclass(frozen=True)

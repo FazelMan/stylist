@@ -16,9 +16,15 @@ import {
   type tryonFeedbackBody,
   type tryonUploadBody,
   type tryonUploadResponse,
+  type LayeredStep,
+  type StartFrom,
+  TRYON_LAYER_RANK,
   aiJobInputSchema,
   hemPlan,
   photoRejectReasonSchema,
+  tryonLayerOf,
+  tryonMultiConfigSchema,
+  tryonMultiOffered,
 } from '@stylist/contracts';
 import { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
@@ -42,6 +48,18 @@ const usableMedia = (r: StudioMediaRow | undefined): r is StudioMediaRow =>
   r !== undefined && r.kind === 'ORIGINAL' && (r.status === 'APPROVED' || r.status === 'PUBLISHED');
 
 type Label = (typeof TRYON_LABELS)[number];
+type Structured = AiJobInput['structured'];
+type Piece = TryonJobMeta['pieces'][number];
+
+const MULTI_KEY = 'tryon.multi';
+/** M3.4 (ADR 0032): off until the owner lists research shops or the golden set passes. */
+const MULTI_DEFAULT: z.output<typeof tryonMultiConfigSchema> = {
+  mode: 'OFF',
+  shopIds: [],
+  goldenAcceptance: null,
+  goldenVersion: null,
+  goldenItems: null,
+};
 type ShopRow = NonNullable<Awaited<ReturnType<ShopsService['findBySlug']>>>;
 
 /** docs/02: a kids product is `kids.*` or ageGroup KIDS (Decision Q22). */
@@ -112,11 +130,12 @@ export class TryonService {
 
   async availability(slug: string, productId: string): Promise<TryonAvailability> {
     const shop = await this.shops.findBySlug(slug.toLowerCase());
-    if (!shop || shop.status !== 'ACTIVE') return { available: false, count: null, aiDown: false };
+    if (!shop || shop.status !== 'ACTIVE')
+      return { available: false, count: null, aiDown: false, multi: false };
     return this.prisma.forShop(shop.id, async (tx) => {
       const product = await this.products.view(tx, shop.id, productId).catch(() => null);
       if (!product || product.status !== 'ACTIVE') {
-        return { available: false, count: null, aiDown: false };
+        return { available: false, count: null, aiDown: false, multi: false };
       }
       const offered = (await this.blocker(tx, shop, product, { skipAi: true })) === null;
       const aiDown = offered && !(await this.jobs.aiStatus()).available;
@@ -124,8 +143,14 @@ export class TryonService {
       const count = shop.tryOnShowCount
         ? await this.jobs.tryonsOfProduct(tx, shop.id, product.id)
         : null;
-      return { available, count, aiDown };
+      return { available, count, aiDown, multi: available && (await this.multiOffered(shop.id)) };
     });
+  }
+
+  /** M3.4 item 3: layered try-on only for research shops until the golden set passes ≥ 70 %. */
+  async multiOffered(shopId: string): Promise<boolean> {
+    const config = await this.settings.get(MULTI_KEY, tryonMultiConfigSchema, MULTI_DEFAULT);
+    return tryonMultiOffered(config, shopId);
   }
 
   async usage(shopId: string): Promise<TryonUsage> {
@@ -320,10 +345,11 @@ export class TryonService {
         if (!product || product.status !== 'ACTIVE') throw new DomainError('PRODUCT_NOT_FOUND');
         const blocked = await this.blocker(tx, shop, product);
         if (blocked) throw new DomainError(blocked);
-        const input = await this.jobInput(tx, shop.id, sessionId, product, body);
+        const { input, units } = await this.jobInput(tx, shop.id, sessionId, product, body);
         const created = await this.jobs.createAiJob(tx, shop.id, {
           type: 'CONSUMER_TRYON',
           input,
+          units,
           userId,
           shopperSessionId: sessionId,
           idempotencyKey: idempotencyKey ? `tryon:${sessionId}:${idempotencyKey}` : undefined,
@@ -356,15 +382,11 @@ export class TryonService {
     sessionId: string,
     product: ProductView,
     body: CreateTryonJobBody,
-  ): Promise<AiJobInput> {
-    const colors = [...new Set(product.variants.map((v) => v.colorName))];
-    const colorName =
-      body.colorName !== null && colors.includes(body.colorName)
-        ? body.colorName
-        : (colors[0] ?? null);
+  ): Promise<{ input: AiJobInput; units: number }> {
+    const colorName = colorOf(product, body.colorName);
     const refs: AiJobInput['refs'] = [];
     let persona: AiJobInput['persona'] = null;
-    let modelHeightCm: number | null = null;
+    let personaHeight: number | null = null;
     if (body.photoId !== null) {
       const photo = await tx.shopperPhoto.findFirst({
         where: { id: body.photoId, shopId, sessionId, deletedAt: null },
@@ -379,61 +401,187 @@ export class TryonService {
       const p = await this.personas.forJob(tx, shopId, body.personaId ?? '');
       if (!p?.public || !p.description) throw new DomainError('PERSONA_NOT_FOUND');
       persona = p.description;
-      modelHeightCm = p.heightCm;
+      personaHeight = p.heightCm;
+    }
+    // M3.4: every extra piece obeys the try-on category rules (docs/04 §4.2, kids, restricted),
+    // checked before anything else about the pieces.
+    const extras: ProductView[] = [];
+    for (const extra of body.extra) {
+      const other = await this.products.view(tx, shopId, extra.productId).catch(() => null);
+      if (!other || other.status !== 'ACTIVE') throw new DomainError('PRODUCT_NOT_FOUND');
+      const category = await this.categories.get(other.categoryId).catch(() => null);
+      if (!category?.consumerTryOnAllowed || isKidsProduct(other)) {
+        throw new DomainError('TRYON_NOT_ALLOWED');
+      }
+      extras.push(other);
     }
     // After the person check: a shopper with an unusable photo learns that first.
     const image = await this.garmentImage(tx, shopId, product, colorName);
     if (!image) throw new DomainError('TRYON_UNAVAILABLE');
-    refs.push({ mediaId: image.id, role: 'GARMENT' });
 
     // M3.2 (ADR 0030): the size tried (the shopper's choice, else the model's) gives the real
     // length; the shopper's height (or the persona's) places the hem.
-    const sizes = new Set(product.variants.map((v) => v.size));
-    const size = body.size !== null && sizes.has(body.size) ? body.size : product.modelWearsSize;
-    const measured = (key: string) =>
-      product.measurements.find((m) => m.key === key && (size === null || m.size === size));
-    const length = measured('length');
-    const inseam = measured('inseam');
     const shopperHeight = body.photoId !== null ? body.heightCm : null;
-    if (shopperHeight !== null) modelHeightCm = shopperHeight;
-    const category = await this.categories.find(product.categoryId);
-    const garmentKind = category?.garmentKind ?? null;
-    // The label needs a real plan: a kind the plan knows, a measured length and the height.
+    const main = await this.piece(product, body.size, shopperHeight ?? personaHeight);
     const plan = hemPlan(
-      garmentKind,
-      { length: length?.valueCm ?? null, inseam: inseam?.valueCm ?? null },
+      main.structured.garmentKind,
+      { length: main.structured.lengthCm, inseam: main.structured.inseamCm },
       shopperHeight,
     );
-    const lengthSource = length?.source ?? inseam?.source ?? null;
     const meta: TryonJobMeta = {
       productId: product.id,
       colorName,
       photoId: body.photoId,
       personaId: body.personaId,
-      lengthUnknown: length === undefined && inseam === undefined,
+      lengthUnknown: main.lengthUnknown,
       // «طول بر اساس اندازه واقعی» only when the merchant measured it and the shopper typed a
       // height (docs/phases M3.2 item 3); a persona's height is not the shopper's.
-      lengthFromMeasurements: lengthSource === 'MERCHANT_MEASURED' && plan !== null,
-      size,
+      lengthFromMeasurements: main.lengthSource === 'MERCHANT_MEASURED' && plan !== null,
+      size: main.size,
+      pieces: [],
     };
-    return aiJobInputSchema.parse({
-      refs,
+    const common = { details: null, persona, tryon: meta };
+    if (body.extra.length === 0) {
+      refs.push({ mediaId: image.id, role: 'GARMENT' });
+      return {
+        input: aiJobInputSchema.parse({ refs, structured: main.structured, ...common }),
+        units: 1,
+      };
+    }
+
+    // M3.4 (ADR 0032): a layered try-on of the main piece and the extra ones, lowest layer first.
+    if (!(await this.multiOffered(shopId))) throw new DomainError('TRYON_MULTI_UNAVAILABLE');
+    const pieces: (Piece & { mediaId: string; structured: Structured })[] = [];
+    const add = (
+      p: ProductView,
+      color: string | null,
+      mediaId: string,
+      built: { structured: Structured; size: string | null },
+    ) => {
+      const layer = tryonLayerOf(p.categoryId, built.structured.garmentKind);
+      if (layer === null) throw new DomainError('TRYON_MULTI_INVALID');
+      pieces.push({ productId: p.id, colorName: color, layer, mediaId, ...built });
+    };
+    add(product, colorName, image.id, main);
+    for (const [i, other] of extras.entries()) {
+      if (pieces.some((p) => p.productId === other.id)) {
+        throw new DomainError('TRYON_MULTI_INVALID');
+      }
+      const extra = body.extra[i];
+      const color = colorOf(other, extra?.colorName ?? null);
+      const img = await this.garmentImage(tx, shopId, other, color);
+      if (!img) throw new DomainError('TRYON_UNAVAILABLE');
+      add(other, color, img.id, await this.piece(other, extra?.size ?? null, shopperHeight));
+    }
+    pieces.sort((a, b) => TRYON_LAYER_RANK[a.layer] - TRYON_LAYER_RANK[b.layer]);
+    for (let i = 1; i < pieces.length; i++) {
+      // One piece per layer: two tops (or a dress and a shirt) are not layered on each other.
+      if (pieces[i - 1]?.layer === pieces[i]?.layer) throw new DomainError('TRYON_MULTI_INVALID');
+    }
+    for (const p of pieces) refs.push({ mediaId: p.mediaId, role: 'GARMENT' });
+    const layers: LayeredStep[] = pieces.map((p, i) => ({
+      garment: i,
+      layer: p.layer,
+      structured: p.structured,
+    }));
+    meta.pieces = pieces.map((p) => ({
+      productId: p.productId,
+      colorName: p.colorName,
+      size: p.size,
+      layer: p.layer,
+    }));
+    const startFrom = await this.lockedStart(sessionId, body, meta.pieces, layers);
+    return {
+      input: aiJobInputSchema.parse({
+        refs,
+        structured: layers[0]?.structured ?? main.structured,
+        ...common,
+        layers,
+        startFrom,
+      }),
+      // Each piece made is paid; the locked pieces are not made again.
+      units: layers.length - (startFrom?.step ?? 0),
+    };
+  }
+
+  /** One piece's structured input: the size tried, its measurements and the garment kind. */
+  private async piece(
+    product: ProductView,
+    wanted: string | null,
+    heightCm: number | null,
+  ): Promise<{
+    structured: Structured;
+    size: string | null;
+    lengthUnknown: boolean;
+    lengthSource: string | null;
+  }> {
+    const sizes = new Set(product.variants.map((v) => v.size));
+    const size = wanted !== null && sizes.has(wanted) ? wanted : product.modelWearsSize;
+    const measured = (key: string) =>
+      product.measurements.find((m) => m.key === key && (size === null || m.size === size));
+    const length = measured('length');
+    const inseam = measured('inseam');
+    const category = await this.categories.find(product.categoryId);
+    return {
+      size,
+      lengthUnknown: length === undefined && inseam === undefined,
+      lengthSource: length?.source ?? inseam?.source ?? null,
       structured: {
         category: product.categoryId,
         lengthClass: merchantValue(product, 'length_class'),
         fit: merchantValue(product, 'fit'),
         legShape: merchantValue(product, 'leg_shape'),
         lengthCm: length?.valueCm ?? null,
-        modelHeightCm,
-        garmentKind,
+        modelHeightCm: heightCm,
+        garmentKind: category?.garmentKind ?? null,
         inseamCm: inseam?.valueCm ?? null,
         sleeveCm: measured('sleeve_length')?.valueCm ?? null,
         legOpeningCm: measured('leg_opening_flat')?.valueCm ?? null,
       },
-      details: null,
-      persona,
-      tryon: meta,
-    });
+    };
+  }
+
+  /**
+   * M3.4 item 1: swapping one piece keeps the pieces under it. The earlier layered try-on of this
+   * session (same photo) shares its lowest pieces with the new one; the new job starts from the
+   * stored image of the last shared step, so those pieces are not generated again.
+   */
+  private async lockedStart(
+    sessionId: string,
+    body: CreateTryonJobBody,
+    pieces: Piece[],
+    layers: LayeredStep[],
+  ): Promise<StartFrom | null> {
+    if (body.startFromJobId === null) return null;
+    const base = await this.jobs.tryonJob(sessionId, body.startFromJobId);
+    if (!base) throw new DomainError('TRYON_JOB_NOT_FOUND');
+    const meta = aiJobInputSchema.safeParse(base.input).data?.tryon ?? null;
+    // A purged or failed job has nothing to start from: everything is made again.
+    if (base.status !== 'SUCCEEDED' || base.outputKeys.length === 0) return null;
+    if (!meta || meta.photoId !== body.photoId) return null;
+    const baseLayers = aiJobInputSchema.safeParse(base.input).data?.layers ?? [];
+    // A step is shared only if the piece and everything drawn with it (size, length, the
+    // shopper's height) are the same.
+    let shared = 0;
+    while (
+      shared < pieces.length - 1 &&
+      shared < meta.pieces.length &&
+      samePiece(meta.pieces[shared], pieces[shared]) &&
+      JSON.stringify(baseLayers[shared]?.structured) === JSON.stringify(layers[shared]?.structured)
+    ) {
+      shared++;
+    }
+    const steps =
+      z
+        .object({ steps: z.array(z.object({ step: z.number(), key: z.string() })).default([]) })
+        .safeParse(base.qc ?? {}).data?.steps ?? [];
+    // The deepest shared step still stored (a job started from a lock keeps only its locked and
+    // made steps).
+    for (let k = shared; k >= 1; k--) {
+      const key = steps.find((s) => s.step === k - 1)?.key;
+      if (key && base.outputKeys.includes(key)) return { jobId: base.id, step: k, key };
+    }
+    return null;
   }
 
   /** The product's front photo of the colour, else its best approved image. */
@@ -511,6 +659,7 @@ export class TryonService {
       beforeUrl,
       labels,
       size: meta?.size ?? null,
+      pieces: meta?.pieces.map((p) => p.productId) ?? [],
       errorCode,
       errorMessage: jobErrorMessage(errorCode),
       feedbackGiven: await this.feedback.exists(job.shopId, job.id, 'TRYON_RESULT'),
@@ -574,6 +723,22 @@ export class TryonService {
     if (!job || !shop || job.shopId !== shop.id) throw new DomainError('REPORT_TARGET_INVALID');
     return shop.id;
   }
+}
+
+function colorOf(product: ProductView, wanted: string | null): string | null {
+  const colors = [...new Set(product.variants.map((v) => v.colorName))];
+  return wanted !== null && colors.includes(wanted) ? wanted : (colors[0] ?? null);
+}
+
+function samePiece(a: Piece | undefined, b: Piece | undefined): boolean {
+  return (
+    a !== undefined &&
+    b !== undefined &&
+    a.productId === b.productId &&
+    a.colorName === b.colorName &&
+    a.size === b.size &&
+    a.layer === b.layer
+  );
 }
 
 /** A soft QC check was borderline: «جزئیات ممکن است دقیق نباشد» (docs/03 §4). */

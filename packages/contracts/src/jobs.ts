@@ -176,6 +176,40 @@ export const studioJobMetaSchema = z
   .strict();
 export type StudioJobMeta = z.infer<typeof studioJobMetaSchema>;
 
+/**
+ * M3.4 (ADR 0032): the layers of a layered try-on, lowest first. A piece on a higher layer is worn
+ * over the pieces below it (docs/phases M3.4 item 1: undershirt, shirt, coat).
+ */
+export const TRYON_LAYERS = ['BOTTOM', 'INNER', 'TOP', 'OUTER'] as const;
+export const tryonLayerSchema = z.enum(TRYON_LAYERS);
+export type TryonLayer = z.infer<typeof tryonLayerSchema>;
+export const TRYON_LAYER_RANK: Record<TryonLayer, number> = { BOTTOM: 0, INNER: 1, TOP: 2, OUTER: 3 };
+/** At most this many pieces in one layered try-on. */
+export const TRYON_MAX_PIECES = 3;
+
+/** One step of a layered try-on: the garment (index among the GARMENT refs) put on in turn. */
+export const layeredStepSchema = z
+  .object({
+    garment: z.number().int().min(0).max(TRYON_MAX_PIECES - 1),
+    layer: tryonLayerSchema,
+    structured: structuredInputSchema,
+  })
+  .strict();
+export type LayeredStep = z.infer<typeof layeredStepSchema>;
+
+/**
+ * M3.4: the pieces under the swapped one are locked: the worker starts from the stored image of
+ * step `step - 1` of an earlier job of the same session, instead of generating them again.
+ */
+export const startFromSchema = z
+  .object({
+    jobId: z.string().min(1).max(64),
+    step: z.number().int().min(1).max(TRYON_MAX_PIECES - 1),
+    key: z.string().min(1).max(200),
+  })
+  .strict();
+export type StartFrom = z.infer<typeof startFromSchema>;
+
 /** Try-on bookkeeping (M1.9): which product, colour and photo or persona the job was for. */
 export const tryonJobMetaSchema = z
   .object({
@@ -192,6 +226,20 @@ export const tryonJobMetaSchema = z
     lengthFromMeasurements: z.boolean().default(false),
     /** M3.2: the size whose length was used (the shopper's choice or the model's size). */
     size: z.string().max(12).nullable().default(null),
+    /** M3.4: every piece of a layered try-on in layer order (empty for one garment). */
+    pieces: z
+      .array(
+        z
+          .object({
+            productId: z.string().max(64),
+            colorName: z.string().max(40).nullable(),
+            size: z.string().max(12).nullable(),
+            layer: tryonLayerSchema,
+          })
+          .strict(),
+      )
+      .max(TRYON_MAX_PIECES)
+      .default([]),
   })
   .strict();
 export type TryonJobMeta = z.infer<typeof tryonJobMetaSchema>;
@@ -217,6 +265,10 @@ export const aiJobInputSchema = z
     tryon: tryonJobMetaSchema.nullable().default(null),
     /** Head covering (owner request 2026-12-08); null = as in the model's photo. */
     headwear: headwearSchema.nullable().default(null),
+    /** M3.4: a layered try-on of several pieces, lowest layer first; null = one garment. */
+    layers: z.array(layeredStepSchema).min(2).max(TRYON_MAX_PIECES).nullable().default(null),
+    /** M3.4: start from a stored step of an earlier job (the pieces under it are locked). */
+    startFrom: startFromSchema.nullable().default(null),
   })
   .refine(
     (input) =>

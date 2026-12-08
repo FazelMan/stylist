@@ -16,6 +16,7 @@ import type {
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { SettingsService } from '../../src/infra/settings.service';
 import { CreditsService } from '../../src/modules/credits';
 import { JobsDoneListener } from '../../src/modules/jobs';
 import { S3_TEST_PASSWORD, S3_TEST_USER } from '../helpers/s3';
@@ -657,4 +658,101 @@ describe('M3.2 size-aware try-on (ADR 0030)', () => {
     expect(view.labels).not.toContain('LENGTH_FROM_MEASUREMENTS');
     expect(view.labels).not.toContain('LENGTH_UNKNOWN');
   }, 180_000);
+});
+
+describe('M3.4 layered try-on (ADR 0032)', () => {
+  const layered = (
+    shop: ReturnType<typeof shopper>,
+    slug: string,
+    productId: string,
+    photoId: string,
+    extra: { productId: string }[],
+    startFromJobId: string | null = null,
+    status = 201,
+  ) =>
+    shop.agent
+      .post('/v1/public/tryon/jobs')
+      .send({
+        shopSlug: slug,
+        productId,
+        colorName: null,
+        photoId,
+        personaId: null,
+        extra,
+        startFromJobId,
+      })
+      .expect(status);
+  const setMulti = (value: { mode: string; shopIds: string[]; goldenAcceptance: number | null }) =>
+    t.app.get(SettingsService).set('tryon.multi', value);
+
+  it('off by default; for a research shop the pieces go on in layer order, each paid; a swap keeps the pieces under it', async () => {
+    const s = await newSeller('tryon-layers');
+    const trousers = await product(s, 'bottom.trousers');
+    const coat = await product(s, 'outer.coat');
+    const shirt = await product(s, 'top.shirt');
+    const shirt2 = await product(s, 'top.blouse');
+    const kids = await product(s, 'kids.tshirt');
+    const shop = shopper();
+    await shop.consent(s.slug);
+    const photo = await shop.photo(s.slug);
+    try {
+      // Off: not offered, and a request is refused.
+      const off = await layered(shop, s.slug, trousers, photo.id, [{ productId: coat }], null, 409);
+      expect((off.body as { error: { code: string } }).error.code).toBe('TRYON_MULTI_UNAVAILABLE');
+      // Public without a passed golden set is still not public.
+      await setMulti({ mode: 'PUBLIC', shopIds: [], goldenAcceptance: 0.69 });
+      await layered(shop, s.slug, trousers, photo.id, [{ productId: coat }], null, 409);
+
+      await setMulti({ mode: 'RESEARCH', shopIds: [s.shopId], goldenAcceptance: null });
+      const avail = await http()
+        .get(`/v1/public/tryon/availability/${s.slug}/${trousers}`)
+        .expect(200);
+      expect((avail.body as { multi: boolean }).multi).toBe(true);
+
+      // Two pieces on one layer, or a kids piece, are refused before any credit.
+      const same = await layered(shop, s.slug, shirt, photo.id, [{ productId: shirt2 }], null, 400);
+      expect((same.body as { error: { code: string } }).error.code).toBe('TRYON_MULTI_INVALID');
+      await layered(shop, s.slug, coat, photo.id, [{ productId: kids }], null, 403);
+
+      // The coat is asked first, yet the trousers (lower layer) go on first.
+      const first = (await layered(shop, s.slug, coat, photo.id, [{ productId: trousers }]))
+        .body as TryonJobView;
+      expect(first.pieces).toEqual([trousers, coat]);
+      const row = await db.job.findUniqueOrThrow({ where: { id: first.id } });
+      expect(row.costCredits).toBe(8); // 2 pieces × 4
+      const input = row.input as {
+        refs: { role: string }[];
+        layers: { garment: number; layer: string; structured: { category: string } }[];
+        startFrom: unknown;
+      };
+      expect(input.refs.map((r) => r.role)).toEqual(['PERSON', 'GARMENT', 'GARMENT']);
+      expect(input.layers.map((l) => [l.garment, l.layer, l.structured.category])).toEqual([
+        [0, 'BOTTOM', 'bottom.trousers'],
+        [1, 'OUTER', 'outer.coat'],
+      ]);
+      expect(input.startFrom).toBeNull();
+      const done = await shop.finished(first.id);
+      expect(done.status).toBe('SUCCEEDED');
+      const finished = await db.job.findUniqueOrThrow({ where: { id: first.id } });
+      expect(finished.outputKeys).toHaveLength(2);
+
+      // Swap the coat for a shirt: the trousers step is locked (not made, not paid again).
+      const swap = (
+        await layered(shop, s.slug, trousers, photo.id, [{ productId: shirt }], first.id)
+      ).body as TryonJobView;
+      const swapRow = await db.job.findUniqueOrThrow({ where: { id: swap.id } });
+      expect(swapRow.costCredits).toBe(4);
+      const start = (swapRow.input as { startFrom: { jobId: string; step: number; key: string } })
+        .startFrom;
+      expect(start).toMatchObject({ jobId: first.id, step: 1 });
+      expect(finished.outputKeys).toContain(start.key);
+      expect((await shop.finished(swap.id)).status).toBe('SUCCEEDED');
+
+      // Deleting the photo removes every step image of every layered job.
+      await shop.agent.delete(`/v1/public/tryon/photos/${photo.id}`).expect(204);
+      for (const key of [...finished.outputKeys]) expect(await exists(key)).toBe(false);
+    } finally {
+      await setMulti({ mode: 'OFF', shopIds: [], goldenAcceptance: null });
+    }
+  }, 300_000);
 });

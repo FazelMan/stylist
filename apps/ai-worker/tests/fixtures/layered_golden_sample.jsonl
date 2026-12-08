@@ -1,0 +1,6 @@
+{"id": "golden-1", "pieces": 2, "accepted": true, "reasons": [], "layeredVersion": "layered-2026-12-08.1", "routerVersion": "routing-2026-12-01", "promptVersion": "consumer_tryon/default@2"}
+{"id": "golden-2", "pieces": 2, "accepted": true, "reasons": [], "layeredVersion": "layered-2026-12-08.1", "routerVersion": "routing-2026-12-01", "promptVersion": "consumer_tryon/default@2"}
+{"id": "golden-3", "pieces": 2, "accepted": false, "reasons": ["COLOR_CHANGED"], "layeredVersion": "layered-2026-12-08.1", "routerVersion": "routing-2026-12-01", "promptVersion": "consumer_tryon/default@2"}
+{"id": "golden-4", "pieces": 2, "accepted": true, "reasons": [], "layeredVersion": "layered-2026-12-08.1", "routerVersion": "routing-2026-12-01", "promptVersion": "consumer_tryon/default@2"}
+{"id": "golden-5", "pieces": 3, "accepted": true, "reasons": [], "layeredVersion": "layered-2026-12-08.1", "routerVersion": "routing-2026-12-01", "promptVersion": "consumer_tryon/default@2"}
+{"id": "golden-6", "pieces": 3, "accepted": false, "reasons": ["LAYER_ORDER"], "layeredVersion": "layered-2026-12-08.1", "routerVersion": "routing-2026-12-01", "promptVersion": "consumer_tryon/default@2"}
