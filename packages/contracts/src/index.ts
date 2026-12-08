@@ -30,3 +30,4 @@ export * from './social-template';
 export * from './orders';
 export * from './buyer';
 export * from './domains';
+export * from './integrations';

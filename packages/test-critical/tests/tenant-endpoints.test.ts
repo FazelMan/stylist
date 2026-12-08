@@ -136,6 +136,28 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/me/tryon-history',
   'POST /v1/me/tryon-history/claim',
   'DELETE /v1/me/tryon-history',
+  // M2.7 (ADR 0026): public feed export by the shop's public slug (ACTIVE shops that turned it
+  // on; only public products), and widget v2 by a public site key, answered only to a registered
+  // origin. integrations-isolation.test.ts checks both.
+  'GET /v1/public/feeds/:slug/:file',
+  'GET /v1/public/widget/v2.js',
+  'GET /v1/public/widget/v2/target',
+  // M2.7 seller REST API: the shop comes from the API key, never from the URL
+  // (integrations-isolation.test.ts: a key of shop A never reaches shop B).
+  'GET /v1/api/me',
+  'GET /v1/api/products',
+  'GET /v1/api/products/by-external/:externalId',
+  'PUT /v1/api/products/by-external/:externalId',
+  'GET /v1/api/products/:productId',
+  'POST /v1/api/products',
+  'PATCH /v1/api/products/:productId',
+  'DELETE /v1/api/products/:productId',
+  'PUT /v1/api/products/:productId/variants',
+  'PUT /v1/api/products/:productId/measurements',
+  'PUT /v1/api/products/:productId/attributes',
+  'GET /v1/api/jobs/:jobId',
+  'POST /v1/api/studio/precheck',
+  'POST /v1/api/studio/jobs',
 ]);
 
 let api: TestApi;

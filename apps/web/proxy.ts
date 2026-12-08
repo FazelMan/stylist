@@ -28,6 +28,30 @@ async function embedAncestors(pathname: string): Promise<string> {
   return "'none'";
 }
 
+const EMBED_V2_PREFIX = '/embed/';
+const ORIGIN_RE = /^https?:\/\/[^\s;,'"]+$/;
+
+/** M2.7 widget v2: the embed pages may be framed only by the shop's registered sites. */
+async function embedV2Ancestors(pathname: string): Promise<string> {
+  const [, , , key = '', ref = ''] = pathname.split('/');
+  try {
+    const res = await fetch(
+      `${apiUrl}/v1/public/widget/v2/target?key=${encodeURIComponent(decodeURIComponent(key))}&ref=${encodeURIComponent(decodeURIComponent(ref))}`,
+      { headers: { accept: 'application/json' } },
+    );
+    if (res.ok) {
+      const { origins } = (await res.json()) as { origins?: unknown };
+      const ok = Array.isArray(origins)
+        ? origins.filter((o): o is string => typeof o === 'string' && ORIGIN_RE.test(o))
+        : [];
+      if (ok.length > 0) return ok.join(' ');
+    }
+  } catch {
+    // API down or a malformed path: the page is not framed at all
+  }
+  return "'none'";
+}
+
 const HOST_TTL_MS = 60_000;
 const hostCache = new Map<string, { slug: string | null; until: number }>();
 
@@ -65,7 +89,9 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const frameAncestors = pathname.startsWith(EMBED_PREFIX)
     ? await embedAncestors(pathname)
-    : "'none'";
+    : pathname.startsWith(EMBED_V2_PREFIX)
+      ? await embedV2Ancestors(pathname)
+      : "'none'";
   const slug = await shopForHost(request.headers.get('host') ?? '');
   const target = slug ? storefrontRewritePath(pathname, slug) : null;
   const response = target

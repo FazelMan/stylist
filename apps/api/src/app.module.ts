@@ -13,6 +13,8 @@ import { AnalyticsModule } from './modules/analytics';
 import { CreditsModule } from './modules/credits';
 import { DevModule } from './modules/dev';
 import { FeedbackModule } from './modules/feedback';
+import { DeveloperModule } from './modules/integrations/developer';
+import { FeedsModule } from './modules/integrations/feeds';
 import { WooCommerceModule } from './modules/integrations/woocommerce';
 import { JobsModule } from './modules/jobs';
 import { MediaModule } from './modules/media';
@@ -43,6 +45,8 @@ export class AppModule {
         BillingModule,
         StorefrontModule,
         WooCommerceModule,
+        FeedsModule,
+        DeveloperModule,
         AdminModule,
         NotificationsModule,
         AuditModule,

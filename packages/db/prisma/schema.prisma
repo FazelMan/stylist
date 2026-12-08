@@ -58,6 +58,8 @@ enum ProductStatus {
 enum ProductSource {
   NATIVE
   WOOCOMMERCE
+  FEED // M2.7: the shop's product feed (Google Merchant format)
+  API // M2.7: the seller's public REST API
 }
 
 enum GarmentKind {
@@ -306,6 +308,7 @@ model Shop {
   showAiBadgeOnProductPhotos Boolean    @default(false) // Decision Q11, docs/08 §5
   tryOnShowCount             Boolean    @default(false) // M1.9 task 1: show the try-on count on the product page
   checkoutEnabled            Boolean    @default(false) // M2.6: cart and order on the storefront (ADR 0025)
+  feedExportEnabled          Boolean    @default(false) // M2.7: public product feeds (ADR 0026)
   createdAt                  DateTime   @default(now())
 
   members           ShopMember[]
@@ -337,6 +340,14 @@ model Shop {
   wishlistItems     WishlistItem[]
   ratings           ShopRating[]
   domain            ShopDomain?
+  feedSource        FeedSource?
+  feedRuns          FeedRun[]
+  feedCategoryMaps  FeedCategoryMap[]
+  apiKeys           ApiKey[]
+  webhookEndpoints  WebhookEndpoint[]
+  webhookDeliveries WebhookDelivery[]
+  webhookOutbox     WebhookOutbox[]
+  sites             ShopSite[]
 
   @@map("shops")
 }
@@ -392,6 +403,7 @@ model Product {
   source             ProductSource         @default(NATIVE)
   externalId         String? // id در ووکامرس
   externalModifiedAt DateTime? // last applied WooCommerce date_modified_gmt (M1.10, stale webhooks)
+  externalHash       String? // M2.7: content hash of the last applied feed item (unchanged → no write)
   modelHeightCm      Int?
   modelWearsSize     String?
   createdAt          DateTime              @default(now())
@@ -1417,4 +1429,175 @@ model ShopDomain {
 
   @@unique([id, shopId]) // ADR 0013
   @@map("shop_domains")
+}
+
+// ---------- M2.7: integrations v2 (ADR 0026) ----------
+
+/**
+ * The shop's inbound product feed (one per shop), fetched on a schedule.
+ */
+model FeedSource {
+  id                  String            @id @default(cuid())
+  shopId              String            @unique
+  url                 String
+  format              String            @default("AUTO") // AUTO | XML | JSON | CSV
+  /**
+   * Unit of a price written without one: IRR (rial) or IRT (toman).
+   */
+  currency            String            @default("IRR")
+  intervalHours       Int               @default(6)
+  status              String            @default("ACTIVE") // ACTIVE | PAUSED | ERROR
+  etag                String?
+  lastModified        String?
+  lastFetchAt         DateTime?
+  nextFetchAt         DateTime          @default(now())
+  lastError           String?
+  consecutiveFailures Int               @default(0)
+  createdAt           DateTime          @default(now())
+  shop                Shop              @relation(fields: [shopId], references: [id])
+  runs                FeedRun[]
+  categoryMaps        FeedCategoryMap[]
+
+  @@unique([id, shopId]) // ADR 0013
+  @@index([status, nextFetchAt])
+  @@map("feed_sources")
+}
+
+model FeedRun {
+  id         String     @id @default(cuid())
+  shopId     String
+  feedId     String
+  status     String // RUNNING | OK | NOT_MODIFIED | FAILED
+  counts     Json
+  /**
+   * {feedCategory: items} seen by this run, for the seller's category mapping.
+   */
+  categories Json?
+  error      String?
+  startedAt  DateTime   @default(now())
+  finishedAt DateTime?
+  feed       FeedSource @relation(fields: [feedId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop       Shop       @relation(fields: [shopId], references: [id])
+
+  @@unique([id, shopId]) // ADR 0013
+  @@index([feedId, startedAt])
+  @@index([shopId])
+  @@map("feed_runs")
+}
+
+/**
+ * A feed's product_type (or google_product_category) → platform category, set by the seller.
+ */
+model FeedCategoryMap {
+  id           String     @id @default(cuid())
+  shopId       String
+  feedId       String
+  feedCategory String
+  categoryId   String
+  feed         FeedSource @relation(fields: [feedId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop         Shop       @relation(fields: [shopId], references: [id])
+
+  @@unique([id, shopId]) // ADR 0013
+  @@unique([feedId, feedCategory])
+  @@index([shopId])
+  @@map("feed_category_maps")
+}
+
+/**
+ * A seller's API key: only its SHA-256 is stored; the key is shown once.
+ */
+model ApiKey {
+  id              String    @id @default(cuid())
+  shopId          String
+  name            String
+  prefix          String // first characters, shown in the panel to tell keys apart
+  hash            String    @unique
+  scopes          String[]
+  createdByUserId String
+  lastUsedAt      DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  shop            Shop      @relation(fields: [shopId], references: [id])
+
+  @@unique([id, shopId]) // ADR 0013
+  @@index([shopId])
+  @@map("api_keys")
+}
+
+/**
+ * Outbound webhook of a seller: signed with its own secret (AES-256-GCM at rest).
+ */
+model WebhookEndpoint {
+  id                  String            @id @default(cuid())
+  shopId              String
+  url                 String
+  secretEnc           String
+  events              String[]
+  active              Boolean           @default(true)
+  consecutiveFailures Int               @default(0)
+  disabledAt          DateTime?
+  createdAt           DateTime          @default(now())
+  shop                Shop              @relation(fields: [shopId], references: [id])
+  deliveries          WebhookDelivery[]
+
+  @@unique([id, shopId]) // ADR 0013
+  @@index([shopId])
+  @@map("webhook_endpoints")
+}
+
+/**
+ * One event to one endpoint; `id` is the X-Stylist-Delivery header.
+ */
+model WebhookDelivery {
+  id             String          @id @default(uuid())
+  shopId         String
+  endpointId     String
+  event          String
+  payload        Json
+  status         String          @default("PENDING") // PENDING | DELIVERED | DEAD
+  attempts       Int             @default(0)
+  nextAttemptAt  DateTime        @default(now())
+  responseStatus Int?
+  lastError      String?
+  createdAt      DateTime        @default(now())
+  deliveredAt    DateTime?
+  endpoint       WebhookEndpoint @relation(fields: [endpointId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop           Shop            @relation(fields: [shopId], references: [id])
+
+  @@unique([id, shopId]) // ADR 0013
+  @@index([status, nextAttemptAt])
+  @@index([endpointId, createdAt])
+  @@index([shopId])
+  @@map("webhook_deliveries")
+}
+
+/**
+ * Change feed of webhook events, written by triggers (products, variants, jobs).
+ */
+model WebhookOutbox {
+  id         BigInt   @id @default(autoincrement())
+  shopId     String
+  event      String // product.updated | job.completed
+  resourceId String
+  createdAt  DateTime @default(now())
+  shop       Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@map("webhook_outbox")
+}
+
+/**
+ * A seller's own site that may host the widget: its origin and public key (docs/04 §6).
+ */
+model ShopSite {
+  id        String   @id @default(cuid())
+  shopId    String
+  origin    String // https://example.com (no path)
+  publicKey String   @unique // pk_…
+  createdAt DateTime @default(now())
+  shop      Shop     @relation(fields: [shopId], references: [id])
+
+  @@unique([id, shopId]) // ADR 0013
+  @@unique([shopId, origin])
+  @@map("shop_sites")
 }

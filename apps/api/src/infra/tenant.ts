@@ -40,6 +40,14 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'WishlistItem',
   'ShopRating',
   'ShopDomain',
+  'FeedSource',
+  'FeedRun',
+  'FeedCategoryMap',
+  'ApiKey',
+  'WebhookEndpoint',
+  'WebhookDelivery',
+  'WebhookOutbox',
+  'ShopSite',
 ]);
 
 /** The shop of the current PrismaService.forShop() transaction, if any. */

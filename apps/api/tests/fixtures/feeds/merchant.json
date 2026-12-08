@@ -1,0 +1,827 @@
+{
+ "items": [
+  {
+   "id": "HD-2041-001",
+   "item_group_id": "HD-2041",
+   "title": "هودی دورس زنانه یقه گرد",
+   "description": "هودی دورس پنبه‌ای با کلاه و جیب کانگورویی، مناسب ورزش و پیاده‌روی.",
+   "link": "https://example-shop.ir/product/hd-2041",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "28900000 IRR",
+   "availability": "in_stock",
+   "color": "طوسی ملانژ",
+   "size": "S",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 80%، پلی‌استر 20%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > هودی و سویشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "66"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "54"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "OVERSIZED"
+    }
+   ]
+  },
+  {
+   "id": "HD-2041-002",
+   "item_group_id": "HD-2041",
+   "title": "هودی دورس زنانه یقه گرد",
+   "description": "هودی دورس پنبه‌ای با کلاه و جیب کانگورویی، مناسب ورزش و پیاده‌روی.",
+   "link": "https://example-shop.ir/product/hd-2041",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "28900000 IRR",
+   "availability": "in_stock",
+   "color": "طوسی ملانژ",
+   "size": "M",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 80%، پلی‌استر 20%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > هودی و سویشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "68"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "56"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "OVERSIZED"
+    }
+   ]
+  },
+  {
+   "id": "HD-2041-003",
+   "item_group_id": "HD-2041",
+   "title": "هودی دورس زنانه یقه گرد",
+   "description": "هودی دورس پنبه‌ای با کلاه و جیب کانگورویی، مناسب ورزش و پیاده‌روی.",
+   "link": "https://example-shop.ir/product/hd-2041",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "28900000 IRR",
+   "availability": "in_stock",
+   "color": "طوسی ملانژ",
+   "size": "L",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 80%، پلی‌استر 20%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > هودی و سویشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "70"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "58"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "OVERSIZED"
+    }
+   ]
+  },
+  {
+   "id": "HD-2041-004",
+   "item_group_id": "HD-2041",
+   "title": "هودی دورس زنانه یقه گرد",
+   "description": "هودی دورس پنبه‌ای با کلاه و جیب کانگورویی، مناسب ورزش و پیاده‌روی.",
+   "link": "https://example-shop.ir/product/hd-2041",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "28900000 IRR",
+   "sale_price": "24500000 IRR",
+   "availability": "in_stock",
+   "color": "مشکی",
+   "size": "S",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 80%، پلی‌استر 20%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > هودی و سویشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "66"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "54"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "OVERSIZED"
+    }
+   ]
+  },
+  {
+   "id": "HD-2041-005",
+   "item_group_id": "HD-2041",
+   "title": "هودی دورس زنانه یقه گرد",
+   "description": "هودی دورس پنبه‌ای با کلاه و جیب کانگورویی، مناسب ورزش و پیاده‌روی.",
+   "link": "https://example-shop.ir/product/hd-2041",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "28900000 IRR",
+   "sale_price": "24500000 IRR",
+   "availability": "in_stock",
+   "color": "مشکی",
+   "size": "M",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 80%، پلی‌استر 20%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > هودی و سویشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "68"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "56"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "OVERSIZED"
+    }
+   ]
+  },
+  {
+   "id": "HD-2041-006",
+   "item_group_id": "HD-2041",
+   "title": "هودی دورس زنانه یقه گرد",
+   "description": "هودی دورس پنبه‌ای با کلاه و جیب کانگورویی، مناسب ورزش و پیاده‌روی.",
+   "link": "https://example-shop.ir/product/hd-2041",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "28900000 IRR",
+   "sale_price": "24500000 IRR",
+   "availability": "in_stock",
+   "color": "مشکی",
+   "size": "L",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 80%، پلی‌استر 20%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > هودی و سویشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "70"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "58"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "OVERSIZED"
+    }
+   ]
+  },
+  {
+   "id": "SL-1180-007",
+   "item_group_id": "SL-1180",
+   "title": "شلوار اسلش مردانه نخی",
+   "description": "شلوار اسلش راحتی با کمر کش و بند، پارچه نخی دورس.",
+   "link": "https://example-shop.ir/product/sl-1180",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "19800000 IRR",
+   "availability": "in_stock",
+   "color": "سرمه‌ای",
+   "size": "M",
+   "gender": "male",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 100%",
+   "pattern": "ساده",
+   "product_type": "پوشاک مردانه > شلوار راحتی",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "102"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "REGULAR"
+    }
+   ]
+  },
+  {
+   "id": "SL-1180-008",
+   "item_group_id": "SL-1180",
+   "title": "شلوار اسلش مردانه نخی",
+   "description": "شلوار اسلش راحتی با کمر کش و بند، پارچه نخی دورس.",
+   "link": "https://example-shop.ir/product/sl-1180",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "19800000 IRR",
+   "availability": "in_stock",
+   "color": "سرمه‌ای",
+   "size": "L",
+   "gender": "male",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 100%",
+   "pattern": "ساده",
+   "product_type": "پوشاک مردانه > شلوار راحتی",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "104"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "REGULAR"
+    }
+   ]
+  },
+  {
+   "id": "SL-1180-009",
+   "item_group_id": "SL-1180",
+   "title": "شلوار اسلش مردانه نخی",
+   "description": "شلوار اسلش راحتی با کمر کش و بند، پارچه نخی دورس.",
+   "link": "https://example-shop.ir/product/sl-1180",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "19800000 IRR",
+   "availability": "in_stock",
+   "color": "سرمه‌ای",
+   "size": "XL",
+   "gender": "male",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 100%",
+   "pattern": "ساده",
+   "product_type": "پوشاک مردانه > شلوار راحتی",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "106"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "REGULAR"
+    }
+   ]
+  },
+  {
+   "id": "TS-3302-010",
+   "item_group_id": "TS-3302",
+   "title": "تیشرت ورزشی زنانه نیم‌تنه",
+   "description": "نیم‌تنه ورزشی کشی با پارچه سرد مناسب باشگاه.",
+   "link": "https://example-shop.ir/product/ts-3302",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "9500000 IRR",
+   "availability": "in_stock",
+   "color": "صورتی",
+   "size": "S",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پلی‌استر 88%، الاستان 12%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > تیشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "38"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "40"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "SLIM"
+    }
+   ]
+  },
+  {
+   "id": "TS-3302-011",
+   "item_group_id": "TS-3302",
+   "title": "تیشرت ورزشی زنانه نیم‌تنه",
+   "description": "نیم‌تنه ورزشی کشی با پارچه سرد مناسب باشگاه.",
+   "link": "https://example-shop.ir/product/ts-3302",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "9500000 IRR",
+   "availability": "in_stock",
+   "color": "صورتی",
+   "size": "M",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پلی‌استر 88%، الاستان 12%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > تیشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "40"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "42"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "SLIM"
+    }
+   ]
+  },
+  {
+   "id": "TS-3302-012",
+   "item_group_id": "TS-3302",
+   "title": "تیشرت ورزشی زنانه نیم‌تنه",
+   "description": "نیم‌تنه ورزشی کشی با پارچه سرد مناسب باشگاه.",
+   "link": "https://example-shop.ir/product/ts-3302",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "9500000 IRR",
+   "availability": "in_stock",
+   "color": "سفید",
+   "size": "S",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پلی‌استر 88%، الاستان 12%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > تیشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "38"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "40"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "SLIM"
+    }
+   ]
+  },
+  {
+   "id": "TS-3302-013",
+   "item_group_id": "TS-3302",
+   "title": "تیشرت ورزشی زنانه نیم‌تنه",
+   "description": "نیم‌تنه ورزشی کشی با پارچه سرد مناسب باشگاه.",
+   "link": "https://example-shop.ir/product/ts-3302",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "9500000 IRR",
+   "availability": "in_stock",
+   "color": "سفید",
+   "size": "M",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پلی‌استر 88%، الاستان 12%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > تیشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "40"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "42"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "SLIM"
+    }
+   ]
+  },
+  {
+   "id": "ST-0907-014",
+   "item_group_id": "ST-0907",
+   "title": "ست بیسیک راحتی زنانه",
+   "description": "ست تیشرت و شلوار راحتی نخی.",
+   "link": "https://example-shop.ir/product/st-0907",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "34500000 IRR",
+   "availability": "in_stock",
+   "color": "کرم",
+   "size": "M",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 95%، الاستان 5%",
+   "pattern": "راه راه",
+   "product_type": "پوشاک زنانه > ست راحتی",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "64"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "50"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "RELAXED"
+    }
+   ]
+  },
+  {
+   "id": "ST-0907-015",
+   "item_group_id": "ST-0907",
+   "title": "ست بیسیک راحتی زنانه",
+   "description": "ست تیشرت و شلوار راحتی نخی.",
+   "link": "https://example-shop.ir/product/st-0907",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "34500000 IRR",
+   "availability": "in_stock",
+   "color": "کرم",
+   "size": "L",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 95%، الاستان 5%",
+   "pattern": "راه راه",
+   "product_type": "پوشاک زنانه > ست راحتی",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "66"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "52"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "RELAXED"
+    }
+   ]
+  },
+  {
+   "id": "TM-5521-016",
+   "item_group_id": "TM-5521",
+   "title": "تیشرت مردانه یقه گرد پنبه",
+   "description": "تیشرت آستین کوتاه یقه گرد از پنبه نخ ۳۰.",
+   "link": "https://example-shop.ir/product/tm-5521",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "12900000 IRR",
+   "availability": "in_stock",
+   "color": "مشکی",
+   "size": "M",
+   "gender": "male",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 100%",
+   "pattern": "ساده",
+   "product_type": "پوشاک مردانه > تیشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "70"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "52"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "REGULAR"
+    }
+   ]
+  },
+  {
+   "id": "TM-5521-017",
+   "item_group_id": "TM-5521",
+   "title": "تیشرت مردانه یقه گرد پنبه",
+   "description": "تیشرت آستین کوتاه یقه گرد از پنبه نخ ۳۰.",
+   "link": "https://example-shop.ir/product/tm-5521",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "12900000 IRR",
+   "availability": "in_stock",
+   "color": "مشکی",
+   "size": "L",
+   "gender": "male",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 100%",
+   "pattern": "ساده",
+   "product_type": "پوشاک مردانه > تیشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "72"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "54"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "REGULAR"
+    }
+   ]
+  },
+  {
+   "id": "TM-5521-018",
+   "item_group_id": "TM-5521",
+   "title": "تیشرت مردانه یقه گرد پنبه",
+   "description": "تیشرت آستین کوتاه یقه گرد از پنبه نخ ۳۰.",
+   "link": "https://example-shop.ir/product/tm-5521",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "12900000 IRR",
+   "sale_price": "11000000 IRR",
+   "availability": "in_stock",
+   "color": "سفید",
+   "size": "M",
+   "gender": "male",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 100%",
+   "pattern": "ساده",
+   "product_type": "پوشاک مردانه > تیشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "70"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "52"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "REGULAR"
+    }
+   ]
+  },
+  {
+   "id": "TM-5521-019",
+   "item_group_id": "TM-5521",
+   "title": "تیشرت مردانه یقه گرد پنبه",
+   "description": "تیشرت آستین کوتاه یقه گرد از پنبه نخ ۳۰.",
+   "link": "https://example-shop.ir/product/tm-5521",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "12900000 IRR",
+   "sale_price": "11000000 IRR",
+   "availability": "in_stock",
+   "color": "سفید",
+   "size": "L",
+   "gender": "male",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 100%",
+   "pattern": "ساده",
+   "product_type": "پوشاک مردانه > تیشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "72"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "54"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "REGULAR"
+    }
+   ]
+  },
+  {
+   "id": "LG-7710-020",
+   "item_group_id": "LG-7710",
+   "title": "لگ ورزشی زنانه فاق بلند",
+   "description": "لگ ورزشی فاق بلند با پارچه فشرده و ضد تعریق.",
+   "link": "https://example-shop.ir/product/lg-7710",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "15500000 IRR",
+   "availability": "in_stock",
+   "color": "مشکی",
+   "size": "S",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پلی‌آمید 78%، الاستان 22%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > لگ و ساپورت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "88"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "SLIM"
+    }
+   ]
+  },
+  {
+   "id": "LG-7710-021",
+   "item_group_id": "LG-7710",
+   "title": "لگ ورزشی زنانه فاق بلند",
+   "description": "لگ ورزشی فاق بلند با پارچه فشرده و ضد تعریق.",
+   "link": "https://example-shop.ir/product/lg-7710",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "15500000 IRR",
+   "availability": "in_stock",
+   "color": "مشکی",
+   "size": "M",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پلی‌آمید 78%، الاستان 22%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > لگ و ساپورت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "90"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "SLIM"
+    }
+   ]
+  },
+  {
+   "id": "LG-7710-022",
+   "item_group_id": "LG-7710",
+   "title": "لگ ورزشی زنانه فاق بلند",
+   "description": "لگ ورزشی فاق بلند با پارچه فشرده و ضد تعریق.",
+   "link": "https://example-shop.ir/product/lg-7710",
+   "image_link": "{{BASE}}/garment-600x800.jpg",
+   "price": "15500000 IRR",
+   "availability": "out_of_stock",
+   "color": "مشکی",
+   "size": "L",
+   "gender": "female",
+   "age_group": "adult",
+   "brand": "تن‌پوش آریا",
+   "material": "پلی‌آمید 78%، الاستان 22%",
+   "pattern": "ساده",
+   "product_type": "پوشاک زنانه > لگ و ساپورت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "92"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "SLIM"
+    }
+   ]
+  },
+  {
+   "id": "KD-0303-023",
+   "item_group_id": "KD-0303",
+   "title": "سویشرت کلاه‌دار بچگانه",
+   "description": "سویشرت گرم کودک با زیپ.",
+   "link": "https://example-shop.ir/product/kd-0303",
+   "image_link": "{{BASE}}/garment-1200x1600.jpg",
+   "additional_image_link": [
+    "{{BASE}}/garment-600x800.jpg"
+   ],
+   "price": "13800000 IRR",
+   "availability": "in_stock",
+   "color": "آبی",
+   "size": "8",
+   "gender": "unisex",
+   "age_group": "kids",
+   "brand": "تن‌پوش آریا",
+   "material": "پنبه 70%، پلی‌استر 30%",
+   "pattern": "ساده",
+   "product_type": "پوشاک بچگانه > سویشرت",
+   "product_detail": [
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "length",
+     "attribute_value": "48"
+    },
+    {
+     "section_name": "ابعاد",
+     "attribute_name": "chest_flat",
+     "attribute_value": "38"
+    },
+    {
+     "section_name": "ویژگی‌ها",
+     "attribute_name": "fit",
+     "attribute_value": "REGULAR"
+    }
+   ]
+  },
+  {
+   "title": "بدون شناسه",
+   "price": "1000 IRR"
+  },
+  {
+   "id": "US-1",
+   "item_group_id": "US-1",
+   "title": "کالا با دلار",
+   "price": "12.50 USD",
+   "product_type": "پوشاک زنانه > تیشرت",
+   "size": "M",
+   "color": "سبز"
+  }
+ ]
+}

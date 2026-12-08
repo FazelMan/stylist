@@ -51,7 +51,16 @@ export type AuditAction =
   | 'SEARCH_SYNONYMS_CHANGED'
   | 'SEARCH_CLUSTER_DECIDED'
   | 'SEARCH_CLUSTERS_SCANNED'
-  | 'SEARCH_REINDEXED';
+  | 'SEARCH_REINDEXED'
+  // M2.7 (ADR 0026)
+  | 'API_KEY_CREATED'
+  | 'API_KEY_REVOKED'
+  | 'WEBHOOK_CREATED'
+  | 'WEBHOOK_UPDATED'
+  | 'WEBHOOK_DELETED'
+  | 'FEED_EXPORT_CHANGED'
+  | 'SITE_ADDED'
+  | 'SITE_REMOVED';
 
 export interface AuditEntry {
   actorUserId: string | null;

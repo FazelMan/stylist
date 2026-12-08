@@ -12,7 +12,8 @@ export function TryOnEmbed({
 }: {
   slug: string;
   product: PublicProduct;
-  siteOrigin: string;
+  /** The framing site; widget v2 may run on several registered origins of one shop. */
+  siteOrigin: string | readonly string[];
 }) {
   return (
     <>
@@ -23,7 +24,10 @@ export function TryOnEmbed({
         <Button
           variant="ghost"
           onClick={() => {
-            window.parent.postMessage('faic-tryon-close', siteOrigin);
+            // Only the registered origins receive it; any other parent gets nothing.
+            for (const o of typeof siteOrigin === 'string' ? [siteOrigin] : siteOrigin) {
+              window.parent.postMessage('faic-tryon-close', o);
+            }
           }}
         >
           {t('tryon.close')}

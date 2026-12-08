@@ -3,6 +3,7 @@ import {
   type ResponseOf,
   buildPath,
   directoryEndpoints,
+  integrationEndpoints,
   storefrontEndpoints,
   wooEndpoints,
 } from '@stylist/contracts';
@@ -55,6 +56,10 @@ export const getProduct = (slug: string, productId: string) =>
 /** The WooCommerce try-on widget target (M1.9, Q206); null when unknown or not public. */
 export const getWidgetTarget = (connectionId: string, wooProductId: string) =>
   get(wooEndpoints.widgetTarget, { connectionId, wooProductId });
+
+/** Widget v2 (M2.7): the product behind a public site key and a reference; null when refused. */
+export const getWidgetV2Target = (key: string, ref: string) =>
+  get(integrationEndpoints.widgetTarget, {}, { key, ref }, true).catch(() => null);
 
 export const getSitemap = (slug: string) => get(storefrontEndpoints.sitemap, { slug });
 

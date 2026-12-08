@@ -356,6 +356,44 @@ export class ShopsService {
     return s.createdAt;
   }
 
+  /** M2.7 (ADR 0026): whether the shop publishes its product feeds. */
+  async feedExportEnabled(shopId: string): Promise<boolean> {
+    const s = await this.prisma.client.shop.findUnique({
+      where: { id: shopId },
+      select: { feedExportEnabled: true },
+    });
+    if (!s) throw new DomainError('SHOP_NOT_FOUND');
+    return s.feedExportEnabled;
+  }
+
+  /** M2.7: the OWNER turns the public product feeds on or off (audited). */
+  async setFeedExport(access: ShopAccess, enabled: boolean): Promise<void> {
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.shop.update({ where: { id: access.shopId }, data: { feedExportEnabled: enabled } });
+      await this.audit.record(
+        {
+          actorUserId: access.userId,
+          shopId: access.shopId,
+          action: 'FEED_EXPORT_CHANGED',
+          targetType: 'Shop',
+          targetId: access.shopId,
+          meta: { enabled },
+        },
+        tx,
+      );
+    });
+  }
+
+  /** M2.7: a visible shop whose public feeds are on (by its slug), else null. */
+  async feedExportShop(slug: string): Promise<{ id: string; slug: string; name: string } | null> {
+    const s = await this.prisma.client.shop.findUnique({
+      where: { slug },
+      select: { id: true, slug: true, name: true, status: true, feedExportEnabled: true },
+    });
+    if (!s || s.status !== 'ACTIVE' || !s.feedExportEnabled) return null;
+    return { id: s.id, slug: s.slug, name: s.name };
+  }
+
   /** A shop by id, without the caller's role (the try-on settings of the seller, M1.9). */
   async byId(shopId: string): Promise<Omit<ShopView, 'role'>> {
     const shop = await this.prisma.client.shop.findUnique({

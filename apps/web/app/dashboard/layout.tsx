@@ -20,6 +20,7 @@ const NAV = [
   { href: '/dashboard/studio', label: 'dashboard.studio' },
   { href: '/dashboard/photoshoot', label: 'dashboard.photoshoot' },
   { href: '/dashboard/credits', label: 'dashboard.credits' },
+  { href: '/dashboard/integrations', label: 'dashboard.integrationsV2' },
   { href: '/dashboard/integrations/woocommerce', label: 'dashboard.integrations' },
   { href: '/dashboard/settings/shop', label: 'dashboard.settingsShop' },
   { href: '/dashboard/settings/channels', label: 'dashboard.settingsChannels' },

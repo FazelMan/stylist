@@ -5,6 +5,7 @@ export { CategoriesService } from './categories.service';
 export { EnrichmentService, jalaliMonthStart } from './enrichment.service';
 export {
   type ExternalProduct,
+  type ExternalSource,
   ExternalProductsService,
   type ExternalUpsert,
 } from './external-products.service';

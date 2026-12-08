@@ -172,6 +172,36 @@ export class ProvenanceService {
     return decided;
   }
 
+  /**
+   * The seller's attributes from their own feed (M2.7): MERCHANT_DECLARED, written only where the
+   * key is empty or holds a non-merchant (AI) value. A merchant value already stored (the panel,
+   * an earlier import) is kept, so the panel always wins over the feed.
+   */
+  async importMerchantAttributes(
+    tx: TenantTx,
+    shopId: string,
+    productId: string,
+    attributes: Readonly<Record<string, unknown>>,
+  ): Promise<number> {
+    let written = 0;
+    const now = new Date();
+    for (const [key, value] of Object.entries(attributes)) {
+      if (value === undefined || value === null) continue;
+      const cur = await tx.productAttribute.findFirst({ where: { shopId, productId, key } });
+      if (cur && isMerchantSource(cur.source)) continue;
+      const data = {
+        value: value as Prisma.InputJsonValue,
+        source: 'MERCHANT_DECLARED' as const,
+        confidence: 1,
+        verifiedAt: now,
+      };
+      if (cur) await tx.productAttribute.update({ where: { id: cur.id, shopId }, data });
+      else await tx.productAttribute.create({ data: { shopId, productId, key, ...data } });
+      written++;
+    }
+    return written;
+  }
+
   /** An attribute from a non-merchant source (AI enrichment, M1.8); never replaces a merchant value. */
   async proposeAttribute(
     tx: TenantTx,

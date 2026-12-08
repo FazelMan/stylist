@@ -44,9 +44,11 @@
 | M2.4 «با چی ست کنم؟» | DONE | گزارش: «M2.4 — گزارش» |
 | M2.5 استودیو، نسخه ۲ | DONE | گزارش: «M2.5 — گزارش»؛ ADR 0024 (دسته‌ای به‌جای پیش‌نمایش، Persona برند، QC چهره) |
 | M2.6 ویترین، نسخه ۲ | DONE | گزارش: «M2.6 — گزارش»؛ ADR 0025 (پرداخت‌یار با مجوز Fake و خاموش، حساب خریدار، فروشگاه‌ها، دامنه) |
+| M2.7 یکپارچگی‌ها، نسخه ۲ | DONE | گزارش: «M2.7 — گزارش»؛ ADR 0026 (فید ورودی و خروجی، API فروشنده، Webhook، ویجت v2؛ پشت `INTEGRATIONS_V2`) |
 
 ## قواعد کاری مالک (کلی)
 
+- **اجرای خودکار تا پایان فاز ۴ (۲۰۲۶-۱۲-۰۸):** مالک خواست Milestoneها بدون توقف برای تأیید، یکی پس از دیگری تا M4.6 پیاده شوند و تصمیم‌ها با من باشد. هر تصمیم در گزارش همان Milestone ثبت می‌شود. توقف فقط برای تماس پولی AI، Secret، یا کار مخرب و بیرونی (Push، انتشار).
 - **داده واقعی برای Seed، دمو و تست (۲۰۲۶-۱۲-۰۸):** حتی برای تست از تصاویر واقعی و حرفه‌ای و داده واقعی‌نما استفاده شود: نام، قیمت، نشانی و عکس محصول و مدل. عکس خاکستری یا متن «تست» قابل قبول نیست. این قاعده CLAUDE.md را عوض نمی‌کند: تست خودکار باز هم به AI، پیامک، پرداخت یا اینترنت واقعی وصل نمی‌شود. تصاویر یک بار ساخته می‌شوند (از Router روی مسیر رایگان APInex، یا با لایسنس) و به‌صورت فایل Fixture در ریپو می‌مانند.
 - **خروجی Fake در محیط توسعه:** worker محلی به‌طور پیش‌فرض با `FAKE_PROVIDER=1` اجرا می‌شود و تصویر خاکستری برمی‌گرداند. برای خروجی واقعی، `FAKE_PROVIDER=0` در `.env` و کلید `APINEX_API_KEY` در Vault لازم است (`st secret set APINEX_API_KEY`).
 
@@ -3152,6 +3154,19 @@ M1.11 دو جدول تازه ساخت (ADR 0015 و Q15 که `EvalLabel` را ب�
 
 `docs/01-architecture.md` بخش ۴ (صف): «Worker فقط کار `QUEUED` با `runAfter` خالی یا گذشته را برمی‌دارد.»
 
+### SCP-0011 — دو ماژول تازه API (M2.7، ADR 0026)
+
+وضعیت: **پیشنهادی، منتظر مالک.**
+
+CLAUDE.md قاعده ۲، فهرست مرز ماژول‌ها:
+
+```diff
+-`storefront`، `integrations/woocommerce`، `admin`، `audit`.
++`storefront`، `integrations/woocommerce`، `integrations/feeds`، `integrations/developer`، `admin`، `audit`.
+```
+
+`docs/02-data-model.md`: `ProductSource` مقدارهای `FEED` و `API`؛ `Product.externalHash`؛ `Shop.feedExportEnabled`؛ جدول‌های Tenant `feed_sources`، `feed_runs`، `feed_category_maps`، `api_keys`، `webhook_endpoints`، `webhook_deliveries`، `webhook_outbox` و `shop_sites` (همه با RLS و کلید ترکیبی ADR 0013).
+
 ## Open questions (برای مالک محصول)
 
 بازبینی اولیه مشخصات: 2026-12-04. هر مورد یک «پیش‌فرض پیشنهادی» دارد تا کار متوقف نشود؛ تا پاسخ مالک، همان پیش‌فرض (ساده‌ترین گزینه برگشت‌پذیر) پیاده می‌شود. موارد تصمیم‌گرفته به بخش «Decisions» منتقل شده‌اند؛ موارد باقی‌مانده قبل از هر Milestone مرور می‌شوند.
@@ -3495,3 +3510,199 @@ M1.11 دو جدول تازه ساخت (ADR 0015 و Q15 که `EvalLabel` را ب�
 - [ ] در `/account`: علاقه‌مندی، تاریخچه پرو و ذخیره و حذف پروفایل اندازه.
 - [ ] `/shops` و صفحه «درباره فروشگاه» در موبایل.
 - [ ] روی سرور با دامنه واقعی: زیردامنه `{slug}.<root>`، دامنه اختصاصی با TXT و صدور گواهی Caddy.
+
+## M2.7 — برنامه
+
+مرجع: `docs/phases/phase-2-discovery.md` M2.7، `docs/02-data-model.md` اصل ۴ (نام فیلدهای Google Merchant)، `docs/04-security-privacy.md` بخش ۶ و ۹، `docs/05-testing-quality.md` بند ۷، ADR 0013، ADR 0019 (پشت Feature flag)، ADR 0022 (سایز روی دستگاه)، CLAUDE.md قاعده‌های ۲، ۳، ۴، ۵ و ۹. پیش‌نیاز: دروازه فاز ۱؛ طبق ADR 0019 ساخت پیش از دروازه مجاز است. M2.1 تا M2.6 DONE.
+
+**ADR 0026 (تازه):** دو ماژول API در کنار `integrations/woocommerce`:
+- `integrations/feeds`: فید ورودی و خروجی.
+- `integrations/developer`: کلید API، Webhook خروجی، سایت‌ها و ویجت.
+
+قاعده ۲ CLAUDE.md فهرست ماژول‌ها را دارد، پس همان الگوی ADR 0017 به کار می‌رود. پیشنهاد تغییر مشخصات در یک SCP نوشته می‌شود. همه قابلیت‌ها پشت `INTEGRATIONS_V2` هستند (پیش‌فرض: روشن در توسعه، خاموش در تولید).
+
+**۱. فید ورودی (XML، JSON، CSV؛ سازگار با Google Merchant):**
+- Migration:
+  - `ProductSource` مقدارهای `FEED` و `API` می‌گیرد.
+  - جدول `feed_sources` (Tenant): `url`، `format` (`AUTO`|`XML`|`JSON`|`CSV`)، `intervalHours` (پیش‌فرض ۶، حداقل ۱)، `status`، `etag`، `lastModified`، `lastFetchAt`، `lastError`، `consecutiveFailures`.
+  - جدول `feed_runs` (Tenant، کلید ترکیبی به `feed_sources`) با شمارنده‌ها، مثل `SyncRun`.
+  - جدول `feed_category_maps`: `product_type` یا `google_product_category` به Taxonomy.
+- Parser با محدودیت اندازه (۵۰ مگابایت) و زمان. XML: RSS 2.0 و Atom با فضای نام `g:`. JSON: آرایه یا `{items}`. CSV: سرستون‌های Merchant.
+- نگاشت فیلدها:
+  - `id` و `item_group_id` به محصول و تنوع.
+  - `price` و `sale_price` با واحد (`IRR` یا `IRT`) به ریال BigInt.
+  - `availability`، `color`، `size`، `size_system`، `gender`، `age_group`، `gtin`، `brand` و `product_detail` به ویژگی‌ها با `source=FEED`.
+  - `image_link` و `additional_image_link` از مسیر `media.importImage` موجود.
+  - مقدار ثبت‌شده فروشنده در پنل بازنویسی نمی‌شود (قاعده ۶).
+- Fetch:
+  - زمان‌بندی‌شده با الگوی `WooScheduler` (Redis NX) و `If-None-Match`.
+  - بررسی SSRF: کد `woo-client` به `common/safe-url.ts` منتقل می‌شود و فید و Webhook هم از آن استفاده می‌کنند.
+  - محصولی که از فید حذف شده، آرشیو نرم می‌شود.
+  - بعد از ۳ شکست پیاپی، وضعیت `ERROR` و اعلان در پنل.
+- API (OWNER و EDITOR):
+  - `GET/POST/PATCH/DELETE /v1/shops/:shopId/feeds`
+  - `POST .../feeds/:id/run`
+  - `GET .../feeds/:id/runs`
+  - `PUT .../feeds/:id/category-maps` با پیشنهاد خودکار از `woo-suggest`.
+
+**۲. REST API عمومی فروشنده و Webhook خروجی:**
+- کلید API:
+  - جدول `api_keys` (Tenant): `prefix`، هش SHA-256، `scopes[]`، `lastUsedAt`، `revokedAt`، `createdByUserId`.
+  - کلید با قالب `sk_live_…` فقط یک بار نشان داده می‌شود. ساخت و ابطال فقط با OWNER و ثبت در AuditLog.
+- محدوده‌ها: `products:read`، `products:write`، `jobs:read`، `studio:write`.
+- مسیرها زیر `/v1/api/` با `Authorization: Bearer`:
+  - محصول، تنوع، ابعاد و ویژگی: List، Get، Create، Update، Archive. Upsert با `externalId` و `source=API`.
+  - `GET jobs/:id`.
+  - `POST studio/jobs` با همان `StudioToolsService`: رزرو اعتبار و `Idempotency-Key` اجباری.
+  - Rate limit هر کلید: ۶۰ درخواست در دقیقه [پیکربندی]. خطاها با همان کدهای دامنه.
+- Webhook خروجی:
+  - جدول `webhook_endpoints` (Tenant): `url` فقط https، `secretEnc` با AES-256-GCM، `events[]`، `active`، `consecutiveFailures`.
+  - جدول `webhook_deliveries` (Tenant): `deliveryId`، `event`، `payload`، `attempt`، `status`، `nextAttemptAt`، `responseStatus`.
+  - رویدادها:
+    - `product.updated` با Trigger روی `products` و `variants`، با الگوی `search_outbox`.
+    - `job.completed` با Trigger روی `jobs` در وضعیت پایانی.
+  - Payload کوچک است: شناسه‌ها، `externalId`، `updatedAt` و وضعیت؛ بدون داده شخصی.
+  - امضا با `X-Stylist-Signature: sha256=HMAC(secret, "{timestamp}.{body}")`، همراه `X-Stylist-Timestamp` و `X-Stylist-Delivery`.
+  - تلاش دوباره با Backoff نمایی، حداکثر ۸ بار در حدود ۲۴ ساعت. بعد از ۲۰ شکست پیاپی، Endpoint خاموش و اعلان داده می‌شود.
+  - دکمه «ارسال آزمایشی» در پنل.
+- پنل `/dashboard/integrations`: تب‌های «فید ورودی»، «فید خروجی»، «کلید API»، «Webhook» و «ویجت»، به‌علاوه مستند کوتاه API در همان صفحه.
+
+**۳. خروجی فید (Google Merchant و جمع‌کننده‌های قیمت مثل ترب):**
+- `Shop.feedExportEnabled` (پیش‌فرض خاموش). فقط محصولات `ACTIVE` با تصویر منتشرشده.
+- مسیرها (عمومی، کش ۱ ساعت):
+  - `GET /v1/public/feeds/:slug/google.xml`: RSS 2.0 با `g:`، شامل `item_group_id`، `price` به `IRR`، `availability`، `size`، `size_system`، `gender`، `age_group`، `color`، `gtin`، `product_detail` برای ابعاد و ویژگی‌ها و `link` به ویترین.
+  - `GET /v1/public/feeds/:slug/products.json` (قالب عمومی جمع‌کننده‌ها: `page_unique`، `title`، `price`، `old_price`، `availability`، `image_link`، `page_url`، `category`، ویژگی‌ها و ابعاد).
+  - `GET /v1/public/feeds/:slug/products.csv`.
+- Round-trip: خروجی Google ما باید دوباره با Parser ورودی همان کاتالوگ را بسازد (تست).
+
+**۴. ویجت JS پرو و جدول سایز برای هر سایت:**
+- جدول `shop_sites` (Tenant): `origin` (https)، `publicKey` با قالب `pk_…`. هر فروشگاه چند سایت دارد.
+- اسکریپت `GET /v1/public/widget/v2.js` (بدون کد شخص ثالث). روی سایت فروشنده: `<div data-stylist-product="{externalId|sku|productId}" data-stylist-key="pk_…">`.
+  - دکمه «جدول سایز» همیشه نشان داده می‌شود (اگر ابعاد ثبت شده باشد).
+  - دکمه «امتحانش کن روی خودت» فقط برای دسته‌های مجاز و وقتی پرو فروشگاه روشن است.
+- `GET /v1/public/widget/v2/target?key=&ref=`: بررسی Origin در برابر سایت‌های ثبت‌شده، و Rate limit برای هر کلید و هر IP.
+- صفحه‌های iframe روی دامنه خود پلتفرم: `/embed/tryon/[key]/[ref]` (همان `TryOnEmbed`) و `/embed/size/[key]/[ref]` (جدول ابعاد و پیشنهاد سایز روی دستگاه طبق ADR 0022). `frame-ancestors` فقط Originهای ثبت‌شده است.
+- ویجت ووکامرس فعلی بدون تغییر می‌ماند.
+
+**تست‌ها (اول نوشته می‌شوند):**
+- Unit:
+  - Parser هر سه قالب با Fixture واقعی‌نما: ۲۴ محصول پوشاک در XML و JSON و CSV، با تصاویر Fixture موجود ریپو.
+  - تبدیل قیمت و واحد، نگاشت `availability` و `size_system`.
+  - امضای HMAC و Backoff.
+  - هش و محدوده کلید.
+  - تولید خروجی و Round-trip.
+  - `safe-url`.
+- یکپارچه:
+  - اجرای فید با سرور HTTP محلی: ایجاد، به‌روزرسانی، آرشیو، `304 Not Modified`، فایل بزرگ‌تر از حد، و مقدار فروشنده که دست نمی‌خورد.
+  - REST با کلید: محدوده، ابطال، Rate limit، Idempotency ساخت کار.
+  - Webhook: Trigger، تحویل، امضا، تلاش دوباره و خاموش شدن.
+  - ویجت: Origin نامعتبر رد می‌شود و دسته ممنوع دکمه پرو ندارد.
+- بحرانی (`packages/test-critical`):
+  - جداسازی Tenant همه مسیرهای تازه (کشف خودکار) و کلید فروشگاه A روی داده فروشگاه B.
+  - Idempotency در `POST /v1/api/studio/jobs` و کسر اعتبار فقط بعد از تحویل.
+  - ویجت پرو برای دسته‌های ممنوع (لباس زیر، مایو، خواب، کودک) دکمه پرو نمی‌دهد.
+- E2E (موبایل ۳۷۵ و دسکتاپ):
+  - افزودن فید از سرور Fixture، اجرا و دیدن محصولات.
+  - ساخت کلید و یک بار دیدن آن.
+  - افزودن Webhook و ارسال آزمایشی به گیرنده محلی.
+  - صفحه HTML روی Origin دیگر با ویجت: جدول سایز و پرو.
+
+**Open questions (M2.7، با پیش‌فرض):**
+- قالب دقیق ترب [تأیید شود؛ مستند رسمی ترب در دسترس نبود]: پیش‌فرض JSON عمومی بالا. اگر ترب قالب دیگری خواست، فقط یک Serializer اضافه می‌شود.
+- واحد قیمت در خروجی: Google با `IRR` (ریال)؛ JSON جمع‌کننده‌ها با ریال و فیلد `currency`.
+- زمان Fetch فید: هر ۶ ساعت، حداقل ۱ ساعت؛ `FEED_MAX_BYTES=50MB`؛ حداکثر ۵۰۰۰ محصول در هر فید [پیکربندی].
+- محدوده‌های API و Rate limit: چهار محدوده بالا و ۶۰ درخواست در دقیقه [پیکربندی]. فقط OWNER کلید می‌سازد.
+- سیاست تلاش دوباره Webhook: ۸ بار در حدود ۲۴ ساعت؛ خاموش شدن بعد از ۲۰ شکست پیاپی.
+- فید ورودی و ووکامرس هم‌زمان: یک فروشگاه با اتصال ووکامرس فعال فید ورودی نمی‌گیرد، تا دو منبع یک محصول را بازنویسی نکنند.
+- مستند عمومی API: فعلاً صفحه کوتاه در پنل؛ OpenAPI کامل بعداً.
+
+### M2.7 — گزارش
+
+وضعیت: **DONE** (2026-12-08). تصمیم‌ها: ADR 0026. پیشنهاد مشخصات: SCP-0011.
+
+**چه ساخته شد:**
+- **فید ورودی** (`integrations/feeds`):
+  - XML (RSS 2.0 و Atom با `g:`)، JSON و CSV/TSV با فیلدهای Google Merchant. DTD و Entity در XML رد می‌شود (XXE).
+  - یک فید برای هر فروشگاه؛ با ووکامرس فعال پذیرفته نمی‌شود (`FEED_WOO_CONNECTED`).
+  - Fetch زمان‌بندی‌شده (Redis NX)، `If-None-Match` و `304`، سقف ۵۰ مگابایت و ۵۰۰۰ محصول.
+  - قیمت `IRR`/`IRT` به ریال BigInt. محصول تازه پیش‌نویس است و وقتی آماده شد فعال می‌شود.
+  - ویژگی و ابعاد با `source=MERCHANT_DECLARED` فقط وقتی کلید خالی یا AI است؛ مقدار ثبت‌شده فروشنده در پنل بازنویسی نمی‌شود (قاعده ۶).
+  - محصول حذف‌شده از فید بایگانی نرم می‌شود. هش محتوا محصول بی‌تغییر را رد می‌کند. فید خالی (`FEED_EMPTY`) شکست است و چیزی بایگانی نمی‌کند. DTD در هر جای XML رد می‌شود.
+  - ۳ شکست پیاپی: وضعیت `ERROR` و اعلان مالک.
+  - نگاشت دسته فید به Taxonomy با پیشنهاد خودکار (هرگز بدون فروشنده اعمال نمی‌شود).
+- **خروجی فید:** `GET /v1/public/feeds/:slug/(google.xml|products.json|products.csv)`، فقط فروشگاه ACTIVE با `feedExportEnabled` و محصولات عمومی، کش یک ساعت در Redis و HTTP. هر تنوع یک آیتم با `item_group_id`؛ ابعاد و ویژگی‌ها در `product_detail`. Round-trip با Parser ورودی تست شده است.
+- **API فروشنده** (`integrations/developer`):
+  - کلید `sk_live_` + ۳۲ بایت تصادفی؛ فقط SHA-256 ذخیره می‌شود و کلید یک بار نمایش داده می‌شود. ساخت و ابطال فقط OWNER، هر دو در AuditLog.
+  - محدوده‌ها `products:read`، `products:write`، `jobs:read`، `studio:write`. Rate limit هر کلید ۶۰ در دقیقه.
+  - `/v1/api/*`: محصول (با `externalId` و `source=API`، و Upsert با `PUT /v1/api/products/by-external/:externalId`)، تنوع، ابعاد، ویژگی، وضعیت کار، پیش‌بررسی و ساخت کار استودیو. `Idempotency-Key` برای کار استودیو اجباری است و اعتبار با همان الگوی رزرو، کسر و آزادسازی کار می‌کند.
+  - فروشگاه همیشه از کلید می‌آید، هرگز از URL.
+- **Webhook خروجی:**
+  - `product.updated` (Trigger روی `products` و `variants`) و `job.completed` (Trigger روی وضعیت پایانی کارهای استودیو، عکاسی و Identity pack) در `webhook_outbox`.
+  - Dispatcher هر ۵ ثانیه: یک رویداد برای هر منبع در هر دور، امضای `sha256=HMAC(secret, "{ts}.{body}")`، بدنه فقط شناسه و وضعیت.
+  - ۸ تلاش با Backoff حدود ۲۲ ساعت؛ بعد از ۲۰ شکست پیاپی، Endpoint خاموش و اعلان مالک. «ارسال آزمایشی» و فهرست ارسال‌ها در پنل.
+  - Secret با AES-256-GCM (`INTEGRATIONS_ENC_KEY`، در غیاب آن `WOO_ENC_KEY`).
+- **ویجت v2:** نشانه `<div data-stylist-product="…" data-stylist-key="pk_…">`. `shop_sites` با Origin و کلید عمومی `pk_`؛ `GET /v1/public/widget/v2.js` و `GET /v1/public/widget/v2/target` (فقط برای Origin ثبت‌شده، با CORS همان Origin و Rate limit کلید و IP هش‌شده). صفحه‌های `/embed/tryon/[key]/[ref]` و `/embed/size/[key]/[ref]` (جدول ابعاد و پیشنهاد سایز روی دستگاه) با `frame-ancestors` فقط Originهای ثبت‌شده. `ref` می‌تواند `externalId`، شناسه محصول یا SKU باشد. دسته ممنوع و کودک هرگز دکمه پرو نمی‌گیرند.
+- **SSRF** (`common/safe-fetch.ts`): نشانی خصوصی IPv4 و IPv6 در هر نگارش (از جمله `::ffff:7f00:1` و NAT64)، فقط https، بدون اطلاعات ورود در URL، بدون Redirect، بررسی همه آدرس‌ها هنگام اتصال (DNS rebinding)، سقف اندازه و زمان. `woo-client` هم از آن استفاده می‌کند.
+- **پنل** `/dashboard/integrations`: تب‌های فید ورودی، فید خروجی، کلید API، Webhook و ویجت (با کد نصب).
+- **Feature flag** `INTEGRATIONS_V2`: پیش‌فرض روشن در توسعه و تست، خاموش در تولید.
+- **Migration:** `20261217100000_m2_7_integrations_v2`، `20261217110000_m2_7_feed_run_categories`، `20261217120000_m2_7_product_external_hash`.
+- **وابستگی تازه:** `fast-xml-parser@5.12.1` (Parser امن XML بدون DTD؛ نسخه دقیق Pin شده).
+
+**تست‌ها:**
+- **Unit:** `feeds.test.ts` (۱۵: سه قالب با Fixture ۷ محصول و ۲۳ تنوع، قیمت و واحد، نگاشت، Round-trip)؛ `developer.test.ts` (۲۲: آدرس خصوصی، `checkUrl`، Redirect، سقف اندازه و زمان، امضا و Backoff، Origin).
+- **یکپارچه:** `feeds.test.ts` (۹: سرور HTTP محلی، ایجاد و به‌روزرسانی، `304`، بایگانی، مقدار فروشنده، خروجی)؛ `developer.test.ts` (۸: کلید، محدوده، ابطال، جداسازی، Rate limit، Idempotency کار استودیو، Webhook با امضا و تلاش دوباره و خاموش شدن، `job.completed`، ویجت).
+- **بازبینی مشخصات:** دو اشکال (IPv6 در SSRF و نشانه ویجت) و موارد ناقص (فید خالی، Upsert، کش، Rate limit، پیشنهاد سایز در embed) درست شد؛ جزئیات در ADR 0026، «اصلاحات پس از بازبینی». تغییر `.claude/skills/milestone/SKILL.md` (اجرای خودکار) به درخواست صریح مالک است.
+- **بحرانی:** `integrations-isolation.test.ts` (کلید A روی B، ابطال و محدوده، کار استودیو بدون Idempotency-Key بدون رزرو، ویجت فقط Origin ثبت‌شده و بدون پرو برای دسته‌های ممنوع و کودک)؛ `tenant-endpoints` برای مسیرهای تازه.
+- **E2E** `integrations.spec.ts` (موبایل ۳۷۵ و دسکتاپ): فید از سرور محلی، خروجی، کلید یک‌بار، Webhook و ارسال آزمایشی، ویجت روی Origin دیگر با جدول سایز و `frame-ancestors`.
+
+**تصمیم‌ها (برگشت‌پذیر):**
+- سطل Rate limit هر کلید ویجت ۱۰ برابر سطل هر IP است؛ صفحه‌های embed (رندر سرور، بدون Origin) فقط سطل کلید را دارند.
+- سقف ۵ Webhook و ۱۰ سایت برای هر فروشگاه [پیکربندی، ADR 0026].
+- ویجت v2 آدرس API را از `src` اسکریپت خودش می‌گیرد، تا هم از API و هم از پروکسی `/v1` وب کار کند.
+- صفحه embed پرو دکمه بستن را به همه Originهای ثبت‌شده می‌فرستد؛ فقط والد واقعی آن را می‌گیرد.
+- مستند API فعلاً یک بند کوتاه در پنل است؛ OpenAPI کامل بعداً.
+
+**Open questions (باقی‌مانده):**
+- قالب رسمی ترب [تأیید شود]؛ فعلاً JSON عمومی جمع‌کننده‌ها.
+- روشن کردن `INTEGRATIONS_V2` در تولید و مقدار `INTEGRATIONS_ENC_KEY` [تصمیم مالک].
+- آپلود تصویر از API فروشنده (فعلاً فقط از فید یا پنل).
+
+**چک‌لیست بازبینی انسانی:**
+- [ ] در «یکپارچگی‌ها» فید Google Merchant یک سایت واقعی را وارد کنید؛ نگاشت دسته‌ها و محصولات پیش‌نویس را ببینید.
+- [ ] «انتشار فید» را روشن کنید و `google.xml` را در Merchant Center (یا ابزار اعتبارسنجی آن) امتحان کنید.
+- [ ] یک کلید API بسازید و با `curl -H "Authorization: Bearer …" /v1/api/products` امتحان کنید؛ سپس باطلش کنید.
+- [ ] یک Webhook روی سرویس دریافت تست خودتان بگذارید و امضا را بررسی کنید.
+- [ ] کد ویجت را روی یک صفحه HTML با دامنه ثبت‌شده بگذارید؛ «جدول سایز» و «پرو مجازی» را در موبایل امتحان کنید.
+
+## M2.8 — برنامه
+
+مرجع: `docs/phases/phase-2-discovery.md` M2.8، `docs/06-evaluation-observability.md` بخش‌های ۴، ۶ و ۷، CLAUDE.md قاعده‌های ۲، ۳ و ۱۰. پیش‌نیاز: M2.1 تا M2.7 DONE.
+
+**ADR 0027 (تازه):** ماژول API تازه `insights` (داشبورد فروشنده). فقط از Service عمومی ماژول‌های دیگر می‌خواند: `analytics` (بازدید)، `storefront` (کلیک سفارش)، `jobs` (پرو)، `catalog` (محصولات بدون ابعاد) و `search` (جستجوی بی‌نتیجه). ماژول `analytics` فقط نویسنده رویداد می‌ماند، چون `storefront` آن را import می‌کند و وابستگی دوطرفه نمی‌خواهیم. پیشنهاد مشخصات در SCP-0012.
+
+**داشبورد** `GET /v1/shops/:shopId/insights?days=7|30|90` (VIEWER به بالا):
+- بازدید ویترین و بازدید محصول (از `analytics_events` همان فروشگاه)، با سری روزانه به وقت تهران.
+- پرو: شروع‌شده و تحویل‌شده (کارهای `CONSUMER_TRYON`).
+- کلیک سفارش به تفکیک کانال (`order_intents`).
+- نرخ تبدیل پرو به کلیک سفارش: کلیک‌های `afterTryOn` تقسیم بر پروهای تحویل‌شده.
+- محصولات فعال بدون ابعاد: تعداد و ۲۰ مورد اول با لینک ویرایش.
+- جستجوهای بی‌نتیجه مرتبط با فروشگاه: پرسش‌های `resultCount=0` با فیلتر دسته‌ای که فروشگاه محصول فعال در آن دارد، یا متنی که نام آن دسته را دارد. فقط پرسش‌هایی که دست‌کم ۲ بار تکرار شده‌اند (هیچ جستجوی تکی یک نفر نشان داده نمی‌شود). ۱۰ مورد پرتکرار.
+- عملکرد تصاویر AI در برابر اصلی (A/B ساده ترتیب تصویر):
+  - تنظیم `Shop.imageAbTest` (پیش‌فرض خاموش، OWNER یا EDITOR).
+  - فقط محصولی که هم تصویر AI منتشرشده و هم تصویر اصلی دارد. گروه هر بازدید از هش `sessionId + productId` (بدون کوکی): `ORIGINAL_FIRST` یا `AI_FIRST`. ترتیب تصویرها در مرورگر عوض می‌شود (صفحه ویترین کش می‌ماند).
+  - `storefront.product_view` و `order_intent.clicked` ویژگی `arm` می‌گیرند؛ `OrderIntent.imageArm` ذخیره می‌شود.
+  - داشبورد: بازدید، کلیک سفارش و نرخ هر گروه، با آزمون دو نسبت (z) و پیام «هنوز داده کافی نیست» تا ۱۰۰ بازدید در هر گروه.
+- پنل: `/dashboard/insights` با کارت‌های عددی، نمودار ستونی SVG داخلی (بدون کتابخانه بیرونی)، جدول کانال‌ها، فهرست محصولات بدون ابعاد، جستجوهای بی‌نتیجه و کارت A/B. اعداد فارسی، تاریخ شمسی.
+
+**Migration:** `Shop.imageAbTest Boolean @default(false)`، `OrderIntent.imageArm String?`.
+
+**تست‌ها:**
+- Unit: محاسبه نرخ‌ها و آزمون z، تعیین گروه از هش، بازه روزها به وقت تهران.
+- یکپارچه: رویداد و سفارش و پروی Fixture برای دو فروشگاه؛ اعداد دقیق؛ جستجوی تکی نشان داده نمی‌شود؛ A/B با ثبت `arm`.
+- بحرانی: داشبورد فروشگاه A هرگز داده B را نمی‌شمارد (رویداد، سفارش، پرو)؛ مسیر تازه در کشف خودکار `tenant-endpoints`.
+- E2E (موبایل ۳۷۵ و دسکتاپ): بازدید و کلیک سفارش از ویترین، سپس عدد آن در داشبورد.
+
+**Open questions (M2.8، با پیش‌فرض):**
+- تعریف «پرو» در نرخ تبدیل: پروی تحویل‌شده (نه فقط باز کردن پنجره).
+- حداقل تکرار جستجوی بی‌نتیجه برای نمایش: ۲ [پیکربندی].
+- حداقل نمونه A/B پیش از نتیجه: ۱۰۰ بازدید در هر گروه، سطح معناداری ۹۵٪ [پیکربندی].

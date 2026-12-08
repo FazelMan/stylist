@@ -144,6 +144,23 @@ export const envSchema = z
     /** M1.10: one request to a shop site; retries back off on 429 and 5xx. */
     WOO_HTTP_TIMEOUT_MS: positiveInt.default(20_000),
     WOO_HTTP_RETRIES: z.coerce.number().int().min(0).max(8).default(4),
+    /** M2.7 (ADR 0026): feeds, seller API, webhooks and site widget; default off in production. */
+    INTEGRATIONS_V2: bool.optional(),
+    /** M2.7: encrypts webhook secrets (AES-256-GCM); WOO_ENC_KEY when unset. */
+    INTEGRATIONS_ENC_KEY: secret.optional(),
+    /** M2.7: http:// and private addresses for feed and webhook URLs (development and tests only). */
+    INTEGRATIONS_ALLOW_PRIVATE: bool.default(false),
+    FEED_SCHEDULER: bool.default(true),
+    FEED_TICK_MS: positiveInt.default(60_000),
+    FEED_MAX_BYTES: positiveInt.default(50 * 1024 * 1024),
+    FEED_HTTP_TIMEOUT_MS: positiveInt.default(60_000),
+    /** M2.7 [پیکربندی]: requests per minute of one API key. */
+    API_KEY_RATE_LIMIT: positiveInt.default(60),
+    WEBHOOK_DISPATCHER: bool.default(true),
+    WEBHOOK_DISPATCH_MS: positiveInt.default(5_000),
+    WEBHOOK_TIMEOUT_MS: positiveInt.default(10_000),
+    /** M2.7: widget target lookups per minute, per public key and per IP. */
+    WIDGET_RATE_LIMIT: positiveInt.default(120),
     /** M1.13 (Q161): shopper try-on outputs are deleted after these many days. */
     TRYON_OUTPUT_RETENTION_DAYS: positiveInt.default(30),
     TRYON_OUTPUT_RETENTION_CONSENT_DAYS: positiveInt.default(365),
@@ -217,6 +234,13 @@ export const envSchema = z
         code: 'custom',
         path: ['WOO_ENC_KEY'],
         message: 'WOO_ENC_KEY is required when NODE_ENV=production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.INTEGRATIONS_ALLOW_PRIVATE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['INTEGRATIONS_ALLOW_PRIVATE'],
+        message: 'INTEGRATIONS_ALLOW_PRIVATE is not allowed when NODE_ENV=production',
       });
     }
     if (env.NODE_ENV === 'production' && env.WOO_ALLOW_HTTP) {

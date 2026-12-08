@@ -192,6 +192,9 @@ export async function startTestApi(options: {
     WOO_ALLOW_HTTP: 'true',
     WOO_ENC_KEY: 'test-woo-key-0123456789abcdef0123456789ab',
     SEARCH_INDEXER: 'false',
+    FEED_SCHEDULER: 'false',
+    WEBHOOK_DISPATCHER: 'false',
+    INTEGRATIONS_ALLOW_PRIVATE: 'true',
     ...options.env,
   });
   const app = await createApp(env);
