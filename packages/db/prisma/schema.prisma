@@ -76,6 +76,7 @@ enum DataSource {
   MERCHANT_MEASURED
   MERCHANT_DECLARED
   SIZE_CHART
+  DIGITAL_TWIN // M4.3 (ADR 0038)
   AI_EXTRACTED
   USER_FEEDBACK
   UNKNOWN
@@ -330,6 +331,7 @@ model Shop {
   attributes            ProductAttribute[]
   measurements          GarmentMeasurement[]
   media                 Media[]
+  twins                 GarmentTwin[]
   personas              ModelPersona[]
   identityPacks         IdentityPack[]
   brandKit              BrandKit?
@@ -429,6 +431,7 @@ model Product {
   attributes         ProductAttribute[]
   measurements       GarmentMeasurement[]
   media              Media[]
+  twin               GarmentTwin?
   garmentPhotos      GarmentPhoto[]
   photoshootSpec     PhotoshootSpec?
   orderIntents       OrderIntent[]
@@ -1715,6 +1718,7 @@ model ShopSite {
   @@unique([shopId, origin])
   @@map("shop_sites")
 }
+
 /// M3.6 (ADR 0034): the trend index's daily aggregate. Platform data: no shop id, no person, no
 /// product, no query text — only a count and the number of distinct shops behind it.
 model TrendDaily {
@@ -1762,4 +1766,29 @@ model ClosetItem {
   @@unique([userId, orderItemId])
   @@index([userId, createdAt])
   @@map("closet_items")
+}
+
+/// M4.3 (ADR 0038): a brand's 3D garment (GLB export of CLO, Browzwear or Style3D), one per
+/// product. The file is in the shop's private bucket; its CAD measurements went through
+/// ProvenanceService with source DIGITAL_TWIN. Tenant table (RLS).
+model GarmentTwin {
+  id         String   @id @default(cuid())
+  shopId     String
+  productId  String
+  tool       String // CLO | BROWZWEAR | STYLE3D | OTHER
+  storageKey String
+  bytes      Int
+  sha256     String
+  bboxCm     Json // [width, height, depth] from the GLB positions
+  vertices   Int
+  generator  String? // glTF asset.generator, as written by the tool
+  applied    Int // measurements written
+  kept       Int // measurements left as they were (a seller value wins)
+  createdAt  DateTime @default(now())
+  shop       Shop     @relation(fields: [shopId], references: [id])
+  product    Product  @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+
+  @@unique([productId, shopId])
+  @@index([shopId])
+  @@map("garment_twins")
 }

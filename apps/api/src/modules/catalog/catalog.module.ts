@@ -1,4 +1,5 @@
 import { AnalyticsModule } from '../analytics';
+import { AuditModule } from '../audit';
 import { FeedbackModule } from '../feedback';
 import { JobsModule } from '../jobs';
 import { Module, forwardRef } from '@nestjs/common';
@@ -18,6 +19,8 @@ import { ProductsService } from './products.service';
 import { ProvenanceService } from './provenance.service';
 import { SearchDocsService } from './search-docs.service';
 import { PublicCatalogService } from './public-catalog.service';
+import { TwinController } from './twin.controller';
+import { TwinService } from './twin.service';
 
 /**
  * Catalog (docs phase-1 M1.3): products, variants, measurements, attributes, images, CSV; AI
@@ -27,13 +30,14 @@ import { PublicCatalogService } from './public-catalog.service';
   // forwardRef: storefront reads the public catalog; catalog asks storefront about order intents.
   imports: [
     AnalyticsModule,
+    AuditModule,
     FeedbackModule,
     JobsModule,
     ShopsModule,
     MediaModule,
     forwardRef(() => StorefrontModule),
   ],
-  controllers: [CategoriesController, ProductsController, MediaController],
+  controllers: [CategoriesController, ProductsController, MediaController, TwinController],
   providers: [
     ExternalProductsService,
     CategoriesService,
@@ -45,6 +49,7 @@ import { PublicCatalogService } from './public-catalog.service';
     EnrichmentService,
     PublicCatalogService,
     SearchDocsService,
+    TwinService,
   ],
   exports: [
     ExternalProductsService,

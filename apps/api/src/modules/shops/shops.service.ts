@@ -233,6 +233,16 @@ export class ShopsService {
     };
   }
 
+  /** M4.3: the shop's SLA tier (Enterprise = STANDARD or PREMIUM). */
+  async slaTierOf(shopId: string): Promise<'NONE' | 'STANDARD' | 'PREMIUM'> {
+    const shop = await this.prisma.client.shop.findUnique({
+      where: { id: shopId },
+      select: { slaTier: true },
+    });
+    if (!shop) throw new DomainError('SHOP_NOT_FOUND');
+    return shop.slaTier === 'STANDARD' || shop.slaTier === 'PREMIUM' ? shop.slaTier : 'NONE';
+  }
+
   async adminGet(shopId: string): Promise<AdminShopRow> {
     const shop = await this.prisma.client.shop.findUnique({
       where: { id: shopId },

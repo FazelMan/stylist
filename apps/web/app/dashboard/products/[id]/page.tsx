@@ -11,6 +11,7 @@ import { ImagesEditor } from '../../../../components/products/ImagesEditor';
 import { MeasurementsEditor } from '../../../../components/products/MeasurementsEditor';
 import { PhotoshootTab } from '../../../../components/photoshoot/PhotoshootTab';
 import { SocialKit } from '../../../../components/products/SocialKit';
+import { TwinPanel } from '../../../../components/products/TwinPanel';
 import { ProductForm } from '../../../../components/products/ProductForm';
 import { VariantsEditor } from '../../../../components/products/VariantsEditor';
 import { authedCall, messageOf } from '../../../../lib/api';
@@ -223,14 +224,22 @@ function ProductPage() {
           />
         ) : null}
         {tab === 'measurements' && category ? (
-          <MeasurementsEditor
-            key={`${product.categoryId}/${product.variants.length}`}
-            product={product}
-            category={category}
-            shopId={shop.id}
-            readOnly={readOnly}
-            onSaved={setProduct}
-          />
+          <div className="flex flex-col gap-4">
+            <MeasurementsEditor
+              key={`${product.categoryId}/${product.variants.length}/${product.updatedAt}`}
+              product={product}
+              category={category}
+              shopId={shop.id}
+              readOnly={readOnly}
+              onSaved={setProduct}
+            />
+            <TwinPanel
+              shopId={shop.id}
+              productId={product.id}
+              readOnly={readOnly}
+              onApplied={() => void reload()}
+            />
+          </div>
         ) : null}
         {tab === 'images' ? (
           <ImagesEditor product={product} shopId={shop.id} readOnly={readOnly} onChanged={reload} />

@@ -48,6 +48,9 @@ const SELECT = {
 export const mediaPrefix = (shopId: string, mediaId: string): string =>
   `shops/${shopId}/media/${mediaId}/`;
 
+export const twinPrefix = (shopId: string, productId: string): string =>
+  `shops/${shopId}/twins/${productId}/`;
+
 /** Published copies in public-media (Decision Q73); only the WebP versions, never the original. */
 export const publicMediaPrefix = (shopId: string, mediaId: string): string =>
   `shops/${shopId}/p/${mediaId}/`;
@@ -237,6 +240,36 @@ export class ProductMediaService {
       data,
       select: SELECT,
     });
+  }
+
+  // ---------- M4.3 (ADR 0038): garment digital twin files, private bucket ----------
+
+  /**
+   * Stores a twin GLB under a folder of its own and returns its key. Nothing else is touched: the
+   * previous twin's files are removed with `deleteTwinFile` only once the row points at this one.
+   */
+  async putTwin(shopId: string, productId: string, sha256: string, body: Buffer): Promise<string> {
+    const key = `${twinPrefix(shopId, productId)}${randomUUID()}/${sha256.slice(0, 16)}.glb`;
+    await this.storage.put(key, body, 'model/gltf-binary');
+    return key;
+  }
+
+  /** Removes one stored twin (its folder), after its row was replaced or a failed import. */
+  async deleteTwinFile(shopId: string, productId: string, key: string): Promise<void> {
+    const prefix = twinPrefix(shopId, productId);
+    if (!key.startsWith(prefix)) return;
+    const folder = key.slice(0, key.lastIndexOf('/') + 1);
+    // A key of the old layout (directly in the product folder) is a single object.
+    await this.storage.deletePrefix(folder === prefix ? key : folder);
+  }
+
+  /** Short-lived signed URL of a twin (the 3D preview in the panel). */
+  twinUrl(key: string): Promise<string> {
+    return this.storage.presignGet(key, 600);
+  }
+
+  async deleteTwin(shopId: string, productId: string): Promise<void> {
+    await this.storage.deletePrefix(twinPrefix(shopId, productId));
   }
 
   async remove(tx: TenantTx, shopId: string, mediaId: string): Promise<void> {

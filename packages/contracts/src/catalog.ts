@@ -22,6 +22,7 @@ export const dataSourceSchema = z.enum([
   'MERCHANT_MEASURED',
   'MERCHANT_DECLARED',
   'SIZE_CHART',
+  'DIGITAL_TWIN', // M4.3 (ADR 0038): from the brand's 3D garment (CLO, Browzwear, Style3D)
   'AI_EXTRACTED',
   'USER_FEEDBACK',
   'UNKNOWN',
@@ -31,8 +32,11 @@ export type DataSource = z.infer<typeof dataSourceSchema>;
 // ---------- provenance (CLAUDE.md rule 6, Decision Q68) ----------
 /** Higher is more trustworthy (docs/02 §1: MERCHANT_MEASURED > MERCHANT_DECLARED > SIZE_CHART > AI). */
 export const SOURCE_PRIORITY: Readonly<Record<DataSource, number>> = {
-  MERCHANT_MEASURED: 5,
-  MERCHANT_DECLARED: 4,
+  MERCHANT_MEASURED: 6,
+  MERCHANT_DECLARED: 5,
+  // M4.3: the brand's own CAD pattern is more exact than a generic size chart, never above the
+  // seller's own table.
+  DIGITAL_TWIN: 4,
   SIZE_CHART: 3,
   USER_FEEDBACK: 2,
   AI_EXTRACTED: 1,

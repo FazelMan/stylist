@@ -151,6 +151,30 @@ interface Relation {
 
 const relations: Relation[] = [
   {
+    // M4.3 (ADR 0038): one twin per product, so each check gets a fresh product of the parent shop.
+    name: 'GarmentTwin → Product',
+    create: async (p, shopId) => {
+      const product = await prisma.product.create({
+        data: { shopId: p.shopId, title: 'T', categoryId: 'top.tshirt', gender: 'UNISEX' },
+      });
+      return prisma.garmentTwin.create({
+        data: {
+          shopId,
+          productId: product.id,
+          tool: 'CLO',
+          storageKey: `shops/${p.shopId}/twins/${product.id}/x.glb`,
+          bytes: 1000,
+          sha256: uniq(),
+          bboxCm: [60, 75, 25],
+          vertices: 8,
+          applied: 0,
+          kept: 0,
+        },
+      });
+    },
+    move: (id, shopId) => prisma.garmentTwin.update({ where: { id }, data: { shopId } }),
+  },
+  {
     name: 'Variant → Product',
     create: (p, shopId) =>
       prisma.variant.create({

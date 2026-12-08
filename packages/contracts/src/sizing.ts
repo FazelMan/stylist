@@ -159,6 +159,7 @@ const STRETCH_FLOOR: Record<Stretch, number> = { NONE: 0, LOW: 1, MEDIUM: 3, HIG
 const SOURCE_UNCERTAINTY: Record<DataSource, number> = {
   MERCHANT_MEASURED: 1,
   MERCHANT_DECLARED: 1.5,
+  DIGITAL_TWIN: 1.5,
   SIZE_CHART: 2,
   USER_FEEDBACK: 3,
   AI_EXTRACTED: 4,
