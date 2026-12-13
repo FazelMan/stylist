@@ -20,6 +20,7 @@ const NAV = [
   { href: '/dashboard/insights', label: 'dashboard.insights' },
   { href: '/dashboard/trends', label: 'dashboard.trends' },
   { href: '/dashboard/returns', label: 'dashboard.returns' },
+  { href: '/dashboard/supply', label: 'dashboard.supply' },
   { href: '/dashboard/studio', label: 'dashboard.studio' },
   { href: '/dashboard/photoshoot', label: 'dashboard.photoshoot' },
   { href: '/dashboard/credits', label: 'dashboard.credits' },

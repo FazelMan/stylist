@@ -96,6 +96,39 @@ export class AnalyticsService {
     });
   }
 
+  /**
+   * M4.5: interest per product and day in [from, to): product views, try-on opens and order
+   * clicks of the shop's storefront. Counts only.
+   */
+  async productSignals(
+    shopId: string,
+    from: Date,
+    to: Date,
+  ): Promise<{ productId: string; kind: 'VIEW' | 'TRYON' | 'CLICK'; at: Date; count: number }[]> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      const rows = await tx.$queryRaw<{ name: string; product: string; day: Date; n: bigint }[]>`
+        SELECT name, props->>'productId' AS product, date_trunc('day', "createdAt") AS day,
+               count(*) AS n
+        FROM analytics_events
+        WHERE "shopId" = ${shopId}
+          AND name IN ('storefront.product_view', 'tryon.opened', 'order_intent.clicked')
+          AND props->>'productId' IS NOT NULL
+          AND "createdAt" >= ${from} AND "createdAt" < ${to}
+        GROUP BY 1, 2, 3`;
+      return rows.map((r) => ({
+        productId: r.product,
+        kind:
+          r.name === 'storefront.product_view'
+            ? ('VIEW' as const)
+            : r.name === 'tryon.opened'
+              ? ('TRYON' as const)
+              : ('CLICK' as const),
+        at: r.day,
+        count: Number(r.n),
+      }));
+    });
+  }
+
   /** Creates the monthly partitions of the coming months (idempotent; daily by the scheduler). */
   async ensurePartitions(): Promise<number> {
     const rows = await this.prisma.unscoped('analytics partition maintenance').$queryRaw<

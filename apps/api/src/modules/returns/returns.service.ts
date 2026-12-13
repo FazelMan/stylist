@@ -192,6 +192,71 @@ export class ReturnsService implements OnModuleInit {
     return map;
   }
 
+  /** M4.5: dated WooCommerce sales and returns (any reason) of this shop since `from`. */
+  async datedEvents(
+    tx: TenantTx,
+    shopId: string,
+    from: Date,
+  ): Promise<{
+    sales: { productId: string; units: number; at: Date }[];
+    returns: { productId: string; units: number; at: Date }[];
+  }> {
+    const [sales, returns] = await Promise.all([
+      tx.saleEvent.findMany({
+        where: { shopId, createdAt: { gte: from } },
+        select: { productId: true, quantity: true, createdAt: true },
+      }),
+      tx.returnEvent.findMany({
+        where: { shopId, createdAt: { gte: from } },
+        select: { productId: true, quantity: true, createdAt: true },
+      }),
+    ]);
+    const dated = (r: { productId: string; quantity: number; createdAt: Date }) => ({
+      productId: r.productId,
+      units: r.quantity,
+      at: r.createdAt,
+    });
+    return { sales: sales.map(dated), returns: returns.map(dated) };
+  }
+
+  /**
+   * M4.5: per product and size, the WooCommerce sales and the «too small» or «too large» returns
+   * (platform order lines are counted by OrdersService.soldUnits).
+   */
+  async sizeTallies(
+    tx: TenantTx,
+    shopId: string,
+  ): Promise<
+    { productId: string; size: string; kind: 'SALE' | 'SMALL' | 'LARGE'; units: number }[]
+  > {
+    const [sales, returns] = await Promise.all([
+      tx.saleEvent.groupBy({
+        by: ['productId', 'size'],
+        where: { shopId, size: { not: null } },
+        _sum: { quantity: true },
+      }),
+      tx.returnEvent.groupBy({
+        by: ['productId', 'size', 'reason'],
+        where: { shopId, size: { not: null }, reason: { in: ['SMALL', 'LARGE'] } },
+        _sum: { quantity: true },
+      }),
+    ]);
+    return [
+      ...sales.map((s) => ({
+        productId: s.productId,
+        size: s.size ?? '',
+        kind: 'SALE' as const,
+        units: s._sum.quantity ?? 0,
+      })),
+      ...returns.map((r) => ({
+        productId: r.productId,
+        size: r.size ?? '',
+        kind: r.reason === 'SMALL' ? ('SMALL' as const) : ('LARGE' as const),
+        units: r._sum.quantity ?? 0,
+      })),
+    ];
+  }
+
   /** Product page evidence: sizes (with enough data) that the model is sure run off. */
   async evidence(
     tx: TenantTx,

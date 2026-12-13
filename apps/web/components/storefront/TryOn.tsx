@@ -19,6 +19,7 @@ import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Modal, Select, cn, toFaDigits } from '@stylist/ui';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, messageOf } from '../../lib/api';
+import { track } from '../../lib/analytics';
 import { LegalLinks } from '../LegalLinks';
 import { loadProfile } from './SizeAdvisor';
 
@@ -195,6 +196,8 @@ export function TryOn({
   }, [slug, product.id, follow]);
 
   function start() {
+    // M4.5: a try-on open is a demand signal of the product (counts only).
+    track('tryon.opened', slug, { productId: product.id });
     setOpen(true);
     setError(null);
     void begin();

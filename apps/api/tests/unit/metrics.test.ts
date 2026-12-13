@@ -35,7 +35,10 @@ describe('API metrics', () => {
       expect(body).toMatch(
         /http_requests_errors_total\{method="GET",route="\/v1\/boom",status="5xx"\} 1/,
       );
-      expect(body).not.toMatch(/shop_secret123|0912/);
+      // Only label values can leak a path; sample values are numbers (a byte count may contain
+      // the digits 0912 by chance).
+      const labels = [...body.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]).join('\n');
+      expect(labels).not.toMatch(/shop_secret123|0912|phone=/);
       expect((await fetch(`http://127.0.0.1:${port}/other`)).status).toBe(404);
     } finally {
       server.close();

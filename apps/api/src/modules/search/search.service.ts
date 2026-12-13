@@ -374,6 +374,25 @@ export class SearchService {
     });
   }
 
+  /**
+   * M4.5: clicks on these products in search results per product and day in [from, to). The
+   * caller passes its own shop's product ids; counts only (no query text leaves this module).
+   */
+  async productClicks(
+    productIds: readonly string[],
+    from: Date,
+    to: Date,
+  ): Promise<{ productId: string; at: Date; count: number }[]> {
+    if (productIds.length === 0) return [];
+    const rows = await this.db.$queryRaw<{ product: string; day: Date; n: bigint }[]>`
+      SELECT "clickedProduct" AS product, date_trunc('day', "clickedAt") AS day, count(*) AS n
+      FROM search_logs
+      WHERE "clickedProduct" = ANY(${[...productIds]}::text[])
+        AND "clickedAt" >= ${from} AND "clickedAt" < ${to}
+      GROUP BY 1, 2`;
+    return rows.map((r) => ({ productId: r.product, at: r.day, count: Number(r.n) }));
+  }
+
   /** Home page: main categories with counts and the newest products. */
   async home(): Promise<SearchHome> {
     await this.assertOn();

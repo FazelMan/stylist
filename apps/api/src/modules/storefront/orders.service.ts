@@ -658,6 +658,32 @@ export class OrdersService {
     };
   }
 
+  /** M4.5: units of this shop's live order lines since `from`, with the order's time. */
+  async datedLines(
+    tx: TenantTx,
+    shopId: string,
+    from: Date,
+  ): Promise<{ productId: string; size: string; units: number; at: Date }[]> {
+    const rows = await tx.orderItem.findMany({
+      where: {
+        shopId,
+        order: { status: { notIn: ['CANCELED', 'PENDING_PAYMENT'] }, createdAt: { gte: from } },
+      },
+      select: {
+        productId: true,
+        size: true,
+        quantity: true,
+        order: { select: { createdAt: true } },
+      },
+    });
+    return rows.map((r) => ({
+      productId: r.productId,
+      size: r.size,
+      units: r.quantity,
+      at: r.order.createdAt,
+    }));
+  }
+
   /** M3.3: the order of each given line of this shop (the A/B counts orders, not lines). */
   async ordersOfLines(
     tx: TenantTx,

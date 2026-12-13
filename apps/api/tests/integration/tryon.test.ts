@@ -623,7 +623,9 @@ describe('M3.2 size-aware try-on (ADR 0030)', () => {
     expect(input.tryon).toMatchObject({ lengthFromMeasurements: true, size: 'M' });
     // The height lives in this job's input only, never with the photo.
     const photoRow = await db.shopperPhoto.findUniqueOrThrow({ where: { id: photo.id } });
-    expect(JSON.stringify(photoRow)).not.toContain('168');
+    // (No field holds it; ids and keys are random, so match whole values, not substrings.)
+    expect(Object.values(photoRow).filter((v) => v === 168 || v === '168')).toEqual([]);
+    expect(JSON.stringify(photoRow)).not.toMatch(/height/i);
 
     // No height typed: the length is still drawn from the size, but no «اندازه واقعی» label.
     const noHeight = await create(shop, s.slug, productId, photo.id, {});

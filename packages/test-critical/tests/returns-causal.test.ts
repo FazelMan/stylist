@@ -2,7 +2,8 @@
 // قطعی نمایش داده شود»:
 // - no «کاهش مرجوعی» claim without a control group: the claim exists only when the size-advice
 //   A/B test has both groups with enough orders and a significant difference;
-// - nothing is recorded without the seller's consent.
+// - nothing is recorded without the seller's consent;
+// - M4.5 (ADR 0040): the sustainability report makes no claim either without that test.
 import {
   RETURNS_AB_MIN_ORDERS,
   type TestApi,
@@ -54,6 +55,14 @@ const report = async (s: { token: string; shopId: string }) => {
   return (await res.json()) as {
     adviceAb: { verdict: string; claim: { points: number } | null };
   };
+};
+
+const sustainability = async (s: { token: string; shopId: string }) => {
+  const res = await fetch(`${api.baseUrl}/v1/shops/${s.shopId}/supply/sustainability`, {
+    headers: { Authorization: `Bearer ${s.token}` },
+  });
+  expect(res.status).toBe(200);
+  return await res.json();
 };
 
 async function orders(
@@ -145,6 +154,8 @@ describe('no «کاهش مرجوعی» claim without a control group', () => {
     const r = await report(s);
     expect(r.adviceAb.verdict).toBe('NOT_ENOUGH_DATA');
     expect(r.adviceAb.claim).toBeNull();
+    // M4.5 (ADR 0040): nor does the sustainability report.
+    expect(await sustainability(s)).toMatchObject({ verdict: 'NOT_ENOUGH_DATA', measured: null });
   });
 
   it('with a control group and a significant difference, the claim is the measured difference', async () => {
@@ -154,6 +165,11 @@ describe('no «کاهش مرجوعی» claim without a control group', () => {
     const r = await report(s);
     expect(r.adviceAb.verdict).toBe('FEWER');
     expect(r.adviceAb.claim?.points).toBeCloseTo(-9, 5); // 3% − 12%
+    // M4.5: the sustainability report shows exactly the measured difference, nothing more.
+    const green = (await sustainability(s)) as {
+      measured: { points: number; avoidedReturns: number; co2Kg: number | null } | null;
+    };
+    expect(green.measured).toMatchObject({ points: 9, avoidedReturns: 27, co2Kg: null });
   });
 });
 
