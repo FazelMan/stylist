@@ -136,6 +136,25 @@ describe('agentic shopping never pays and never buys unasked', () => {
     expect(await orders(buyer.userId)).toHaveLength(1);
   });
 
+  it('a shop without online checkout is never bought by the agent', async () => {
+    const buyer = await api.login('+989350020005');
+    await db.shop.update({ where: { id: shop.id }, data: { checkoutEnabled: false } });
+    try {
+      const plan = await call(buyer.token, 'POST', '/v1/me/agent/plans', { lines: [line] });
+      const planId = plan.json?.id as string;
+      const res = await call(buyer.token, 'POST', `/v1/me/agent/plans/${planId}/confirm`, {
+        ...address,
+        shopSlug: shop.slug,
+        expectedTotalRial: '2000000',
+        confirm: true,
+      });
+      expect(res.status).toBe(409);
+      expect(await orders(buyer.userId)).toHaveLength(0);
+    } finally {
+      await db.shop.update({ where: { id: shop.id }, data: { checkoutEnabled: true } });
+    }
+  });
+
   it('a plan is its buyer own', async () => {
     const owner = await api.login('+989350020003');
     const stranger = await api.login('+989350020004');

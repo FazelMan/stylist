@@ -1748,8 +1748,6 @@ model TrendReport {
   @@map("trend_reports")
 }
 
-/// M4.2 (ADR 0037): the buyer's digital closet. User data, not a shop's: no shopId (the shop and
-/// product are public references). No photo is ever stored here (rule 7).
 /// M4.4 (ADR 0039): a buyer's agentic-shopping plan (a quote of a look across shops). User data.
 model AgentPlan {
   id        String           @id @default(cuid())
@@ -1778,6 +1776,8 @@ model AgentPlanOrder {
   @@map("agent_plan_orders")
 }
 
+/// M4.2 (ADR 0037): the buyer's digital closet. User data, not a shop's: no shopId (the shop and
+/// product are public references). No photo is ever stored here (rule 7).
 model ClosetItem {
   id          String   @id @default(cuid())
   userId      String

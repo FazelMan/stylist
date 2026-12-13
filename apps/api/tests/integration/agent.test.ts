@@ -223,6 +223,21 @@ describe('M4.4 agentic shopping', () => {
     const results = await Promise.all([send(), send(), send()]);
     expect(results.filter((r) => r.status === 201)).toHaveLength(1);
     expect(await db.order.count({ where: { userId: buyer.userId } })).toBe(1);
+
+    // A double tap with one Idempotency-Key replays the same order.
+    const other = await plan(buyer.token, [L.manteau]);
+    const tap = () =>
+      http()
+        .post(`/v1/me/agent/plans/${other.id}/confirm`)
+        .set(bearer(buyer.token))
+        .set('Idempotency-Key', `agent-${stamp}`)
+        .send({ ...address, shopSlug: manteau.slug, expectedTotalRial: '28900000', confirm: true });
+    const first = await tap().expect(201);
+    const replay = await tap().expect(201);
+    expect((replay.body as { order: OrderView }).order.id).toBe(
+      (first.body as { order: OrderView }).order.id,
+    );
+    expect(await db.order.count({ where: { userId: buyer.userId } })).toBe(2);
   });
 
   it('lists the buyer plans and can be switched off', async () => {
@@ -233,8 +248,14 @@ describe('M4.4 agentic shopping', () => {
     const op = await t.login(nextPhone());
     const agent = t.app.get(AgentService);
     await agent.setEnabled(false, op.userId, 'معیار ادامه برقرار نبود');
-    const off = await http().get('/v1/me/agent/plans').set(bearer(buyer.token)).expect(404);
+    const off = await http()
+      .post('/v1/me/agent/plans')
+      .set(bearer(buyer.token))
+      .send({ lines: [L.shoes] })
+      .expect(404);
     expect(code(off)).toBe('AGENT_DISABLED');
+    // Tracking of existing plans stays open.
+    await http().get('/v1/me/agent/plans').set(bearer(buyer.token)).expect(200);
     await agent.setEnabled(true, op.userId, 'آزمون');
     // The month's metric counts this file's multi-shop plans.
     const month = new Date().toISOString().slice(0, 7);

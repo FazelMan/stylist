@@ -107,6 +107,7 @@ describe('AgentService (M4.4)', () => {
       'u1',
       'rose',
       expect.objectContaining({ payment: 'ONLINE' }) as unknown,
+      45_400_000n,
     );
     expect(orders.pay).not.toHaveBeenCalled();
   });

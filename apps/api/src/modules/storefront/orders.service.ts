@@ -189,6 +189,8 @@ export class OrdersService {
     userId: string,
     slug: string,
     body: z.output<typeof createOrderBody>,
+    /** M4.4: the total the buyer confirmed; any other server total places nothing. */
+    expectTotalRial?: bigint,
   ): Promise<{ order: OrderView; payUrl: string | null }> {
     const shop = await this.shops.findBySlug(slug.toLowerCase());
     if (!shop || shop.status !== 'ACTIVE') throw new DomainError('SHOP_NOT_FOUND');
@@ -212,6 +214,9 @@ export class OrdersService {
       if (missing.length > 0)
         throw new DomainError('ORDER_ITEM_UNAVAILABLE', { variantIds: missing });
       const totals = orderTotals(lines, online, this.env.ORDER_FEE_BPS);
+      if (expectTotalRial !== undefined && totals.totalRial !== expectTotalRial) {
+        throw new DomainError('AGENT_TOTAL_CHANGED', { totalRial: totals.totalRial.toString() });
+      }
       // 31^8 codes: a collision fails the insert (unique), and the buyer simply retries.
       const { id } = await tx.order.create({
         data: {

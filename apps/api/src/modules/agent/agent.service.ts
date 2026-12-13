@@ -8,6 +8,7 @@ import {
   type agentPlanBody,
 } from '@stylist/contracts';
 import type { z } from 'zod';
+import { Prisma } from '@stylist/db';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService } from '../../infra/prisma.service';
 import { SettingsService } from '../../infra/settings.service';
@@ -35,7 +36,7 @@ export interface AgentMetric {
   month: string;
   plans: number;
   multiShopPlans: number;
-  /** Multi-shop plans whose every payable shop was paid. */
+  /** Multi-shop plans with at least two paid shops. */
   completed: number;
   rate: number | null;
   verdict: 'CONTINUE' | 'STOP' | 'TOO_FEW';
@@ -94,13 +95,12 @@ export class AgentService {
     return this.view(userId, row);
   }
 
+  /** Tracking stays open when the feature is stopped: only new plans and confirmations close. */
   async get(userId: string, planId: string): Promise<AgentPlanView> {
-    await this.assertEnabled();
     return this.view(userId, await this.own(userId, planId));
   }
 
   async list(userId: string): Promise<{ items: AgentPlanView[] }> {
-    await this.assertEnabled();
     const rows = await this.prisma.client.agentPlan.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -140,37 +140,56 @@ export class AgentService {
         data: { planId, shopSlug: slug },
         select: { id: true },
       });
-    } catch {
+    } catch (err) {
       // The unique (planId, shopSlug): another confirmation of this shop won the race.
-      throw new DomainError('AGENT_ALREADY_CONFIRMED');
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new DomainError('AGENT_ALREADY_CONFIRMED');
+      }
+      throw err;
+    }
+    let placed: Awaited<ReturnType<OrdersService['create']>>;
+    try {
+      placed = await this.orders.create(
+        userId,
+        slug,
+        {
+          recipientName: body.recipientName,
+          phone: body.phone,
+          province: body.province,
+          city: body.city,
+          address: body.address,
+          postalCode: body.postalCode,
+          items: lines.map((l) => ({
+            productId: l.productId,
+            variantId: l.variantId,
+            quantity: l.quantity,
+          })),
+          note: null,
+          payment: 'ONLINE',
+          adviceArm: null,
+        },
+        // Checked again inside the order's own transaction: a price that moved after the quote
+        // places nothing.
+        BigInt(body.expectedTotalRial),
+      );
+    } catch (err) {
+      await this.prisma.client.agentPlanOrder.delete({ where: { id: reservation.id } });
+      throw err;
     }
     try {
-      const placed = await this.orders.create(userId, slug, {
-        recipientName: body.recipientName,
-        phone: body.phone,
-        province: body.province,
-        city: body.city,
-        address: body.address,
-        postalCode: body.postalCode,
-        items: lines.map((l) => ({
-          productId: l.productId,
-          variantId: l.variantId,
-          quantity: l.quantity,
-        })),
-        note: null,
-        payment: 'ONLINE',
-        adviceArm: null,
-      });
       if (!placed.payUrl) throw new DomainError('ORDER_PAYMENT_UNAVAILABLE');
       await this.prisma.client.agentPlanOrder.update({
         where: { id: reservation.id },
         data: { orderId: placed.order.id },
       });
-      return { order: placed.order, payUrl: placed.payUrl };
     } catch (err) {
+      // The order exists but cannot be tracked or paid: cancel it (still unpaid) and free the
+      // shop, so a new confirmation never leaves a second, orphaned order.
+      await this.orders.cancelMine(userId, placed.order.id).catch(() => undefined);
       await this.prisma.client.agentPlanOrder.delete({ where: { id: reservation.id } });
       throw err;
     }
+    return { order: placed.order, payUrl: placed.payUrl };
   }
 
   async setEnabled(on: boolean, actorUserId: string, reason: string): Promise<void> {

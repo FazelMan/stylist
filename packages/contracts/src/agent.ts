@@ -26,7 +26,8 @@ export const agentPlanBody = z.object({
     )
     .min(1)
     .max(AGENT_MAX_LINES),
-  source: z.enum(['STYLIST', 'WISHLIST']).default('STYLIST'),
+  /** The look's origin; the stylist is the only one today (the table also allows WISHLIST). */
+  source: z.enum(['STYLIST']).default('STYLIST'),
 });
 export type AgentPlanBody = z.input<typeof agentPlanBody>;
 
