@@ -5,6 +5,8 @@
     benchmark make-sample --out samples/synthetic [--count 20]
     benchmark gate --baseline base.json --candidate evalrun.json [--gate-config gate.yaml]
     benchmark check --runs-dir eval/runs --baseline eval/baseline.json [--gate-config gate.yaml]
+    benchmark label-sheet --run runs/<name> [--title TEXT]
+    benchmark calibrate --run runs/<name> --labels a.txt [b.txt] [--out DIR]
     benchmark enrich-accuracy --manifest labelled/manifest.jsonl --categories categories.json \
         --out runs/<name> [--target 0.8]
 
@@ -20,6 +22,7 @@ rejected the candidate (enrich-accuracy: category accuracy under the target); 4 
 result for the current configuration (rule 12)."""
 
 import argparse
+import json
 import os
 import sys
 from datetime import UTC, datetime
@@ -28,6 +31,8 @@ from pathlib import Path
 from ai_worker.log import log
 from ai_worker.router import DEFAULT_CONFIG_DIR, ConfigError, load_router_config
 
+from benchmark.calibrate import CalibrationError, agreement, calibrate, load_items
+from benchmark.calibrate import write_report as write_calibration
 from benchmark.enrich_accuracy import (
     DEFAULT_TARGET,
     AccuracyError,
@@ -39,6 +44,7 @@ from benchmark.enrich_accuracy import (
 )
 from benchmark.evalrun import build_evalrun, config_key, read_evalrun, record, write_evalrun
 from benchmark.gate import domestic_gate, gate, load_gate_config
+from benchmark.labels import LabelError, read_labels, write_label_sheet
 from benchmark.manifest import ManifestError, load_manifest
 from benchmark.report import write_csv, write_html
 from benchmark.routes import ResearchNotAllowed, RouteError, resolve_routes
@@ -69,6 +75,17 @@ def _parser() -> argparse.ArgumentParser:
         help="routes outside routing.yaml get the references as one collage (ai/collage.py)",
     )
     run.add_argument("--limit", type=int, help="only the first N cases")
+    run.add_argument(
+        "--retries", type=int, default=0, help="extra calls after a timeout, 5xx or rate limit"
+    )
+    run.add_argument(
+        "--models-dir",
+        type=Path,
+        default=Path(os.environ["LOCAL_MODELS_DIR"])
+        if os.environ.get("LOCAL_MODELS_DIR")
+        else None,
+        help="licensed local QC models (ADR 0043); default LOCAL_MODELS_DIR",
+    )
     run.add_argument("--record", action="store_true", help="store in eval_runs and upload report")
     run.add_argument("--baseline", type=Path, help="evalrun.json to gate against")
     run.add_argument("--gate-config", type=Path, help="hard tags and tolerance (gate.yaml)")
@@ -92,6 +109,13 @@ def _parser() -> argparse.ArgumentParser:
     acc.add_argument("--out", type=Path, required=True)
     acc.add_argument("--target", type=float, default=DEFAULT_TARGET)
     acc.add_argument("--limit", type=int, help="only the first N cases")
+    ls = sub.add_parser("label-sheet", help="P0.4: offline page for two human raters")
+    ls.add_argument("--run", type=Path, required=True)
+    ls.add_argument("--title", default="داوری خروجی‌های AI")
+    cal = sub.add_parser("calibrate", help="P0.4: QC precision/recall against human labels")
+    cal.add_argument("--run", type=Path, required=True)
+    cal.add_argument("--labels", type=Path, nargs="+", required=True)
+    cal.add_argument("--out", type=Path, help="default: <run>/calibration")
     sample = sub.add_parser("make-sample", help="write a synthetic manifest (no real photo)")
     sample.add_argument("--out", type=Path, required=True)
     sample.add_argument("--count", type=int, default=20)
@@ -103,13 +127,20 @@ def _fake() -> bool:
 
 
 def _run(args: argparse.Namespace) -> int:
-    if args.seeds < 1 or (args.limit is not None and args.limit < 1):
-        log("benchmark: --seeds and --limit must be at least 1", level="ERROR")
+    if args.seeds < 1 or (args.limit is not None and args.limit < 1) or args.retries < 0:
+        log(
+            "benchmark: --seeds and --limit must be at least 1, --retries at least 0", level="ERROR"
+        )
         return EXIT_CONFIG
     fake = _fake()
     try:
         cases = load_manifest(args.manifest)
-        env = build_env(fake=fake, prompts_dir=args.prompt_dir, api_keys=dict(os.environ))
+        env = build_env(
+            fake=fake,
+            prompts_dir=args.prompt_dir,
+            api_keys=dict(os.environ),
+            models_dir=args.models_dir,
+        )
         routes = resolve_routes(
             args.routes,
             args.capability,
@@ -127,7 +158,9 @@ def _run(args: argparse.Namespace) -> int:
         cases = cases[: args.limit]
     started = datetime.now(UTC).isoformat(timespec="seconds")
     args.out.mkdir(parents=True, exist_ok=True)
-    rows = run_benchmark(cases, args.capability, routes, args.seeds, args.out, env)
+    rows = run_benchmark(
+        cases, args.capability, routes, args.seeds, args.out, env, retries=args.retries
+    )
     write_csv(rows, args.out / "results.csv")
     meta = {
         "capability": args.capability,
@@ -282,8 +315,46 @@ def _enrich_accuracy(args: argparse.Namespace) -> int:
     return EXIT_OK if cat.total > 0 and cat.accuracy >= args.target else EXIT_GATE
 
 
+def _label_sheet(args: argparse.Namespace) -> int:
+    try:
+        page = write_label_sheet(args.run, args.title)
+    except LabelError as err:
+        log("benchmark: cannot write the label sheet", level="ERROR", detail=str(err))
+        return EXIT_CONFIG
+    log("benchmark: label sheet written", page=str(page))
+    return EXIT_OK
+
+
+def _calibrate(args: argparse.Namespace) -> int:
+    try:
+        keys = json.loads((args.run / "label" / "items.json").read_text(encoding="utf-8"))
+        raters = [read_labels(path, keys) for path in args.labels]
+        sheets = {r.sheet for r in raters}
+        if len(sheets) != 1:
+            raise CalibrationError(f"label files come from different sheets: {sorted(sheets)}")
+        items = load_items(args.run, raters)
+    except (OSError, ValueError, LabelError, CalibrationError) as err:
+        log("benchmark: cannot calibrate", level="ERROR", detail=str(err))
+        return EXIT_CONFIG
+    result = calibrate(items)
+    meta = {
+        "run": args.run.name,
+        "raters": [r.rater for r in raters],
+        "outputs": len(keys),
+        "agreement": agreement(raters),
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    write_calibration(args.out or args.run / "calibration", result, meta)
+    log("benchmark: calibration written", items=len(items), raters=len(raters))
+    return EXIT_OK
+
+
 def main(argv: list[str]) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "label-sheet":
+        return _label_sheet(args)
+    if args.command == "calibrate":
+        return _calibrate(args)
     if args.command == "enrich-accuracy":
         return _enrich_accuracy(args)
     if args.command == "make-sample":

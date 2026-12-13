@@ -18,6 +18,7 @@ from ai_worker.output import normalise
 from ai_worker.preprocess import InputQualityLow
 from ai_worker.prompts import Prompts
 from ai_worker.qc import Evaluation, QualityControl, load_qc_config
+from ai_worker.qc.backends import load_qc_backends
 from ai_worker.qc.checks import CHECK_CLASSES
 from ai_worker.router import (
     DEFAULT_CONFIG_DIR,
@@ -42,6 +43,9 @@ CHECK_NAMES: tuple[str, ...] = tuple(cls.name for cls in CHECK_CLASSES)
 PERSONAL_CAPABILITIES = frozenset({"consumer_tryon"})
 _BLOCKED = "PERSONAL_IMAGES_BLOCKED"
 _NO_ADAPTER = "MODEL_NOT_LICENSED"
+# Transient provider errors worth another call of the same route (--retries); a refusal, a
+# malformed output or a QC verdict is a result, never retried.
+RETRYABLE = frozenset({ErrorKind.TIMEOUT, ErrorKind.PROVIDER_5XX, ErrorKind.RATE_LIMITED})
 
 
 @dataclass
@@ -62,14 +66,19 @@ def build_env(
     fake_adapter: FakeAdapter | None = None,
     client: httpx.Client | None = None,
     providers_override: dict[str, Any] | None = None,
+    models_dir: Path | None = None,
 ) -> BenchmarkEnv:
+    """`models_dir` holds the licensed local QC models (ADR 0043); without it the checks that
+    need a model are SKIPPED, as in a worker without the files."""
     config = load_router_config(config_dir, providers_override=providers_override)
     router = build_router(
         config, fake=fake, api_keys=api_keys, fake_adapter=fake_adapter, client=client
     )
     return BenchmarkEnv(
         router=router,
-        qc=QualityControl(load_qc_config(config_dir)),
+        qc=QualityControl(
+            load_qc_config(config_dir), load_qc_backends(models_dir) if models_dir else None
+        ),
         prompts=Prompts(config_dir, prompts_dir),
         fake=fake,
         client=client,
@@ -99,6 +108,7 @@ class ResultRow:
     qc_verdict: str | None = None
     checks: dict[str, tuple[str, float | None]] = field(default_factory=dict)
     output: str = ""
+    attempts: int = 1
     inputs: list[str] = field(default_factory=list)
     input_hashes: list[str] = field(default_factory=list)
 
@@ -161,6 +171,7 @@ def run_benchmark(
     seeds: int,
     out_dir: Path,
     env: BenchmarkEnv,
+    retries: int = 0,
 ) -> list[ResultRow]:
     images_dir = out_dir / "images"
     images_dir.mkdir(parents=True, exist_ok=True)
@@ -227,10 +238,18 @@ def run_benchmark(
                     versions=versions,
                     seed=seed,
                 )
-                if route.provider == RESEARCH:
-                    attempt = _research_attempt(route, env, build, evaluate)
-                else:
-                    attempt = env.router.run_route(route, build, evaluate, personal_images=personal)
+                calls = 0
+                while True:
+                    calls += 1
+                    if route.provider == RESEARCH:
+                        attempt = _research_attempt(route, env, build, evaluate)
+                    else:
+                        attempt = env.router.run_route(
+                            route, build, evaluate, personal_images=personal
+                        )
+                    if attempt.error not in RETRYABLE or calls > retries:
+                        break
+                    log("benchmark: retry", case=case.id, route=route.key, error=attempt.error)
                 row = ResultRow(
                     **base,
                     route=route,
@@ -241,6 +260,7 @@ def run_benchmark(
                     prompt_version=versions.get(route.key),
                     error_detail=attempt.error_detail,
                     run_ms=attempt.run_ms,
+                    attempts=calls,
                     inputs=inputs,
                     input_hashes=[r.sha256 for r in prepared],
                 )

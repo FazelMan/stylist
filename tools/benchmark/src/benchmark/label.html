@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Vazirmatn,Tahoma,system-ui,sans-serif;background:#f6f6f7;color:#1c1c1e;line-height:1.7}
+header{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #e3e3e6;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+header h1{font-size:16px;margin:0;flex:1 1 100%}
+header label{font-size:14px}
+input[type=text]{font:inherit;padding:4px 8px;border:1px solid #c7c7cc;border-radius:6px;width:9em}
+main{max-width:760px;margin:0 auto;padding:12px}
+.intro{font-size:14px;color:#3a3a3c;background:#fff;border:1px solid #e3e3e6;border-radius:10px;padding:10px 14px}
+.card{background:#fff;border:1px solid #e3e3e6;border-radius:12px;margin:14px 0;padding:12px}
+.card.done{border-color:#34c759}
+.card h2{font-size:14px;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px}
+.card h2 .tags{font-weight:400;color:#6e6e73;direction:ltr}
+.imgs{display:grid;grid-template-columns:1fr 1fr 2fr;gap:6px;align-items:start}
+.imgs figure{margin:0}
+.imgs img{width:100%;border-radius:8px;border:1px solid #e3e3e6;cursor:zoom-in;display:block}
+.imgs figcaption{font-size:12px;color:#6e6e73;text-align:center}
+.q{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #f0f0f2;font-size:14px}
+.q .btns{display:flex;gap:6px;flex:none}
+button{font:inherit;font-size:14px;border:1px solid #c7c7cc;background:#fff;border-radius:8px;padding:4px 14px;cursor:pointer;min-height:36px}
+button[aria-pressed=true].yes{background:#34c759;border-color:#34c759;color:#fff}
+button[aria-pressed=true].no{background:#ff3b30;border-color:#ff3b30;color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{font-size:12px;padding:2px 10px;min-height:30px}
+.chips button[aria-pressed=true]{background:#1c1c1e;color:#fff;border-color:#1c1c1e}
+.allyes{font-size:13px}
+footer{position:sticky;bottom:0;background:#fff;border-top:1px solid #e3e3e6;padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+footer .primary{background:#5b3cc4;border-color:#5b3cc4;color:#fff}
+#msg{font-size:13px;color:#1f7a35}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:5;cursor:zoom-out}
+#zoom img{max-width:96vw;max-height:96vh}
+textarea{width:100%;height:8em;direction:ltr;font-family:ui-monospace,monospace;font-size:12px;margin-top:8px;display:none}
+@media (max-width:520px){.imgs{grid-template-columns:1fr 1fr}.imgs figure.out{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <label>نام داور: <input type="text" id="rater" autocomplete="off"></label>
+  <span id="progress"></span>
+  <label><input type="checkbox" id="onlyOpen"> فقط موارد بی‌پاسخ</label>
+</header>
+<main>
+  <p class="intro">برای هر خروجی، شش سؤال را با «بله» یا «خیر» جواب دهید. تصویر بزرگ خروجی AI است و دو تصویر کوچک ورودی‌ها: مدل و لباس واقعی. خروجی را با لباس واقعی مقایسه کنید، نه با سلیقهٔ خودتان. اگر چیزی ایراد دارد، دلیلش را هم انتخاب کنید. پاسخ‌ها روی همین دستگاه ذخیره می‌شوند. در پایان «کپی کد» را بزنید و متن را بفرستید.</p>
+  <div id="list"></div>
+</main>
+<footer>
+  <button class="primary" id="copy">کپی کد</button>
+  <button id="download">دانلود فایل</button>
+  <span id="msg" role="status"></span>
+  <textarea id="codeBox" readonly></textarea>
+</footer>
+<div id="zoom" role="dialog" aria-label="تصویر بزرگ"><img alt=""></div>
+<script>
+"use strict";
+const DATA = __DATA__;
+const STORE = "stylist-label-" + DATA.sheet;
+// Browser storage may be missing or throw (a sandboxed frame): the page then works for this visit.
+let state = { rater: "", labels: {} };
+try { state = JSON.parse(localStorage.getItem(STORE) || "null") || state; } catch { /* keep in memory */ }
+const $ = (s, el = document) => el.querySelector(s);
+const fa = (n) => String(n).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch { /* in memory only */ } };
+const entry = (key) => (state.labels[key] ||= { answers: {}, reasons: [] });
+const complete = (key) => {
+  const e = state.labels[key];
+  return !!e && DATA.questions.every((q) => typeof e.answers[q.key] === "boolean");
+};
+
+function progress() {
+  const n = DATA.items.filter((it) => complete(it.key)).length;
+  $("#progress").textContent = fa(n) + " از " + fa(DATA.items.length);
+}
+
+function el(tag, attrs = {}, text) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function figure(src, caption, cls) {
+  const f = el("figure", cls ? { class: cls } : {});
+  const img = el("img", { src, alt: caption, loading: "lazy" });
+  img.addEventListener("click", () => { $("#zoom img").src = src; $("#zoom").style.display = "flex"; });
+  f.append(img, el("figcaption", {}, caption));
+  return f;
+}
+
+function card(it, index) {
+  const c = el("section", { class: "card", id: "i" + index });
+  const h = el("h2");
+  h.append(el("span", {}, "#" + fa(index + 1) + " — " + it.case), el("span", { class: "tags" }, it.tags.join(" ")));
+  const imgs = el("div", { class: "imgs" });
+  const names = ["مدل", "لباس واقعی", "جزئیات"];
+  it.inputs.forEach((src, i) => imgs.append(figure(src, names[i] || "ورودی")));
+  imgs.append(figure(it.output, "خروجی AI", "out"));
+  c.append(h, imgs);
+  const allYes = el("button", { class: "allyes", type: "button" }, "همه بله");
+  allYes.addEventListener("click", () => {
+    const e = entry(it.key);
+    DATA.questions.forEach((q) => (e.answers[q.key] = true));
+    e.reasons = [];
+    save(); refresh(c, it);
+  });
+  c.append(allYes);
+  for (const q of DATA.questions) {
+    const row = el("div", { class: "q" });
+    const btns = el("div", { class: "btns" });
+    for (const [val, label, cls] of [[true, "بله", "yes"], [false, "خیر", "no"]]) {
+      const b = el("button", { type: "button", class: cls, "data-q": q.key, "data-v": String(val), "aria-pressed": "false" }, label);
+      b.addEventListener("click", () => { entry(it.key).answers[q.key] = val; save(); refresh(c, it); });
+      btns.append(b);
+    }
+    row.append(el("span", {}, q.text), btns);
+    c.append(row);
+  }
+  const chips = el("div", { class: "chips" });
+  for (const r of DATA.reasons) {
+    const b = el("button", { type: "button", "data-r": r.code, "aria-pressed": "false" }, r.text);
+    b.addEventListener("click", () => {
+      const e = entry(it.key);
+      e.reasons = e.reasons.includes(r.code) ? e.reasons.filter((x) => x !== r.code) : [...e.reasons, r.code];
+      save(); refresh(c, it);
+    });
+    chips.append(b);
+  }
+  c.append(chips);
+  refresh(c, it);
+  return c;
+}
+
+function refresh(c, it) {
+  const e = state.labels[it.key] || { answers: {}, reasons: [] };
+  c.querySelectorAll("button[data-q]").forEach((b) => {
+    b.setAttribute("aria-pressed", String(e.answers[b.dataset.q] === (b.dataset.v === "true")));
+  });
+  c.querySelectorAll("button[data-r]").forEach((b) => b.setAttribute("aria-pressed", String(e.reasons.includes(b.dataset.r))));
+  c.classList.toggle("done", complete(it.key));
+  progress();
+}
+
+function render() {
+  const list = $("#list");
+  list.textContent = "";
+  const only = $("#onlyOpen").checked;
+  DATA.items.forEach((it, i) => { if (!only || !complete(it.key)) list.append(card(it, i)); });
+  progress();
+}
+
+function rater() {
+  const name = $("#rater").value.trim().replace(/\s+/g, "_");
+  if (!name) { $("#msg").textContent = "اول نام داور را بنویسید."; $("#rater").focus(); return null; }
+  return name;
+}
+
+function code(name) {
+  const lines = [];
+  DATA.items.forEach((it, i) => {
+    if (!complete(it.key)) return;
+    const e = state.labels[it.key];
+    const bits = DATA.questions.map((q) => (e.answers[q.key] ? "1" : "0")).join("");
+    lines.push(i + ":" + bits + (e.reasons.length ? ":" + e.reasons.join(",") : ""));
+  });
+  return ["rater=" + name + " sheet=" + DATA.sheet + " n=" + lines.length, ...lines].join("\n");
+}
+
+$("#rater").value = state.rater;
+$("#rater").addEventListener("input", () => { state.rater = $("#rater").value; save(); });
+$("#onlyOpen").addEventListener("change", render);
+$("#zoom").addEventListener("click", () => ($("#zoom").style.display = "none"));
+$("#copy").addEventListener("click", async () => {
+  const name = rater(); if (!name) return;
+  const text = code(name);
+  const box = $("#codeBox");
+  box.value = text;
+  try { await navigator.clipboard.writeText(text); $("#msg").textContent = "کد کپی شد؛ آن را بفرستید."; box.style.display = "none"; }
+  catch { box.style.display = "block"; box.select(); $("#msg").textContent = "کد را از کادر زیر کپی کنید."; }
+});
+$("#download").addEventListener("click", () => {
+  const name = rater(); if (!name) return;
+  const labels = {};
+  DATA.items.forEach((it) => { if (complete(it.key)) labels[it.key] = state.labels[it.key]; });
+  const blob = new Blob([JSON.stringify({ rater: name, sheet: DATA.sheet, labels }, null, 1)], { type: "application/json" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: "labels-" + name + ".json" });
+  document.body.append(a); a.click(); a.remove();
+});
+render();
+</script>
+</body>
+</html>
