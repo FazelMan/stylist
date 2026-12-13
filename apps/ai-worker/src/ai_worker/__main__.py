@@ -58,6 +58,13 @@ from ai_worker.storage import S3Storage
 from ai_worker.visual import PgVisualRepo, embed_products, handle_query, sweep
 
 JOB_TYPES = MEDIA_JOB_TYPES + AI_JOB_TYPES
+
+
+def job_types(scope: str) -> list[str]:
+    """Job types a worker of this scope claims (ADR 0045)."""
+    return list(MEDIA_JOB_TYPES) if scope == "media" else list(JOB_TYPES)
+
+
 EXIT_CONFIG = 3
 
 # An unexpected error (storage, database): the lock is expired at once, so the job is claimed
@@ -172,14 +179,21 @@ def run(settings: Settings, drain: bool) -> int:
         psycopg.connect(dsn, autocommit=True) as hb_conn,
         httpx.Client() as http,
     ):
+        media_only = settings.scope == "media"
+        types = job_types(settings.scope)
         try:
             startup = load_router_config(cfg_dir, **load_overrides(conn))
-            assert_production_ready(settings.node_env, startup, qc, settings.api_keys)
+            if not media_only:  # ADR 0045: a media-only worker never calls a model
+                assert_production_ready(settings.node_env, startup, qc, settings.api_keys)
         except ConfigError as err:
             log("ai-worker refuses to start", code=err.code, detail=str(err))
             return EXIT_CONFIG
         try:
-            embedder = embedder_from(models_dir, settings.embedding_backend, settings.fake_provider)
+            embedder = (
+                None
+                if media_only
+                else embedder_from(models_dir, settings.embedding_backend, settings.fake_provider)
+            )
         except EmbedderMissingError as err:
             log("ai-worker refuses to start", code="EMBEDDING_MODEL_MISSING", detail=str(err))
             return EXIT_CONFIG
@@ -191,6 +205,8 @@ def run(settings: Settings, drain: bool) -> int:
         metrics.serve(settings.metrics_port)
 
         def router_for() -> Router:
+            if media_only:  # never reached: AI jobs are not claimed in this scope
+                raise ConfigError("WORKER_SCOPE_MEDIA", "media-only worker has no router")
             config = load_router_config(cfg_dir, **load_overrides(conn))
             assert_production_ready(settings.node_env, config, qc, settings.api_keys)
             return build_router(
@@ -229,7 +245,8 @@ def run(settings: Settings, drain: bool) -> int:
             "ai-worker ready",
             env=settings.node_env,
             fake=settings.fake_provider,
-            types=JOB_TYPES,
+            scope=settings.scope,
+            types=types,
             embedding=embedder.model_id if embedder else None,
         )
         while not stop.is_set():
@@ -249,7 +266,7 @@ def run(settings: Settings, drain: bool) -> int:
                     ms=round((time.monotonic() - started) * 1000),
                 )
                 continue
-            job = claim(conn, JOB_TYPES, settings.lock_seconds)
+            job = claim(conn, types, settings.lock_seconds)
             if job is None:
                 if embedder is not None and _embed_some(visual, storage, embedder, settings):
                     continue

@@ -11,7 +11,12 @@ request at a time (seed + i when a seed is set). A later request that fails afte
 came back ends the loop with the images so far; QC then sees fewer candidates.
 The response has no usage field: the cost is reported as the number of images returned
 (unit "images", like "tokens" in OpenAIChatAdapter); the price per image comes from the provider's
-balance, read by the benchmark."""
+balance, read by the benchmark.
+APInex does not always answer with the model asked for: in the Holiday golden run (2026-12-13) 30
+of 50 grok-imagine-2 answers were square PNGs signed in C2PA by OpenAI (gpt-image), and most of them
+ignored the reference. The vendor named in the answer's C2PA data is added to `provider_model`
+(trace, rule 11), e.g. "grok-imagine-2 [c2pa:openai]"; QC still decides whether the image is
+used."""
 
 from decimal import Decimal
 
@@ -62,7 +67,7 @@ class OpenAIImagesAdapter(HttpAdapter):
             provider_ms=elapsed,
             cost=Decimal(len(images)),
             cost_unit="images",
-            provider_model=provider_model or route.model,
+            provider_model=_with_signer(provider_model or route.model, images),
         )
 
     def _one(
@@ -94,6 +99,22 @@ class OpenAIImagesAdapter(HttpAdapter):
             # No image at all: the model declined (docs/03 §1.3, CONTENT_REFUSED).
             raise AdapterError(ErrorKind.CONTENT_REFUSED, "no image returned")
         return [decode_b64(item.b64_json) for item in parsed.data], elapsed, parsed.model
+
+
+# Vendor names as they appear in a C2PA manifest (claim generator, signing certificates).
+_C2PA_SIGNERS = ((b"OpenAI", "openai"), (b"Google", "google"), (b"ByteDance", "bytedance"))
+
+
+def c2pa_signer(data: bytes) -> str | None:
+    """The vendor of the C2PA manifest embedded in an image, None without one."""
+    if b"c2pa" not in data:
+        return None
+    return next((name for marker, name in _C2PA_SIGNERS if marker in data), "unknown")
+
+
+def _with_signer(model: str, images: list[bytes]) -> str:
+    signers = sorted({s for s in (c2pa_signer(img) for img in images) if s})
+    return f"{model} [c2pa:{','.join(signers)}]" if signers else model
 
 
 def _ext(mime: str) -> str:

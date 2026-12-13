@@ -123,6 +123,46 @@ def centre_region(rgb: FloatArray) -> FloatArray:
     return rgb[int(h * 0.3) : int(h * 0.7), int(w * 0.25) : int(w * 0.75)].reshape(-1, 3)
 
 
+# Face-anchored garment band (2026-12-13, Holiday golden set): without a parsing model the garment
+# is found from the face. Rows start/end below the chin and the half width are in face heights.
+# On 50 grok-imagine-2 outputs reviewed by eye the band gave ΔE <= 5.5 for 18 of 19 right garments
+# and >= 11.7 for 27 of 31 wrong ones (centre_region: 5 to 80 for both). [PROVISIONAL]
+BANDS: dict[str, tuple[float, float, float]] = {
+    "TOP": (0.4, 2.6, 1.0),
+    "BOTTOM": (4.2, 6.0, 0.7),
+    "SHORTS": (3.2, 4.4, 0.7),
+}
+
+
+def band_part(category: str | None) -> str | None:
+    """Which band holds a garment of this category; None when no band is known (dress, set…)."""
+    if not category:
+        return None
+    if category == "bottom.shorts":
+        return "SHORTS"
+    head = category.split(".", 1)[0]
+    if head == "bottom":
+        return "BOTTOM"
+    if head in ("top", "outer"):
+        return "TOP"
+    return None
+
+
+def face_band(
+    image: Image.Image, face_box: tuple[float, float, float, float], part: str
+) -> FloatArray | None:
+    """Pixels of the band below the face (x, y, w, h); None when the band is cut off by the
+    image edge (less than half a face height left)."""
+    x, y, w, h = face_box
+    start, end, half = BANDS[part]
+    cx = x + w / 2
+    left, right = max(0, int(cx - half * h)), min(image.width, int(cx + half * h))
+    top, bottom = int(y + h + start * h), min(image.height, int(y + h + end * h))
+    if bottom - top < h * 0.5 or right - left < h * 0.5:
+        return None
+    return as_rgb(image.crop((left, top, right, bottom))).reshape(-1, 3)
+
+
 def typical_lab(pixels: FloatArray) -> FloatArray:
     """Lab of the per-channel median: robust to the few non-garment pixels (seams, background,
     skin) a region without a parsing model still contains."""

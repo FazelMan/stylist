@@ -322,6 +322,29 @@ describe('inbound feed (M2.7 task 1)', () => {
   });
 });
 
+describe('feed from a file (operator CLI feeds:import-file)', () => {
+  it('a PAUSED feed runs from a file: products are written and the site URL is never fetched', async () => {
+    const seller = await newSeller('feed-file');
+    site.serve('merchant.json');
+    const body = Buffer.from(site.body, 'utf8');
+    await feeds().put(
+      seller.shopId,
+      { url: `${site.base}/feed`, format: 'AUTO', currency: 'IRT', intervalHours: 24 },
+      'PAUSED',
+    );
+    await feeds().putCategoryMaps(seller.shopId, { maps: MAPS });
+    const hits = site.hits;
+    const started = await feeds().start(seller.shopId, { force: true, file: { body } });
+    await feeds().idle();
+    const r = await feeds().run(seller.shopId, started.id);
+    expect(r.status).toBe('OK');
+    expect(r.counts).toMatchObject({ products: 7, created: 7, failed: 0 });
+    expect(await products(seller.shopId)).toHaveLength(7);
+    expect(site.hits).toBe(hits);
+    expect(await view(seller)).toMatchObject({ status: 'PAUSED' });
+  }, 120_000);
+});
+
 describe('feed export (M2.7 task 3)', () => {
   it('off by default; on: Google XML, JSON and CSV of the public products only', async () => {
     const s = await newSeller('feed-out');

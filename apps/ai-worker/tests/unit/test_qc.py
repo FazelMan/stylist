@@ -242,3 +242,84 @@ def test_ciede2000_reference(
 
 def test_rgb_to_lab_white() -> None:
     assert rgb_to_lab(np.array([255.0, 255.0, 255.0])) == pytest.approx([100, 0, 0], abs=1e-2)
+
+
+class _FaceAt:
+    """Face locator stand-in: one face box (x, y, w, h) per image size, none otherwise."""
+
+    available = True
+
+    def __init__(self, boxes: dict[tuple[int, int], tuple[float, float, float, float]]) -> None:
+        self._boxes = boxes
+
+    def largest_face(self, image: Image.Image) -> object | None:
+        box = self._boxes.get(image.size)
+        return None if box is None else type("F", (), {"box": box})()
+
+    def score(self, qc_in: QcInput, out: QcOutput) -> float:
+        return 0.9
+
+
+def _person(top: str, legs: str, size: tuple[int, int] = (600, 900)) -> Image.Image:
+    """Grey studio, a 60 px face at (270, 60), a top below it and trousers further down."""
+    img = Image.new("RGB", size, (200, 200, 200))
+    img.paste((225, 190, 170), (270, 60, 330, 120))
+    img.paste(Image.new("RGB", (240, 230), top), (180, 130))
+    img.paste(Image.new("RGB", (200, 420), legs), (200, 360))
+    return img
+
+
+def _png(img: Image.Image) -> bytes:
+    import io
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("category", "top", "legs", "verdict"),
+    [
+        ("top.shirt", "#3264c8", "#202020", "PASS"),  # same blue top, the legs do not count
+        ("top.shirt", "#c83232", "#202020", "FAIL"),  # another top on the person
+        ("bottom.trousers", "#c83232", "#202020", "PASS"),  # same trousers, another top
+        ("bottom.trousers", "#3264c8", "#e0c040", "FAIL"),
+    ],
+)
+def test_color_band_below_the_face(category: str, top: str, legs: str, verdict: str) -> None:
+    # Garment photo worn by a model (Holiday): blue top, dark trousers; same framing as the output.
+    ref = _person("#3264c8", "#202020", (500, 900))
+    out = _person(top, legs)
+    locator = _FaceAt({(500, 900): (270, 60, 60, 60), (600, 900): (270, 60, 60, 60)})
+    qc = QualityControl(QC_CONFIG, {"color_delta_e": locator})
+    ev = qc.evaluate(QcInput(garment=ref, structured={"category": category}), (_png(out),))
+    color = next(r for r in ev.results if r.check == "color_delta_e")
+    assert color.detail == "face band"
+    assert color.verdict == verdict
+
+
+def test_color_band_falls_back_to_the_centre_without_a_face() -> None:
+    qc = QualityControl(QC_CONFIG, {"color_delta_e": _FaceAt({})})
+    ev = qc.evaluate(
+        QcInput(garment=garment(), structured={"category": "top.shirt"}),
+        (fixture("output_pass.png"),),
+    )
+    color = next(r for r in ev.results if r.check == "color_delta_e")
+    assert (color.detail, color.verdict) == ("centre", "PASS")
+
+
+@pytest.mark.parametrize(
+    ("category", "part"),
+    [
+        ("top.tshirt", "TOP"),
+        ("outer.manteau", "TOP"),
+        ("bottom.trousers", "BOTTOM"),
+        ("bottom.shorts", "SHORTS"),
+        ("dress.midi", None),
+        (None, None),
+    ],
+)
+def test_band_part(category: str | None, part: str | None) -> None:
+    from ai_worker.qc.color import band_part
+
+    assert band_part(category) == part

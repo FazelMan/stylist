@@ -12,7 +12,12 @@ import { t } from '@stylist/i18n';
 import type { z } from 'zod';
 import { suggestCategory } from '../../../common/category-suggest';
 import { DomainError } from '../../../common/domain-error';
-import { SafeFetchError, checkUrl, safeFetch } from '../../../common/safe-fetch';
+import {
+  SafeFetchError,
+  type SafeResponse,
+  checkUrl,
+  safeFetch,
+} from '../../../common/safe-fetch';
 import { ENV, type Env } from '../../../config/env';
 import { PrismaService } from '../../../infra/prisma.service';
 import { REDIS, type RedisLike } from '../../../infra/redis.service';
@@ -94,6 +99,15 @@ export function feedErrorCode(err: unknown): string {
  * catalog's external-product path with `source=FEED`. A product missing from a complete, successful
  * run is archived; a product not ready yet (images processing) is activated when it is.
  */
+/**
+ * A feed read from a file instead of its URL (operator CLI `feeds:import-file`): for a seller
+ * whose site cannot publish a feed; the run is the same as a fetched one.
+ */
+export interface FeedFile {
+  body: Buffer;
+  contentType?: string;
+}
+
 @Injectable()
 export class FeedsService {
   private readonly logger = new Logger('Feeds');
@@ -161,7 +175,12 @@ export class FeedsService {
     if (woo.connected && woo.status !== 'DISCONNECTED') throw new DomainError('FEED_WOO_CONNECTED');
   }
 
-  async put(shopId: string, body: PutFeedBody): Promise<FeedView> {
+  /** `status` PAUSED: a feed run only from files (operator CLI); its URL is never fetched. */
+  async put(
+    shopId: string,
+    body: PutFeedBody,
+    status: 'ACTIVE' | 'PAUSED' = 'ACTIVE',
+  ): Promise<FeedView> {
     await this.assertNoWoo(shopId);
     try {
       checkUrl(body.url, { allowPrivate: this.allowPrivate });
@@ -175,7 +194,7 @@ export class FeedsService {
         format: body.format,
         currency: body.currency,
         intervalHours: body.intervalHours,
-        status: 'ACTIVE',
+        status,
         nextFetchAt: new Date(),
         // A new address is a new feed: its cache headers do not apply.
         ...(current && current.url !== body.url ? { etag: null, lastModified: null } : {}),
@@ -269,7 +288,10 @@ export class FeedsService {
    * Starts a run in the background and returns it. `force` (the panel's button) ignores the
    * cache headers and reads the whole feed again.
    */
-  async start(shopId: string, opts: { force: boolean }): Promise<FeedRunView> {
+  async start(
+    shopId: string,
+    opts: { force: boolean; file?: FeedFile },
+  ): Promise<FeedRunView> {
     const feed = await this.mustRow(shopId);
     const lock = `feed:run:${feed.id}`;
     if ((await this.redis.set(lock, '1', 'EX', LOCK_SECONDS, 'NX')) === null) {
@@ -287,7 +309,7 @@ export class FeedsService {
         data: { shopId, feedId: feed.id, status: 'RUNNING', counts: emptyCounts() },
       }),
     );
-    const task = this.execute(feed, run.id, opts.force).finally(async () => {
+    const task = this.execute(feed, run.id, opts.force, opts.file).finally(async () => {
       await this.redis.del(lock);
       this.running.delete(task);
     });
@@ -300,22 +322,29 @@ export class FeedsService {
     while (this.running.size > 0) await Promise.allSettled([...this.running]);
   }
 
-  private async execute(feed: FeedRow, runId: string, force: boolean): Promise<void> {
+  /** The run's result as stored (the operator CLI waits for a file run with `idle()`). */
+  async run(shopId: string, runId: string): Promise<FeedRunView> {
+    const row = await this.prisma.forShop(shopId, (tx) =>
+      tx.feedRun.findFirst({ where: { id: runId, shopId } }),
+    );
+    if (!row) throw new DomainError('FEED_NOT_FOUND');
+    return runView(row);
+  }
+
+  private async execute(
+    feed: FeedRow,
+    runId: string,
+    force: boolean,
+    file?: FeedFile,
+  ): Promise<void> {
     const { shopId } = feed;
     const counts = emptyCounts();
     const seenCategories: Record<string, number> = {};
     try {
       await this.assertNoWoo(shopId);
-      const res = await safeFetch(feed.url, {
-        allowPrivate: this.allowPrivate,
-        timeoutMs: this.env.FEED_HTTP_TIMEOUT_MS,
-        maxBytes: this.env.FEED_MAX_BYTES,
-        headers: {
-          accept: 'application/xml, application/json, text/csv, */*',
-          ...(!force && feed.etag ? { 'if-none-match': feed.etag } : {}),
-          ...(!force && feed.lastModified ? { 'if-modified-since': feed.lastModified } : {}),
-        },
-      });
+      const res = file
+        ? { status: 200, body: file.body, headers: { 'content-type': file.contentType } }
+        : await this.fetchFeed(feed, force);
       if (res.status === 304) {
         counts.activated = await this.products.activateReady(shopId, 'FEED');
         await this.finish(feed, runId, 'NOT_MODIFIED', counts, null, {});
@@ -365,6 +394,19 @@ export class FeedsService {
       this.logger.warn({ shopId, runId, code }, 'feed run failed');
       await this.finish(feed, runId, 'FAILED', counts, code, seenCategories);
     }
+  }
+
+  private fetchFeed(feed: FeedRow, force: boolean): Promise<SafeResponse> {
+    return safeFetch(feed.url, {
+      allowPrivate: this.allowPrivate,
+      timeoutMs: this.env.FEED_HTTP_TIMEOUT_MS,
+      maxBytes: this.env.FEED_MAX_BYTES,
+      headers: {
+        accept: 'application/xml, application/json, text/csv, */*',
+        ...(!force && feed.etag ? { 'if-none-match': feed.etag } : {}),
+        ...(!force && feed.lastModified ? { 'if-modified-since': feed.lastModified } : {}),
+      },
+    });
   }
 
   private async importOne(

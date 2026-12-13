@@ -220,5 +220,8 @@ def load_qc_backends(models_dir: Path) -> dict[str, ScoreBackend]:
         backends["safety"] = NsfwBackend(nsfw)
     det, rec = models_dir / YUNET_DIR / YUNET_FILE, models_dir / SFACE_DIR / SFACE_FILE
     if det.is_file() and rec.is_file():
-        backends["face_preservation"] = FaceBackend(det, rec)
+        face = FaceBackend(det, rec)
+        backends["face_preservation"] = face
+        # The colour check finds the garment band below the face (qc/color.py BANDS).
+        backends["color_delta_e"] = face
     return backends

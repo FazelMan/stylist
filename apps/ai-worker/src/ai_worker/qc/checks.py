@@ -14,6 +14,7 @@ from PIL import Image, UnidentifiedImageError
 
 from ai_worker.qc import color
 from ai_worker.qc.backends import NoReferenceFaceError
+from ai_worker.qc.color import FloatArray
 from ai_worker.qc.config import QcConfig
 
 Verdict = Literal["PASS", "BORDERLINE", "FAIL", "SKIPPED"]
@@ -154,20 +155,54 @@ class ColorCheck(Check):
             return QcResult(self.name, "hard", "FAIL", detail="output does not decode")
         cfg = self.config.checks.color_delta_e
         ref = color.normalise_light(color.as_rgb(qc_in.garment))
+        ref_pixels = color.foreground(ref)
         got = color.normalise_light(color.as_rgb(out.image))
-        if qc_in.mask is not None:
-            mask = np.asarray(qc_in.mask.convert("L").resize(got.shape[1::-1])) > 127
-            region = got[mask] if mask.any() else color.centre_region(got)
+        mask = (
+            np.asarray(qc_in.mask.convert("L").resize(got.shape[1::-1])) > 127
+            if qc_in.mask is not None
+            else None
+        )
+        band = (
+            None
+            if mask is not None and mask.any()
+            else self._band(qc_in.garment, out.image, qc_in.structured.get("category"))
+        )
+        if mask is not None and mask.any():
+            where, got_pixels = "mask", got[mask]
+        elif band is not None:
+            where, got_pixels = "face band", band[0]
+            if band[1] is not None:
+                ref_pixels = band[1]
         else:
-            region = color.centre_region(got)
+            where, got_pixels = "centre", color.centre_region(got)
         de = color.ciede2000(
-            color.typical_lab(color.foreground(ref)), color.typical_lab(region.reshape(-1, 3))
+            color.typical_lab(ref_pixels), color.typical_lab(got_pixels.reshape(-1, 3))
         )
         verdict: Verdict = (
             "PASS" if de <= cfg.pass_max else "BORDERLINE" if de <= cfg.borderline_max else "FAIL"
         )
         threshold = f"pass <= {cfg.pass_max}, borderline <= {cfg.borderline_max}"
-        return QcResult(self.name, "hard", verdict, round(de, 3), threshold)
+        return QcResult(self.name, "hard", verdict, round(de, 3), threshold, detail=where)
+
+    def _band(
+        self, garment: Image.Image, output: Image.Image, category: object
+    ) -> tuple[FloatArray, FloatArray | None] | None:
+        """The garment band below the face of the output and, when the garment photo is worn by
+        a model, of the garment photo. Needs the face detector (the backend) and a known band;
+        a recorded garment mask is not used here (the mask is per job, the band per category)."""
+        locate = getattr(self.backend, "largest_face", None)
+        part = color.band_part(category if isinstance(category, str) else None)
+        if locate is None or part is None:
+            return None
+        face = locate(output)
+        if face is None:
+            return None
+        got = color.face_band(output, face.box, part)
+        if got is None:
+            return None
+        ref_face = locate(garment)
+        ref = color.face_band(garment, ref_face.box, part) if ref_face is not None else None
+        return got, ref
 
 
 class GarmentSimilarityCheck(Check):

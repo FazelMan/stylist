@@ -28,15 +28,23 @@
 // M4.4 shopping agent (ADR 0039), SUPER_ADMIN:
 //   pnpm --filter @stylist/api cli agent:metric --month 2027-01 --phone <...>
 //   pnpm --filter @stylist/api cli agent:enable --off --reason "…" --phone <...>
+// Feed from a file (M2.7 importer, ADR 0045 «Holiday»), SUPER_ADMIN, audited: makes the shop
+// (owner: the operator) when the slug is new, keeps its feed PAUSED (the site is never fetched),
+// writes the category map and runs the importer on the file:
+//   pnpm --filter @stylist/api cli feeds:import-file --slug holiday --name "هالیدی" \
+//     --site https://www.holiday-tricot.com/ --file feed.json --categories map.json \
+//     --currency IRT --reason "…" --phone <...>
 import 'reflect-metadata';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import {
   currencySchema,
   featuresSchema,
   marketSchema,
   phoneSchema,
+  putFeedBody,
   seasonKeySchema,
   tryonMultiConfigSchema,
 } from '@stylist/contracts';
@@ -54,6 +62,8 @@ import { MarketsService } from './modules/markets';
 import { TrainingService } from './modules/training';
 import { AgentService } from './modules/agent';
 import { ClosetService } from './modules/closet';
+import { FeedsService } from './modules/integrations/feeds';
+import { ShopsService } from './modules/shops';
 
 const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
 const USAGE = `usage:
@@ -74,6 +84,7 @@ const USAGE = `usage:
   cli closet:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
   cli agent:metric --month <YYYY-MM> --phone <SUPER_ADMIN phone>
   cli agent:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
+  cli feeds:import-file --slug <slug> --name <name> --site <url> --file <feed.json|xml|csv> --categories <map.json> [--currency IRR|IRT] --reason <text> --phone <SUPER_ADMIN phone>
   cli features:set --flag <tryon|photoshoot|woo|storefrontReports|publicSearch> --on|--off --reason <text> --phone <SUPER_ADMIN phone>
 `;
 
@@ -104,6 +115,11 @@ async function main(argv: string[]): Promise<void> {
       out: { type: 'string' },
       month: { type: 'string' },
       flag: { type: 'string' },
+      slug: { type: 'string' },
+      name: { type: 'string' },
+      site: { type: 'string' },
+      file: { type: 'string' },
+      categories: { type: 'string' },
     },
   });
   const rawPhone = values.phone ?? process.env.ADMIN_PHONE;
@@ -160,6 +176,8 @@ async function main(argv: string[]): Promise<void> {
         meta: { before, after, via: 'cli' },
       });
       process.stdout.write(`AI is now ${after ? 'OFF' : 'ON'} (the API notices within 15 s)\n`);
+    } else if (command === 'feeds:import-file') {
+      await importFeedFile(app, user.id, values);
     } else if (command === 'features:set') {
       // Same flags as the console's settings/features, for a server without a TOTP-enrolled admin.
       const reason = (values.reason ?? '').trim();
@@ -392,6 +410,56 @@ async function trendsCommand(
   } else {
     throw new Error(USAGE);
   }
+}
+
+/** {feed category: platform leaf category id} from the operator's JSON file. */
+const categoryMapFile = z.record(z.string().trim().min(1).max(300), z.string().trim().min(1).max(60));
+
+async function importFeedFile(
+  app: INestApplicationContext,
+  userId: string,
+  values: {
+    slug?: string;
+    name?: string;
+    site?: string;
+    file?: string;
+    categories?: string;
+    currency?: string;
+    reason?: string;
+  },
+): Promise<void> {
+  const reason = (values.reason ?? '').trim();
+  const { slug, name, site, file, categories } = values;
+  if (!slug || !name || !site || !file || !categories || reason.length < 3) {
+    throw new Error(USAGE);
+  }
+  if ((await app.get(AdminAuthService).role(userId)) !== 'SUPER_ADMIN') {
+    throw new Error('only a SUPER_ADMIN may import a feed file');
+  }
+  const shops = app.get(ShopsService);
+  const feeds = app.get(FeedsService);
+  const existing = await shops.findBySlug(slug);
+  const shopId = existing ? existing.id : (await shops.create(userId, { name, slug })).id;
+  const currency = putFeedBody.shape.currency.parse(values.currency ?? 'IRR');
+  // The site address is recorded, never fetched: the feed stays PAUSED (no scheduled run).
+  await feeds.put(shopId, putFeedBody.parse({ url: site, format: 'AUTO', currency }), 'PAUSED');
+  const maps = categoryMapFile.parse(JSON.parse(readFileSync(categories, 'utf8')));
+  await feeds.putCategoryMaps(shopId, {
+    maps: Object.entries(maps).map(([feedCategory, categoryId]) => ({ feedCategory, categoryId })),
+  });
+  const body = readFileSync(file);
+  const started = await feeds.start(shopId, { force: true, file: { body } });
+  await feeds.idle();
+  const run = await feeds.run(shopId, started.id);
+  await app.get(AuditService).record({
+    actorUserId: userId,
+    shopId,
+    action: 'SETTINGS_CHANGED',
+    targetType: 'FeedRun',
+    targetId: run.id,
+    meta: { via: 'cli', command: 'feeds:import-file', created: !existing, reason },
+  });
+  process.stdout.write(`${JSON.stringify({ shopId, created: !existing, run }, null, 2)}\n`);
 }
 
 const nextDay = (d: string) =>

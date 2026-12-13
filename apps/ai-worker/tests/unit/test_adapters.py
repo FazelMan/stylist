@@ -605,3 +605,26 @@ def test_seed_is_sent_only_when_set(index: int, client: httpx.Client) -> None:
         without, _ = _sent(mock)
     assert with_seed["seed"] == 42
     assert "seed" not in without
+
+
+def test_openai_images_names_the_c2pa_signer(client: httpx.Client) -> None:
+    # APInex answered some grok-imagine-2 requests with OpenAI images (Holiday run, 2026-12-13).
+    signed = PNG + b"c2pa.claim.v2 OpenAI Media Service API"
+    with respx.mock() as mock:
+        mock.post("https://apinex.test/v1/images/generations").mock(
+            return_value=httpx.Response(
+                200, json={"data": [{"b64_json": base64.b64encode(signed).decode()}]}
+            )
+        )
+        result = OpenAIImagesAdapter("apinex", APINEX, "ax-key", client).run(
+            GenerationRequest(prompt="p", user_ref=USER_REF), APINEX_IMAGES_ROUTE
+        )
+    assert result.provider_model.endswith(" [c2pa:openai]")
+
+
+def test_c2pa_signer() -> None:
+    from ai_worker.router.adapters.openai_images import c2pa_signer
+
+    assert c2pa_signer(PNG) is None
+    assert c2pa_signer(b"..c2pa..Google LLC..") == "google"
+    assert c2pa_signer(b"..c2pa..") == "unknown"

@@ -176,3 +176,25 @@ def test_router_and_qc_run_without_queue_db_or_storage(tmp_path: Path) -> None:
         "version": "garment_on_model/default@4",
         "forbidden": [],
     }
+
+
+def test_media_scope_claims_media_jobs_only() -> None:
+    # ADR 0045: a media-only worker never claims a job that calls a model.
+    from ai_worker.__main__ import JOB_TYPES, job_types
+    from ai_worker.queue import AI_JOB_TYPES, MEDIA_JOB_TYPES
+
+    assert job_types("media") == MEDIA_JOB_TYPES
+    assert not set(job_types("media")) & set(AI_JOB_TYPES)
+    assert job_types("all") == JOB_TYPES
+
+
+def test_worker_scope_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ai_worker.settings import Settings
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/d")
+    assert Settings().scope == "all"
+    monkeypatch.setenv("WORKER_SCOPE", "media")
+    assert Settings().scope == "media"
+    monkeypatch.setenv("WORKER_SCOPE", "everything")
+    with pytest.raises(ValueError):
+        Settings()
