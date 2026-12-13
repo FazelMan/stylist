@@ -63,3 +63,23 @@ test('the stylist needs only the text and answers with outfits from several shop
   const body = (await call1).postDataJSON() as { need: { exclude: string[] } };
   expect(body.need.exclude.length).toBe(1);
 });
+
+/* Owner, 1405/09/23: the shopper may write any story, so the page gives ideas: a few simple
+   samples under «چه می‌خواهید؟» that fill the field, and a random (sometimes odd) idea as the
+   placeholder of the stylist field and of the search box, changing while the field is empty. */
+test('the stylist and the search box give ideas; a sample fills the field', async ({ page }) => {
+  await page.goto('/stylist');
+  const text = page.getByTestId('stylist-text');
+  await expect(text).toHaveAttribute('placeholder', /^مثلاً: .+/);
+  const search = page.getByTestId('discovery-q');
+  await expect(search).toHaveAttribute('placeholder', /^مثلاً: .+/);
+  // The idea changes while the field stays empty.
+  const first = await text.getAttribute('placeholder');
+  await expect.poll(() => text.getAttribute('placeholder'), { timeout: 15_000 }).not.toBe(first);
+  const sample = page.getByTestId('stylist-sample').first();
+  const sampleText = (await sample.textContent()) ?? '';
+  await sample.click();
+  await expect(text).toHaveValue(sampleText);
+  // A sample only fills the field; nothing is asked yet.
+  await expect(page.getByTestId('stylist-outfit')).toHaveCount(0);
+});

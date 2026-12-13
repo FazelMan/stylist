@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, authedCall, hasSignedInHint, messageOf } from '../../lib/api';
+import { STYLIST_IDEAS, STYLIST_SAMPLES, useIdea } from '../../lib/ideas';
 
 const TOMAN = 10n;
 const toAscii = (s: string) =>
@@ -57,6 +58,8 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const [buying, setBuying] = useState<number | null>(null);
+  // An idea in the empty field, changing (owner, 1405/09/23: «هر داستانی رو ممکنه بنویسه»).
+  const idea = useIdea(STYLIST_IDEAS, text === '');
 
   /** M4.4: hand the outfit to the shopping agent; each shop is confirmed and paid on its page. */
   async function buyWithAgent(o: StylistOutfit, index: number) {
@@ -141,13 +144,30 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
             }}
             maxLength={500}
             rows={2}
-            placeholder={label('placeholder')}
+            placeholder={t('discovery.ideaPrefix', { idea })}
             required
             aria-required="true"
             className={`rounded-lg border p-2 ${res?.question === 'TEXT' ? 'border-red-500' : 'border-gray-300'}`}
             data-testid="stylist-text"
           />
         </label>
+        <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="stylist-samples">
+          <span className="text-gray-500">{label('samplesLabel')}</span>
+          {STYLIST_SAMPLES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => {
+                // Fills the field only: the shopper may change it before asking.
+                setText(s);
+              }}
+              className="rounded-full bg-gray-100 px-3 py-1 text-gray-800 hover:bg-gray-200"
+              data-testid="stylist-sample"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
           <label className="flex flex-col gap-1 text-sm">
             <span>{label('budget')}</span>
