@@ -64,6 +64,11 @@ export const stylistNeedSchema = z
     owned: z.array(z.enum(STYLIST_SLOTS)).max(7),
     /** Products not to show again («عوضش کن»). */
     exclude: z.array(z.string().min(1).max(60)).max(50),
+    /**
+     * Categories the shopper named («یه شال میخوام»): every outfit holds one of them (ADR 0044).
+     * Older clients leave it out.
+     */
+    items: z.array(z.string().trim().min(1).max(60)).max(3).default([]),
   })
   .strict();
 export type StylistNeed = z.infer<typeof stylistNeedSchema>;
@@ -78,6 +83,7 @@ export const EMPTY_NEED: StylistNeed = {
   coverage: 'ANY',
   owned: [],
   exclude: [],
+  items: [],
 };
 
 /** A request: free text plus whatever the form already fixed (form fields win over the text). */
@@ -232,12 +238,39 @@ export const STYLIST_GRAPH: Record<
 /** Categories a MODEST request never gets. */
 export const NOT_MODEST = ['bottom.shorts', 'top.crop'];
 
-/** The templates for a need, with owned slots and (for MODEST) uncovered categories removed. */
+/** The slot a named category fills (the shopper's «… میخوام»). */
+export function slotForCategory(category: string): StylistSlot | null {
+  const head = category.split('.', 1)[0];
+  if (category === 'acc.scarf') return 'SCARF';
+  if (category === 'acc.bag') return 'BAG';
+  if (category === 'acc.shoes') return 'SHOES';
+  if (head === 'one') return 'DRESS';
+  if (head === 'outer') return 'OUTER';
+  if (head === 'bottom') return 'BOTTOM';
+  if (head === 'top' || category === 'set.full') return 'TOP';
+  return null;
+}
+
+/**
+ * The templates for a need, with owned slots and (for MODEST) uncovered categories removed. A
+ * named item (`need.items`) fills its slot alone and is required; a template without that slot
+ * gets it. Templates that cannot hold every named item are dropped.
+ */
 export function templatesForNeed(need: StylistNeed): OutfitTemplate[] {
   if (!need.occasion || !need.gender) return [];
+  const items = need.items.flatMap((c) => {
+    const slot = slotForCategory(c);
+    return slot ? [{ slot, category: c }] : [];
+  });
   return STYLIST_GRAPH[need.occasion][need.gender]
-    .map((t) =>
-      t
+    .map((t) => {
+      let specs: SlotSpec[] = [...t];
+      for (const item of items) {
+        const spec: SlotSpec = { slot: item.slot, categories: [item.category], required: true };
+        const at = specs.findIndex((x) => x.slot === item.slot);
+        specs = at >= 0 ? specs.map((x, i) => (i === at ? spec : x)) : [...specs, spec];
+      }
+      return specs
         .filter((spec) => !need.owned.includes(spec.slot))
         .map((spec) => ({
           ...spec,
@@ -246,8 +279,9 @@ export function templatesForNeed(need: StylistNeed): OutfitTemplate[] {
               ? spec.categories.filter((c) => !NOT_MODEST.some((n) => c.startsWith(n)))
               : spec.categories,
         }))
-        .filter((spec) => spec.categories.length > 0),
-    )
+        .filter((spec) => spec.categories.length > 0);
+    })
+    .filter((t) => items.every((i) => t.some((spec) => spec.categories.includes(i.category))))
     .filter((t) => t.some((spec) => spec.required));
 }
 

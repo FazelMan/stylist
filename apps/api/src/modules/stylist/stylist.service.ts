@@ -83,7 +83,11 @@ export class StylistService {
       // A null from the form (cleared field) does not override what the text said.
       Object.entries(body.need).filter(([, v]) => (v as unknown) != null),
     );
-    return stylistNeedSchema.parse({ ...EMPTY_NEED, ...parsed, ...defined });
+    // Named pieces add up: the form's (an empty list by default) and the text's.
+    const items = [
+      ...new Set([...((defined.items as string[] | undefined) ?? []), ...(parsed.items ?? [])]),
+    ];
+    return stylistNeedSchema.parse({ ...EMPTY_NEED, ...parsed, ...defined, items });
   }
 
   /** `shopIds` (M3.5): a platform-API key that embeds its own catalog only. */
@@ -113,6 +117,8 @@ export class StylistService {
     const outfits: StylistOutfit[] = [];
     let anyTemplate = false;
     let anyCandidate = false;
+    // Named items («یه شال میخوام») some shop actually has.
+    const itemsFound = new Set<string>();
     for (const gender of genders) {
       const forGender: StylistNeed = { ...need, occasion, gender };
       const templates = templatesForNeed(forGender);
@@ -132,6 +138,12 @@ export class StylistService {
           }),
         );
         anyCandidate ||= slots.some((sl) => sl.candidates.length > 0);
+        template.forEach((spec, i) => {
+          const only = spec.categories.length === 1 ? spec.categories[0] : undefined;
+          if (only && need.items.includes(only) && (slots[i]?.candidates.length ?? 0) > 0) {
+            itemsFound.add(only);
+          }
+        });
         const valid = await this.checked(planOutfits(slots, opts), template, opts);
         if (valid.length > 0) {
           outfits.push(...valid.map((o) => this.view(o, need, offers)));
@@ -145,9 +157,11 @@ export class StylistService {
     }
     // NO_PRODUCTS only when no limit of the shopper hid them: budget and size filter the search.
     const limited = need.budgetRial !== null || Object.keys(need.sizes).length > 0;
+    // A named item no shop has (in any template tried) is «no products», not «nothing fits».
+    const itemMissing = need.items.some((c) => !itemsFound.has(c));
     const empty = !anyTemplate
       ? 'NO_TEMPLATE'
-      : !anyCandidate && !limited
+      : (!anyCandidate || itemMissing) && !limited
         ? 'NO_PRODUCTS'
         : 'NOTHING_FITS';
     return { ...base, question: null, empty };

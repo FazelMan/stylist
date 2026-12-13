@@ -1,4 +1,5 @@
 import {
+  slotForCategory,
   type StylistNeed,
   type StylistOccasion,
   type StylistSlot,
@@ -54,5 +55,8 @@ export function parseStylistText(
     if (hit) owned.add(hit[0]);
   }
   if (owned.size > 0) out.owned = [...owned];
+  // The piece the shopper asks for («یه شال میخوام»), unless it is one they already have.
+  const slot = q.category ? slotForCategory(q.category) : null;
+  if (q.category && slot && !owned.has(slot)) out.items = [q.category];
   return out;
 }

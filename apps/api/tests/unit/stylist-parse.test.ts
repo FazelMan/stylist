@@ -33,6 +33,20 @@ describe('parseStylistText', () => {
     expect(p.owned?.sort()).toEqual(['SCARF', 'SHOES']);
   });
 
+  // Owner, 1405/09/23: «یه شال دخترونه میخوام» got men's outfits without a shawl.
+  it('the piece asked for, and spoken gender words', () => {
+    expect(parseStylistText('یه شال دخترونه میخوام', categories)).toMatchObject({
+      gender: 'FEMALE',
+      items: ['acc.scarf'],
+    });
+    expect(parseStylistText('یه شلوار مردونه', categories)).toMatchObject({
+      gender: 'MALE',
+      items: ['bottom.trousers'],
+    });
+    // A piece the shopper has is not a piece they ask for.
+    expect(parseStylistText('شال دارم، یه ست زنانه میخوام', categories).items).toBeUndefined();
+  });
+
   it('nothing understood → nothing set (the API asks)', () => {
     expect(parseStylistText('', categories)).toEqual({});
     expect(parseStylistText('سلام', categories)).toEqual({});

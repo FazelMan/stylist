@@ -146,6 +146,20 @@ describe('M3.1 multi-shop stylist', () => {
     expect(r.outfits.length + (r.empty ? 1 : 0)).toBeGreaterThan(0);
   });
 
+  // Owner, 1405/09/23: «یه شال دخترونه میخوام» got outfits without a shawl.
+  it('a named piece is in every outfit; a piece no shop has is NO_PRODUCTS', async () => {
+    const jacket = await ask({ text: 'یه کت مردونه برای اداره', need: { sizes: { TOP: 'L' } } });
+    expect(jacket.need).toMatchObject({ gender: 'MALE', items: ['outer.jacket'] });
+    expect(jacket.outfits.length).toBeGreaterThan(0);
+    for (const o of jacket.outfits) {
+      expect(o.items.map((x) => x.productId)).toContain(P.jacketA);
+    }
+    const scarf = await ask({ text: 'یه شال مردونه میخوام' });
+    expect(scarf.need.items).toEqual(['acc.scarf']);
+    expect(scarf.outfits).toEqual([]);
+    expect(scarf.empty).toBe('NO_PRODUCTS');
+  });
+
   it('answers within the budget, in the size, from stock, with facts', async () => {
     const budget = 50_000_000n; // ۵ میلیون تومان
     const r = await ask({

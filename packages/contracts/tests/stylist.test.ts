@@ -67,6 +67,36 @@ const total = (o: { items: { candidate: StylistCandidate }[] }, ship = 600_000n)
   ship * BigInt(new Set(o.items.map((i) => i.candidate.shopId)).size);
 
 describe('templatesForNeed', () => {
+  it('a named item fills its slot alone and is required; a template without the slot gets it', () => {
+    const scarf = templatesForNeed({
+      ...EMPTY_NEED,
+      occasion: 'CASUAL',
+      gender: 'FEMALE',
+      items: ['acc.scarf'],
+    });
+    expect(scarf.length).toBeGreaterThan(0);
+    for (const t of scarf) {
+      expect(t).toContainEqual({ slot: 'SCARF', categories: ['acc.scarf'], required: true });
+    }
+    const trousers = templatesForNeed({
+      ...EMPTY_NEED,
+      occasion: 'CASUAL',
+      gender: 'MALE',
+      items: ['bottom.trousers'],
+    });
+    expect(trousers[0]?.find((x) => x.slot === 'BOTTOM')?.categories).toEqual(['bottom.trousers']);
+    // MODEST removes shorts, so a template that must hold them is dropped.
+    expect(
+      templatesForNeed({
+        ...EMPTY_NEED,
+        occasion: 'CASUAL',
+        gender: 'MALE',
+        coverage: 'MODEST',
+        items: ['bottom.shorts'],
+      }),
+    ).toEqual([]);
+  });
+
   it('needs occasion and gender; drops owned slots and, for MODEST, shorts and crop tops', () => {
     expect(templatesForNeed(EMPTY_NEED)).toEqual([]);
     const office = templatesForNeed({
