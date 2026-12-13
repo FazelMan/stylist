@@ -64,3 +64,13 @@ in `deploy/egress/known_hosts`, `chown -R 10002 deploy/egress`, `chmod 600 deplo
 | cron | `/etc/cron.d/stylist-models-sync` at 03:15 |
 
 **Remove completely:** `stylist down -v`; delete the `import stylist.caddy` line and `systemctl restart caddy` (run `caddy validate` first); `apt purge docker.io docker-compose-v2`; delete `/etc/systemd/system/stylist.slice`, `/etc/systemd/system/{docker,containerd}.service.d/slice.conf`, `/etc/docker`, `/etc/cron.d/stylist-models-sync`, `/etc/logrotate.d/stylist` and `/srv/stylist`.
+
+### Server log
+
+Stylist's own record of changes on the shared host (Holiday's ops journal never lists them).
+
+| When (Tehran) | Change | Before → after |
+|---|---|---|
+| 1405/09/22 14:58–17:05 | First install: Docker in `stylist.slice`, Caddy import, egress tunnel | free RAM 3607 → 2301 MB; disk 27 → 41 GB; panel 0.16–0.26 → 0.18–0.54 s |
+| 1405/09/22 17:10–17:38 | QC models in the worker image; worker stopped (PROVISIONAL); build cache pruned | disk 49 → 39 GB; Stylist memory 2.9 GB |
+| 1405/09/22 21:55–22:22 | Text-only stylist (ADR 0044), image routes on `grok-imagine-2`; worker still stopped; cache pruned (4.1 GB) | disk 39 → 42 GB; available RAM 3275 → 3056 MB; panel 0.29–0.40 s |
