@@ -220,7 +220,8 @@ services:
       args:
         API_INTERNAL_URL: http://api:4000
         PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?}
-        NEXT_PUBLIC_DEMO_MODE: ${DEMO_MODE:-false}
+        # ADR 0042: the «نسخهٔ نمایشی» banner, separate from DEMO_MODE (fake adapters allowed).
+        NEXT_PUBLIC_DEMO_MODE: ${DEMO_BANNER:-false}
     image: stylist-web:${IMAGE_TAG:-local}
     restart: unless-stopped
     environment:

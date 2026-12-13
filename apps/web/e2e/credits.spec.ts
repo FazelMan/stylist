@@ -23,7 +23,7 @@ async function newShop(page: Page): Promise<void> {
 async function payOnFakeGateway(page: Page, result: 'pay' | 'cancel', amount: string) {
   await expect(page).toHaveURL(/\/pay\/fake\/F[0-9a-f]{32}$/);
   await expect(page.getByTestId('fake-amount')).toContainText(amount);
-  await page.getByRole('button', { name: result === 'pay' ? 'پرداخت' : 'انصراف' }).click();
+  await page.getByRole('button', { name: result === 'pay' ? 'تأیید' : 'رد', exact: true }).click();
 }
 
 /**
