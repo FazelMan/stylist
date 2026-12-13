@@ -46,9 +46,9 @@ def test_every_headwear_has_words() -> None:
 def test_headwear_only_when_asked(capability: str, headwear: str) -> None:
     prompts = Prompts()
     words = HEADWEAR_WORDS[headwear]
-    on, version = prompts.render(capability, "free/nano-banana-2", {**BASE, "headwear": words})
-    off, _ = prompts.render(capability, "free/nano-banana-2", {**BASE, "headwear": None})
-    old, _ = prompts.render(capability, "free/nano-banana-2", BASE)
+    on, version = prompts.render(capability, "grok-imagine-2", {**BASE, "headwear": words})
+    off, _ = prompts.render(capability, "grok-imagine-2", {**BASE, "headwear": None})
+    old, _ = prompts.render(capability, "grok-imagine-2", BASE)
     assert words in on
     assert words not in off
     assert off == old

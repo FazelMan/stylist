@@ -174,8 +174,8 @@ def test_success_writes_output_trace_and_qc() -> None:
 def test_fallback_records_one_trace_per_attempt() -> None:
     d, fake, repo, _ = deps(
         {
-            "apinex:free/nano-banana-2": "timeout",
-            "apinex:nano-banana-2": "refused",
+            "apinex:grok-imagine-2": "timeout",
+            "apinex:free/grok-imagine-2": "refused",
         }
     )
     # garment_on_model has two routes, the free one first.
@@ -191,7 +191,7 @@ def test_fallback_records_one_trace_per_attempt() -> None:
 
 
 def test_fallback_to_second_route_succeeds() -> None:
-    d, _fake, repo, _ = deps({"*": "ok", "apinex:free/nano-banana-2": "timeout"})
+    d, _fake, repo, _ = deps({"*": "ok", "apinex:grok-imagine-2": "timeout"})
     j = job(
         "CONSUMER_TRYON",
         [{"mediaId": "p1", "role": "PERSON"}, {"mediaId": "g1", "role": "GARMENT"}],
@@ -200,7 +200,7 @@ def test_fallback_to_second_route_succeeds() -> None:
     (fin,) = repo.finished
     assert [t.fallback_reason for t in fin.traces] == ["TIMEOUT", None]
     assert fin.traces[1].output_key is not None and fin.traces[0].output_key is None
-    assert fin.provider_model == "nano-banana-2"
+    assert fin.provider_model == "free/grok-imagine-2"
 
 
 @pytest.mark.parametrize(

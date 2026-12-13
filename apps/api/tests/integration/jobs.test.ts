@@ -123,8 +123,8 @@ function script(name: string, routes: Record<string, string>): string {
 }
 
 // The first two garment_on_model routes of config/routing.yaml (APInex only since P0.3, ADR 0018).
-const GEMINI = 'apinex:free/nano-banana-2';
-const GPT = 'apinex:nano-banana-2';
+const GEMINI = 'apinex:grok-imagine-2';
+const GPT = 'apinex:free/grok-imagine-2';
 
 beforeAll(async () => {
   t = await startApp({
@@ -369,8 +369,8 @@ describe('fallback end to end (acceptance 3)', () => {
     expect(await job(id)).toMatchObject({ status: 'SUCCEEDED', attempts: 1 });
     const rows = await traces(id);
     expect(rows.map((r) => [r.providerModel, r.fallbackReason, r.finalVerdict])).toEqual([
-      ['free/nano-banana-2', reason, 'FAIL'],
-      ['nano-banana-2', null, 'PASS'],
+      ['grok-imagine-2', reason, 'FAIL'],
+      ['free/grok-imagine-2', null, 'PASS'],
     ]);
     expect(rows[1]?.outputKey).toBeTruthy();
   });

@@ -6,7 +6,7 @@
 #
 # Model ids marked [تأیید شود] in docs/03 are commented out until tools/models-sync and the
 # benchmark confirm them (T5, T6).
-version: routing-2026-12-15.1  # .1 → M2.5 capabilities garment_extract, restyle, rack_layout
+version: routing-2026-12-15.2  # .2 → APInex removed nano-banana-2; image routes on grok-imagine-2
 status: PROVISIONAL
 # ADR 0018: APInex is the only provider for now (owner, 2026-12-07); OpenRouter stays defined in
 # providers.yaml but no route uses it. Free models first, a paid one only where the free one is not
@@ -19,39 +19,46 @@ status: PROVISIONAL
 #   Both sometimes add a visible ✦ mark (never removed, CLAUDE.md rule 8; Q176).
 # - seedream-5 (0.02 USD) answered all 12 but mostly returned the collage itself: not routed.
 # - n must be 1: candidates are separate requests (openai_images adapter).
+# 2026-12-13 (.2): APInex no longer serves free/nano-banana-2 or nano-banana-2 (404 "not found for
+#   image generation"); no free image model is left. Live image ids: grok-imagine-2, seedream-5 and
+#   their free/ twins, all 0.02 USD per image (free/ is not free; the free/ twins add C2PA data).
+#   Holiday pilot (6 real products x 2 models, PROGRESS.md "سنجش با محصولات Holiday"): grok-imagine-2
+#   dressed the right person in the right garment in 4 of 6; seedream-5 in 1 of 6 and invented
+#   unrelated people, once a child and once a woman in underwear: never route seedream-5.
+#   free/grok-imagine-2 is the second route of each list (another upstream for the 502s).
 capabilities:
   garment_on_model:      # STUDIO_DRESS
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, timeout_s: 180}
   consumer_tryon:        # CONSUMER_TRYON; routes of providers with allows_personal_images=false are skipped
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, timeout_s: 180}
   model_create:          # STUDIO_MODEL_CREATE (no reference image)
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, timeout_s: 180}
   product_shot:          # STUDIO_PRODUCT_SHOT; the local route is skipped until a licensed model exists (Q36)
     - {provider: local, model: background_removal_onnx}
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, timeout_s: 180}
   photoshoot_shot:       # PHOTOSHOOT_SHOT (docs/08); candidates = separate requests (n must be 1)
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, candidates: 3, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, candidates: 2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, candidates: 3, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, candidates: 2, timeout_s: 180}
   photoshoot_detail_fix: # no markup mask on APInex yet (not benchmarked): the detail goes in the collage
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, timeout_s: 180}
   identity_pack_create:  # IDENTITY_PACK_CREATE
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, timeout_s: 180}
   # M2.5 (ADR 0024): same APInex routes as the other studio image tools, not benchmarked yet.
   garment_extract:       # STUDIO_GARMENT_EXTRACT
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, timeout_s: 180}
   restyle:               # STUDIO_RESTYLE
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, timeout_s: 180}
   rack_layout:           # STUDIO_RACK; 2 to 5 garments in one side-by-side collage
-    - {provider: apinex, protocol: openai_images, model: free/nano-banana-2, compose_refs: true, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: nano-banana-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, timeout_s: 180}
   person_photo_check:    # SHOPPER_PHOTO_CHECK (M1.9): a personal image; free vision models first (ADR 0018)
     - {provider: apinex, protocol: openai_chat, model: free/gemini-3.8-flash, response_format: json_object, timeout_s: 60}
     - {provider: apinex, protocol: openai_chat, model: free/claude-sonnet-4.6, response_format: json_object, timeout_s: 90}

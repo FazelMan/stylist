@@ -95,7 +95,7 @@ def test_request_builder_without_seed() -> None:
 
 
 COLLAGE_ROUTE = Route(
-    provider="apinex", protocol="openai_images", model="free/nano-banana-2", compose_refs=True
+    provider="apinex", protocol="openai_images", model="grok-imagine-2", compose_refs=True
 )
 
 

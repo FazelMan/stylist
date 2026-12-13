@@ -20,7 +20,7 @@ from benchmark.manifest import load_manifest
 from benchmark.routes import resolve_routes
 from benchmark.runner import build_env, run_benchmark
 
-AX_FREE = "apinex:free/nano-banana-2"
+AX_FREE = "apinex:grok-imagine-2"
 
 
 @pytest.fixture

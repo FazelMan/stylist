@@ -14,7 +14,7 @@ from benchmark.evalrun import EvalRunFile, Metrics, Rate, config_key
 from benchmark.gate import domestic_gate
 
 GPU = "local_gpu:openai_images:open-edit-v1"
-AX = "apinex:openai_images:free/nano-banana-2"
+AX = "apinex:openai_images:grok-imagine-2"
 
 
 def _run(

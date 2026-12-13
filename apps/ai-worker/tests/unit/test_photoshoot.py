@@ -265,7 +265,7 @@ def test_shot_job_outputs_ranked_with_trace_per_step() -> None:
     assert fin.qc["promptVersion"].startswith("photoshoot_shot/default@2")
     assert fin.trace_common["structuredInput"]["shotType"] == "FRONT_FULL"
     # One Router call (the free route; candidates are requests inside the adapter).
-    assert fake.calls == ["apinex:free/nano-banana-2"]
+    assert fake.calls == ["apinex:grok-imagine-2"]
 
 
 def test_back_shot_without_back_photo_is_refused_before_any_call() -> None:

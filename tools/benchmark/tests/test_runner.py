@@ -23,8 +23,8 @@ from benchmark.runner import build_env, run_benchmark
 OR_GEMINI = "openrouter:google/gemini-3.1-flash-image"
 OR_GPT = "openrouter:openai/gpt-image-2.6"
 # The garment_on_model routes of routing.yaml (ADR 0018: APInex only, the free model first).
-AX_FREE = "apinex:free/nano-banana-2"
-AX_PAID = "apinex:nano-banana-2"
+AX_FREE = "apinex:grok-imagine-2"
+AX_PAID = "apinex:free/grok-imagine-2"
 
 
 def run(manifest: Path, out: Path, *extra: str) -> int:
@@ -58,8 +58,8 @@ def test_provider_errors_are_rows_not_crashes(
     assert len(result) == 3 * 2 * 2
     by_route = {r["route"].split(":", 1)[1]: r["status"] for r in result}
     assert by_route == {
-        "openai_images:free/nano-banana-2": "TIMEOUT",
-        "openai_images:nano-banana-2": "CONTENT_REFUSED",
+        "openai_images:grok-imagine-2": "TIMEOUT",
+        "openai_images:free/grok-imagine-2": "CONTENT_REFUSED",
     }
     assert all(r["accepted"] == "false" and r["output"] == "" for r in result)
     assert "CONTENT_REFUSED" in (tmp_path / "out" / "report.html").read_text(encoding="utf-8")

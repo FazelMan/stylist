@@ -14,13 +14,15 @@ def test_all_is_the_routing_yaml_list() -> None:
 
 
 def test_explicit_route_takes_options_from_routing_yaml() -> None:
-    [route] = resolve_routes("apinex:nano-banana-2", "garment_on_model", CONFIG, research=False)
+    [route] = resolve_routes(
+        "apinex:free/grok-imagine-2", "garment_on_model", CONFIG, research=False
+    )
     assert route.protocol == "openai_images" and route.compose_refs and route.timeout_s == 180
 
 
 def test_compose_refs_applies_to_routes_outside_routing_yaml_only() -> None:
     routes = resolve_routes(
-        "apinex:seedream-5, apinex:nano-banana-2",
+        "apinex:seedream-5, apinex:free/grok-imagine-2",
         "garment_on_model",
         CONFIG,
         research=False,
@@ -28,7 +30,7 @@ def test_compose_refs_applies_to_routes_outside_routing_yaml_only() -> None:
     )
     assert [(r.model, r.compose_refs) for r in routes] == [
         ("seedream-5", True),
-        ("nano-banana-2", True),
+        ("free/grok-imagine-2", True),
     ]
     [plain] = resolve_routes("apinex:seedream-5", "garment_on_model", CONFIG, research=False)
     assert not plain.compose_refs

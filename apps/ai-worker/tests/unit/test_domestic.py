@@ -30,7 +30,7 @@ PROVIDERS = {
         },
     }
 }
-AX = {"provider": "apinex", "protocol": "openai_images", "model": "free/nano-banana-2"}
+AX = {"provider": "apinex", "protocol": "openai_images", "model": "grok-imagine-2"}
 GPU = {"provider": "local_gpu", "protocol": "openai_images", "model": "open-edit-v1"}
 ROUTING = {
     "version": "test-domestic",
@@ -63,7 +63,7 @@ def make(tmp: Path, **override: object):  # type: ignore[no-untyped-def]
 def test_without_the_switch_the_route_order_is_unchanged(tmp_path: Path) -> None:
     _, router, fake = make(tmp_path)
     out = router.run("consumer_tryon", PERSON, personal_images=True, job_key="j")
-    assert out.succeeded and fake.calls == ["apinex:free/nano-banana-2"]
+    assert out.succeeded and fake.calls == ["apinex:grok-imagine-2"]
 
 
 def test_domestic_only_sends_a_shopper_photo_only_to_the_domestic_provider(
@@ -86,7 +86,7 @@ def test_domestic_only_without_a_domestic_route_makes_no_call(tmp_path: Path) ->
 def test_domestic_only_does_not_touch_studio_images(tmp_path: Path) -> None:
     _, router, fake = make(tmp_path, personal_images_domestic_only=True)
     out = router.run("garment_on_model", PERSON, personal_images=False, job_key="j")
-    assert out.succeeded and fake.calls == ["apinex:free/nano-banana-2"]
+    assert out.succeeded and fake.calls == ["apinex:grok-imagine-2"]
 
 
 def test_an_admin_override_cannot_reopen_a_foreign_provider(tmp_path: Path) -> None:
