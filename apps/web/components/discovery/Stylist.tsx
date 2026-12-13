@@ -38,8 +38,11 @@ function factText(f: StylistOutfit['facts'][number]): string {
 }
 
 /**
- * The multi-shop stylist (M3.1, ADR 0029): the shopper writes what they need; the form keeps what
- * was understood. Only the text is required (owner, 1405/09/22); every other field is optional. Each answer is checked on the server (price,
+ * The multi-shop stylist (M3.1, ADR 0029): the shopper writes what they need. The form holds only
+ * what the shopper chose there (and the swap / «این را دارم» / cheaper buttons); what the server
+ * understood from the text is shown on its own line and never sent back as a choice, so the next
+ * request is read from its own text (owner, 1405/09/23: after «شال دخترونه» every request came
+ * back empty because «women's + shawl» stuck to the form). Only the text is required (owner, 1405/09/22); every other field is optional. Each answer is checked on the server (price,
  * stock, size, budget) before it is shown; nothing here computes a price.
  */
 export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
@@ -47,6 +50,8 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
   // M4.2: slots the buyer's closet already fills (from /account/closet); only the rest is offered.
   const [need, setNeed] = useState<Partial<StylistNeed>>(owned.length ? { owned } : {});
   const [budget, setBudget] = useState('');
+  // The text of the last answer: a new text drops the swaps and «این را دارم» of the old one.
+  const [asked, setAsked] = useState('');
   const [res, setRes] = useState<StylistResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,8 +90,10 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
       return;
     }
     const digits = toAscii(budget).replace(/\D/g, '');
+    const fresh = text.trim() !== asked;
+    const kept: Partial<StylistNeed> = fresh ? { ...need, exclude: [], owned } : need;
     const next: Partial<StylistNeed> = {
-      ...need,
+      ...kept,
       ...(digits ? { budgetRial: String(BigInt(digits) * TOMAN) } : {}),
       ...patch,
     };
@@ -97,9 +104,9 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
     try {
       const r = await api.call(stylistEndpoints.plan, { text, need: next });
       setRes(r);
-      // Keep what the server understood, so the next question builds on it.
-      setNeed({ ...next, ...r.need });
-      if (r.need.budgetRial) setBudget(toFaDigits((BigInt(r.need.budgetRial) / TOMAN).toString()));
+      setAsked(text.trim());
+      // Only the shopper's own choices stay; what was understood is shown, not kept.
+      setNeed(next);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -202,6 +209,10 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
                 onChange={() => {
                   setNeed({ ...need, gender: g });
                 }}
+                // Optional like the occasion: a second click clears it.
+                onClick={() => {
+                  if (need.gender === g) setNeed({ ...need, gender: null });
+                }}
                 data-testid={`stylist-gender-${g}`}
               />
               {label(`genders.${g}`)}
@@ -232,6 +243,8 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
           </p>
         ) : null}
       </form>
+
+      {res && !res.question ? <Understood res={res} /> : null}
 
       {res && !res.question && res.outfits.length === 0 ? (
         <p className="rounded-xl bg-white p-4 text-sm text-gray-700" data-testid="stylist-empty">
@@ -344,6 +357,40 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
       </div>
       {res && res.outfits.length > 0 ? (
         <p className="text-xs text-gray-500">{label('note')}</p>
+      ) : null}
+    </div>
+  );
+}
+
+/** What the server read from the text and the form, and how the request was widened, if at all. */
+function Understood({ res }: { res: StylistResponse }) {
+  const n = res.need;
+  const parts = [
+    ...res.itemNames,
+    ...(n.gender ? [label(`genders.${n.gender}`)] : []),
+    ...n.colors,
+    ...(n.occasion ? [label(`occasions.${n.occasion}`)] : []),
+    ...(n.coverage === 'MODEST' ? [label('modest')] : []),
+    ...(n.budgetRial ? [label('upTo', { amount: formatToman(BigInt(n.budgetRial)) })] : []),
+  ];
+  const fb = res.fallback;
+  return (
+    <div className="flex flex-col gap-1 text-sm" data-testid="stylist-understood">
+      {parts.length > 0 ? (
+        <p className="text-gray-700">{label('understood', { parts: parts.join(' · ') })}</p>
+      ) : null}
+      {fb?.occasion ? (
+        <p className="rounded-lg bg-amber-50 p-2 text-amber-900" data-testid="stylist-fallback">
+          {label('fallback.occasion', {
+            asked: label(`occasions.${n.occasion ?? 'CASUAL'}`),
+            used: label(`occasions.${fb.occasion}`),
+          })}
+        </p>
+      ) : null}
+      {fb?.itemOnly ? (
+        <p className="rounded-lg bg-amber-50 p-2 text-amber-900" data-testid="stylist-fallback">
+          {label('fallback.itemOnly', { items: res.itemNames.join('، ') })}
+        </p>
       ) : null}
     </div>
   );

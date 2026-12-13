@@ -235,6 +235,21 @@ export const STYLIST_GRAPH: Record<
   },
 };
 
+/**
+ * The nearest occasions to try, in order, when no shop has what an occasion's templates need (the
+ * catalog has no men's shirt for OFFICE, no dress for WEDDING_GUEST). CASUAL is always last.
+ */
+export const OCCASION_FALLBACK: Record<StylistOccasion, readonly StylistOccasion[]> = {
+  CASUAL: [],
+  OFFICE: ['FORMAL', 'CASUAL'],
+  PARTY: ['FORMAL', 'CASUAL'],
+  FORMAL: ['PARTY', 'OFFICE', 'CASUAL'],
+  UNIVERSITY: ['CASUAL'],
+  SPORT: ['CASUAL'],
+  TRAVEL: ['CASUAL'],
+  WEDDING_GUEST: ['FORMAL', 'PARTY', 'CASUAL'],
+};
+
 /** Categories a MODEST request never gets. */
 export const NOT_MODEST = ['bottom.shorts', 'top.crop'];
 
@@ -672,6 +687,18 @@ export const stylistResponseSchema = z.object({
   outfits: z.array(stylistOutfitSchema),
   /** Why nothing came back: no template, no product at all for it, or nothing within the limits. */
   empty: z.enum(['NO_TEMPLATE', 'NO_PRODUCTS', 'NOTHING_FITS']).nullable(),
+  /**
+   * How the request was widened when, as asked, it gave nothing (owner, 1405/09/23: an empty answer
+   * to an ordinary request reads as «broken»). `occasion`: the outfits are of this nearby occasion,
+   * not the one asked; `itemOnly`: the budget was spent on the named piece and the rest of the
+   * outfit was added only where it fit. null: answered exactly as asked.
+   */
+  fallback: z
+    .object({ occasion: z.enum(STYLIST_OCCASIONS).nullable(), itemOnly: z.boolean() })
+    .nullable()
+    .default(null),
+  /** Persian names of `need.items`, in the same order, for «what was understood». */
+  itemNames: z.array(z.string()).default([]),
   graphVersion: z.string(),
 });
 export type StylistResponse = z.infer<typeof stylistResponseSchema>;

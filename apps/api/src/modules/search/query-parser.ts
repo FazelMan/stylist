@@ -1,4 +1,5 @@
 import { type Gender, normalizeFa } from '@stylist/contracts';
+import { canonicalText } from './canonical';
 
 /**
  * Rule-based query understanding (M2.1 task 3): price («زیر یک میلیون»، «تا ۵۰۰ تومن»، «بین ۳۰۰ و
@@ -151,7 +152,6 @@ const CATEGORY_ALIASES: Record<string, string> = {
   جین: 'bottom.jeans',
   'شلوار لی': 'bottom.jeans',
   کاپشن: 'outer.jacket',
-  کت: 'outer.jacket',
   شومیز: 'top.blouse',
   کراپ: 'top.crop',
   شورتک: 'bottom.shorts',
@@ -332,7 +332,8 @@ export function parseQuery(raw: string, ctx: ParserContext): ParsedSearch {
     minRial: null,
     maxRial: null,
   };
-  let text = ` ${normalizeFa(raw)
+  // Finglish, English and spoken Persian first (owner, 1405/09/23).
+  let text = ` ${canonicalText(raw)
     .replace(/[٫]/g, '.')
     .replace(/(\d)[,٬](?=\d{3})/g, '$1')
     .replace(/(\d)(k)\b/gi, '$1 k')

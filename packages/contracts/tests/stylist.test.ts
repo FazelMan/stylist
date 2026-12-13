@@ -11,6 +11,8 @@ import {
   solveOutfit,
   templatesForNeed,
   validateOutfit,
+  OCCASION_FALLBACK,
+  STYLIST_OCCASIONS,
 } from '../src';
 
 let n = 0;
@@ -203,5 +205,15 @@ describe('planOutfits and validateOutfit', () => {
       'PRICE_CHANGED',
     ]);
     expect(validateOutfit(o, slots, opts(6_000_000), new Map())).toContain('UNKNOWN_ITEM');
+  });
+});
+
+describe('OCCASION_FALLBACK', () => {
+  it('every occasion widens towards CASUAL, never to itself', () => {
+    for (const occ of STYLIST_OCCASIONS) {
+      const chain = OCCASION_FALLBACK[occ];
+      expect(chain).not.toContain(occ);
+      if (occ !== 'CASUAL') expect(chain.at(-1)).toBe('CASUAL');
+    }
   });
 });

@@ -2,7 +2,7 @@
 // Postgres and OpenSearch. Two shops sell a men's office wardrobe; the stylist asks for a missing
 // budget, then answers with outfits whose totals (items + one shipping per shop) fit the budget,
 // in the shopper's size, from in-stock variants only; «عوضش کن» and «این را دارم» work; P95 < 8 s.
-import type { ProductView, StylistResponse } from '@stylist/contracts';
+import { DEFAULT_PLAN, type ProductView, type StylistResponse } from '@stylist/contracts';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -87,6 +87,18 @@ beforeAll(async () => {
     OPENSEARCH_INDEX_PREFIX: 'itest-stylist',
   });
   db = createPrismaClient(inject('databaseUrl'));
+  // This file asks more than the default 30 a minute from one address (the P95 run alone is 20).
+  const config = {
+    shippingRial: DEFAULT_PLAN.shippingRial.toString(),
+    lambda: DEFAULT_PLAN.lambda,
+    retrieve: 30,
+    perMinutePerIp: 120,
+  };
+  await db.setting.upsert({
+    where: { key: 'stylist.config' },
+    create: { key: 'stylist.config', value: config },
+    update: { value: config },
+  });
   indexer = t.app.get(SearchIndexer);
   await indexer.ensureIndex();
   const a = await seller('styl-a');
@@ -158,6 +170,43 @@ describe('M3.1 multi-shop stylist', () => {
     expect(scarf.need.items).toEqual(['acc.scarf']);
     expect(scarf.outfits).toEqual([]);
     expect(scarf.empty).toBe('NO_PRODUCTS');
+  });
+
+  // Owner, 1405/09/23: «کلا هرچی مینویسم نتیجه‌ای نداره».
+  it('an occasion no shop can dress falls back to the nearest one, and says so', async () => {
+    // No men's T-shirt or sweatshirt here: SPORT cannot be dressed, CASUAL (a shirt) can.
+    const r = await ask({ text: 'یه ست ورزشی مردونه', need: { sizes: { TOP: 'L' } } });
+    expect(r.need.occasion).toBe('SPORT');
+    expect(r.outfits.length).toBeGreaterThan(0);
+    expect(r.fallback).toEqual({ occasion: 'CASUAL', itemOnly: false });
+    const asked = await ask({ text: 'یه ست مردانه برای اداره', need: { sizes: { TOP: 'L' } } });
+    expect(asked.fallback).toBeNull();
+  });
+
+  it('a named piece with a budget: the budget goes to that piece when no full outfit fits', async () => {
+    const budget = 15_000_000n; // ۱٫۵ میلیون تومان: a shirt, never shirt and trousers
+    const r = await ask({ text: 'یه پیرهن مردونه زیر یک و نیم میلیون' });
+    expect(r.need).toMatchObject({ items: ['top.shirt'], budgetRial: budget.toString() });
+    expect(r.itemNames).toEqual(['پیراهن']);
+    expect(r.outfits.length).toBeGreaterThan(0);
+    expect(r.fallback).toEqual({ occasion: null, itemOnly: true });
+    for (const o of r.outfits) {
+      expect(BigInt(o.totalRial) <= budget).toBe(true);
+      expect(o.items.some((i) => i.productId === P.shirtA || i.productId === P.shirtB)).toBe(true);
+    }
+  });
+
+  it('the named piece comes in the color asked for, in Persian, Finglish or English', async () => {
+    for (const text of ['یه پیراهن مردونه سفید', 'pirhan mardoone sefid', "white men's shirt"]) {
+      const r = await ask({ text, need: { sizes: { TOP: 'L' } } });
+      expect(r.need).toMatchObject({ gender: 'MALE', items: ['top.shirt'], colors: ['سفید'] });
+      expect(r.outfits.length).toBeGreaterThan(0);
+      for (const o of r.outfits) {
+        const top = o.items.find((i) => i.slot === 'TOP');
+        expect(top?.productId).toBe(P.shirtA);
+        expect(top?.color).toBe('سفید');
+      }
+    }
   });
 
   it('answers within the budget, in the size, from stock, with facts', async () => {

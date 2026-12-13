@@ -4,3 +4,4 @@ export { SearchService } from './search.service';
 export { SearchIndexer } from './search-indexer.service';
 export { VisualSearchService } from './visual-search.service';
 export { parseQuery } from './query-parser';
+export { canonicalText } from './canonical';
