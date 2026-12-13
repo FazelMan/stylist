@@ -33,13 +33,15 @@
 // writes the category map and runs the importer on the file:
 //   pnpm --filter @stylist/api cli feeds:import-file --slug holiday --name "هالیدی" \
 //     --site https://www.holiday-tricot.com/ --file feed.json --categories map.json \
-//     --currency IRT --reason "…" --phone <...>
+//     --currency IRT --channel INSTAGRAM:holiday.co --publish --reason "…" --phone <...>
+// --channel replaces the shop's order channels (publishing needs one); --publish makes it ACTIVE.
 import 'reflect-metadata';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import {
+  channelInputSchema,
   currencySchema,
   featuresSchema,
   marketSchema,
@@ -63,7 +65,7 @@ import { TrainingService } from './modules/training';
 import { AgentService } from './modules/agent';
 import { ClosetService } from './modules/closet';
 import { FeedsService } from './modules/integrations/feeds';
-import { ShopsService } from './modules/shops';
+import { ChannelsService, ShopsService } from './modules/shops';
 
 const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
 const USAGE = `usage:
@@ -84,7 +86,7 @@ const USAGE = `usage:
   cli closet:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
   cli agent:metric --month <YYYY-MM> --phone <SUPER_ADMIN phone>
   cli agent:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
-  cli feeds:import-file --slug <slug> --name <name> --site <url> --file <feed.json|xml|csv> --categories <map.json> [--currency IRR|IRT] --reason <text> --phone <SUPER_ADMIN phone>
+  cli feeds:import-file --slug <slug> --name <name> --site <url> --file <feed.json|xml|csv> --categories <map.json> [--currency IRR|IRT] [--channel TYPE:value] [--publish] --reason <text> --phone <SUPER_ADMIN phone>
   cli features:set --flag <tryon|photoshoot|woo|storefrontReports|publicSearch> --on|--off --reason <text> --phone <SUPER_ADMIN phone>
 `;
 
@@ -120,6 +122,7 @@ async function main(argv: string[]): Promise<void> {
       site: { type: 'string' },
       file: { type: 'string' },
       categories: { type: 'string' },
+      channel: { type: 'string' },
     },
   });
   const rawPhone = values.phone ?? process.env.ADMIN_PHONE;
@@ -425,6 +428,8 @@ async function importFeedFile(
     file?: string;
     categories?: string;
     currency?: string;
+    channel?: string;
+    publish?: boolean;
     reason?: string;
   },
 ): Promise<void> {
@@ -447,10 +452,19 @@ async function importFeedFile(
   await feeds.putCategoryMaps(shopId, {
     maps: Object.entries(maps).map(([feedCategory, categoryId]) => ({ feedCategory, categoryId })),
   });
+  if (values.channel) {
+    const [type, ...rest] = values.channel.split(':');
+    await app
+      .get(ChannelsService)
+      .replace(shopId, [channelInputSchema.parse({ type, value: rest.join(':') })]);
+  }
   const body = readFileSync(file);
   const started = await feeds.start(shopId, { force: true, file: { body } });
   await feeds.idle();
   const run = await feeds.run(shopId, started.id);
+  if (values.publish) {
+    await shops.setPublished({ shopId, userId, role: 'OWNER' }, true);
+  }
   await app.get(AuditService).record({
     actorUserId: userId,
     shopId,
