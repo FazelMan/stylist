@@ -624,15 +624,20 @@ export const stylistOutfitSchema = z.object({
 });
 export type StylistOutfit = z.infer<typeof stylistOutfitSchema>;
 
-export const STYLIST_QUESTIONS = ['BUDGET', 'OCCASION', 'GENDER'] as const;
+/**
+ * Only TEXT is asked now (owner, 1405/09/22): «چه می‌خواهید» is the one required field; budget,
+ * occasion and gender come from the text or the form, or a default. The other values stay for API
+ * clients built on M3.1.
+ */
+export const STYLIST_QUESTIONS = ['TEXT', 'BUDGET', 'OCCASION', 'GENDER'] as const;
 
 export const stylistResponseSchema = z.object({
   need: stylistNeedSchema,
-  /** A key field is still empty: ask this first (no outfits until answered). */
+  /** The request text is empty: ask for it first (no outfits until answered). */
   question: z.enum(STYLIST_QUESTIONS).nullable(),
   outfits: z.array(stylistOutfitSchema),
-  /** Why nothing came back when the need was complete. */
-  empty: z.enum(['NO_TEMPLATE', 'NOTHING_FITS']).nullable(),
+  /** Why nothing came back: no template, no product at all for it, or nothing within the limits. */
+  empty: z.enum(['NO_TEMPLATE', 'NO_PRODUCTS', 'NOTHING_FITS']).nullable(),
   graphVersion: z.string(),
 });
 export type StylistResponse = z.infer<typeof stylistResponseSchema>;

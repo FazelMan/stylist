@@ -225,3 +225,31 @@ def test_transient_errors_are_retried_and_counted(
     calls["n"] = 0
     no_retry = run_benchmark(cases, "garment_on_model", routes, 1, tmp_path / "o2", env)
     assert no_retry[0].status == "PROVIDER_5XX" and no_retry[0].attempts == 1
+
+
+def test_rescore_recomputes_qc_without_a_provider_call(
+    run_dir: Path, sample3: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = tmp_path / "calls.log"
+    monkeypatch.setenv("FAKE_PROVIDER_CALL_LOG", str(calls))
+    before = (run_dir / "results.csv").read_text(encoding="utf-8")
+    code = main(["rescore", "--run", str(run_dir), "--manifest", str(sample3)])
+    assert code == EXIT_OK
+    assert not calls.exists()  # no adapter was called
+    after = (run_dir / "results.csv").read_text(encoding="utf-8")
+    assert after.splitlines()[0] == before.splitlines()[0]  # same columns
+    assert len(after.splitlines()) == len(before.splitlines())
+
+
+def test_garment_on_model_checks_the_persona_face(sample3: Path) -> None:
+    """The benchmark passes the capability to qc_input, as a job does (FACE_CAPABILITIES)."""
+    from ai_worker.ai import request as worker_request
+
+    env = build_env(fake=True)
+    case = load_manifest(sample3)[0]
+    raws = [(r.role, r.path.read_bytes()) for r in case.refs]
+    prepared = worker_request.prepare_refs(raws, env.qc.config.input)
+    qc_in = worker_request.qc_input(
+        prepared, case.job_input().structured, "studio", "garment_on_model"
+    )
+    assert qc_in.person is not None

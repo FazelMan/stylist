@@ -5,6 +5,7 @@
     benchmark make-sample --out samples/synthetic [--count 20]
     benchmark gate --baseline base.json --candidate evalrun.json [--gate-config gate.yaml]
     benchmark check --runs-dir eval/runs --baseline eval/baseline.json [--gate-config gate.yaml]
+    benchmark rescore --run runs/<name> --manifest m.jsonl [--capability C] [--models-dir DIR]
     benchmark label-sheet --run runs/<name> [--title TEXT]
     benchmark calibrate --run runs/<name> --labels a.txt [b.txt] [--out DIR]
     benchmark enrich-accuracy --manifest labelled/manifest.jsonl --categories categories.json \
@@ -22,6 +23,7 @@ rejected the candidate (enrich-accuracy: category accuracy under the target); 4 
 result for the current configuration (rule 12)."""
 
 import argparse
+import csv
 import json
 import os
 import sys
@@ -48,7 +50,7 @@ from benchmark.labels import LabelError, read_labels, write_label_sheet
 from benchmark.manifest import ManifestError, load_manifest
 from benchmark.report import write_csv, write_html
 from benchmark.routes import ResearchNotAllowed, RouteError, resolve_routes
-from benchmark.runner import build_env, run_benchmark
+from benchmark.runner import build_env, rescore, run_benchmark
 from benchmark.sample import make_sample
 
 EXIT_OK = 0
@@ -109,6 +111,17 @@ def _parser() -> argparse.ArgumentParser:
     acc.add_argument("--out", type=Path, required=True)
     acc.add_argument("--target", type=float, default=DEFAULT_TARGET)
     acc.add_argument("--limit", type=int, help="only the first N cases")
+    rs = sub.add_parser("rescore", help="QC again on a run's stored outputs (no provider call)")
+    rs.add_argument("--run", type=Path, required=True)
+    rs.add_argument("--manifest", type=Path, required=True)
+    rs.add_argument("--capability", default="garment_on_model")
+    rs.add_argument(
+        "--models-dir",
+        type=Path,
+        default=Path(os.environ["LOCAL_MODELS_DIR"])
+        if os.environ.get("LOCAL_MODELS_DIR")
+        else None,
+    )
     ls = sub.add_parser("label-sheet", help="P0.4: offline page for two human raters")
     ls.add_argument("--run", type=Path, required=True)
     ls.add_argument("--title", default="داوری خروجی‌های AI")
@@ -315,6 +328,27 @@ def _enrich_accuracy(args: argparse.Namespace) -> int:
     return EXIT_OK if cat.total > 0 and cat.accuracy >= args.target else EXIT_GATE
 
 
+def _rescore(args: argparse.Namespace) -> int:
+    try:
+        cases = load_manifest(args.manifest)
+        env = build_env(fake=True, models_dir=args.models_dir)
+        rows = rescore(cases, args.capability, args.run, env)
+    except (OSError, ManifestError, ConfigError) as err:
+        log("benchmark: cannot rescore", level="ERROR", detail=str(err))
+        return EXIT_CONFIG
+    with (args.run / "results.csv").open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0]) if rows else [])
+        writer.writeheader()
+        writer.writerows(rows)
+    log(
+        "benchmark: rescored",
+        rows=len(rows),
+        accepted=sum(r["accepted"] == "true" for r in rows),
+        qcVersion=env.qc.version,
+    )
+    return EXIT_OK
+
+
 def _label_sheet(args: argparse.Namespace) -> int:
     try:
         page = write_label_sheet(args.run, args.title)
@@ -351,6 +385,8 @@ def _calibrate(args: argparse.Namespace) -> int:
 
 def main(argv: list[str]) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "rescore":
+        return _rescore(args)
     if args.command == "label-sheet":
         return _label_sheet(args)
     if args.command == "calibrate":

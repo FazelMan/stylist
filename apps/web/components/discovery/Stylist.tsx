@@ -39,7 +39,7 @@ function factText(f: StylistOutfit['facts'][number]): string {
 
 /**
  * The multi-shop stylist (M3.1, ADR 0029): the shopper writes what they need; the form keeps what
- * was understood and asks for a missing key field. Each answer is checked on the server (price,
+ * was understood. Only the text is required (owner, 1405/09/22); every other field is optional. Each answer is checked on the server (price,
  * stock, size, budget) before it is shown; nothing here computes a price.
  */
 export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
@@ -79,6 +79,11 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
   }
 
   async function ask(patch: Partial<StylistNeed> = {}) {
+    if (!text.trim()) {
+      setRes(null);
+      setError(label('questions.TEXT'));
+      return;
+    }
     const digits = toAscii(budget).replace(/\D/g, '');
     const next: Partial<StylistNeed> = {
       ...need,
@@ -130,7 +135,9 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
             maxLength={500}
             rows={2}
             placeholder={label('placeholder')}
-            className="rounded-lg border border-gray-300 p-2"
+            required
+            aria-required="true"
+            className={`rounded-lg border p-2 ${res?.question === 'TEXT' ? 'border-red-500' : 'border-gray-300'}`}
             data-testid="stylist-text"
           />
         </label>
@@ -143,7 +150,7 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
               onChange={(e) => {
                 setBudget(e.target.value);
               }}
-              className={`h-10 rounded-lg border p-2 ${res?.question === 'BUDGET' ? 'border-red-500' : 'border-gray-300'}`}
+              className="h-10 rounded-lg border border-gray-300 p-2"
               data-testid="stylist-budget"
             />
           </label>
@@ -167,18 +174,15 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
           ))}
         </div>
         <fieldset className="flex flex-wrap gap-2 text-sm">
-          <legend
-            className={`mb-1 ${res?.question === 'OCCASION' ? 'text-red-700' : 'text-gray-700'}`}
-          >
-            {label('occasion')}
-          </legend>
+          <legend className="mb-1 text-gray-700">{label('occasion')}</legend>
           {STYLIST_OCCASIONS.map((o) => (
             <button
               key={o}
               type="button"
               aria-pressed={need.occasion === o}
               onClick={() => {
-                setNeed({ ...need, occasion: o });
+                // Optional: a second click clears it.
+                setNeed({ ...need, occasion: need.occasion === o ? null : o });
               }}
               className={`rounded-full px-3 py-1 ${need.occasion === o ? 'bg-brand-600 text-white' : 'bg-gray-100 text-gray-800'}`}
               data-testid={`stylist-occasion-${o}`}
@@ -188,11 +192,7 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
           ))}
         </fieldset>
         <fieldset className="flex flex-wrap items-center gap-3 text-sm">
-          <legend
-            className={`mb-1 ${res?.question === 'GENDER' ? 'text-red-700' : 'text-gray-700'}`}
-          >
-            {label('gender')}
-          </legend>
+          <legend className="mb-1 text-gray-700">{label('gender')}</legend>
           {(['FEMALE', 'MALE'] as const).map((g) => (
             <label key={g} className="flex items-center gap-1">
               <input

@@ -48,3 +48,19 @@ in `deploy/egress/known_hosts`, `chown -R 10002 deploy/egress`, `chmod 600 deplo
 `.env.prod` set `EGRESS_SSH_TARGET`, `HTTPS_PROXY=http://egress:8888` and
 `NO_PROXY=minio,postgres,redis,opensearch,api,localhost`. Only the worker's HTTP client follows
 `HTTPS_PROXY`; the host's own traffic is untouched.
+
+## The current shared host (demo, since 2026-12-13)
+
+`https://stylist.varzeshkar.com`, on a host whose other production system must always win under pressure.
+
+| Item | Details |
+|---|---|
+| Isolation | dockerd and every container in `stylist.slice` (`CPUWeight=30`, `MemoryHigh=3G`, `MemoryMax=3584M`); each service also has its own memory and CPU cap |
+| Network | every port on `127.0.0.1` only: web `3300`, MinIO `9100`, own Postgres `5433`. Docker networks `172.29.0.0/24` and `172.30.0.0/16` (clear of the host's VPN route `192.168.20.0/24`) |
+| Caddy | only the line `import stylist.caddy` at the end of `/etc/caddy/Caddyfile` and the file `/etc/caddy/stylist.caddy`. Copy from before: `/etc/caddy/Caddyfile.before-stylist` |
+| Commands | `stylist ps`, `stylist logs -f api`, `stylist up -d` (a `docker compose` wrapper in `/usr/local/sbin/stylist`). Code in `/srv/stylist`, secrets in `/srv/stylist/deploy/.env.prod` (600) |
+| AI egress | only the worker, through the restricted SSH tunnel (`stylist-tunnel@156.255.1.194`, forward to tinyproxy on that server's loopback); the host's own traffic is untouched |
+| Builds | build images with `nice 15` inside `stylist.slice`, then `stylist up -d`; prune the build cache afterwards (it reached ~10 GB) |
+| cron | `/etc/cron.d/stylist-models-sync` at 03:15 |
+
+**Remove completely:** `stylist down -v`; delete the `import stylist.caddy` line and `systemctl restart caddy` (run `caddy validate` first); `apt purge docker.io docker-compose-v2`; delete `/etc/systemd/system/stylist.slice`, `/etc/systemd/system/{docker,containerd}.service.d/slice.conf`, `/etc/docker`, `/etc/cron.d/stylist-models-sync`, `/etc/logrotate.d/stylist` and `/srv/stylist`.

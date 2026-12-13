@@ -122,11 +122,28 @@ afterAll(async () => {
 });
 
 describe('M3.1 multi-shop stylist', () => {
-  it('asks for the budget first, then for nothing else when the text says it', async () => {
-    const r = await ask({ text: 'یه ست مردانه برای اداره می‌خوام' });
-    expect(r.question).toBe('BUDGET');
-    expect(r.need).toMatchObject({ occasion: 'OFFICE', gender: 'MALE' });
-    expect(r.outfits).toEqual([]);
+  // Owner, 1405/09/22: only the text is required; nothing else is asked.
+  it('asks only for the text; without a budget it answers with no price limit', async () => {
+    const empty = await ask({ text: '   ' });
+    expect(empty.question).toBe('TEXT');
+    expect(empty.outfits).toEqual([]);
+    const r = await ask({ text: 'یه ست مردانه برای اداره می‌خوام', need: { sizes: { TOP: 'L' } } });
+    expect(r.question).toBeNull();
+    expect(r.need).toMatchObject({ occasion: 'OFFICE', gender: 'MALE', budgetRial: null });
+    expect(r.outfits.length).toBeGreaterThan(0);
+    for (const o of r.outfits) {
+      expect(o.facts.map((f) => f.code)).not.toContain('WITHIN_BUDGET');
+      for (const i of o.items) expect(OURS.has(i.productId)).toBe(true);
+    }
+  });
+
+  it("no occasion and no gender: everyday outfits, men's when only men's exist", async () => {
+    const r = await ask({ text: 'یه استایل جذاب و ترند میخوام', need: { sizes: { TOP: 'L' } } });
+    expect(r.question).toBeNull();
+    expect(r.need.occasion).toBeNull();
+    expect(r.need.gender).toBeNull();
+    // Only men's products in this test catalog: the women's plan is empty, the men's one is not.
+    expect(r.outfits.length + (r.empty ? 1 : 0)).toBeGreaterThan(0);
   });
 
   it('answers within the budget, in the size, from stock, with facts', async () => {

@@ -46,6 +46,13 @@ const CONFIG_DEFAULT: z.infer<typeof configSchema> = {
   perMinutePerIp: 30,
 };
 
+/** No budget given: no price limit (1,000 billion rial; the plan needs a number). */
+const NO_BUDGET_RIAL = 10n ** 12n;
+/** No occasion given or understood: everyday outfits. */
+const DEFAULT_OCCASION = 'CASUAL' as const;
+/** Outfits shown at most (one plan gives up to three; an unknown gender may give two plans). */
+const MAX_OUTFITS = 3;
+
 interface Offer {
   hit: SearchHit;
   shopId: string;
@@ -89,50 +96,61 @@ export class StylistService {
     await this.storefront.rateLimit(ip, 'stylist', config.perMinutePerIp, 60);
     const need = await this.need(body);
     const base = { need, outfits: [], graphVersion: STYLIST_GRAPH_VERSION };
-    const question = !need.budgetRial
-      ? 'BUDGET'
-      : !need.occasion
-        ? 'OCCASION'
-        : !need.gender
-          ? 'GENDER'
-          : null;
-    if (question) return { ...base, question, empty: null };
-    const templates = templatesForNeed(need);
-    if (templates.length === 0) return { ...base, question: null, empty: 'NO_TEMPLATE' };
-
+    // Owner, 1405/09/22: the text is the only required field. Budget, occasion and gender come
+    // from the text or the form; what is still missing gets a default instead of a question.
+    if (!body.text.trim()) return { ...base, question: 'TEXT', empty: null };
+    const occasion = need.occasion ?? DEFAULT_OCCASION;
+    // Gender unknown: women's outfits first, then men's.
+    const genders = need.gender ? [need.gender] : (['FEMALE', 'MALE'] as const);
     const opts: PlanOptions = {
-      budgetRial: BigInt(need.budgetRial ?? '0'),
+      budgetRial: need.budgetRial ? BigInt(need.budgetRial) : NO_BUDGET_RIAL,
       shippingRial: BigInt(config.shippingRial),
       sizes: need.sizes,
       lambda: config.lambda,
       perSlot: DEFAULT_PLAN.perSlot,
     };
     const offers = new Map<string, Offer>();
-    const cache = new Map<string, Promise<StylistCandidate[]>>();
-    for (const template of templates) {
-      // The slots of a template are retrieved in parallel; a later template reuses them.
-      const slots: SlotCandidates[] = await Promise.all(
-        template.map(async (spec) => {
-          const key = `${spec.slot}:${spec.categories.join(',')}`;
-          let list = cache.get(key);
-          if (!list) {
-            list = this.candidates(spec, need, opts, config.retrieve, offers, scope.shopIds);
-            cache.set(key, list);
-          }
-          return { slot: spec.slot, required: spec.required, candidates: await list };
-        }),
-      );
-      const valid = await this.checked(planOutfits(slots, opts), template, opts);
-      if (valid.length > 0) {
-        return {
-          ...base,
-          question: null,
-          empty: null,
-          outfits: valid.map((o) => this.view(o, need, offers)),
-        };
+    const outfits: StylistOutfit[] = [];
+    let anyTemplate = false;
+    let anyCandidate = false;
+    for (const gender of genders) {
+      const forGender: StylistNeed = { ...need, occasion, gender };
+      const templates = templatesForNeed(forGender);
+      anyTemplate ||= templates.length > 0;
+      const cache = new Map<string, Promise<StylistCandidate[]>>();
+      for (const template of templates) {
+        // The slots of a template are retrieved in parallel; a later template reuses them.
+        const slots: SlotCandidates[] = await Promise.all(
+          template.map(async (spec) => {
+            const key = `${spec.slot}:${spec.categories.join(',')}`;
+            let list = cache.get(key);
+            if (!list) {
+              list = this.candidates(spec, forGender, opts, config.retrieve, offers, scope.shopIds);
+              cache.set(key, list);
+            }
+            return { slot: spec.slot, required: spec.required, candidates: await list };
+          }),
+        );
+        anyCandidate ||= slots.some((sl) => sl.candidates.length > 0);
+        const valid = await this.checked(planOutfits(slots, opts), template, opts);
+        if (valid.length > 0) {
+          outfits.push(...valid.map((o) => this.view(o, need, offers)));
+          break;
+        }
       }
+      if (outfits.length >= MAX_OUTFITS) break;
     }
-    return { ...base, question: null, empty: 'NOTHING_FITS' };
+    if (outfits.length > 0) {
+      return { ...base, question: null, empty: null, outfits: outfits.slice(0, MAX_OUTFITS) };
+    }
+    // NO_PRODUCTS only when no limit of the shopper hid them: budget and size filter the search.
+    const limited = need.budgetRial !== null || Object.keys(need.sizes).length > 0;
+    const empty = !anyTemplate
+      ? 'NO_TEMPLATE'
+      : !anyCandidate && !limited
+        ? 'NO_PRODUCTS'
+        : 'NOTHING_FITS';
+    return { ...base, question: null, empty };
   }
 
   /** Candidates of one slot: search hits, then each shop's orderable variants. */
@@ -257,10 +275,14 @@ export class StylistService {
   private view(o: PlannedOutfit, need: StylistNeed, offers: Map<string, Offer>): StylistOutfit {
     const shops = new Set(o.items.map((i) => i.candidate.shopId));
     const facts: StylistOutfit['facts'] = [
-      {
-        code: 'WITHIN_BUDGET',
-        params: { totalRial: o.totalRial.toString(), budgetRial: need.budgetRial ?? '0' },
-      },
+      ...(need.budgetRial
+        ? [
+            {
+              code: 'WITHIN_BUDGET' as const,
+              params: { totalRial: o.totalRial.toString(), budgetRial: need.budgetRial },
+            },
+          ]
+        : []),
       shops.size === 1
         ? { code: 'ONE_SHOP', params: {} }
         : { code: 'SHOPS', params: { count: String(shops.size) } },

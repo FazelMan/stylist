@@ -2,6 +2,7 @@
 preprocessing, request builder, Router (`run_route`, no fallback), adapters and QC as a job.
 A provider error, a refusal or a low-quality input is a result row; the run goes on."""
 
+import csv
 import hashlib
 import re
 import time
@@ -220,7 +221,8 @@ def run_benchmark(
             inputs.append(path.relative_to(out_dir).as_posix())
 
         spec = case.job_input()
-        qc_in = worker_request.qc_input(prepared, spec.structured, mode)
+        # The capability decides whether the face is checked (FACE_CAPABILITIES), as in a job.
+        qc_in = worker_request.qc_input(prepared, spec.structured, mode, capability)
         personal = capability in PERSONAL_CAPABILITIES or case.has_person
 
         def evaluate(result: Any, _route: Route, qc_in: Any = qc_in) -> Evaluation:
@@ -290,4 +292,37 @@ def run_benchmark(
                     status=row.status,
                     verdict=row.qc_verdict,
                 )
+    return rows
+
+
+def rescore(
+    cases: Sequence[Case], capability: str, out_dir: Path, env: BenchmarkEnv
+) -> list[dict[str, str]]:
+    """QC again on the outputs a run stored, without any provider call: after a QC fix, a new
+    local model or new thresholds. Returns the results.csv rows with the QC columns replaced."""
+    with (out_dir / "results.csv").open(encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    by_id = {c.id: c for c in cases}
+    mode: worker_request.Mode = "tryon" if capability in PERSONAL_CAPABILITIES else "studio"
+    prepared_cache: dict[str, Any] = {}
+    for row in rows:
+        case = by_id.get(row["case_id"])
+        if row["status"] != "OK" or not row["output"] or case is None:
+            continue
+        if case.id not in prepared_cache:
+            raws = [(r.role, r.path.read_bytes()) for r in case.refs]
+            prepared = worker_request.prepare_refs(raws, env.qc.config.input)
+            spec = case.job_input()
+            prepared_cache[case.id] = worker_request.qc_input(
+                prepared, spec.structured, mode, capability
+            )
+        ev = env.qc.evaluate(prepared_cache[case.id], ((out_dir / row["output"]).read_bytes(),))
+        row["qc_verdict"] = ev.decision.verdict
+        row["qc_config_version"] = env.qc.version
+        row["accepted"] = "true" if ev.decision.verdict == "PASS" else "false"
+        checks = {r.check: (r.verdict, r.score) for r in ev.results}
+        for name in CHECK_NAMES:
+            verdict, score = checks.get(name, (None, None))
+            row[f"qc_{name}_verdict"] = verdict or ""
+            row[f"qc_{name}_score"] = "" if score is None else str(score)
     return rows
