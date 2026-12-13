@@ -162,6 +162,15 @@ export const envSchema = z
     FEED_TICK_MS: positiveInt.default(60_000),
     FEED_MAX_BYTES: positiveInt.default(50 * 1024 * 1024),
     FEED_HTTP_TIMEOUT_MS: positiveInt.default(60_000),
+    /** ADR 0047: market radar of the console. The scheduler refreshes a shop older than the TTL. */
+    RADAR_SCHEDULER: bool.default(true),
+    RADAR_TICK_MS: positiveInt.default(600_000),
+    RADAR_TTL_HOURS: positiveInt.default(6),
+    /** Pause between two requests to one shop (more when its robots.txt Crawl-delay says so). */
+    RADAR_DELAY_MS: positiveInt.default(1_500),
+    RADAR_HTTP_TIMEOUT_MS: positiveInt.default(20_000),
+    /** Shops refreshed at the same time (each one is still one request at a time). */
+    RADAR_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(3),
     /** M2.7 [پیکربندی]: requests per minute of one API key. */
     API_KEY_RATE_LIMIT: positiveInt.default(60),
     WEBHOOK_DISPATCHER: bool.default(true),

@@ -47,6 +47,23 @@ interface Case {
 
 let n = 0;
 const phone = () => `+98912000${String(9700 + (n += 1)).padStart(4, '0')}`;
+
+/** A host that never resolves (RFC 2606), unique across runs on a reused database. */
+const radarHost = () => `radar-audit-${String((n += 1))}-${Date.now().toString(36)}.invalid`;
+
+/** A radar shop written straight to the table (on an unresolvable .invalid name). */
+async function radarSource(): Promise<string> {
+  const host = radarHost();
+  const s = await db.radarSource.create({
+    data: {
+      name: `رادار ${n}`,
+      domain: host,
+      baseUrl: `https://${host}`,
+      method: 'SITEMAP_JSONLD',
+    },
+  });
+  return s.id;
+}
 async function shop(): Promise<string> {
   n += 1;
   return (await db.shop.create({ data: { slug: `audit-shop-${n}`, name: `audit ${n}` } })).id;
@@ -374,6 +391,35 @@ const CASES: Record<string, Case> = {
         body: { approve: false },
       };
     },
+  },
+  // ADR 0047: a shop of the market radar on a name that never resolves (.invalid, RFC 2606), so a
+  // refresh never reaches a real site from a test.
+  'POST /v1/admin/radar/sources': {
+    action: 'RADAR_SOURCE_CHANGED',
+    setup: () => {
+      const host = radarHost();
+      return Promise.resolve({
+        path: '/v1/admin/radar/sources',
+        body: {
+          name: `رادار ${n}`,
+          domain: host,
+          baseUrl: `https://${host}`,
+          method: 'SITEMAP_JSONLD',
+        },
+      });
+    },
+  },
+  'PATCH /v1/admin/radar/sources/:id': {
+    action: 'RADAR_SOURCE_CHANGED',
+    setup: async () => ({
+      path: `/v1/admin/radar/sources/${await radarSource()}`,
+      body: { maxItems: 50, note: 'audit' },
+    }),
+  },
+  'POST /v1/admin/radar/refresh': {
+    action: 'RADAR_REFRESH_REQUESTED',
+    setup: async () => ({ path: '/v1/admin/radar/refresh', body: { sourceId: await radarSource() } }),
+    after: () => api.radar.idle(),
   },
   'PUT /v1/admin/users/:userId/role': {
     action: 'ADMIN_ROLE_CHANGED',

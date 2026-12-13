@@ -1,0 +1,109 @@
+User-agent: *
+
+# WooCommerce system files and log directories
+Disallow: /wp-content/uploads/wc-logs/
+Disallow: /wp-content/uploads/woocommerce_transient_files/
+Disallow: /wp-content/uploads/woocommerce_uploads/
+
+# Shopping cart and dynamic actions
+Disallow: /*?add-to-cart=
+Disallow: /*?*add-to-cart=
+
+# WordPress admin area
+Disallow: /wp-admin/
+Allow: /wp-admin/admin-ajax.php
+
+# Disallow graphql requests
+Disallow: /graphql/
+
+# Legacy sorting and view parameters (WoodMart - no longer used)
+Disallow: /*?orderby=
+Disallow: /*?*orderby=
+Disallow: /*?shop_view=
+Disallow: /*?*shop_view=
+Disallow: /*per_row=*
+Disallow: /*per_page=*
+Disallow: /*?meta_key=*
+Disallow: /*?meta_query=*
+Disallow: /*?filter_design=*
+Disallow: /*?filter_size=*
+
+# Legacy shop pagination (no longer exists)
+Disallow: /shop/page/
+
+# Product filter parameters that generate unlimited URL variations
+Disallow: /*?filter_*
+Disallow: /*?attribute_pa_*
+
+# Campaign and UTM parameters (duplicate content)
+Disallow: /*?utm_source=
+Disallow: /*?*utm_source=
+
+# Removed theme directories (WoodMart)
+Disallow: /wp-content/themes/woodmart/
+Disallow: /wp-content/themes/woodmart-child/
+
+
+# ---------------------------------------------------------------------------
+# AI answer and shopping engines
+#
+# These build a product card by reading the page itself, so they get the same
+# rules as everyone else with one deliberate exception: the ?attribute_pa_...
+# variant URLs stay open for them. Those are the exact URLs published as
+# offers.url in the ProductGroup JSON-LD, and each one carries the price and
+# stock status of a single size/colour. The blanket block above exists to
+# protect crawl budget on a 1000-product catalogue; that concern does not
+# apply to these agents, which fetch a handful of URLs on demand.
+#
+# Note: a crawler obeys only the most specific matching group, so this block
+# repeats the rules that still matter instead of inheriting from "*".
+# ---------------------------------------------------------------------------
+
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Amazonbot
+User-agent: meta-externalagent
+Allow: /*?attribute_pa_
+Allow: /wp-admin/admin-ajax.php
+Disallow: /wp-admin/
+Disallow: /wp-content/uploads/wc-logs/
+Disallow: /wp-content/uploads/woocommerce_transient_files/
+Disallow: /wp-content/uploads/woocommerce_uploads/
+Disallow: /wp-content/themes/woodmart/
+Disallow: /wp-content/themes/woodmart-child/
+Disallow: /graphql/
+Disallow: /*?add-to-cart=
+Disallow: /*?*add-to-cart=
+Disallow: /*?filter_
+Disallow: /*?orderby=
+Disallow: /*?shop_view=
+Disallow: /*?meta_key=
+Disallow: /*?meta_query=
+Disallow: /*?utm_source=
+Disallow: /shop/page/
+
+
+# ---------------------------------------------------------------------------
+# AI usage opt-in
+#
+# These two tokens are not crawlers. They control whether content that has
+# already been crawled may be used to ground AI answers — Google-Extended for
+# Gemini and AI Overviews, Applebot-Extended for Apple Intelligence. Leaving
+# them allowed is what keeps Narian products eligible to appear there; adding
+# a Disallow here would remove the products from those surfaces without
+# affecting normal search ranking.
+# ---------------------------------------------------------------------------
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+Sitemap: https://narianco.com/sitemap_index.xml

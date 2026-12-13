@@ -19,6 +19,7 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     WOO_ENC_KEY: 'test-woo-key-0123456789abcdef0123456789ab',
     TOTP_ENC_KEY: 'test-totp-key-0123456789abcdef0123456789',
     FEED_SCHEDULER: 'false',
+    RADAR_SCHEDULER: 'false',
     WEBHOOK_DISPATCHER: 'false',
     INTEGRATIONS_ALLOW_PRIVATE: 'true',
     ...overrides,

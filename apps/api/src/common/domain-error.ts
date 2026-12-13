@@ -224,6 +224,9 @@ const STATUS: Record<ErrorCode, number> = {
   CLUSTER_CANDIDATE_NOT_FOUND: 404,
   CLUSTER_CANDIDATE_DECIDED: 409,
   SYNONYM_INVALID: 400,
+  RADAR_SOURCE_NOT_FOUND: 404, // ADR 0047
+  RADAR_SOURCE_TAKEN: 409,
+  RADAR_PATTERN_INVALID: 400,
 };
 
 /** Domain error with a fixed code and a Persian message for the UI (CLAUDE.md coding rules). */

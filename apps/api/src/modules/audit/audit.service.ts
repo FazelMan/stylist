@@ -81,7 +81,11 @@ export type AuditAction =
   | 'WEBHOOK_DELETED'
   | 'FEED_EXPORT_CHANGED'
   | 'SITE_ADDED'
-  | 'SITE_REMOVED';
+  | 'SITE_REMOVED'
+  // ADR 0047 market radar
+  | 'RADAR_REFRESH_REQUESTED'
+  | 'RADAR_REFRESHED'
+  | 'RADAR_SOURCE_CHANGED';
 
 export interface AuditEntry {
   actorUserId: string | null;

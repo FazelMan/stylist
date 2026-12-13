@@ -1,0 +1,23 @@
+User-agent: *
+
+Disallow: /cart
+Disallow: /checkout
+Disallow: /shipping
+Disallow: /payment
+Disallow: /payment/*
+Disallow: /profile
+Disallow: /account/loginPartial
+Disallow: /order
+
+Disallow: /*?color=
+Disallow: /*?model=
+Disallow: /*?size=
+Disallow: /*?price=
+Disallow: /*?perpage=
+Disallow: /*?stock=
+
+Allow: /css/
+Allow: /js/
+
+
+Sitemap: https://www.lc-man.com/sitemap.xml

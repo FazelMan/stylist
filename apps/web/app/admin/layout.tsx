@@ -27,6 +27,7 @@ const NAV = [
   { href: '/admin/quality', label: 'admin.navQuality' },
   { href: '/admin/reports', label: 'admin.navReports' },
   { href: '/admin/search', label: 'admin.navSearch' },
+  { href: '/admin/radar', label: 'admin.navRadar' },
   { href: '/admin/settings', label: 'admin.navSettings' },
 ] as const;
 

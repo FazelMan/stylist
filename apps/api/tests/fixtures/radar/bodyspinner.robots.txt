@@ -1,0 +1,26 @@
+# robots.txt for Body Spinner
+# https://www.bodyspinner.co
+
+User-agent: *
+Allow: /
+
+# Disallow admin areas
+Disallow: /admin/
+Disallow: /api/
+
+# Disallow cart and checkout pages from indexing
+Disallow: /*/cart/
+Disallow: /*/checkout/
+
+# Allow all other pages
+Allow: /fa/
+Allow: /en/
+Allow: /*/women/
+Allow: /*/men/
+Allow: /*/kids/
+Allow: /*/products/
+Allow: /*/about-us
+Allow: /*/stores
+
+# Sitemap location
+Sitemap: https://www.bodyspinner.co/sitemap.xml

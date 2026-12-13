@@ -8,6 +8,7 @@ import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/
 import { MetadataScanner, ModulesContainer } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { OpsScheduler } from './modules/admin/ops.scheduler';
+import { RadarService } from './modules/radar';
 import { FeedbackService } from './modules/feedback';
 import { type MemoryPrivateStorage, PRIVATE_STORAGE } from './modules/media';
 import { SHOPPER_STORAGE } from './modules/tryon';
@@ -108,6 +109,8 @@ export interface TestApi {
   jobFinished(jobId: string): Promise<void>;
   /** M1.13 scheduled operations (retention, alerts), run on demand. */
   ops: OpsScheduler;
+  /** ADR 0047: the market radar (tests wait for its background runs). */
+  radar: RadarService;
   /** The app's FeedbackService (the only writer of `feedback`). */
   feedback: FeedbackService;
   /** In-memory buckets (STORAGE_DRIVER=memory): shop-private and shopper-private. */
@@ -207,6 +210,7 @@ export async function startTestApi(options: {
     WOO_ENC_KEY: 'test-woo-key-0123456789abcdef0123456789ab',
     SEARCH_INDEXER: 'false',
     FEED_SCHEDULER: 'false',
+    RADAR_SCHEDULER: 'false',
     WEBHOOK_DISPATCHER: 'false',
     INTEGRATIONS_ALLOW_PRIVATE: 'true',
     ...options.env,
@@ -323,6 +327,7 @@ export async function startTestApi(options: {
     },
     wooIdle: () => app.get(WooSyncService).idle(),
     ops: app.get(OpsScheduler),
+    radar: app.get(RadarService),
     feedback: app.get(FeedbackService),
     storage: {
       private: app.get<MemoryPrivateStorage>(PRIVATE_STORAGE, { strict: false }),

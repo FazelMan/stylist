@@ -46,6 +46,8 @@ const apiEnv = {
   // M2.7: the E2E feed site and webhook receiver listen on http://127.0.0.1 (refused in production).
   INTEGRATIONS_ALLOW_PRIVATE: 'true',
   FEED_SCHEDULER: 'false',
+  // ADR 0047: E2E never reads other shops' sites.
+  RADAR_SCHEDULER: 'false',
   WEBHOOK_DISPATCH_MS: '1000',
   // No metrics port: a local `st run all` API already listens on the one from .env.
   API_METRICS_PORT: '',

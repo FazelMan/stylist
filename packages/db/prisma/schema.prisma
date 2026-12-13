@@ -1843,3 +1843,76 @@ model GarmentTwin {
   @@index([shopId])
   @@map("garment_twins")
 }
+
+/// ADR 0047: a public apparel shop the market radar reads (central console only). Platform data,
+/// not a tenant table: nothing here ever reaches a shopper, the catalog or public search.
+model RadarSource {
+  id             String       @id @default(cuid())
+  name           String // Persian name shown in the console
+  domain         String       @unique // host without www, e.g. celebon.ir
+  baseUrl        String // https origin that answers without a redirect
+  method         String // SITEMAP_JSONLD | WC_STORE_API
+  sitemapUrl     String? // overrides the Sitemap lines of robots.txt
+  productPattern String? // regex on the URL path that marks a product page (SITEMAP_JSONLD)
+  priceUnit      String       @default("RIAL") // RIAL | TOMAN: what the site's JSON-LD «IRR» means
+  noPrice        Boolean      @default(false) // the site's prices are not trustworthy
+  defaultGender  Gender? // when a title names no gender (a men-only or women-only brand)
+  enabled        Boolean      @default(true)
+  note           String? // why it is disabled, in Persian
+  maxItems       Int          @default(300)
+  lastRunAt      DateTime?
+  lastOkAt       DateTime?
+  lastStatus     String? // RUNNING | OK | PARTIAL | FAILED | SKIPPED
+  lastError      String? // stable code, never a URL
+  lastItemCount  Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  items          RadarItem[]
+  runs           RadarRun[]
+
+  @@map("radar_sources")
+}
+
+/// ADR 0047: one product read from a RadarSource; hidden and deleted after expiresAt (6 hours).
+model RadarItem {
+  id          String      @id @default(cuid())
+  sourceId    String
+  url         String
+  title       String
+  titleNorm   String // canonicalText + normalizeFa of title, category and gender hints
+  category    String? // taxonomy id understood from the title
+  gender      Gender?
+  colors      String[]
+  sizes       String[]
+  priceRial   BigInt?
+  regularRial BigInt? // before the discount, when the site gives it
+  inStock     Boolean?
+  imageUrl    String? // stored for reference; never loaded by the console (CLAUDE.md rule 9)
+  fetchedAt   DateTime
+  expiresAt   DateTime
+  source      RadarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, url])
+  @@index([expiresAt])
+  @@map("radar_items")
+}
+
+/// ADR 0047: one refresh of one RadarSource (scheduled or by a SUPER_ADMIN).
+model RadarRun {
+  id              String      @id @default(cuid())
+  sourceId        String
+  trigger         String // SCHEDULE | MANUAL
+  actorUserId     String?
+  status          String // RUNNING | OK | PARTIAL | FAILED | SKIPPED
+  errorCode       String?
+  pagesFetched    Int         @default(0)
+  itemCount       Int         @default(0)
+  skippedByRobots Int         @default(0)
+  failedPages     Int         @default(0)
+  startedAt       DateTime    @default(now())
+  finishedAt      DateTime?
+  source          RadarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([sourceId, startedAt])
+  @@map("radar_runs")
+}

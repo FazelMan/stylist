@@ -1,0 +1,452 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type {
+  RadarAnswer,
+  RadarRefreshResponse,
+  RadarRun,
+  RadarSource,
+  RadarSourceBody,
+  RadarSourcePatch,
+  RadarSources,
+  RadarStatus,
+} from '@stylist/contracts';
+import type { Prisma, RadarSource as SourceRow } from '@stylist/db';
+import { DomainError } from '../../common/domain-error';
+import { ENV, type Env } from '../../config/env';
+import { PrismaService } from '../../infra/prisma.service';
+import { REDIS, type RedisLike } from '../../infra/redis.service';
+import { AuditService } from '../audit';
+import { CategoriesService } from '../catalog';
+import { type AdminRequestMeta, auditRequest } from '../credits';
+import { type StoredItem, answer } from './answer';
+import { type CrawlResult, crawl } from './crawler';
+import { PoliteClient, RADAR_TRANSPORT, type RadarTransport, siteHosts } from './polite-client';
+import { toItem } from './understand';
+
+const HOUR_MS = 3_600_000;
+/** A run that never finished (the process stopped) is closed after this long. */
+const STALE_RUN_MS = 3 * HOUR_MS;
+/** Per-shop lock: one refresh of a site at a time, across API instances. */
+const LOCK_SECONDS = 3 * 3600;
+/** A failed shop is tried again after an hour, not after the whole TTL. */
+const RETRY_FAILED_MS = HOUR_MS;
+const RUNS_SHOWN = 20;
+
+const lockKey = (id: string) => `radar:run:${id}`;
+
+/** Nested quantifiers («(a+)+», «(.*)*»): catastrophic backtracking on a long URL. */
+const NESTED_QUANTIFIER = /\([^)]*[+*][^)]*\)\s*[+*{]/;
+
+function checkPattern(pattern: string | null | undefined): void {
+  if (pattern === null || pattern === undefined) return;
+  try {
+    new RegExp(pattern);
+  } catch {
+    throw new DomainError('RADAR_PATTERN_INVALID');
+  }
+  if (NESTED_QUANTIFIER.test(pattern)) throw new DomainError('RADAR_PATTERN_INVALID');
+}
+
+const iso = (d: Date | null) => d?.toISOString() ?? null;
+
+/**
+ * Market radar (ADR 0047): public product data of other apparel shops, read politely and kept
+ * `RADAR_TTL_HOURS`, answered over by rules only. Platform data in the admin module: it never
+ * reaches a shopper, the catalog, public search or any public API.
+ */
+@Injectable()
+export class RadarService {
+  private readonly logger = new Logger('Radar');
+  /** Runs started by this process, so shutdown can stop them between two requests. */
+  private readonly running = new Set<Promise<void>>();
+  private stopping = false;
+  /** Waiting runs (beyond RADAR_CONCURRENCY) of this process. */
+  private readonly queue: { id: string; job: () => Promise<void> }[] = [];
+  private active = 0;
+
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(REDIS) private readonly redis: RedisLike,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(CategoriesService) private readonly categories: CategoriesService,
+    @Inject(RADAR_TRANSPORT) private readonly transport: RadarTransport,
+  ) {}
+
+  private get db() {
+    // Platform tables without shopId (not tenant data): the guarded client accepts them.
+    return this.prisma.client;
+  }
+
+  private get ttlMs(): number {
+    return this.env.RADAR_TTL_HOURS * HOUR_MS;
+  }
+
+  private view(s: SourceRow, liveItems: number): RadarSource {
+    return {
+      id: s.id,
+      name: s.name,
+      domain: s.domain,
+      baseUrl: s.baseUrl,
+      method: s.method as RadarSource['method'],
+      sitemapUrl: s.sitemapUrl,
+      productPattern: s.productPattern,
+      priceUnit: s.priceUnit as RadarSource['priceUnit'],
+      noPrice: s.noPrice,
+      defaultGender: s.defaultGender,
+      enabled: s.enabled,
+      note: s.note,
+      maxItems: s.maxItems,
+      lastRunAt: iso(s.lastRunAt),
+      lastOkAt: iso(s.lastOkAt),
+      lastStatus: (s.lastStatus as RadarStatus | null) ?? null,
+      lastError: s.lastError,
+      lastItemCount: s.lastItemCount,
+      liveItems,
+    };
+  }
+
+  private async liveCounts(): Promise<Map<string, number>> {
+    const rows = await this.db.radarItem.groupBy({
+      by: ['sourceId'],
+      where: { expiresAt: { gt: new Date() } },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((r) => [r.sourceId, r._count._all]));
+  }
+
+  async sources(): Promise<RadarSources> {
+    const [rows, live] = await Promise.all([
+      this.db.radarSource.findMany({ orderBy: [{ enabled: 'desc' }, { name: 'asc' }] }),
+      this.liveCounts(),
+    ]);
+    return {
+      ttlHours: this.env.RADAR_TTL_HOURS,
+      sources: rows.map((s) => this.view(s, live.get(s.id) ?? 0)),
+    };
+  }
+
+  async runs(sourceId: string): Promise<{ runs: RadarRun[] }> {
+    await this.source(sourceId);
+    const rows = await this.db.radarRun.findMany({
+      where: { sourceId },
+      orderBy: { startedAt: 'desc' },
+      take: RUNS_SHOWN,
+    });
+    return {
+      runs: rows.map((r) => ({
+        id: r.id,
+        trigger: r.trigger as RadarRun['trigger'],
+        status: r.status as RadarStatus,
+        errorCode: r.errorCode,
+        pagesFetched: r.pagesFetched,
+        itemCount: r.itemCount,
+        skippedByRobots: r.skippedByRobots,
+        failedPages: r.failedPages,
+        startedAt: r.startedAt.toISOString(),
+        finishedAt: iso(r.finishedAt),
+      })),
+    };
+  }
+
+  private async source(id: string): Promise<SourceRow> {
+    const s = await this.db.radarSource.findUnique({ where: { id } });
+    if (!s) throw new DomainError('RADAR_SOURCE_NOT_FOUND');
+    return s;
+  }
+
+  async create(body: RadarSourceBody, actor: string, meta: AdminRequestMeta): Promise<RadarSource> {
+    checkPattern(body.productPattern);
+    const domain = body.domain.replace(/^www\./, '');
+    if (!siteHosts(domain).has(new URL(body.baseUrl).hostname)) {
+      throw new DomainError('VALIDATION_FAILED', { fields: ['baseUrl'] });
+    }
+    if (await this.db.radarSource.findUnique({ where: { domain } })) {
+      throw new DomainError('RADAR_SOURCE_TAKEN');
+    }
+    const created = await this.db.radarSource.create({ data: { ...body, domain } });
+    await this.audit.record({
+      actorUserId: actor,
+      shopId: null,
+      action: 'RADAR_SOURCE_CHANGED',
+      targetType: 'RadarSource',
+      targetId: created.id,
+      meta: { ...auditRequest(meta), created: true, domain, enabled: created.enabled },
+    });
+    return this.view(created, 0);
+  }
+
+  async update(
+    id: string,
+    patch: RadarSourcePatch,
+    actor: string,
+    meta: AdminRequestMeta,
+  ): Promise<RadarSource> {
+    const before = await this.source(id);
+    checkPattern(patch.productPattern);
+    if (patch.baseUrl && !siteHosts(before.domain).has(new URL(patch.baseUrl).hostname)) {
+      throw new DomainError('VALIDATION_FAILED', { fields: ['baseUrl'] });
+    }
+    const updated = await this.db.radarSource.update({ where: { id }, data: patch });
+    const changed = Object.keys(patch).filter(
+      (k) =>
+        JSON.stringify(before[k as keyof SourceRow]) !==
+        JSON.stringify(updated[k as keyof SourceRow]),
+    );
+    await this.audit.record({
+      actorUserId: actor,
+      shopId: null,
+      action: 'RADAR_SOURCE_CHANGED',
+      targetType: 'RadarSource',
+      targetId: id,
+      meta: { ...auditRequest(meta), changed, enabled: updated.enabled },
+    });
+    const live = await this.liveCounts();
+    return this.view(updated, live.get(id) ?? 0);
+  }
+
+  /** «به‌روزرسانی» (SUPER_ADMIN): every enabled shop, or one; the runs go on in the background. */
+  async refresh(
+    sourceId: string | undefined,
+    actor: string,
+    meta: AdminRequestMeta,
+  ): Promise<RadarRefreshResponse> {
+    let targets: SourceRow[];
+    if (sourceId) {
+      const s = await this.source(sourceId);
+      if (!s.enabled) throw new DomainError('VALIDATION_FAILED', { fields: ['sourceId'] });
+      targets = [s];
+    } else {
+      targets = await this.db.radarSource.findMany({ where: { enabled: true } });
+    }
+    const started: string[] = [];
+    const running: string[] = [];
+    for (const s of targets) {
+      if (await this.lock(s.id)) {
+        started.push(s.id);
+        this.launch(s, 'MANUAL', actor);
+      } else {
+        running.push(s.id);
+      }
+    }
+    await this.audit.record({
+      actorUserId: actor,
+      shopId: null,
+      action: 'RADAR_REFRESH_REQUESTED',
+      targetType: 'RadarSource',
+      targetId: sourceId ?? 'all',
+      meta: { ...auditRequest(meta), started, running },
+    });
+    return { started, running };
+  }
+
+  /** Scheduler tick: shops whose last run is older than the TTL (a failed one after an hour). */
+  async runDue(now = new Date()): Promise<string[]> {
+    await this.closeStaleRuns(now);
+    await this.purgeExpired(now);
+    const rows = await this.db.radarSource.findMany({ where: { enabled: true } });
+    const due = rows.filter((s) => {
+      if (!s.lastRunAt) return true;
+      const age = now.getTime() - s.lastRunAt.getTime();
+      return age >= this.ttlMs || (s.lastStatus === 'FAILED' && age >= RETRY_FAILED_MS);
+    });
+    const started: string[] = [];
+    for (const s of due) {
+      if (await this.lock(s.id)) {
+        started.push(s.id);
+        this.launch(s, 'SCHEDULE', null);
+      }
+    }
+    return started;
+  }
+
+  async purgeExpired(now = new Date()): Promise<number> {
+    const r = await this.db.radarItem.deleteMany({ where: { expiresAt: { lte: now } } });
+    return r.count;
+  }
+
+  private async closeStaleRuns(now: Date): Promise<void> {
+    await this.db.radarRun.updateMany({
+      where: { status: 'RUNNING', startedAt: { lt: new Date(now.getTime() - STALE_RUN_MS) } },
+      data: { status: 'FAILED', errorCode: 'INTERRUPTED', finishedAt: now },
+    });
+  }
+
+  private async lock(id: string): Promise<boolean> {
+    return (await this.redis.set(lockKey(id), '1', 'EX', LOCK_SECONDS, 'NX')) !== null;
+  }
+
+  /** Starts a locked run now or when a slot frees up (RADAR_CONCURRENCY per process). */
+  private launch(s: SourceRow, trigger: 'SCHEDULE' | 'MANUAL', actor: string | null): void {
+    const job = async () => {
+      try {
+        await this.run(s, trigger, actor);
+      } catch (err) {
+        this.logger.error({ sourceId: s.id, err: String(err) }, 'radar run failed');
+      } finally {
+        await this.redis.del(lockKey(s.id)).catch(() => 0);
+      }
+    };
+    this.queue.push({ id: s.id, job });
+    this.pump();
+  }
+
+  private pump(): void {
+    while (this.active < this.env.RADAR_CONCURRENCY && this.queue.length > 0) {
+      const next = this.queue.shift();
+      if (!next) return;
+      this.active++;
+      const p = next.job().finally(() => {
+        this.active--;
+        this.running.delete(p);
+        this.pump();
+      });
+      this.running.add(p);
+    }
+  }
+
+  /** Waits for the runs this process started (tests, shutdown). */
+  async idle(): Promise<void> {
+    while (this.running.size > 0 || this.queue.length > 0) {
+      await Promise.all([...this.running]);
+    }
+  }
+
+  async shutdown(): Promise<void> {
+    this.stopping = true;
+    // Waiting runs never start (their locks are freed); running ones stop before their next
+    // request.
+    await Promise.all(this.queue.splice(0).map((q) => this.redis.del(lockKey(q.id)).catch(() => 0)));
+    await Promise.all([...this.running]);
+  }
+
+  /** One refresh of one shop; replaces its items only when the run read something. */
+  async run(
+    s: SourceRow,
+    trigger: 'SCHEDULE' | 'MANUAL',
+    actor: string | null,
+    sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  ): Promise<CrawlResult> {
+    const startedAt = new Date();
+    const runRow = await this.db.radarRun.create({
+      data: { sourceId: s.id, trigger, actorUserId: actor, status: 'RUNNING', startedAt },
+    });
+    await this.db.radarSource.update({
+      where: { id: s.id },
+      data: { lastStatus: 'RUNNING' },
+    });
+    const client = new PoliteClient(this.transport, siteHosts(s.domain), {
+      delayMs: this.env.RADAR_DELAY_MS,
+      timeoutMs: this.env.RADAR_HTTP_TIMEOUT_MS,
+      sleep,
+      now: () => Date.now(),
+    });
+    let result: CrawlResult;
+    try {
+      result = await crawl(
+        client,
+        {
+          baseUrl: s.baseUrl,
+          method: s.method as 'SITEMAP_JSONLD' | 'WC_STORE_API',
+          sitemapUrl: s.sitemapUrl,
+          productPattern: s.productPattern,
+          maxItems: s.maxItems,
+        },
+        () => this.stopping,
+      );
+    } catch (err) {
+      this.logger.error({ sourceId: s.id, err: String(err) }, 'radar crawl threw');
+      result = { status: 'FAILED', errorCode: 'INTERRUPTED', products: [], skippedByRobots: 0, failedPages: 0 };
+    }
+    const categories = await this.categories.all();
+    const facts = {
+      priceUnit: s.priceUnit as 'RIAL' | 'TOMAN',
+      noPrice: s.noPrice,
+      defaultGender: s.defaultGender,
+    };
+    const fetchedAt = new Date();
+    const expiresAt = new Date(fetchedAt.getTime() + this.ttlMs);
+    const items = new Map<string, Prisma.RadarItemCreateManyInput>();
+    for (const raw of result.products) {
+      const data = toItem(raw, facts, categories);
+      items.set(data.url, { ...data, sourceId: s.id, fetchedAt, expiresAt });
+    }
+    const ok = items.size > 0;
+    const finishedAt = new Date();
+    await this.db.$transaction(async (tx) => {
+      if (ok) {
+        await tx.radarItem.deleteMany({ where: { sourceId: s.id } });
+        await tx.radarItem.createMany({ data: [...items.values()] });
+      }
+      await tx.radarRun.update({
+        where: { id: runRow.id },
+        data: {
+          status: result.status,
+          errorCode: result.errorCode,
+          pagesFetched: client.requests,
+          itemCount: items.size,
+          skippedByRobots: result.skippedByRobots,
+          failedPages: result.failedPages,
+          finishedAt,
+        },
+      });
+      await tx.radarSource.update({
+        where: { id: s.id },
+        data: {
+          lastRunAt: finishedAt,
+          ...(ok ? { lastOkAt: finishedAt, lastItemCount: items.size } : {}),
+          lastStatus: result.status,
+          lastError: result.errorCode,
+        },
+      });
+    });
+    await this.audit.record({
+      actorUserId: actor,
+      shopId: null,
+      action: 'RADAR_REFRESHED',
+      targetType: 'RadarSource',
+      targetId: s.id,
+      meta: {
+        runId: runRow.id,
+        trigger,
+        status: result.status,
+        errorCode: result.errorCode,
+        items: items.size,
+        requests: client.requests,
+        skippedByRobots: result.skippedByRobots,
+      },
+    });
+    this.logger.log(
+      { sourceId: s.id, status: result.status, items: items.size, requests: client.requests },
+      'radar run finished',
+    );
+    return result;
+  }
+
+  /** The admin's question over every fresh item (rules only; ADR 0047 §5). */
+  async ask(q: string, now = new Date()): Promise<RadarAnswer> {
+    const [rows, categories] = await Promise.all([
+      this.db.radarItem.findMany({
+        where: { expiresAt: { gt: now }, source: { enabled: true } },
+        select: {
+          id: true,
+          sourceId: true,
+          url: true,
+          title: true,
+          titleNorm: true,
+          category: true,
+          gender: true,
+          colors: true,
+          sizes: true,
+          priceRial: true,
+          regularRial: true,
+          inStock: true,
+          fetchedAt: true,
+          source: { select: { name: true } },
+        },
+      }),
+      this.categories.all(),
+    ]);
+    const items: StoredItem[] = rows.map(({ source, ...r }) => ({ ...r, shopName: source.name }));
+    return answer(q, items, categories);
+  }
+}
