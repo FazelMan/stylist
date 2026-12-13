@@ -8,7 +8,7 @@ The scripts take one argument, the working folder `<dir>`:
 
 1. `build_from_staging.py <dir>/hfeed`
    - Reads the TSV exports of the local staging copy of the WooCommerce database (read only).
-   - Expects `parents.tsv`, `variations.tsv`, `terms.tsv` and `attachments.tsv`. The queries are in `docs/PROGRESS.md`, under «ورود محصولات Holiday».
+   - Expects `parents.tsv`, `variations.tsv`, `terms.tsv` and `attachments.tsv`. The queries are in `export.sql`.
    - Writes `holiday-feed.json` and `holiday-categories.json`.
 2. `fetch_pages.py <dir>`
    - Sends one GET per public product page, 1.5 s apart.
