@@ -1,6 +1,7 @@
 {
   "common": {
     "appName": "Stylist",
+    "demoBanner": "Demo sürümü — SMS ve ödeme gerçek değil; giriş kodu sunucu günlüğünde",
     "loading": "Yükleniyor…",
     "close": "Kapat",
     "retry": "Tekrar dene",

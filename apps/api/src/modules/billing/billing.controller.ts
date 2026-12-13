@@ -239,7 +239,9 @@ export class BillingController {
    * is the fake (never in prod). Both fakes keep their state in the same Redis keys.
    */
   private fake(): FakeGateway {
-    if (this.env.NODE_ENV === 'production') throw new DomainError('NOT_FOUND');
+    if (this.env.NODE_ENV === 'production' && !this.env.DEMO_MODE) {
+      throw new DomainError('NOT_FOUND');
+    }
     if (this.gateway instanceof FakeGateway) return this.gateway;
     if (this.facilitator instanceof FakeGateway) return this.facilitator;
     throw new DomainError('NOT_FOUND');

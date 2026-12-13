@@ -12,11 +12,12 @@ WORKDIR /app
 FROM base AS build
 ARG API_INTERNAL_URL=http://api:4000
 ARG PUBLIC_SITE_URL=http://localhost:3000
+ARG NEXT_PUBLIC_DEMO_MODE=false
 COPY . .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 RUN pnpm turbo run build --filter=@stylist/api
 RUN NEXT_OUTPUT=standalone NODE_ENV=production API_INTERNAL_URL=$API_INTERNAL_URL \
-    PUBLIC_SITE_URL=$PUBLIC_SITE_URL pnpm turbo run build --filter=@stylist/web
+    PUBLIC_SITE_URL=$PUBLIC_SITE_URL NEXT_PUBLIC_DEMO_MODE=$NEXT_PUBLIC_DEMO_MODE pnpm turbo run build --filter=@stylist/web
 
 # API, and the one-shot migration job (`pnpm db:migrate`, needs the prisma CLI of packages/db).
 FROM base AS api

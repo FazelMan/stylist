@@ -77,6 +77,15 @@ describe('production safety', () => {
     expect(() => new FakeSmsProvider(productionEnv())).toThrow(/production/);
   });
 
+  it('in demo mode FakeSmsProvider runs in production and logs the code with a masked phone', async () => {
+    const logs = captureLogs();
+    await new FakeSmsProvider({ ...productionEnv(), DEMO_MODE: true }).sendOtp(PHONE, '246810');
+    const written = logs();
+    expect(written).toContain('246810');
+    expect(written).toContain('***4567');
+    expect(written).not.toContain('9121234567');
+  });
+
   it('the dev SMS outbox endpoint is not registered in production', () => {
     expect(AuthModule.register(productionEnv()).controllers).not.toContain(DevSmsController);
     expect(AuthModule.register(testEnv()).controllers).toContain(DevSmsController);

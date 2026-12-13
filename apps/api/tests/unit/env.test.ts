@@ -37,6 +37,23 @@ describe('env config', () => {
     ).toThrow(/DEV_PANEL_PHONES/);
   });
 
+  it('allows the fakes in a production build only in demo mode (ADR 0042)', () => {
+    const demo = testEnv({
+      NODE_ENV: 'production',
+      DEMO_MODE: 'true',
+      SMS_PROVIDER: 'fake',
+      PAYMENT_GATEWAY: 'fake',
+      ORDER_PAYMENTS: 'fake',
+      STORAGE_DRIVER: 's3',
+      INTEGRATIONS_ALLOW_PRIVATE: 'false',
+      WOO_ALLOW_HTTP: 'false',
+      S3_ACCESS_KEY: 'demo-access',
+      S3_SECRET_KEY: 'demo-secret-0123456789',
+    });
+    expect(demo.DEMO_MODE).toBe(true);
+    expect(() => testEnv({ NODE_ENV: 'development', DEMO_MODE: 'true' })).toThrow(/DEMO_MODE/);
+  });
+
   it('refuses the fake SMS provider in production', () => {
     expect(() => testEnv({ NODE_ENV: 'production', SMS_PROVIDER: 'fake' })).toThrow(/SMS_PROVIDER/);
   });

@@ -12,6 +12,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["API_INTERNAL_URL", "PUBLIC_SITE_URL", "NEXT_OUTPUT", "NEXT_PUBLIC_*"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", "src/generated/**"]
     },
     "typecheck": {

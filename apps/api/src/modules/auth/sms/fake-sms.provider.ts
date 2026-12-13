@@ -27,7 +27,7 @@ export class FakeSmsProvider implements SmsProvider {
   private readonly notices: NoticeMessage[] = [];
 
   constructor(@Inject(ENV) private readonly env: Env) {
-    if (env.NODE_ENV === 'production') {
+    if (env.NODE_ENV === 'production' && !env.DEMO_MODE) {
       throw new Error('FakeSmsProvider must not be used in production');
     }
   }
@@ -37,6 +37,9 @@ export class FakeSmsProvider implements SmsProvider {
     if (this.outbox.length > OUTBOX_LIMIT) this.outbox.shift();
     if (this.env.NODE_ENV === 'development') {
       this.logger.log({ devPhone: phone, devCode: code }, 'fake SMS (development only)');
+    } else if (this.env.DEMO_MODE) {
+      // ADR 0042: the operator reads demo codes in the API log; the phone is masked (last 4).
+      this.logger.log({ demoPhone: `***${phone.slice(-4)}`, demoCode: code }, 'demo SMS');
     }
     return Promise.resolve();
   }

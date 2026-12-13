@@ -1,0 +1,50 @@
+# Overlay for a server shared with another production system (ADR 0042). Caps every service so the
+# stack can never take the host's memory or CPU from its neighbour; the Docker daemon itself runs
+# in a low-weight systemd slice (deploy/shared-host/README.md), so under contention the neighbour
+# wins. Use together with the base file:
+#   docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.shared-host.yml \
+#     --env-file deploy/.env.prod --profile storage --profile search up -d
+services:
+  postgres:
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 512
+    command: >
+      postgres -c shared_buffers=128MB -c effective_cache_size=384MB -c work_mem=4MB
+      -c maintenance_work_mem=64MB -c max_connections=60
+  redis:
+    mem_limit: 256m
+    cpus: 0.5
+    command:
+      - redis-server
+      - --requirepass
+      - '${REDIS_PASSWORD:?}'
+      - --appendonly
+      - 'yes'
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - noeviction
+  opensearch:
+    mem_limit: 1g
+    cpus: 1.0
+  minio:
+    mem_limit: 512m
+    cpus: 1.0
+  migrate:
+    mem_limit: 512m
+  api:
+    mem_limit: 768m
+    cpus: 1.5
+    environment:
+      NODE_OPTIONS: --max-old-space-size=512
+  worker:
+    mem_limit: 1536m
+    cpus: 1.5
+  models-sync:
+    mem_limit: 256m
+  web:
+    mem_limit: 512m
+    cpus: 1.0
+    environment:
+      NODE_OPTIONS: --max-old-space-size=384

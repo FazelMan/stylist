@@ -21,6 +21,12 @@ export const envSchema = z
     COOKIE_SECURE: bool.default(true),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
     SMS_PROVIDER: z.enum(['fake']).default('fake'),
+    /**
+     * ADR 0042: a public demo of a production build. Only then may the fake SMS provider, the fake
+     * credits gateway and the fake order facilitator run with NODE_ENV=production; every page shows
+     * «نسخهٔ نمایشی» and no real money moves. Never on a real launch.
+     */
+    DEMO_MODE: bool.default(false),
     OTP_TTL_SECONDS: positiveInt.default(120),
     OTP_MAX_ATTEMPTS: positiveInt.default(5),
     OTP_SEND_LIMIT_PER_PHONE: positiveInt.default(3),
@@ -182,7 +188,11 @@ export const envSchema = z
   })
   .superRefine((env, ctx) => {
     // T1/Q39: the fake SMS provider (which logs codes) must never run in production.
-    if (env.NODE_ENV === 'production' && SIMULATED_SMS_PROVIDERS.includes(env.SMS_PROVIDER)) {
+    if (
+      env.NODE_ENV === 'production' &&
+      !env.DEMO_MODE &&
+      SIMULATED_SMS_PROVIDERS.includes(env.SMS_PROVIDER)
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['SMS_PROVIDER'],
@@ -203,18 +213,25 @@ export const envSchema = z
         message: 'S3_ACCESS_KEY and S3_SECRET_KEY are required when STORAGE_DRIVER=s3',
       });
     }
-    if (env.NODE_ENV === 'production' && env.PAYMENT_GATEWAY === 'fake') {
+    if (env.NODE_ENV === 'production' && !env.DEMO_MODE && env.PAYMENT_GATEWAY === 'fake') {
       ctx.addIssue({
         code: 'custom',
         path: ['PAYMENT_GATEWAY'],
         message: 'PAYMENT_GATEWAY=fake is not allowed when NODE_ENV=production',
       });
     }
-    if (env.NODE_ENV === 'production' && env.ORDER_PAYMENTS === 'fake') {
+    if (env.NODE_ENV === 'production' && !env.DEMO_MODE && env.ORDER_PAYMENTS === 'fake') {
       ctx.addIssue({
         code: 'custom',
         path: ['ORDER_PAYMENTS'],
         message: 'ORDER_PAYMENTS=fake is not allowed when NODE_ENV=production',
+      });
+    }
+    if (env.DEMO_MODE && env.NODE_ENV !== 'production') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEMO_MODE'],
+        message: 'DEMO_MODE is only for a production build (ADR 0042)',
       });
     }
     if (env.NODE_ENV === 'production' && env.DEV_PANEL_PHONES.length > 0) {

@@ -1,0 +1,11 @@
+# Low-priority slice for Docker and every Stylist container on a shared server (ADR 0042).
+# CPUWeight 30 against the default 100: the neighbour's services win under contention; the
+# memory ceiling keeps builds and containers away from the neighbour's working set.
+[Unit]
+Description=Stylist (Docker) — low priority on a shared host
+
+[Slice]
+CPUWeight=30
+IOWeight=30
+MemoryHigh=3G
+MemoryMax=3584M

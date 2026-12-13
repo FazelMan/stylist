@@ -1,0 +1,26 @@
+# Site block for a host Caddy that already serves another system (ADR 0042). Append to the host's
+# Caddyfile; only this block is ours. Bucket paths go to MinIO (signed URLs keep this host), the
+# rest to the web app, which proxies /v1 to the API.
+stylist.example {
+	encode zstd gzip
+	request_body {
+		max_size 30MB
+	}
+	@buckets path /public-media/* /shop-private/* /shopper-private/*
+	handle @buckets {
+		reverse_proxy 127.0.0.1:9100
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3300
+	}
+	header {
+		-Server
+	}
+	log {
+		output file /var/log/caddy/stylist.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+		format json
+	}
+}
