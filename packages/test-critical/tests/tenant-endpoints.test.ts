@@ -139,6 +139,12 @@ const NOT_SHOP_SCOPED = new Set([
   'POST /v1/me/closet/photo',
   'POST /v1/me/closet/capsule',
   'DELETE /v1/me/closet/:itemId',
+  // M4.6 (ADR 0041): family links, the caller's own (by their id and phone).
+  'GET /v1/me/family',
+  'POST /v1/me/family',
+  'POST /v1/me/family/:linkId/accept',
+  'DELETE /v1/me/family/:linkId',
+  'POST /v1/me/family/:linkId/coordinate',
   // M4.4 (ADR 0039): the buyer's own agent plans (user id from the token; orders go through
   // OrdersService.create, which scopes every write to the shop).
   'POST /v1/me/agent/plans',

@@ -7,12 +7,14 @@ import { ShopsModule } from '../shops';
 import { StorefrontModule } from '../storefront';
 import { ClosetController } from './closet.controller';
 import { ClosetService } from './closet.service';
+import { FamilyController } from './family.controller';
+import { FamilyService } from './family.service';
 
 /** M4.2 (ADR 0037, SCP-0018): the buyer's digital closet. */
 @Module({
   imports: [AuditModule, AuthModule, CatalogModule, SearchModule, ShopsModule, StorefrontModule],
-  controllers: [ClosetController],
-  providers: [ClosetService],
-  exports: [ClosetService],
+  controllers: [ClosetController, FamilyController],
+  providers: [ClosetService, FamilyService],
+  exports: [ClosetService, FamilyService],
 })
 export class ClosetModule {}

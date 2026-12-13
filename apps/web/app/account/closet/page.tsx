@@ -1,5 +1,6 @@
 'use client';
 import {
+  ApiError,
   CLIMATES,
   type CapsuleResponse,
   type Climate,
@@ -14,10 +15,11 @@ import {
   visualEndpoints,
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
-import { Button, Skeleton, toFaDigits, useToast } from '@stylist/ui';
+import { Button, Skeleton, formatJalali, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, authedCall, messageOf } from '../../../lib/api';
+import { loadOffline, saveOffline } from '../../../lib/offline';
 import { useRequireLogin } from '../../../lib/require-login';
 
 const slotName = (s: StylistSlot) => t(`stylist.slots.${s}` as MessageKey);
@@ -45,12 +47,22 @@ export default function ClosetPage() {
   const [days, setDays] = useState(3);
   const [climate, setClimate] = useState<Climate>('MILD');
   const [plan, setPlan] = useState<CapsuleResponse | null>(null);
+  const [offlineAt, setOfflineAt] = useState<number | null>(null);
 
   const reload = useCallback(() => {
     authedCall(closetEndpoints.list)
-      .then(setCloset)
+      .then((c) => {
+        setCloset(c);
+        setOfflineAt(null);
+        saveOffline('closet', c);
+      })
       .catch((err: unknown) => {
-        toast.show(messageOf(err), 'error');
+        // No network (M4.6): the copy last seen online, marked as such.
+        const saved = err instanceof ApiError ? null : loadOffline<ClosetResponse>('closet');
+        if (saved) {
+          setCloset(saved.value);
+          setOfflineAt(saved.at);
+        } else toast.show(messageOf(err), 'error');
       });
   }, [toast]);
 
@@ -158,6 +170,17 @@ export default function ClosetPage() {
       </Link>
       <h1 className="text-xl font-bold">{t('closet.title')}</h1>
       <p className="text-sm text-gray-700">{t('closet.intro')}</p>
+      {offlineAt !== null ? (
+        <p
+          className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900"
+          data-testid="closet-offline"
+        >
+          {t('closet.offline', { date: formatJalali(new Date(offlineAt), true) })}
+        </p>
+      ) : null}
+      <Link href="/account/closet/family" className="text-sm underline" data-testid="closet-family">
+        {t('closet.familyLink')}
+      </Link>
 
       <section className="flex flex-col gap-2 rounded-xl bg-white p-4 shadow-sm">
         <label className="flex flex-col gap-1 text-sm">

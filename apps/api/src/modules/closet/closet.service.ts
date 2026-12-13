@@ -84,6 +84,24 @@ export class ClosetService {
     if (!(await this.enabled())) throw new DomainError('CLOSET_DISABLED');
   }
 
+  /** For the family links (M4.6): they live and stop with the closet switch. */
+  async assertOn(): Promise<void> {
+    await this.assertEnabled();
+  }
+
+  /** M4.6: a closet as it is, read only (no purchase sync): for a family member's looks. */
+  async itemsOf(userId: string): Promise<ClosetResponse> {
+    await this.assertEnabled();
+    const rows = await this.db.closetItem.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: CLOSET_MAX_ITEMS,
+    });
+    const items = await this.views(rows);
+    const owned = new Set(items.flatMap((i) => (i.slot ? [i.slot] : [])));
+    return { items, ownedSlots: STYLIST_SLOTS.filter((s) => owned.has(s)) };
+  }
+
   /** The closet, after recording newly delivered purchases (automatic, idempotent). */
   async list(userId: string): Promise<ClosetResponse> {
     await this.assertEnabled();

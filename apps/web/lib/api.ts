@@ -8,6 +8,7 @@ import {
   createApiClient,
 } from '@stylist/contracts';
 import { errorMessage } from '@stylist/i18n';
+import { clearOffline } from './offline';
 
 // The access token lives only in memory; the refresh token is an HttpOnly cookie (docs/04 §1).
 let accessToken: string | null = null;
@@ -39,7 +40,10 @@ export function hasSignedInHint(): boolean {
 function setSignedInHint(on: boolean): void {
   try {
     if (on) window.localStorage.setItem(SIGNED_IN_HINT, '1');
-    else window.localStorage.removeItem(SIGNED_IN_HINT);
+    else {
+      window.localStorage.removeItem(SIGNED_IN_HINT);
+      clearOffline();
+    }
   } catch {
     // Storage blocked: public pages just do not show the wallet.
   }

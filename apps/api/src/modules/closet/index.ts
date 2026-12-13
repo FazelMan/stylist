@@ -6,3 +6,4 @@ export {
   type ClosetMetric,
   ClosetService,
 } from './closet.service';
+export { FamilyService } from './family.service';

@@ -254,6 +254,8 @@ model User {
   wishlist        WishlistItem[]
   sizeProfile     BuyerSizeProfile?
   closetItems     ClosetItem[]
+  familyInvites   FamilyLink[]      @relation("FamilyInviter") // M4.6
+  familyLinks     FamilyLink[]      @relation("FamilyInvitee")
   agentPlans      AgentPlan[] // M4.4
   shopperSessions ShopperSession[]
   ratings         ShopRating[]
@@ -1795,6 +1797,26 @@ model ClosetItem {
   @@unique([userId, orderItemId])
   @@index([userId, createdAt])
   @@map("closet_items")
+}
+
+/// M4.6 (ADR 0041): family and couple styling between two buyers. User data, no shopId. Nothing
+/// is shared until the owner of the invited phone accepts (inviteeId and acceptedAt set together);
+/// ending the link deletes the row.
+model FamilyLink {
+  id           String    @id @default(cuid())
+  inviterId    String
+  inviteePhone String // E.164 as typed by the inviter
+  inviteeId    String? // set on acceptance
+  relation     String // PARTNER | FAMILY
+  createdAt    DateTime  @default(now())
+  acceptedAt   DateTime?
+  inviter      User      @relation("FamilyInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  invitee      User?     @relation("FamilyInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+
+  @@unique([inviterId, inviteePhone])
+  @@index([inviteePhone])
+  @@index([inviteeId])
+  @@map("family_links")
 }
 
 /// M4.3 (ADR 0038): a brand's 3D garment (GLB export of CLO, Browzwear or Style3D), one per
