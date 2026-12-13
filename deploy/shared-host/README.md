@@ -32,3 +32,19 @@ docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.shared
 
 Then append `Caddyfile.snippet` (with the real domain) to the host Caddyfile, validate it with
 `caddy validate --config /etc/caddy/Caddyfile`, and reload or restart Caddy.
+
+## Outbound tunnel for AI (when the provider is filtered)
+
+The worker reaches the AI provider through `egress` (profile `egress`): one SSH local forward to
+an HTTP proxy (tinyproxy, `Listen 127.0.0.1`, `ConnectPort 443`) on a server abroad. On the far
+end the key may do nothing but that forward:
+
+```
+restrict,port-forwarding,permitopen="127.0.0.1:8888" ssh-ed25519 AAAA… stylist-egress
+```
+
+On this host: `ssh-keygen -t ed25519 -N '' -f deploy/egress/id_ed25519`, put the far end's host key
+in `deploy/egress/known_hosts`, `chown -R 10002 deploy/egress`, `chmod 600 deploy/egress/*`, and in
+`.env.prod` set `EGRESS_SSH_TARGET`, `HTTPS_PROXY=http://egress:8888` and
+`NO_PROXY=minio,postgres,redis,opensearch,api,localhost`. Only the worker's HTTP client follows
+`HTTPS_PROXY`; the host's own traffic is untouched.

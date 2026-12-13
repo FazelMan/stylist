@@ -31,6 +31,9 @@ services:
   minio:
     mem_limit: 512m
     cpus: 1.0
+  egress:
+    mem_limit: 64m
+    cpus: 0.25
   migrate:
     mem_limit: 512m
   api:

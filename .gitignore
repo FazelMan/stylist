@@ -52,3 +52,7 @@ CLAUDE.local.md
 
 # Generated code (prisma generate runs in build/typecheck)
 **/src/generated/
+
+# Egress tunnel key material (ADR 0042): server only.
+deploy/egress/*
+!deploy/egress/README.md

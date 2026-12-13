@@ -121,6 +121,26 @@ services:
       mc anonymous set none local/shopper-private"
     restart: 'no'
 
+  # Outbound tunnel for AI calls (ADR 0042), when the server cannot reach the provider directly:
+  # start it with `--profile egress` and set HTTPS_PROXY=http://egress:8888 (worker only, via
+  # .env.prod). Needs deploy/egress/id_ed25519 and deploy/egress/known_hosts (owner uid 10002,
+  # mode 600); the far end allows this key nothing but a forward to its loopback proxy.
+  egress:
+    build: { context: .., dockerfile: deploy/egress.Dockerfile }
+    image: stylist-egress:${IMAGE_TAG:-local}
+    profiles: [egress]
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      EGRESS_SSH_TARGET: ${EGRESS_SSH_TARGET:-}
+      EGRESS_SSH_PORT: ${EGRESS_SSH_PORT:-22}
+    volumes: [./egress:/egress:ro]
+    healthcheck:
+      test: ['CMD', 'nc', '-z', '127.0.0.1', '8888']
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
   # One-shot: applies Prisma migrations as the non-superuser owner, then exits. The seed runs once,
   # by hand, on the first deploy only (it rewrites categories and plan prices):
   #   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod run --rm migrate \
@@ -170,6 +190,7 @@ services:
       <<: *app-env
       WORKER_METRICS_PORT: '9465'
     depends_on:
+      egress: { condition: service_healthy, required: false }
       migrate: { condition: service_completed_successfully }
       createbuckets: { condition: service_completed_successfully, required: false }
     # A new image or config restarts it; a running job is released, not lost (Decision Q97).
