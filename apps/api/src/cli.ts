@@ -34,6 +34,7 @@ import { parseArgs } from 'node:util';
 import { NestFactory } from '@nestjs/core';
 import {
   currencySchema,
+  featuresSchema,
   marketSchema,
   phoneSchema,
   seasonKeySchema,
@@ -42,6 +43,7 @@ import {
 import { z } from 'zod';
 import { AppModule } from './app.module';
 import { loadEnv } from './config/env';
+import { FEATURES_KEY, FeaturesService } from './infra/features.service';
 import { SettingsService } from './infra/settings.service';
 import { AdminAuthService, type PlatformRoleName } from './modules/admin';
 import { AuditService } from './modules/audit';
@@ -72,6 +74,7 @@ const USAGE = `usage:
   cli closet:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
   cli agent:metric --month <YYYY-MM> --phone <SUPER_ADMIN phone>
   cli agent:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
+  cli features:set --flag <tryon|photoshoot|woo|storefrontReports|publicSearch> --on|--off --reason <text> --phone <SUPER_ADMIN phone>
 `;
 
 async function main(argv: string[]): Promise<void> {
@@ -100,6 +103,7 @@ async function main(argv: string[]): Promise<void> {
       ref: { type: 'string' },
       out: { type: 'string' },
       month: { type: 'string' },
+      flag: { type: 'string' },
     },
   });
   const rawPhone = values.phone ?? process.env.ADMIN_PHONE;
@@ -156,6 +160,28 @@ async function main(argv: string[]): Promise<void> {
         meta: { before, after, via: 'cli' },
       });
       process.stdout.write(`AI is now ${after ? 'OFF' : 'ON'} (the API notices within 15 s)\n`);
+    } else if (command === 'features:set') {
+      // Same flags as the console's settings/features, for a server without a TOTP-enrolled admin.
+      const reason = (values.reason ?? '').trim();
+      if (values.on === values.off || reason.length < 3) throw new Error(USAGE);
+      if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
+        throw new Error('only a SUPER_ADMIN may change feature flags');
+      }
+      const features = app.get(FeaturesService);
+      const before = await features.get();
+      const flag = values.flag ?? '';
+      if (!Object.hasOwn(before, flag)) throw new Error(USAGE);
+      const after = featuresSchema.parse({ ...before, [flag]: values.on === true });
+      await app.get(SettingsService).set(FEATURES_KEY, after);
+      await app.get(AuditService).record({
+        actorUserId: user.id,
+        shopId: null,
+        action: 'SETTINGS_CHANGED',
+        targetType: 'Setting',
+        targetId: FEATURES_KEY,
+        meta: { before, after, reason, via: 'cli' },
+      });
+      process.stdout.write(`${flag} is now ${values.on ? 'ON' : 'OFF'}\n`);
     } else if (command === 'tryon:multi') {
       if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
         throw new Error('only a SUPER_ADMIN may change the layered try-on');

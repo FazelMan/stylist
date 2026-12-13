@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image, UnidentifiedImageError
 
 from ai_worker.qc import color
+from ai_worker.qc.backends import NoReferenceFaceError
 from ai_worker.qc.config import QcConfig
 
 Verdict = Literal["PASS", "BORDERLINE", "FAIL", "SKIPPED"]
@@ -248,7 +249,10 @@ class FacePreservationCheck(Check):
     def run(self, qc_in: QcInput, out: QcOutput) -> QcResult:
         if qc_in.person is None:
             return self._skipped(qc_in, "no person image")
-        score = self._scored(qc_in, out)
+        try:
+            score = self._scored(qc_in, out)
+        except NoReferenceFaceError:
+            return self._skipped(qc_in, "no face in the person image")
         if score is None:
             return self._skipped(qc_in, "no licensed face model")
         limit = self.config.checks.face_preservation.pass_min

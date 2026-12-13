@@ -87,6 +87,8 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
     };
     setBusy(true);
     setError(null);
+    // A new request replaces the last answer: its question must not stay up next to a new error.
+    setRes(null);
     try {
       const r = await api.call(stylistEndpoints.plan, { text, need: next });
       setRes(r);

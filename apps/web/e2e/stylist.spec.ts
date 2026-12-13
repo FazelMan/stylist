@@ -52,6 +52,8 @@ test('the stylist asks for a budget and answers with outfits from several shops'
   await page.getByTestId('stylist-submit').click();
   const outfits = page.getByTestId('stylist-outfit');
   await expect(outfits.first()).toBeVisible();
+  // The answered question does not stay up once the next answer arrives.
+  await expect(page.getByTestId('stylist-question')).toHaveCount(0);
   await expect(page.getByTestId('stylist-total').first()).toContainText('تومان');
   await expect(page.getByTestId('stylist-total').first()).not.toContainText(/[0-9]/);
   await expectNoHorizontalScroll(page);

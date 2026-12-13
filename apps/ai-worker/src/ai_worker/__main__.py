@@ -35,6 +35,7 @@ from ai_worker.log import log
 from ai_worker.media.job import PgMediaRepo, handle_media_process
 from ai_worker.prompts import Prompts
 from ai_worker.qc import QualityControl, load_qc_config
+from ai_worker.qc.backends import load_qc_backends
 from ai_worker.queue import (
     AI_JOB_TYPES,
     MEDIA_JOB_TYPES,
@@ -160,7 +161,9 @@ def run(settings: Settings, drain: bool) -> int:
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     cfg_dir = config_dir(settings.ai_config_dir)
-    qc = QualityControl(load_qc_config(cfg_dir))
+    models_dir = Path(settings.local_models_dir or DEFAULT_MODELS_DIR)
+    # ADR 0043: licensed local models behind the hard QC checks (safety, face_preservation).
+    qc = QualityControl(load_qc_config(cfg_dir), load_qc_backends(models_dir))
     prompts = Prompts(cfg_dir)
     storage = S3Storage(settings)
     dsn = _dsn(str(settings.database_url))
@@ -175,7 +178,6 @@ def run(settings: Settings, drain: bool) -> int:
         except ConfigError as err:
             log("ai-worker refuses to start", code=err.code, detail=str(err))
             return EXIT_CONFIG
-        models_dir = Path(settings.local_models_dir or DEFAULT_MODELS_DIR)
         try:
             embedder = embedder_from(models_dir, settings.embedding_backend, settings.fake_provider)
         except EmbedderMissingError as err:

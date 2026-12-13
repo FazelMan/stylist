@@ -14,3 +14,28 @@ models:
       text: {path: onnx/text_model_quantized.onnx, sha256: ad0329b1f35acc66d8953ff2559ce358da8eb0a7011794cf951523d63a4dbce2, bytes: 111475220, optional: true}
       tokenizer: {path: tokenizer.json, sha256: 4a17c975210be5ab4c36b47d8dae4eefb866dbfb1e676e394aad85dc30a3ae08, bytes: 2398744, optional: true}
     url: https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/{revision}/{path}
+  # ADR 0043: QC safety check (CONTENT_BLOCKED). Falconsai/nsfw_image_detection (Apache-2.0),
+  # ONNX export onnx-community/nsfw_image_detection-ONNX; labels {0: normal, 1: nsfw}.
+  nsfw_vit_224:
+    adr: docs/adr/0043-qc-local-models.md
+    license: Apache-2.0 (Falconsai/nsfw_image_detection; ONNX export onnx-community/nsfw_image_detection-ONNX)
+    revision: 1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5
+    files:
+      model: {path: onnx/model_int8.onnx, sha256: bdc941491cd09ae75c5f40b038a5cd64482fa4e2b5297747323c5cda31303920, bytes: 87333629}
+    url: https://huggingface.co/onnx-community/nsfw_image_detection-ONNX/resolve/{revision}/{path}
+  # ADR 0043: QC face_preservation — face detector (OpenCV Zoo YuNet 2023mar, MIT).
+  face_yunet:
+    adr: docs/adr/0043-qc-local-models.md
+    license: MIT (opencv/face_detection_yunet)
+    revision: 3cc26e7f1014a5ee5d74a42acee58bafc9d0a310
+    files:
+      model: {path: face_detection_yunet_2023mar.onnx, sha256: 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4, bytes: 232589}
+    url: https://huggingface.co/opencv/face_detection_yunet/resolve/{revision}/{path}
+  # ADR 0043: QC face_preservation — face recogniser (OpenCV Zoo SFace 2021dec, Apache-2.0).
+  face_sface:
+    adr: docs/adr/0043-qc-local-models.md
+    license: Apache-2.0 (opencv/face_recognition_sface)
+    revision: 3d7082438a6e4551e840c9b2bb60b71e8da4b524
+    files:
+      model: {path: face_recognition_sface_2021dec.onnx, sha256: 0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79, bytes: 38696353}
+    url: https://huggingface.co/opencv/face_recognition_sface/resolve/{revision}/{path}
