@@ -26,7 +26,8 @@ services:
       - --maxmemory-policy
       - noeviction
   opensearch:
-    mem_limit: 1g
+    # 512 MB heap + off-heap (Lucene, JVM); 1 GiB ran at 96 % right after start.
+    mem_limit: 1280m
     cpus: 1.0
   minio:
     mem_limit: 512m
