@@ -106,6 +106,11 @@ describe('the parsers read the rewritten text', () => {
       gender: 'FEMALE',
       occasion: 'WEDDING_GUEST',
     });
+    expect(parseStylistText("need something for my sister's wedding", categories)).toMatchObject({
+      gender: 'FEMALE',
+      occasion: 'WEDDING_GUEST',
+    });
+    expect(parseStylistText('ye shalvar baraye shoharam', categories).gender).toBe('MALE');
     expect(parseStylistText('یه تیپ اسپرت پسرونه', categories)).toMatchObject({
       gender: 'MALE',
       occasion: 'CASUAL',
