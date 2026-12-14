@@ -189,11 +189,8 @@ def run(settings: Settings, drain: bool) -> int:
             log("ai-worker refuses to start", code=err.code, detail=str(err))
             return EXIT_CONFIG
         try:
-            embedder = (
-                None
-                if media_only
-                else embedder_from(models_dir, settings.embedding_backend, settings.fake_provider)
-            )
+            # Local SigLIP on CPU in every scope, media too (ADR 0048): no provider call.
+            embedder = embedder_from(models_dir, settings.embedding_backend, settings.fake_provider)
         except EmbedderMissingError as err:
             log("ai-worker refuses to start", code="EMBEDDING_MODEL_MISSING", detail=str(err))
             return EXIT_CONFIG

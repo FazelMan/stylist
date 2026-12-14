@@ -5081,3 +5081,18 @@ CLAUDE.md قاعده ۲:
   - رندر سرور همیشه ایدهٔ اول را دارد، پس hydration ناهمخوان نمی‌شود.
 - کلیدهای قدیمی `discovery.searchPlaceholder` و `stylist.placeholder` حذف شدند.
 - E2E: `stylist.spec.ts` بررسی می‌کند که هر دو کادر placeholder «مثلاً: …» دارند، ایده عوض می‌شود و نمونه فقط کادر را پر می‌کند. در مرورگر محلی هم دیده شد؛ این E2E هنوز اجرا نشده است.
+
+## جستجو با عکس روی سرور مشترک (ADR 0048، ۱۴۰۵/۰۹/۲۴)
+
+**مشکل:** صفحهٔ `/visual` روی سرور فقط پیام «جستجو با عکس فعلاً در دسترس نیست» نشان می‌داد.
+
+**علت:**
+- worker با `WORKER_SCOPE=media` embedder نمی‌ساخت (ADR 0045) و `visual.embeddingModel` را `null` منتشر می‌کرد.
+- با این حال فایل SigLIP در image بود و `EMBEDDING_BACKEND=siglip` هم تنظیم شده بود.
+
+**تغییر:**
+- embedder حالا در همهٔ حالت‌ها ساخته می‌شود. SigLIP روی CPU خود worker اجرا می‌شود و به هیچ ارائه‌دهنده‌ای وصل نمی‌شود.
+- Router و کارهای AI در حالت `media` مثل قبل خاموش‌اند.
+- کلید قطع: `EMBEDDING_BACKEND=off`.
+- تست: `test_media_scope_embeds_locally_without_any_provider`.
+- `deploy/worker.Dockerfile`: مدل‌ها قبل از کد دانلود می‌شوند، پس تغییر کد دیگر ۲۱۶ مگابایت مدل را دوباره دانلود نمی‌کند.

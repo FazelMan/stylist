@@ -198,3 +198,22 @@ def test_worker_scope_setting(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WORKER_SCOPE", "everything")
     with pytest.raises(ValueError):
         Settings()
+
+
+def test_media_scope_embeds_locally_without_any_provider() -> None:
+    # ADR 0048: the media worker loads the SigLIP embedder too. That is only acceptable because
+    # embedding runs on the local CPU: the module imports no network client and no router code.
+    import ast
+    import inspect
+
+    import ai_worker.router.embedding as embedding
+
+    imported: set[str] = set()
+    for node in ast.walk(ast.parse(inspect.getsource(embedding))):
+        if isinstance(node, ast.Import):
+            imported |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module or "")
+    roots = {m.split(".")[0] for m in imported}
+    assert not roots & {"httpx", "requests", "urllib", "socket"}
+    assert not {m for m in imported if m.startswith("ai_worker")}
