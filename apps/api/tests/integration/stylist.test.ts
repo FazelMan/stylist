@@ -269,4 +269,36 @@ describe('M3.1 multi-shop stylist', () => {
     times.sort((x, y) => x - y);
     expect(times[Math.ceil(times.length * 0.95) - 1]).toBeLessThan(8_000);
   });
+
+  // Owner, 1405/09/24: «یه استایل جاگر و یه هودی خفن پسرونه میخوام». Both pieces, the jogger as a
+  // jogger (not the cheaper dress trousers), across two shops in one outfit.
+  it('two named pieces with their style words, from two shops in one outfit', async () => {
+    const c = await seller('styl-c');
+    const d = await seller('styl-d');
+    const jogger = await product(d, 'شلوار جاگر مردانه نخی', 'bottom.trousers', [
+      { colorName: 'مشکی', size: '42', priceRial: '13000000' },
+    ]);
+    const hoodie = await product(c, 'هودی مردانه کلاه‌دار', 'top.sweatshirt', [
+      { colorName: 'طوسی', size: 'L', priceRial: '12000000' },
+    ]);
+    while ((await indexer.drain()) > 0) {
+      // the whole outbox
+    }
+    await indexer.refresh();
+    const r = await ask({ text: 'یه استایل جاگر و یه هودی خفن پسرونه میخوام' });
+    expect(r.need).toMatchObject({
+      gender: 'MALE',
+      styles: { 'bottom.trousers': 'جاگر', 'top.sweatshirt': 'هودی' },
+    });
+    expect([...r.need.items].sort()).toEqual(['bottom.trousers', 'top.sweatshirt']);
+    expect(r.outfits.length).toBeGreaterThan(0);
+    for (const o of r.outfits) {
+      const ids = o.items.map((x) => x.productId);
+      expect(ids).toContain(jogger);
+      expect(ids).toContain(hoodie);
+      expect(ids).not.toContain(P.trousersB);
+      expect(o.shopCount).toBe(new Set(o.items.map((x) => x.shopSlug)).size);
+    }
+    expect(r.outfits.some((o) => o.shopCount >= 2)).toBe(true);
+  });
 });

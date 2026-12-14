@@ -69,6 +69,15 @@ export const stylistNeedSchema = z
      * Older clients leave it out.
      */
     items: z.array(z.string().trim().min(1).max(60)).max(3).default([]),
+    /**
+     * The shopper's word for a named piece, by category («جاگر» for `bottom.trousers`, «هودی» for
+     * `top.sweatshirt`): that slot looks for pieces with the word first (owner, 1405/09/24: a
+     * jogger asked for must not come back as dress trousers).
+     */
+    styles: z
+      .record(z.string().trim().min(1).max(60), z.string().trim().min(1).max(30))
+      .refine((r) => Object.keys(r).length <= 3)
+      .default({}),
   })
   .strict();
 export type StylistNeed = z.infer<typeof stylistNeedSchema>;
@@ -84,6 +93,7 @@ export const EMPTY_NEED: StylistNeed = {
   owned: [],
   exclude: [],
   items: [],
+  styles: {},
 };
 
 /** A request: free text plus whatever the form already fixed (form fields win over the text). */

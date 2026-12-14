@@ -28,10 +28,53 @@ const OWNED: [StylistSlot, string[]][] = [
   ['SHOES', ['کفش', 'کتونی', 'صندل', 'بوت']],
   ['BAG', ['کیف']],
   ['SCARF', ['شال', 'روسری']],
-  ['BOTTOM', ['شلوار', 'دامن', 'جین']],
+  ['BOTTOM', ['شلوار', 'دامن', 'جین', 'جاگر', 'اسلش', 'کارگو', 'گرمکن']],
   ['OUTER', ['مانتو', 'کت', 'کاپشن', 'پالتو']],
-  ['TOP', ['پیراهن', 'بلوز', 'تیشرت', 'تی‌شرت', 'شومیز']],
+  ['TOP', ['پیراهن', 'بلوز', 'تیشرت', 'تی‌شرت', 'شومیز', 'هودی', 'سویشرت', 'سوییشرت']],
 ];
+
+/**
+ * Pieces a shopper names, with the word that also describes them (owner, 1405/09/24: «یه استایل
+ * جاگر و یه هودی خفن پسرونه میخوام» is a jogger and a hoodie, not «a hoodie»). The first word
+ * found for a slot wins; a style word («جاگر») is looked for in that slot's titles.
+ */
+const PIECES: { words: string[]; category: string; style: string | null }[] = [
+  { words: ['جاگر'], category: 'bottom.trousers', style: 'جاگر' },
+  { words: ['اسلش'], category: 'bottom.trousers', style: 'اسلش' },
+  { words: ['کارگو'], category: 'bottom.trousers', style: 'کارگو' },
+  { words: ['گرمکن'], category: 'bottom.trousers', style: 'گرمکن' },
+  { words: ['شلوارک', 'شورتک'], category: 'bottom.shorts', style: null },
+  { words: ['شلوار جین', 'شلوار لی', 'جین'], category: 'bottom.jeans', style: null },
+  { words: ['دامن'], category: 'bottom.skirt', style: null },
+  { words: ['هودی'], category: 'top.sweatshirt', style: 'هودی' },
+  { words: ['سویشرت', 'سوییشرت'], category: 'top.sweatshirt', style: null },
+  { words: ['تیشرت', 'تی شرت', 'تی‌شرت'], category: 'top.tshirt', style: null },
+  { words: ['شومیز'], category: 'top.blouse', style: null },
+  { words: ['بافت', 'ژاکت'], category: 'top.knit', style: null },
+  { words: ['کاپشن', 'بادگیر'], category: 'outer.jacket', style: null },
+  { words: ['مانتو'], category: 'outer.manteau', style: null },
+  { words: ['کتونی', 'کفش', 'اسنیکر'], category: 'acc.shoes', style: null },
+  { words: ['کیف'], category: 'acc.bag', style: null },
+  { words: ['شال', 'روسری'], category: 'acc.scarf', style: null },
+  { words: ['شلوار'], category: 'bottom.trousers', style: null },
+];
+
+/** Every piece named in the text, one per slot, in the order of the list above. */
+function namedPieces(text: string): { category: string; style: string | null }[] {
+  const padded = ` ${text} `;
+  const out = new Map<StylistSlot, { category: string; style: string | null }>();
+  for (const p of PIECES) {
+    const hit = p.words.some((w) => {
+      const word = normalizeFa(w);
+      // A whole word, or one joined to a suffix by a ZWNJ («هودی‌ها»); never a word's start alone
+      // («کیف» is not in «کیفیت»).
+      return padded.includes(` ${word} `) || padded.includes(` ${word}\u200c`);
+    });
+    const slot = slotForCategory(p.category);
+    if (hit && slot && !out.has(slot)) out.set(slot, { category: p.category, style: p.style });
+  }
+  return [...out.values()];
+}
 
 export function parseStylistText(
   raw: string,
@@ -61,10 +104,35 @@ export function parseStylistText(
     }
   }
   if (owned.size > 0) out.owned = [...owned];
-  // The piece the shopper asks for («یه شال میخوام»), unless it is one they already have.
-  const category = q.category ?? stylistOnlyCategory(text, q.gender);
-  const slot = category ? slotForCategory(category) : null;
-  if (category && slot && !owned.has(slot)) out.items = [category];
+  // The pieces the shopper asks for («یه شال میخوام», «یه جاگر و یه هودی»), unless they are ones
+  // they already have: what the search parser found, then every other piece named in the text.
+  // The named pieces first (the more specific «شلوار جین» over «شلوار»); the search parser's
+  // category only for a slot none of them fills.
+  const first = q.category ?? stylistOnlyCategory(text, q.gender);
+  const pieces = namedPieces(text);
+  const firstSlot = first ? slotForCategory(first) : null;
+  if (first && !pieces.some((p) => slotForCategory(p.category) === firstSlot)) {
+    pieces.unshift({ category: first, style: null });
+  }
+  const items: string[] = [];
+  const styles: Record<string, string> = {};
+  const slots = new Set<StylistSlot>();
+  for (const p of pieces) {
+    const slot = slotForCategory(p.category);
+    if (!slot || owned.has(slot)) continue;
+    if (slots.has(slot)) {
+      // The same slot named twice: keep the first piece, but take a style word for it.
+      const kept = items.find((c) => slotForCategory(c) === slot);
+      if (kept && p.style && !styles[kept] && kept === p.category) styles[kept] = p.style;
+      continue;
+    }
+    if (items.length >= 3) break;
+    slots.add(slot);
+    items.push(p.category);
+    if (p.style) styles[p.category] = p.style;
+  }
+  if (items.length > 0) out.items = items;
+  if (Object.keys(styles).length > 0) out.styles = styles;
   return out;
 }
 

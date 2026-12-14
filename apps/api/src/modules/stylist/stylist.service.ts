@@ -48,6 +48,18 @@ const CONFIG_DEFAULT: z.infer<typeof configSchema> = {
   perMinutePerIp: 30,
 };
 
+/**
+ * [پیکربندی] Other names shops use for a piece the shopper named (any one may match): Iranian shops
+ * mostly call joggers «شلوار اسلش»; a hoodie is a «سویشرت کلاه‌دار» (the search synonyms already
+ * join هودی and سویشرت). Owner, 1405/09/24.
+ */
+const STYLE_ALSO: Record<string, string> = {
+  جاگر: 'اسلش گرمکن',
+  اسلش: 'جاگر گرمکن',
+  گرمکن: 'اسلش جاگر',
+  هودی: 'کلاه‌دار',
+};
+
 /** No budget given: no price limit (1,000 billion rial; the plan needs a number). */
 const NO_BUDGET_RIAL = 10n ** 12n;
 /** No occasion given or understood: everyday outfits. */
@@ -239,8 +251,8 @@ export class StylistService {
   ): Promise<StylistCandidate[]> {
     const group = SLOT_SIZE_GROUP[spec.slot];
     const size = group ? (need.sizes[group] ?? null) : null;
-    const hits = (
-      await this.search.stylistCandidates({
+    const query = (text?: string) =>
+      this.search.stylistCandidates({
         categories: spec.categories,
         gender: need.gender ?? 'UNISEX',
         size,
@@ -249,8 +261,15 @@ export class StylistService {
         ...(shopIds ? { shopIds } : {}),
         // ADR 0058: radar brands too, except for a platform-API key's own catalog.
         external: !shopIds,
-      })
-    ).filter((h) => !need.exclude.includes(h.productId));
+        ...(text ? { text } : {}),
+      });
+    // The shopper's word for this piece («جاگر»): pieces with it first; none at all, then the
+    // category alone (owner, 1405/09/24).
+    const only = spec.categories.length === 1 ? spec.categories[0] : undefined;
+    const style = only ? need.styles[only] : undefined;
+    let found = style ? await query([style, STYLE_ALSO[style] ?? ''].join(' ').trim()) : [];
+    if (found.length === 0) found = await query();
+    const hits = found.filter((h) => !need.exclude.includes(h.productId));
     const byShop = new Map<string, { hit: SearchHit; rank: number }[]>();
     const liked = need.colors.map(normalizeFa);
     const avoided = need.avoidColors.map(normalizeFa);

@@ -51,4 +51,29 @@ describe('parseStylistText', () => {
     expect(parseStylistText('', categories)).toEqual({});
     expect(parseStylistText('سلام', categories)).toEqual({});
   });
+
+  // Owner, 1405/09/24: «یه استایل جاگر و یه هودی خفن پسرونه میخوام» must be a men's jogger AND a
+  // hoodie, and the jogger must be looked for as a jogger, not any trousers.
+  it('several named pieces with the word that describes them', () => {
+    const p = parseStylistText('یه استایل جاگر و یه هودی خفن پسرونه میخوام', categories);
+    expect(p.gender).toBe('MALE');
+    expect([...(p.items ?? [])].sort()).toEqual(['bottom.trousers', 'top.sweatshirt']);
+    expect(p.styles).toEqual({ 'bottom.trousers': 'جاگر', 'top.sweatshirt': 'هودی' });
+    expect(p.occasion).toBeUndefined();
+  });
+
+  it('Finglish and English pieces, one per slot, and no piece inside another word', () => {
+    const p = parseStylistText('ye jogger ba hoodie mardane mikham', categories);
+    expect([...(p.items ?? [])].sort()).toEqual(['bottom.trousers', 'top.sweatshirt']);
+    expect(p.styles?.['bottom.trousers']).toBe('جاگر');
+    // «شلوار جین» is jeans, not trousers twice; «کیفیت» is not a bag.
+    const q = parseStylistText('یه شلوار جین و تیشرت با کیفیت خوب', categories);
+    expect([...(q.items ?? [])].sort()).toEqual(['bottom.jeans', 'top.tshirt']);
+  });
+
+  it('a piece the shopper already has is not asked for again', () => {
+    const p = parseStylistText('هودی دارم، یه جاگر مردانه میخوام', categories);
+    expect(p.items).toEqual(['bottom.trousers']);
+    expect(p.owned).toContain('TOP');
+  });
 });

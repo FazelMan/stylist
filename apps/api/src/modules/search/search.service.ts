@@ -282,12 +282,14 @@ export class SearchService {
     shopIds?: string[];
     /** ADR 0058: radar brands too (never for a platform-API key's own catalog). */
     external?: boolean;
+    /** The shopper's word for the piece («جاگر»): only pieces that match it. */
+    text?: string;
   }): Promise<SearchHit[]> {
     await this.assertOn();
     const body = buildSearchBody(
       {
-        // No text: the slot's categories and filters decide; color preference is scored later.
-        text: '',
+        // No text unless the shopper named the piece's style; color preference is scored later.
+        text: input.text ? normalizeFa(input.text) : '',
         category: null,
         categories: [...input.categories],
         adultOnly: true,

@@ -87,6 +87,8 @@ const LATIN: Record<string, string> = Object.fromEntries([
   ...entries('مانتو', 'manto', 'mantoo', 'manteau', 'roopoosh', 'rupush'),
   ...entries('تیشرت', 'tishert', 'tshirt', 'tshirts', 'teeshirt', 'tee', 'tees'),
   ...entries('هودی', 'hoodie', 'hoodies', 'hudi', 'hoody'),
+  ...entries('جاگر', 'jogger', 'joggers', 'joger', 'jogers', 'jagger'),
+  ...entries('کارگو', 'cargo', 'cargos', 'kargo'),
   ...entries('سویشرت', 'sweatshirt', 'sweatshirts', 'soishert', 'suishert', 'sueishert', 'sweater'),
   ...entries('بلوز', 'blouse', 'blouses', 'boluz', 'boloz', 'buluz'),
   ...entries('شومیز', 'shomiz', 'shumiz'),
