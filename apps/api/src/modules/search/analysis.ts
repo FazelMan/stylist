@@ -3,7 +3,9 @@ import path from 'node:path';
 import { normalizeFa } from '@stylist/contracts';
 
 /** Bump when mappings or analyzers change: a new versioned index is built behind the alias. */
-export const INDEX_SCHEMA_VERSION = 3; // 2: imageVector (M2.2, ADR 0021); 3: market, title.tr/ar (M3.7)
+// 2: imageVector (M2.2, ADR 0021); 3: market, title.tr/ar (M3.7); 4: kind, externalUrl, expiresAt
+// (radar items in the public search, ADR 0050).
+export const INDEX_SCHEMA_VERSION = 4;
 
 /** Dimension of the image vectors (SigLIP base; the worker's FakeEmbedder has the same). */
 export const IMAGE_VECTOR_DIMENSION = 768;
@@ -202,6 +204,10 @@ export function indexBody(synonyms: string[]): Record<string, unknown> {
         createdAt: { type: 'date' },
         updatedAt: { type: 'date' },
         indexedAt: { type: 'date' },
+        // ADR 0050: PRODUCT (absent on older writers) or EXTERNAL (a radar item).
+        kind: { type: 'keyword' },
+        externalUrl: { type: 'keyword', index: false },
+        expiresAt: { type: 'date' },
       },
     },
   };

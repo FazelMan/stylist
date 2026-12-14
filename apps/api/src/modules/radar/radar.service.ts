@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type {
   RadarAnswer,
   RadarRefreshResponse,
@@ -16,10 +16,12 @@ import { PrismaService } from '../../infra/prisma.service';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
 import { AuditService } from '../audit';
 import { CategoriesService } from '../catalog';
+import { type SearchDoc, SearchIndexer } from '../search';
 import { type AdminRequestMeta, auditRequest } from '../credits';
 import { type StoredItem, answer } from './answer';
 import { type CrawlResult, crawl } from './crawler';
 import { PoliteClient, RADAR_TRANSPORT, type RadarTransport, siteHosts } from './polite-client';
+import { type CategoryNode, radarItemId, toExternalDoc, withReferral } from './public';
 import { toItem } from './understand';
 
 const HOUR_MS = 3_600_000;
@@ -50,11 +52,12 @@ const iso = (d: Date | null) => d?.toISOString() ?? null;
 
 /**
  * Market radar (ADR 0047): public product data of other apparel shops, read politely and kept
- * `RADAR_TTL_HOURS`, answered over by rules only. Platform data in the admin module: it never
- * reaches a shopper, the catalog, public search or any public API.
+ * `RADAR_TTL_HOURS`, answered over by rules only. ADR 0050: priced items also appear in the public
+ * text search as EXTERNAL results that link (counted) to the shop's own page; never in the
+ * catalog, the stylist, photo search or any platform API.
  */
 @Injectable()
-export class RadarService {
+export class RadarService implements OnModuleInit {
   private readonly logger = new Logger('Radar');
   /** Runs started by this process, so shutdown can stop them between two requests. */
   private readonly running = new Set<Promise<void>>();
@@ -70,7 +73,76 @@ export class RadarService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(RADAR_TRANSPORT) private readonly transport: RadarTransport,
+    @Inject(SearchIndexer) private readonly indexer: SearchIndexer,
   ) {}
+
+  onModuleInit(): void {
+    this.indexer.setExternalSource(() => this.externalDocs());
+  }
+
+  private async categoryMap(): Promise<Map<string, CategoryNode>> {
+    return new Map((await this.categories.all()).map((c) => [c.id, c]));
+  }
+
+  /** ADR 0050: the search documents of every enabled shop's fresh items, by shop. */
+  async externalDocs(now = new Date()): Promise<Map<string, SearchDoc[]>> {
+    const [sources, cats] = await Promise.all([
+      this.db.radarSource.findMany({ where: { enabled: true } }),
+      this.categoryMap(),
+    ]);
+    const out = new Map<string, SearchDoc[]>();
+    for (const s of sources) {
+      const items = await this.db.radarItem.findMany({
+        where: { sourceId: s.id, expiresAt: { gt: now } },
+      });
+      out.set(
+        s.id,
+        items.flatMap((i) => toExternalDoc(i, s, cats, now) ?? []),
+      );
+    }
+    return out;
+  }
+
+  /** ADR 0050: the shop's search documents become its current items (none when disabled). */
+  async publish(sourceId: string): Promise<number> {
+    const s = await this.db.radarSource.findUnique({ where: { id: sourceId } });
+    let docs: SearchDoc[] = [];
+    if (s?.enabled) {
+      const now = new Date();
+      const [items, cats] = await Promise.all([
+        this.db.radarItem.findMany({ where: { sourceId, expiresAt: { gt: now } } }),
+        this.categoryMap(),
+      ]);
+      docs = items.flatMap((i) => toExternalDoc(i, s, cats, now) ?? []);
+    }
+    try {
+      return await this.indexer.replaceExternal(sourceId, docs);
+    } catch (err) {
+      // The search index is not the source of truth: the next run or a reindex writes it again.
+      this.logger.warn({ sourceId, err: String(err) }, 'radar items not written to search');
+      return 0;
+    }
+  }
+
+  /**
+   * ADR 0050: the shop's page for `/v1/public/go/:id`, with our referral tag; null when unknown.
+   * A visit is counted per shop and day only (no IP, session or user); a bot is not counted.
+   */
+  async outbound(itemId: string, bot: boolean, now = new Date()): Promise<string | null> {
+    const item = await this.db.radarItem.findUnique({
+      where: { id: itemId },
+      select: { sourceId: true, url: true },
+    });
+    if (!item) return null;
+    const target = withReferral(item.url);
+    if (target && !bot) {
+      const day = now.toISOString().slice(0, 10);
+      await this.db.$executeRaw`
+        INSERT INTO radar_clicks ("sourceId", day, clicks) VALUES (${item.sourceId}, ${day}::date, 1)
+        ON CONFLICT ("sourceId", day) DO UPDATE SET clicks = radar_clicks.clicks + 1`;
+    }
+    return target;
+  }
 
   private get db() {
     // Platform tables without shopId (not tenant data): the guarded client accepts them.
@@ -81,7 +153,7 @@ export class RadarService {
     return this.env.RADAR_TTL_HOURS * HOUR_MS;
   }
 
-  private view(s: SourceRow, liveItems: number): RadarSource {
+  private view(s: SourceRow, liveItems: number, clicks30d = 0): RadarSource {
     return {
       id: s.id,
       name: s.name,
@@ -102,6 +174,7 @@ export class RadarService {
       lastError: s.lastError,
       lastItemCount: s.lastItemCount,
       liveItems,
+      clicks30d,
     };
   }
 
@@ -114,14 +187,25 @@ export class RadarService {
     return new Map(rows.map((r) => [r.sourceId, r._count._all]));
   }
 
+  /** ADR 0050: visits sent from the public search to each shop in the last 30 days. */
+  private async clickCounts(now = new Date()): Promise<Map<string, number>> {
+    const rows = await this.db.radarClick.groupBy({
+      by: ['sourceId'],
+      where: { day: { gte: new Date(now.getTime() - 30 * 24 * HOUR_MS) } },
+      _sum: { clicks: true },
+    });
+    return new Map(rows.map((r) => [r.sourceId, r._sum.clicks ?? 0]));
+  }
+
   async sources(): Promise<RadarSources> {
-    const [rows, live] = await Promise.all([
+    const [rows, live, clicks] = await Promise.all([
       this.db.radarSource.findMany({ orderBy: [{ enabled: 'desc' }, { name: 'asc' }] }),
       this.liveCounts(),
+      this.clickCounts(),
     ]);
     return {
       ttlHours: this.env.RADAR_TTL_HOURS,
-      sources: rows.map((s) => this.view(s, live.get(s.id) ?? 0)),
+      sources: rows.map((s) => this.view(s, live.get(s.id) ?? 0, clicks.get(s.id) ?? 0)),
     };
   }
 
@@ -200,8 +284,10 @@ export class RadarService {
       targetId: id,
       meta: { ...auditRequest(meta), changed, enabled: updated.enabled },
     });
-    const live = await this.liveCounts();
-    return this.view(updated, live.get(id) ?? 0);
+    // ADR 0050: a disabled shop leaves the public search at once; a renamed one shows the new name.
+    await this.publish(id);
+    const [live, clicks] = await Promise.all([this.liveCounts(), this.clickCounts()]);
+    return this.view(updated, live.get(id) ?? 0, clicks.get(id) ?? 0);
   }
 
   /** «به‌روزرسانی» (SUPER_ADMIN): every enabled shop, or one; the runs go on in the background. */
@@ -261,6 +347,9 @@ export class RadarService {
 
   async purgeExpired(now = new Date()): Promise<number> {
     const r = await this.db.radarItem.deleteMany({ where: { expiresAt: { lte: now } } });
+    await this.indexer.deleteExpiredExternal(now).catch((err: unknown) => {
+      this.logger.warn({ err: String(err) }, 'expired radar items not removed from search');
+    });
     return r.count;
   }
 
@@ -315,7 +404,9 @@ export class RadarService {
     this.stopping = true;
     // Waiting runs never start (their locks are freed); running ones stop before their next
     // request.
-    await Promise.all(this.queue.splice(0).map((q) => this.redis.del(lockKey(q.id)).catch(() => 0)));
+    await Promise.all(
+      this.queue.splice(0).map((q) => this.redis.del(lockKey(q.id)).catch(() => 0)),
+    );
     await Promise.all([...this.running]);
   }
 
@@ -355,7 +446,13 @@ export class RadarService {
       );
     } catch (err) {
       this.logger.error({ sourceId: s.id, err: String(err) }, 'radar crawl threw');
-      result = { status: 'FAILED', errorCode: 'INTERRUPTED', products: [], skippedByRobots: 0, failedPages: 0 };
+      result = {
+        status: 'FAILED',
+        errorCode: 'INTERRUPTED',
+        products: [],
+        skippedByRobots: 0,
+        failedPages: 0,
+      };
     }
     const categories = await this.categories.all();
     const facts = {
@@ -368,7 +465,13 @@ export class RadarService {
     const items = new Map<string, Prisma.RadarItemCreateManyInput>();
     for (const raw of result.products) {
       const data = toItem(raw, facts, categories);
-      items.set(data.url, { ...data, sourceId: s.id, fetchedAt, expiresAt });
+      items.set(data.url, {
+        ...data,
+        id: radarItemId(s.id, data.url),
+        sourceId: s.id,
+        fetchedAt,
+        expiresAt,
+      });
     }
     const ok = items.size > 0;
     const finishedAt = new Date();
@@ -415,6 +518,8 @@ export class RadarService {
         skippedByRobots: result.skippedByRobots,
       },
     });
+    // ADR 0050: the fresh items replace the shop's results in the public search.
+    if (ok) await this.publish(s.id);
     this.logger.log(
       { sourceId: s.id, status: result.status, items: items.size, requests: client.requests },
       'radar run finished',

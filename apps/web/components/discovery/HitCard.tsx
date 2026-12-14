@@ -26,6 +26,57 @@ function reportClick(logId: string, productId: string, position: number): void {
   }
 }
 
+/** ADR 0050: when a radar price was read, in whole hours (shown as «about», never as certain). */
+function priceAge(priceAt: string | null): string | null {
+  if (!priceAt) return null;
+  const hours = Math.floor((Date.now() - Date.parse(priceAt)) / 3_600_000);
+  return hours < 1
+    ? t('discovery.externalPriceRecent')
+    : t('discovery.externalPriceAt', { hours: toFaDigits(hours) });
+}
+
+/**
+ * ADR 0050: an item another shop sells on its own site (market radar). Same card, no buying here:
+ * the whole card opens the shop's page through our counting link, in a new tab.
+ */
+function ExternalCard({ hit }: { hit: SearchHit }) {
+  const price = formatToman(BigInt(hit.minPriceRial));
+  return (
+    <li>
+      <a
+        href={hit.externalUrl ?? '#'}
+        target="_blank"
+        rel="noopener nofollow"
+        className="flex h-full flex-col gap-2 rounded-xl bg-white p-2 shadow-sm"
+        data-testid="search-hit-external"
+      >
+        {/* No photo of another shop is loaded from its site (CLAUDE.md rule 9, ADR 0050 §7). */}
+        <span className="flex aspect-[3/4] items-center justify-center rounded-lg bg-gray-100 p-3 text-center">
+          <span className="text-sm font-medium text-gray-500" dir="auto">
+            {hit.shopName}
+          </span>
+        </span>
+        <span className="line-clamp-2 text-sm font-medium" dir="auto">
+          {hit.title}
+        </span>
+        <span className="truncate text-xs text-gray-500" dir="auto">
+          {hit.shopName}
+        </span>
+        <span className="text-sm font-bold text-gray-900" data-testid="search-hit-price">
+          {t('discovery.externalAbout', { price })}
+        </span>
+        <span className="text-[11px] leading-4 text-gray-500" suppressHydrationWarning>
+          {priceAge(hit.priceAt)}
+        </span>
+        <span className="mt-auto rounded-lg border border-brand-200 px-2 py-1.5 text-center text-xs font-medium text-brand-700">
+          {t('discovery.externalCta')} ↗
+          <span className="sr-only">{t('discovery.externalNewTab')}</span>
+        </span>
+      </a>
+    </li>
+  );
+}
+
 export function HitCard({
   hit,
   position,
@@ -37,6 +88,7 @@ export function HitCard({
   logId: string | null;
   eager?: boolean;
 }) {
+  if (hit.kind === 'EXTERNAL') return <ExternalCard hit={hit} />;
   const price = formatToman(BigInt(hit.minPriceRial));
   const img = hit.image;
   return (
@@ -79,8 +131,20 @@ export function HitCard({
         <span className="line-clamp-2 text-sm font-medium" dir="auto">
           {hit.title}
         </span>
-        <span className="truncate text-xs text-gray-500" dir="auto">
-          {hit.shopName}
+        <span className="flex min-w-0 items-center gap-1 text-xs text-gray-500">
+          <span className="truncate" dir="auto">
+            {hit.shopName}
+          </span>
+          {hit.verified ? (
+            <span
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700"
+              title={t('discovery.verifiedHint')}
+              data-testid="search-hit-verified"
+            >
+              <span aria-hidden="true">✓</span>
+              {t('discovery.verified')}
+            </span>
+          ) : null}
         </span>
         <span className="text-sm font-bold text-gray-900" data-testid="search-hit-price">
           {hit.priceVaries || hit.offerCount > 1 ? t('discovery.from', { price }) : price}

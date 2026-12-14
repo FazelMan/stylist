@@ -1,4 +1,16 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   type RadarAnswer,
   type RadarAskQuery,
@@ -14,7 +26,7 @@ import {
   radarSourceBody,
   radarSourcePatch,
 } from '@stylist/contracts';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { type AccessClaims, CurrentAuth } from '../auth';
 import { AdminChange, AdminRead, requestMeta } from '../admin';
@@ -77,5 +89,28 @@ export class RadarController {
     @Req() req: Request,
   ): Promise<RadarRefreshResponse> {
     return this.radar.refresh(body.sourceId, auth.sub, requestMeta(req));
+  }
+}
+
+/** Crawlers and link previews are not visits a shop would see in its analytics. */
+const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram/i;
+
+/**
+ * ADR 0050: a radar result of the public search opens the shop's own page through here: the
+ * visit is counted (per shop and day) and the browser goes on with a 302. The target comes from
+ * the radar_items row only (no URL in the request: no open redirect); an unknown id goes home.
+ */
+@Controller('v1/public/go')
+export class RadarGoController {
+  constructor(@Inject(RadarService) private readonly radar: RadarService) {}
+
+  @Get(':id')
+  async go(@Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
+    const target = /^[\w-]{1,64}$/.test(id)
+      ? await this.radar.outbound(id, BOT.test(req.get('user-agent') ?? ''))
+      : null;
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'origin');
+    res.redirect(302, target ?? '/');
   }
 }

@@ -84,7 +84,16 @@ export interface SearchDoc {
   createdAt: string;
   updatedAt: string;
   indexedAt: string;
+  /** ADR 0050: absent (a platform product) or EXTERNAL (a radar item of another shop). */
+  kind?: 'EXTERNAL';
+  /** EXTERNAL: our counting redirect to the shop's own page. */
+  externalUrl?: string;
+  /** EXTERNAL: hidden from every search after this time. */
+  expiresAt?: string;
 }
+
+/** ADR 0050: documents of another module (the radar), grouped by their `shopId`. */
+export type ExternalDocs = () => Promise<Map<string, SearchDoc[]>>;
 
 /** Persian labels of the attribute values (so «اورسایز» finds `fit:OVERSIZED`). */
 function attributeText(p: SearchSourceProduct): string {
@@ -161,6 +170,7 @@ export class SearchIndexer implements OnApplicationBootstrap, OnApplicationShutd
   private draining = false;
   /** Index being rebuilt by reindexAll: drained changes go there too. */
   private building: string | null = null;
+  private external: ExternalDocs | null = null;
   private readonly scores = new Map<string, { value: number; at: number }>();
 
   constructor(
@@ -333,6 +343,80 @@ export class SearchIndexer implements OnApplicationBootstrap, OnApplicationShutd
     return written;
   }
 
+  /** ADR 0050: the radar gives its documents for a rebuild of the whole index. */
+  setExternalSource(source: ExternalDocs): void {
+    this.external = source;
+  }
+
+  private targets(target?: string): string[] {
+    return target ? [target] : [this.os.alias, ...(this.building ? [this.building] : [])];
+  }
+
+  /**
+   * ADR 0050: the EXTERNAL documents of one radar shop become exactly `docs`: they are written
+   * first, then the shop's older documents are deleted (no moment with none). Empty `docs` removes
+   * the shop from the search.
+   */
+  async replaceExternal(shopId: string, docs: SearchDoc[], target?: string): Promise<number> {
+    if (!this.os.enabled) return 0;
+    const stamp = new Date().toISOString();
+    for (const index of this.targets(target)) {
+      for (let i = 0; i < docs.length; i += BATCH) {
+        const lines = docs
+          .slice(i, i + BATCH)
+          .flatMap((d) => [
+            JSON.stringify({ index: { _index: index, _id: d.productId } }),
+            JSON.stringify({ ...d, shopId, kind: 'EXTERNAL', indexedAt: stamp }),
+          ]);
+        const res = await this.os.request('POST', '/_bulk', bulkResponse, `${lines.join('\n')}\n`, {
+          ndjson: true,
+        });
+        if (res?.errors) throw new OpenSearchError(500, 'bulk_item_failed');
+      }
+      await this.os.request(
+        'POST',
+        `/${index}/_delete_by_query?conflicts=proceed&refresh=true`,
+        ack,
+        {
+          query: {
+            bool: {
+              filter: [
+                { term: { shopId } },
+                { term: { kind: 'EXTERNAL' } },
+                { range: { indexedAt: { lt: stamp } } },
+              ],
+            },
+          },
+        },
+        { allow404: true },
+      );
+    }
+    return docs.length;
+  }
+
+  /** ADR 0050: removes radar documents past their `expiresAt`. */
+  async deleteExpiredExternal(now = new Date()): Promise<void> {
+    if (!this.os.enabled) return;
+    for (const index of this.targets()) {
+      await this.os.request(
+        'POST',
+        `/${index}/_delete_by_query?conflicts=proceed`,
+        ack,
+        {
+          query: {
+            bool: {
+              filter: [
+                { term: { kind: 'EXTERNAL' } },
+                { range: { expiresAt: { lt: now.toISOString() } } },
+              ],
+            },
+          },
+        },
+        { allow404: true },
+      );
+    }
+  }
+
   /**
    * Rebuilds every public product into a new index, then moves the alias and drops the old index.
    * Changes drained meanwhile are written to both indexes.
@@ -350,6 +434,10 @@ export class SearchIndexer implements OnApplicationBootstrap, OnApplicationShutd
             name,
           );
         }
+      }
+      // ADR 0050: the radar's items of other shops go into the new index too.
+      for (const [shopId, docs] of (await this.external?.()) ?? new Map<string, SearchDoc[]>()) {
+        documents += await this.replaceExternal(shopId, docs, name);
       }
       await this.swapAlias(name);
     } catch (err) {

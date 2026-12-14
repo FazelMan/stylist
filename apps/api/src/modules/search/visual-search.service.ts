@@ -29,6 +29,7 @@ import type { PrivateStorage } from '../media';
 import { OpenSearchClient, OpenSearchError } from './opensearch.client';
 import { buildKnnBody } from './ranking';
 import { SearchIndexer } from './search-indexer.service';
+import { externalFields } from './search.service';
 
 /** Buyer photos of visual search: the `v/` prefix of shopper-private (ADR 0021, rule 7). */
 export const VISUAL_STORAGE = Symbol('VISUAL_STORAGE');
@@ -334,6 +335,7 @@ export class VisualSearchService {
         priceVaries: s.minPrice !== s.maxPrice,
         image: s.image,
         colors: s.colors,
+        ...externalFields({}),
       }));
     } catch (err) {
       if (err instanceof OpenSearchError) throw new DomainError('SEARCH_UNAVAILABLE');

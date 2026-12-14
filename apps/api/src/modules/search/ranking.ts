@@ -38,6 +38,9 @@ export const FILTER_FIELDS = [
   'shopId',
   // M3.7: one market per search (amounts of two currencies are never compared).
   'market',
+  // ADR 0050: platform products only, or also unexpired radar items (a filter only).
+  'kind',
+  'expiresAt',
 ] as const;
 
 /**
@@ -72,6 +75,17 @@ export interface SearchFilters {
   shopIds?: string[];
   /** M3.7: one market (default IR): amounts of two currencies are never compared. */
   market?: string;
+  /**
+   * ADR 0050: also radar items of other shops (the public text search only). Off for the stylist,
+   * the home page, clusters and platform-API keys: they show only products one can buy here.
+   */
+  external?: boolean;
+}
+
+/** ADR 0050: platform products only, or also unexpired radar items. */
+export function kindFilter(external: boolean | undefined, now: Date): unknown {
+  if (!external) return { bool: { must_not: [{ term: { kind: 'EXTERNAL' } }] } };
+  return { bool: { must_not: [{ range: { expiresAt: { lt: now.toISOString() } } }] } };
 }
 
 export function buildSearchBody(
@@ -107,6 +121,7 @@ export function buildSearchBody(
   if (f.adultOnly) filter.push({ term: { ageGroup: 'ADULT' } });
   if (f.shopIds) filter.push({ terms: { shopId: f.shopIds } });
   filter.push({ term: { market: f.market ?? 'IR' } });
+  filter.push(kindFilter(f.external, opts.now));
 
   const must: unknown[] = f.text
     ? [
@@ -245,13 +260,13 @@ export function buildKnnBody(
   if (f.cheaperThan != null) range.lt = f.cheaperThan.toString();
   if (Object.keys(range).length > 0) filter.push({ range: { minPrice: range } });
   filter.push({ term: { market: f.market ?? 'IR' } });
-  const mustNot: unknown[] = f.excludeCollapseKey
-    ? [{ term: { collapseKey: f.excludeCollapseKey } }]
-    : [];
+  // ADR 0050: radar items have no vector, but a photo search never shows them either way.
+  const mustNot: unknown[] = [
+    { term: { kind: 'EXTERNAL' } },
+    ...(f.excludeCollapseKey ? [{ term: { collapseKey: f.excludeCollapseKey } }] : []),
+  ];
   const knn: Record<string, unknown> = { vector, k: opts.k };
-  if (filter.length > 0 || mustNot.length > 0) {
-    knn.filter = { bool: { filter, must_not: mustNot } };
-  }
+  knn.filter = { bool: { filter, must_not: mustNot } };
   return {
     query: { knn: { imageVector: knn } },
     from: opts.from,

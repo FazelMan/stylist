@@ -29,24 +29,172 @@ export interface StoredItem {
 
 /** Phrases that ask for an order or a view, not for a product (matched on canonical text). */
 const INTENTS: [RadarIntent, string[]][] = [
-  ['CHEAPEST', ['ارزان ترین', 'ارزانترین', 'ارزون ترین', 'ارزونترین', 'کمترین قیمت', 'cheapest', 'lowest price', 'arzoontarin', 'arzuntarin', 'arzantarin', 'arzoon tarin', 'arzan tarin']],
-  ['PRICIEST', ['گران ترین', 'گرانترین', 'گرون ترین', 'گرونترین', 'بیشترین قیمت', 'most expensive', 'priciest', 'geroontarin', 'geruntarin', 'gerantarin', 'geroon tarin', 'geran tarin']],
-  ['COMPARE', ['مقایسه', 'compare', 'comparison', 'moghayese', 'moqayese', 'mogayese', 'moghayeseh']],
-  ['WHO_HAS', ['کی داره', 'کیا دارن', 'کی دارد', 'کدوم فروشگاه', 'کدام فروشگاه', 'کدوم برند', 'کجا', 'who has', 'which shop', 'which store', 'where', 'ki dare', 'kio dare', 'ki dareh', 'kia daran', 'koja']],
-  ['DISCOUNT', ['تخفیف دار', 'تخفیفدار', 'تخفیفی', 'تخفیف', 'حراج', 'discount', 'on sale', 'sale', 'takhfif', 'takhfifi', 'takhfif dar', 'haraj']],
+  [
+    'CHEAPEST',
+    [
+      'ارزان ترین',
+      'ارزانترین',
+      'ارزون ترین',
+      'ارزونترین',
+      'کمترین قیمت',
+      'cheapest',
+      'lowest price',
+      'arzoontarin',
+      'arzuntarin',
+      'arzantarin',
+      'arzoon tarin',
+      'arzan tarin',
+    ],
+  ],
+  [
+    'PRICIEST',
+    [
+      'گران ترین',
+      'گرانترین',
+      'گرون ترین',
+      'گرونترین',
+      'بیشترین قیمت',
+      'most expensive',
+      'priciest',
+      'geroontarin',
+      'geruntarin',
+      'gerantarin',
+      'geroon tarin',
+      'geran tarin',
+    ],
+  ],
+  [
+    'COMPARE',
+    ['مقایسه', 'compare', 'comparison', 'moghayese', 'moqayese', 'mogayese', 'moghayeseh'],
+  ],
+  [
+    'WHO_HAS',
+    [
+      'کی داره',
+      'کیا دارن',
+      'کی دارد',
+      'کدوم فروشگاه',
+      'کدام فروشگاه',
+      'کدوم برند',
+      'کجا',
+      'who has',
+      'which shop',
+      'which store',
+      'where',
+      'ki dare',
+      'kio dare',
+      'ki dareh',
+      'kia daran',
+      'koja',
+    ],
+  ],
+  [
+    'DISCOUNT',
+    [
+      'تخفیف دار',
+      'تخفیفدار',
+      'تخفیفی',
+      'تخفیف',
+      'حراج',
+      'discount',
+      'on sale',
+      'sale',
+      'takhfif',
+      'takhfifi',
+      'takhfif dar',
+      'haraj',
+    ],
+  ],
   ['IN_STOCK', ['موجود', 'in stock', 'available', 'mojood', 'mojod', 'mojoud']],
 ];
 
 /** Words of a question that are about asking, never about the product. */
 const STOP = new Set(
   [
-    'کی', 'کیا', 'داره', 'دارن', 'دارد', 'دارند', 'چی', 'چه', 'چند', 'چنده', 'قیمت', 'قیمتها',
-    'قیمت ها', 'رو', 'را', 'ها', 'های', 'هارو', 'از', 'با', 'و', 'در', 'به', 'برای', 'واسه', 'هم',
-    'میخوام', 'میخواهم', 'می خوام', 'لطفا', 'بده', 'بگو', 'نشون', 'نشان', 'همه', 'تمام', 'کن',
-    'کنید', 'کدوم', 'کدام', 'فروشگاه', 'فروشگاهها', 'فروشگاهی', 'برند', 'برندها', 'هست', 'هستن',
-    'چیه', 'لیست', 'یه', 'یک', 'ی', 'بین', 'تومان', 'تومن', 'ریال', 'what', 'who', 'has', 'have',
-    'which', 'shop', 'shops', 'store', 'stores', 'the', 'a', 'an', 'of', 'in', 'for', 'me', 'show',
-    'find', 'price', 'prices', 'is', 'are', 'any', 'all', 'kon', 'gheymat', 'qeymat', 'ro',
+    'کی',
+    'کیا',
+    'داره',
+    'دارن',
+    'دارد',
+    'دارند',
+    'چی',
+    'چه',
+    'چند',
+    'چنده',
+    'قیمت',
+    'قیمتها',
+    'قیمت ها',
+    'رو',
+    'را',
+    'ها',
+    'های',
+    'هارو',
+    'از',
+    'با',
+    'و',
+    'در',
+    'به',
+    'برای',
+    'واسه',
+    'هم',
+    'میخوام',
+    'میخواهم',
+    'می خوام',
+    'لطفا',
+    'بده',
+    'بگو',
+    'نشون',
+    'نشان',
+    'همه',
+    'تمام',
+    'کن',
+    'کنید',
+    'کدوم',
+    'کدام',
+    'فروشگاه',
+    'فروشگاهها',
+    'فروشگاهی',
+    'برند',
+    'برندها',
+    'هست',
+    'هستن',
+    'چیه',
+    'لیست',
+    'یه',
+    'یک',
+    'ی',
+    'بین',
+    'تومان',
+    'تومن',
+    'ریال',
+    'what',
+    'who',
+    'has',
+    'have',
+    'which',
+    'shop',
+    'shops',
+    'store',
+    'stores',
+    'the',
+    'a',
+    'an',
+    'of',
+    'in',
+    'for',
+    'me',
+    'show',
+    'find',
+    'price',
+    'prices',
+    'is',
+    'are',
+    'any',
+    'all',
+    'kon',
+    'gheymat',
+    'qeymat',
+    'ro',
   ].map((w) => normalizeFa(w)),
 );
 
@@ -96,7 +244,11 @@ const byPrice = (dir: 1 | -1) => (a: StoredItem, b: StoredItem) => {
  * Answers an admin's question over every fresh item (ADR 0047): rules only, no AI call. Free
  * words that find nothing are dropped and the answer says so (`relaxedWords`).
  */
-export function answer(question: string, items: readonly StoredItem[], categories: Categories): RadarAnswer {
+export function answer(
+  question: string,
+  items: readonly StoredItem[],
+  categories: Categories,
+): RadarAnswer {
   const { intents, rest } = detectIntents(question);
   const u = understand(rest, categories);
   const words = u.words.filter((w) => !STOP.has(w) && !/^\d+$/.test(w));
@@ -146,9 +298,9 @@ export function answer(question: string, items: readonly StoredItem[], categorie
   const shops = new Map<string, StoredItem[]>();
   for (const i of matched) shops.set(i.sourceId, [...(shops.get(i.sourceId) ?? []), i]);
   const byShop: RadarShopSummary[] = [...shops.entries()].map(([sourceId, list]) => {
-    const prices = list.flatMap((i) => (i.priceRial === null ? [] : [i.priceRial])).sort((a, b) =>
-      a < b ? -1 : a > b ? 1 : 0,
-    );
+    const prices = list
+      .flatMap((i) => (i.priceRial === null ? [] : [i.priceRial]))
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     return {
       sourceId,
       shopName: list[0]?.shopName ?? '',
@@ -162,7 +314,11 @@ export function answer(question: string, items: readonly StoredItem[], categorie
   byShop.sort((a, b) => {
     if (a.minRial === null) return b.minRial === null ? b.count - a.count : 1;
     if (b.minRial === null) return -1;
-    return BigInt(a.minRial) < BigInt(b.minRial) ? -1 : BigInt(a.minRial) > BigInt(b.minRial) ? 1 : 0;
+    return BigInt(a.minRial) < BigInt(b.minRial)
+      ? -1
+      : BigInt(a.minRial) > BigInt(b.minRial)
+        ? 1
+        : 0;
   });
 
   const oldest = items.reduce<Date | null>(

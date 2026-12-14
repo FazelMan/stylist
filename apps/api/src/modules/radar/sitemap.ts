@@ -26,7 +26,11 @@ function text(raw: string): string {
 }
 
 export function parseSitemap(xml: string): Sitemap | null {
-  const kind = /<sitemapindex[\s>]/i.test(xml) ? 'index' : /<urlset[\s>]/i.test(xml) ? 'urlset' : null;
+  const kind = /<sitemapindex[\s>]/i.test(xml)
+    ? 'index'
+    : /<urlset[\s>]/i.test(xml)
+      ? 'urlset'
+      : null;
   if (!kind) return null;
   const tag = kind === 'index' ? 'sitemap' : 'url';
   const entries: SitemapEntry[] = [];

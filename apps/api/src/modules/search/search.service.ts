@@ -38,6 +38,10 @@ const sourceSchema = z.object({
   maxPrice: z.number(),
   image: publicImageSchema.nullable(),
   clusterId: z.string().nullable(),
+  // ADR 0050 (absent on platform products).
+  kind: z.enum(['PRODUCT', 'EXTERNAL']).optional(),
+  externalUrl: z.string().nullable().optional(),
+  updatedAt: z.string().optional(),
 });
 type Source = z.infer<typeof sourceSchema>;
 
@@ -58,6 +62,21 @@ const searchResult = z.object({
     roots: z.object({ buckets: z.array(bucket) }).optional(),
   }),
 });
+
+/** ADR 0050: a radar item links out (counted) and shows when its price was read. */
+export function externalFields(
+  s: Pick<Source, 'kind' | 'externalUrl' | 'updatedAt'>,
+): Pick<SearchHit, 'kind' | 'verified' | 'externalUrl' | 'priceAt'> {
+  if (s.kind !== 'EXTERNAL') {
+    return { kind: 'PRODUCT', verified: true, externalUrl: null, priceAt: null };
+  }
+  return {
+    kind: 'EXTERNAL',
+    verified: false,
+    externalUrl: s.externalUrl ?? null,
+    priceAt: s.updatedAt ?? null,
+  };
+}
 
 /** Digit runs that could be a phone or card number, and e-mail addresses, never reach the log. */
 export function scrubQuery(q: string): string {
@@ -114,6 +133,7 @@ export class SearchService {
       priceVaries: s.minPrice !== s.maxPrice,
       image: s.image,
       colors: s.colors,
+      ...externalFields(s),
     };
   }
 
@@ -153,6 +173,8 @@ export class SearchService {
       maxRial: q.max !== undefined ? BigInt(q.max) : parsed.maxRial,
       ...(scope.shopIds ? { shopIds: scope.shopIds } : {}),
       market: q.market,
+      // ADR 0050: other shops' radar items too, but never for a platform-API key's own catalog.
+      external: !scope.shopIds,
     };
     const query = (relaxed: boolean) => {
       const body = buildSearchBody(filters, {

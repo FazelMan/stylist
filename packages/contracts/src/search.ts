@@ -93,6 +93,16 @@ export const searchHitSchema = z.object({
   priceVaries: z.boolean(),
   image: publicImageSchema.nullable(),
   colors: z.array(z.string()),
+  /**
+   * ADR 0050: PRODUCT = a shop on the platform (verified: buy, try on, full page); EXTERNAL = an
+   * item the market radar read from another shop's public site (a link to that page only).
+   */
+  kind: z.enum(['PRODUCT', 'EXTERNAL']).default('PRODUCT'),
+  verified: z.boolean().default(true),
+  /** EXTERNAL only: our counting redirect to the shop's page (`/v1/public/go/:id`). */
+  externalUrl: z.string().nullable().default(null),
+  /** EXTERNAL only: when the price was read (shown as «قیمت حدود X پیش», never as certain). */
+  priceAt: z.iso.datetime().nullable().default(null),
 });
 export type SearchHit = z.infer<typeof searchHitSchema>;
 

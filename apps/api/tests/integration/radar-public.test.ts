@@ -1,0 +1,175 @@
+// ADR 0050: radar items in the public search against real Postgres, Redis and OpenSearch. The
+// shop's site is a fake transport serving a saved real page; no request leaves the test.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { SearchHit, SearchResponse } from '@stylist/contracts';
+import { createPrismaClient, type PrismaClient } from '@stylist/db';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import type { SafeResponse } from '../../src/common/safe-fetch';
+import { ENV, type Env } from '../../src/config/env';
+import { PrismaService } from '../../src/infra/prisma.service';
+import { REDIS, type RedisLike } from '../../src/infra/redis.service';
+import { AuditService } from '../../src/modules/audit';
+import { CategoriesService } from '../../src/modules/catalog';
+import type { RadarTransport } from '../../src/modules/radar/polite-client';
+import { radarItemId } from '../../src/modules/radar/public';
+import { RadarService } from '../../src/modules/radar/radar.service';
+import { SearchIndexer, SearchService } from '../../src/modules/search';
+import { type TestApp, startApp } from './app';
+
+const FIX = path.join(__dirname, '../fixtures/radar');
+const host = `radar-pub-${Date.now().toString(36)}.ir`;
+const base = `https://www.${host}`;
+const sitemap = readFileSync(path.join(FIX, 'celebon.product-sitemap.xml'), 'utf8').replaceAll(
+  'https://www.celebon.ir',
+  base,
+);
+// The saved page says OutOfStock: one copy stays so (never shown), one is in stock.
+const outOfStock = readFileSync(path.join(FIX, 'celebon.product.html'), 'utf8');
+const ROUTES: Record<string, string> = {
+  [`${base}/robots.txt`]: 'User-agent: *\n',
+  [`${base}/sitemap.xml`]: sitemap,
+  [`${base}/product/mens-t-shirt-4296/`]: outOfStock.replace(
+    'schema.org/OutOfStock',
+    'schema.org/InStock',
+  ),
+  [`${base}/product/mens-ploshirt-3990/`]: outOfStock,
+};
+const transport: RadarTransport = (url) => {
+  const body = ROUTES[url];
+  const res: SafeResponse = {
+    status: body === undefined ? 404 : 200,
+    headers: {},
+    body: Buffer.from(body ?? ''),
+  };
+  return Promise.resolve(res);
+};
+
+let t: TestApp;
+let db: PrismaClient;
+let radar: RadarService;
+let indexer: SearchIndexer;
+let sourceId = '';
+const http = () => request(t.app.getHttpServer());
+const search = async (q: string): Promise<SearchResponse> =>
+  (await http().get('/v1/public/search').query({ q }).expect(200)).body as SearchResponse;
+const ours = (r: SearchResponse): SearchHit[] =>
+  r.items.filter((i) => i.kind === 'EXTERNAL' && i.shopSlug === host);
+
+beforeAll(async () => {
+  t = await startApp({
+    RADAR_DELAY_MS: '1',
+    OPENSEARCH_URL: inject('opensearchUrl'),
+    OPENSEARCH_INDEX_PREFIX: 'itest-radar-pub',
+  });
+  db = createPrismaClient(inject('databaseUrl'));
+  indexer = t.app.get(SearchIndexer);
+  await indexer.ensureIndex();
+  radar = new RadarService(
+    t.app.get<Env>(ENV),
+    t.app.get(PrismaService),
+    t.app.get<RedisLike>(REDIS),
+    t.app.get(AuditService),
+    t.app.get(CategoriesService),
+    transport,
+    indexer,
+  );
+  sourceId = (
+    await db.radarSource.create({
+      data: {
+        name: 'فروشگاه بیرونی آزمایشی',
+        domain: host,
+        baseUrl: base,
+        method: 'SITEMAP_JSONLD',
+        productPattern: '^/product/[^/]+/?$',
+        priceUnit: 'RIAL',
+      },
+    })
+  ).id;
+  const source = await db.radarSource.findUniqueOrThrow({ where: { id: sourceId } });
+  await radar.run(source, 'MANUAL', null, () => Promise.resolve());
+  await indexer.refresh();
+});
+afterAll(async () => {
+  await t.app.close();
+  await db.$disconnect();
+});
+
+describe('radar items in the public search (ADR 0050)', () => {
+  it('an in-stock radar item is an EXTERNAL, unverified result with a counting link and its price time; an out-of-stock one is not shown', async () => {
+    const hits = ours(await search('کاور مردانه'));
+    expect(hits).toHaveLength(1);
+    const hit = hits[0];
+    const id = radarItemId(sourceId, `${base}/product/mens-t-shirt-4296/`);
+    expect(hit).toMatchObject({
+      productId: id,
+      kind: 'EXTERNAL',
+      verified: false,
+      externalUrl: `/v1/public/go/${id}`,
+      shopName: 'فروشگاه بیرونی آزمایشی',
+      minPriceRial: '9048000',
+      image: null,
+    });
+    expect(hit?.priceAt).toBeTruthy();
+  });
+
+  it('platform-only views never show radar items (a platform-API key, the stylist)', async () => {
+    const svc = t.app.get(SearchService);
+    const scoped = await svc.search(
+      { q: 'کاور مردانه', page: 1, limit: 24, sort: 'relevance', market: 'IR' } as never,
+      { shopIds: ['no-such-shop'] },
+    );
+    expect(scoped.items).toHaveLength(0);
+    const slot = await svc.stylistCandidates({
+      categories: ['top', 'bottom', 'outer', 'accessory'],
+      gender: 'MALE',
+      size: null,
+      maxRial: 10n ** 12n,
+      limit: 200,
+    });
+    expect(slot.filter((h) => h.shopSlug === host)).toHaveLength(0);
+  });
+
+  it('the link counts one visit and sends the browser to the page with our referral tag', async () => {
+    const id = radarItemId(sourceId, `${base}/product/mens-t-shirt-4296/`);
+    const res = await http().get(`/v1/public/go/${id}`).expect(302);
+    expect(res.headers.location).toBe(
+      `${base}/product/mens-t-shirt-4296/?utm_source=stylist&utm_medium=referral`,
+    );
+    expect(res.headers['cache-control']).toBe('no-store');
+    // A link preview is not a visit.
+    await http().get(`/v1/public/go/${id}`).set('user-agent', 'TelegramBot (like TwitterBot)');
+    const rows = await db.radarClick.findMany({ where: { sourceId } });
+    expect(rows.map((r) => r.clicks)).toEqual([1]);
+    const listed = (await radar.sources()).sources.find((s) => s.id === sourceId);
+    expect(listed?.clicks30d).toBe(1);
+  });
+
+  it('an unknown or malformed id goes home, never to a URL from the request', async () => {
+    expect((await http().get('/v1/public/go/rdr_unknown').expect(302)).headers.location).toBe('/');
+    const evil = encodeURIComponent('https://evil.example');
+    expect((await http().get(`/v1/public/go/${evil}`).expect(302)).headers.location).toBe('/');
+  });
+
+  it('an expired item disappears from the search even before the purge', async () => {
+    const [doc] = (await radar.externalDocs()).get(sourceId) ?? [];
+    expect(doc).toBeTruthy();
+    if (!doc) return;
+    await indexer.replaceExternal(sourceId, [
+      { ...doc, expiresAt: new Date(Date.now() - 60_000).toISOString() },
+    ]);
+    await indexer.refresh();
+    expect(ours(await search('کاور مردانه'))).toHaveLength(0);
+    await radar.publish(sourceId);
+    await indexer.refresh();
+    expect(ours(await search('کاور مردانه'))).toHaveLength(1);
+  });
+
+  it('a disabled shop leaves the search at once', async () => {
+    await db.radarSource.update({ where: { id: sourceId }, data: { enabled: false } });
+    await radar.publish(sourceId);
+    await indexer.refresh();
+    expect(ours(await search('کاور مردانه'))).toHaveLength(0);
+  });
+});

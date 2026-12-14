@@ -14,6 +14,7 @@ import type { RadarTransport } from '../../src/modules/radar/polite-client';
 import { RadarService } from '../../src/modules/radar/radar.service';
 import { AuditService } from '../../src/modules/audit';
 import { CategoriesService } from '../../src/modules/catalog';
+import { SearchIndexer } from '../../src/modules/search';
 import { type TestApp, startApp } from './app';
 
 const FIX = path.join(__dirname, '../fixtures/radar');
@@ -68,6 +69,7 @@ beforeAll(async () => {
     t.app.get(AuditService),
     t.app.get(CategoriesService),
     transport,
+    t.app.get(SearchIndexer),
   );
   sourceId = (
     await db.radarSource.create({

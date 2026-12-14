@@ -71,7 +71,10 @@ export class PoliteClient {
   /** Crawl-delay of robots.txt, capped at 30 s; never below our own pause. */
   slowDown(seconds: number | null): void {
     if (seconds === null) return;
-    this.opts = { ...this.opts, delayMs: Math.max(this.opts.delayMs, Math.min(seconds, 30) * 1000) };
+    this.opts = {
+      ...this.opts,
+      delayMs: Math.max(this.opts.delayMs, Math.min(seconds, 30) * 1000),
+    };
   }
 
   onSite(url: string): boolean {

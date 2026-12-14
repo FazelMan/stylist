@@ -20,7 +20,8 @@ const EXAMPLES = ['example1', 'example2', 'example3', 'example4'] as const;
 /** While a shop is being read, the list is reloaded this often. */
 const POLL_MS = 15_000;
 
-const toman = (rial: string | null) => (rial === null ? label('noPrice') : formatToman(BigInt(rial)));
+const toman = (rial: string | null) =>
+  rial === null ? label('noPrice') : formatToman(BigInt(rial));
 const date = (iso: string | null) => (iso ? formatJalali(new Date(iso), true) : label('never'));
 
 /** «فهمیدیم: …»: what the rules read from the question, so a wrong reading is visible. */
@@ -36,12 +37,19 @@ function understoodLine(a: RadarAnswer): string {
     u.maxRial ? label('upTo', { price: toman(u.maxRial) }) : null,
     u.words.length > 0 ? label('words', { words: u.words.join(' ') }) : null,
   ].filter((p): p is string => Boolean(p));
-  return parts.length > 0 ? label('understood', { parts: parts.join(' · ') }) : label('understoodNothing');
+  return parts.length > 0
+    ? label('understood', { parts: parts.join(' · ') })
+    : label('understoodNothing');
 }
 
 function headline(a: RadarAnswer): string | null {
   const priced = a.items.filter((i) => i.priceRial !== null);
-  const pick = a.sort === 'PRICE_DESC' ? priced[0] : a.understood.intents.includes('CHEAPEST') ? priced[0] : null;
+  const pick =
+    a.sort === 'PRICE_DESC'
+      ? priced[0]
+      : a.understood.intents.includes('CHEAPEST')
+        ? priced[0]
+        : null;
   if (!pick) return null;
   return label(a.sort === 'PRICE_DESC' ? 'priciest' : 'cheapest', {
     title: pick.title,
@@ -252,7 +260,11 @@ export default function AdminRadarPage() {
             </p>
           ) : (
             <>
-              {top ? <p className="font-medium" data-testid="radar-headline">{top}</p> : null}
+              {top ? (
+                <p className="font-medium" data-testid="radar-headline">
+                  {top}
+                </p>
+              ) : null}
               <p className="text-xs text-gray-500">
                 {label('resultCount', {
                   count: toFaDigits(answer.total),
@@ -332,7 +344,11 @@ export default function AdminRadarPage() {
         ) : null}
         <ul className="flex flex-col divide-y divide-gray-100">
           {(sources?.sources ?? []).map((s) => (
-            <li key={s.id} className="flex flex-wrap items-start justify-between gap-2 py-2" data-testid="radar-source">
+            <li
+              key={s.id}
+              className="flex flex-wrap items-start justify-between gap-2 py-2"
+              data-testid="radar-source"
+            >
               <div className="flex min-w-0 flex-col gap-0.5 text-sm">
                 <span className="font-medium">
                   {s.name}{' '}
@@ -344,7 +360,11 @@ export default function AdminRadarPage() {
                   <StatusBadge s={s} />
                 </span>
                 <span className="text-xs text-gray-500">
-                  {label(`method${s.method}`)} · {label('liveItems', { count: toFaDigits(s.liveItems) })}{' '}
+                  {label(`method${s.method}`)} ·{' '}
+                  {label('liveItems', { count: toFaDigits(s.liveItems) })} ·{' '}
+                  <span data-testid="radar-clicks">
+                    {label('clicks30d', { count: toFaDigits(s.clicks30d) })}
+                  </span>{' '}
                   · {s.lastRunAt ? label('lastRun', { date: date(s.lastRunAt) }) : label('never')}
                 </span>
                 {s.note ? <span className="text-xs text-gray-500">{s.note}</span> : null}

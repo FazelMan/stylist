@@ -45,7 +45,8 @@ export function decodeEntities(s: string): string {
 
 const asObj = (v: Json): Record<string, Json> | null =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, Json>) : null;
-const asArr = (v: Json): Json[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+const asArr = (v: Json): Json[] =>
+  Array.isArray(v) ? v : v === undefined || v === null ? [] : [v];
 const asStr = (v: Json): string | null =>
   typeof v === 'string' ? v : typeof v === 'number' ? String(v) : null;
 
@@ -195,7 +196,9 @@ export function productFromHtml(html: string, pageUrl: string): RawProduct | nul
     const offers = [...offersOf(node), ...variants.flatMap(offersOf)];
     const prices = offers.flatMap((o) => (o.price ? [o.price] : []));
     const stock = offers.map((o) => o.inStock).filter((s): s is boolean => s !== null);
-    const colors = [node, ...variants].flatMap((v) => asArr(v.color).flatMap((c) => asStr(c) ?? []));
+    const colors = [node, ...variants].flatMap((v) =>
+      asArr(v.color).flatMap((c) => asStr(c) ?? []),
+    );
     const sizes = [node, ...variants].flatMap((v) => asArr(v.size).flatMap((c) => asStr(c) ?? []));
     const price = cheapest(prices);
     const regular = offers.find((o) => o.regular && o.price === price)?.regular ?? null;

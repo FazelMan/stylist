@@ -1871,6 +1871,7 @@ model RadarSource {
   updatedAt      DateTime     @updatedAt
   items          RadarItem[]
   runs           RadarRun[]
+  clicks         RadarClick[]
 
   @@map("radar_sources")
 }
@@ -1897,6 +1898,18 @@ model RadarItem {
   @@unique([sourceId, url])
   @@index([expiresAt])
   @@map("radar_items")
+}
+
+/// ADR 0050: outbound clicks from the public search to a radar shop, counted per day. No IP,
+/// session or user.
+model RadarClick {
+  sourceId String
+  day      DateTime    @db.Date
+  clicks   Int         @default(0)
+  source   RadarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@id([sourceId, day])
+  @@map("radar_clicks")
 }
 
 /// ADR 0047: one refresh of one RadarSource (scheduled or by a SUPER_ADMIN).

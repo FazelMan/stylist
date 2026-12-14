@@ -1,10 +1,5 @@
 import type { RadarErrorCode, RadarStatus } from '@stylist/contracts';
-import {
-  type RawProduct,
-  isBotChallenge,
-  productFromHtml,
-  productsFromWooStore,
-} from './extract';
+import { type RawProduct, isBotChallenge, productFromHtml, productsFromWooStore } from './extract';
 import { type Page, type PoliteClient, RadarFetchError } from './polite-client';
 import { ALLOW_ALL, type Robots, parseRobots } from './robots';
 import { type SitemapEntry, newestFirst, parseSitemap } from './sitemap';

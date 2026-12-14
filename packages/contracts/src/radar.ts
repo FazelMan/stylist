@@ -53,6 +53,8 @@ export const radarSourceSchema = z.object({
   lastItemCount: z.number().int(),
   /** Items of this shop that are still fresh (younger than the TTL). */
   liveItems: z.number().int(),
+  /** ADR 0050: visits sent to this shop from the public search in the last 30 days. */
+  clicks30d: z.number().int(),
 });
 export type RadarSource = z.infer<typeof radarSourceSchema>;
 

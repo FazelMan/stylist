@@ -74,7 +74,9 @@ export function understand(text: string, categories: Categories): Understood {
 
 /** Text the free words of a question are matched against. */
 export function normText(s: string): string {
-  return normalizeFa(canonicalText(s)).replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ');
+  return normalizeFa(canonicalText(s))
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ');
 }
 
 /** Path words of a product URL: «/fa/man/سوئي-شرت/12092» says «man» and «سوئي شرت». */
@@ -142,7 +144,8 @@ export function toItem(raw: RawProduct, facts: ShopFacts, categories: Categories
     colors: [...colors].slice(0, 20),
     sizes: [...new Set(raw.sizes.map((s) => s.trim()).filter(Boolean))].slice(0, 20),
     priceRial,
-    regularRial: regularRial !== null && priceRial !== null && regularRial > priceRial ? regularRial : null,
+    regularRial:
+      regularRial !== null && priceRial !== null && regularRial > priceRial ? regularRial : null,
     inStock: raw.inStock,
     imageUrl: raw.imageUrl,
   };
