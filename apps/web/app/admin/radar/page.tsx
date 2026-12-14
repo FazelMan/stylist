@@ -8,6 +8,7 @@ import {
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Input, formatJalali, formatToman, toFaDigits, useToast } from '@stylist/ui';
+import Link from 'next/link';
 import { type SubmitEvent, useCallback, useEffect, useState } from 'react';
 import { Section } from '../../../components/admin/CreditsNav';
 import { messageOf } from '../../../lib/api';
@@ -368,6 +369,13 @@ export default function AdminRadarPage() {
                   · {s.lastRunAt ? label('lastRun', { date: date(s.lastRunAt) }) : label('never')}
                 </span>
                 {s.note ? <span className="text-xs text-gray-500">{s.note}</span> : null}
+                <Link
+                  href={`/admin/radar/${encodeURIComponent(s.id)}`}
+                  className="text-xs text-brand-700"
+                  data-testid="radar-report-link"
+                >
+                  {label('report')}
+                </Link>
               </div>
               {canChange ? (
                 <div className="flex gap-2">

@@ -16,6 +16,7 @@ import { MemoryPrivateStorage, MemoryPublicStorage } from '../../src/modules/med
 import type { RadarTransport } from '../../src/modules/radar/polite-client';
 import { radarImageId, radarItemId } from '../../src/modules/radar/public';
 import { RadarService } from '../../src/modules/radar/radar.service';
+import { RadarReportService } from '../../src/modules/radar/report.service';
 import { RadarStatsService } from '../../src/modules/radar/stats.service';
 import { SearchIndexer, SearchService } from '../../src/modules/search';
 import { type TestApp, startApp } from './app';
@@ -258,6 +259,98 @@ describe('radar items in the public search (ADR 0050)', () => {
     await stats.purge();
     expect(await db.radarQueryDay.count({ where: { sourceId, query: 'قدیمی' } })).toBe(0);
     expect(await db.radarItemDay.count({ where: { sourceId } })).toBe(1);
+  });
+
+  it('ADR 0053: the brand report sums its own counts, hides rare search texts, and shows the demand in its categories', async () => {
+    const id = radarItemId(sourceId, `${base}/product/mens-t-shirt-4296/`);
+    const item = await db.radarItem.findUniqueOrThrow({ where: { id } });
+    expect(item.category).toBeTruthy();
+    // Three public searches in the shop's category with one text: enough to be shown.
+    await db.searchLog.createMany({
+      data: [1, 2, 3].map(() => ({
+        query: 'تیشرت نخی مردانه',
+        filters: { category: item.category, market: 'IR' },
+        resultCount: 5,
+        tookMs: 10,
+      })),
+    });
+    const report = await t.app.get(RadarReportService).report(sourceId, 30);
+    const day = await db.radarItemDay.findFirstOrThrow({ where: { itemId: id } });
+    const clicks = await db.radarClick.aggregate({ where: { sourceId }, _sum: { clicks: true } });
+    expect(report.totals).toMatchObject({
+      impressions: 1,
+      clicks: clicks._sum.clicks,
+      searches: 1,
+      avgPosition: day.positionSum,
+      prevImpressions: 0,
+    });
+    expect(report.daily).toHaveLength(30);
+    expect(report.daily.at(-1)).toMatchObject({ impressions: 1 });
+    expect(report.topItems).toEqual([
+      expect.objectContaining({ itemId: id, impressions: 1, clicks: 3 }),
+    ]);
+    // One search made the shop's only text: hidden, counted.
+    expect(report.topQueries).toEqual([]);
+    expect(report.hiddenQueries).toBe(1);
+    expect(report.demand.queries).toContainEqual({ query: 'تیشرت نخی مردانه', count: 3 });
+    expect(report.demand.searches).toBeGreaterThanOrEqual(3);
+    expect(report.catalog).toMatchObject({ live: 2, inSearch: 1, withPhoto: 2 });
+    // Fewer than 3 priced items in any category: no price comparison.
+    expect(report.prices).toEqual([]);
+    expect(report.countingSince).toBe(report.to);
+    // The console route needs a console session.
+    await http().get(`/v1/admin/radar/sources/${sourceId}/report`).expect(401);
+  });
+
+  it('ADR 0053: prices are compared per category against the median of at least two other shops', async () => {
+    const cat = 'women.outerwear';
+    const now = new Date();
+    const later = new Date(Date.now() + 3_600_000);
+    const others = await Promise.all(
+      ['a', 'b'].map((k) =>
+        db.radarSource.create({
+          data: {
+            name: `دیگری ${k}`,
+            domain: `other-${k}-${host}`,
+            baseUrl: `https://other-${k}-${host}`,
+            method: 'SITEMAP_JSONLD',
+          },
+        }),
+      ),
+    );
+    const rows = (src: string, prices: number[]) =>
+      prices.map((p, i) => ({
+        sourceId: src,
+        url: `https://x.example/${src}/${String(i)}`,
+        title: 'پالتو',
+        titleNorm: 'پالتو',
+        category: cat,
+        colors: [],
+        sizes: [],
+        priceRial: BigInt(p),
+        inStock: true,
+        fetchedAt: now,
+        expiresAt: later,
+      }));
+    await db.radarItem.createMany({
+      data: [
+        ...rows(sourceId, [80_000_000, 90_000_000, 100_000_000]),
+        ...rows(others[0]?.id ?? '', [100_000_000, 120_000_000]),
+        ...rows(others[1]?.id ?? '', [110_000_000]),
+      ],
+    });
+    const report = await t.app.get(RadarReportService).report(sourceId, 7);
+    expect(report.prices).toEqual([
+      expect.objectContaining({
+        categoryId: cat,
+        items: 3,
+        shopMedianRial: '90000000',
+        marketMedianRial: '110000000',
+        marketShops: 2,
+      }),
+    ]);
+    await db.radarItem.deleteMany({ where: { category: cat, title: 'پالتو' } });
+    await db.radarSource.deleteMany({ where: { id: { in: others.map((o) => o.id) } } });
   });
 
   it('an unknown or malformed id goes home, never to a URL from the request', async () => {

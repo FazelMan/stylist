@@ -254,6 +254,99 @@ export const publicRadarEndpoints = {
   }),
 };
 
+/** ADR 0053: periods of the brand report, in days. */
+export const RADAR_REPORT_PERIODS = [7, 30, 90] as const;
+export type RadarReportPeriod = (typeof RADAR_REPORT_PERIODS)[number];
+/** A search text is shown in a report only when at least this many searches made it. */
+export const RADAR_REPORT_MIN_QUERY = 3;
+
+export const radarReportQuery = z
+  .object({
+    days: z.coerce
+      .number()
+      .int()
+      .refine((d): d is RadarReportPeriod =>
+        (RADAR_REPORT_PERIODS as readonly number[]).includes(d),
+      )
+      .default(30),
+  })
+  .strict();
+export type RadarReportQuery = z.infer<typeof radarReportQuery>;
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const count = z.number().int().nonnegative();
+
+/**
+ * ADR 0053: what one radar shop got from the public search in a period, for the brand report
+ * of the console: counts only (ADR 0052), search texts made at least RADAR_REPORT_MIN_QUERY times.
+ */
+export const radarReportSchema = z.object({
+  source: z.object({
+    id: z.string(),
+    name: z.string(),
+    domain: z.string(),
+    enabled: z.boolean(),
+  }),
+  days: z.number().int(),
+  /** First and last day of the period (UTC days, inclusive). */
+  from: day,
+  to: day,
+  generatedAt: z.string(),
+  /** First day any count exists (the counting began with ADR 0052), or null. */
+  countingSince: day.nullable(),
+  totals: z.object({
+    impressions: count,
+    clicks: count,
+    /** Searches whose first page showed the shop. */
+    searches: count,
+    /** Average first-page position (1 = first), or null without impressions. */
+    avgPosition: z.number().nullable(),
+    prevImpressions: count,
+    prevClicks: count,
+  }),
+  daily: z.array(z.object({ day, impressions: count, clicks: count })),
+  topItems: z.array(
+    z.object({
+      itemId: z.string(),
+      title: z.string(),
+      impressions: count,
+      clicks: count,
+      avgPosition: z.number().nullable(),
+    }),
+  ),
+  topQueries: z.array(z.object({ query: z.string(), impressions: count, clicks: count })),
+  /** Search texts left out because fewer than RADAR_REPORT_MIN_QUERY searches made them. */
+  hiddenQueries: count,
+  /** Public searches in the shop's categories (all shops), from the anonymous search log. */
+  demand: z.object({
+    searches: count,
+    categories: z.array(z.object({ categoryId: z.string(), nameFa: z.string(), searches: count })),
+    queries: z.array(z.object({ query: z.string(), count })),
+  }),
+  /** Median price per category: this shop against the other radar shops (live items). */
+  prices: z.array(
+    z.object({
+      categoryId: z.string(),
+      nameFa: z.string(),
+      items: count,
+      shopMedianRial: rial,
+      marketMedianRial: rial.nullable(),
+      marketShops: count,
+    }),
+  ),
+  catalog: z.object({
+    live: count,
+    priced: count,
+    inStock: count,
+    /** Shown in the public search: priced and not out of stock. */
+    inSearch: count,
+    withPhoto: count,
+    uncategorized: count,
+  }),
+  minQueryCount: z.number().int(),
+});
+export type RadarReport = z.infer<typeof radarReportSchema>;
+
 const base = '/v1/admin/radar';
 
 export const adminRadarEndpoints = {
@@ -290,6 +383,13 @@ export const adminRadarEndpoints = {
     path: `${base}/refresh`,
     request: radarRefreshBody,
     response: radarRefreshResponse,
+    auth: true,
+  }),
+  report: defineEndpoint({
+    method: 'GET',
+    path: `${base}/sources/:id/report`, // ?days=7|30|90
+    request: noBody,
+    response: radarReportSchema,
     auth: true,
   }),
   ask: defineEndpoint({

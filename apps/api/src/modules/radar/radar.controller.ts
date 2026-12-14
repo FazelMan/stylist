@@ -15,6 +15,8 @@ import {
   type RadarAnswer,
   type RadarAskQuery,
   type RadarRefreshBody,
+  type RadarReport,
+  type RadarReportQuery,
   type RadarSeenBody,
   type RadarRefreshResponse,
   type RadarRun,
@@ -25,6 +27,7 @@ import {
   radarAskQuery,
   radarGoQuery,
   radarRefreshBody,
+  radarReportQuery,
   radarSeenBody,
   radarSourceBody,
   radarSourcePatch,
@@ -34,6 +37,7 @@ import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { type AccessClaims, CurrentAuth } from '../auth';
 import { AdminChange, AdminRead, requestMeta } from '../admin';
 import { RadarService } from './radar.service';
+import { RadarReportService } from './report.service';
 import { RadarStatsService } from './stats.service';
 
 /**
@@ -42,7 +46,10 @@ import { RadarStatsService } from './stats.service';
  */
 @Controller('v1/admin/radar')
 export class RadarController {
-  constructor(@Inject(RadarService) private readonly radar: RadarService) {}
+  constructor(
+    @Inject(RadarService) private readonly radar: RadarService,
+    @Inject(RadarReportService) private readonly reports: RadarReportService,
+  ) {}
 
   @Get('sources')
   @AdminRead()
@@ -54,6 +61,16 @@ export class RadarController {
   @AdminRead()
   runs(@Param('id') id: string): Promise<{ runs: RadarRun[] }> {
     return this.radar.runs(id);
+  }
+
+  /** ADR 0053: the brand report of one shop (counts only; nothing personal). */
+  @Get('sources/:id/report')
+  @AdminRead()
+  report(
+    @Param('id') id: string,
+    @Query(new ZodBodyPipe(radarReportQuery)) query: RadarReportQuery,
+  ): Promise<RadarReport> {
+    return this.reports.report(id, query.days);
   }
 
   @Get('ask')

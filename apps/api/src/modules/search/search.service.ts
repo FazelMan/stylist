@@ -380,6 +380,46 @@ export class SearchService {
   }
 
   /**
+   * ADR 0053: public searches (Iran market) in [from, to) whose category filter is one of
+   * `categoryIds`: per category, and the texts made at least `minCount` times. Counts only.
+   */
+  async demandFor(
+    categoryIds: readonly string[],
+    from: Date,
+    to: Date,
+    minCount: number,
+    limit = 15,
+  ): Promise<{
+    categories: { categoryId: string; searches: number }[];
+    queries: { query: string; count: number }[];
+  }> {
+    if (categoryIds.length === 0) return { categories: [], queries: [] };
+    const ids = [...categoryIds];
+    const [cats, texts] = await Promise.all([
+      this.db.$queryRaw<{ c: string; n: bigint }[]>`
+        SELECT filters->>'category' AS c, count(*) AS n
+        FROM search_logs
+        WHERE at >= ${from} AND at < ${to} AND filters->>'category' = ANY(${ids}::text[])
+          AND coalesce(filters->>'market', 'IR') = 'IR'
+        GROUP BY 1
+        ORDER BY n DESC, c ASC`,
+      this.db.$queryRaw<{ query: string; n: bigint }[]>`
+        SELECT query, count(*) AS n
+        FROM search_logs
+        WHERE at >= ${from} AND at < ${to} AND filters->>'category' = ANY(${ids}::text[])
+          AND coalesce(filters->>'market', 'IR') = 'IR' AND query <> ''
+        GROUP BY query
+        HAVING count(*) >= ${minCount}
+        ORDER BY n DESC, query ASC
+        LIMIT ${limit}`,
+    ]);
+    return {
+      categories: cats.map((r) => ({ categoryId: r.c, searches: Number(r.n) })),
+      queries: texts.map((r) => ({ query: r.query, count: Number(r.n) })),
+    };
+  }
+
+  /**
    * ADR 0052: the scrubbed text of a public search logged within `withinMs` that had results, or
    * null. Only the text leaves this module (no filters, time or click).
    */

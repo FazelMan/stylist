@@ -14,6 +14,7 @@ import { RADAR_TRANSPORT, safeTransport } from './polite-client';
 import { RadarController, RadarGoController } from './radar.controller';
 import { RadarScheduler } from './radar.scheduler';
 import { RADAR_PUBLIC_STORAGE, RADAR_RAW_STORAGE, RadarService } from './radar.service';
+import { RadarReportService } from './report.service';
 import { RadarStatsService } from './stats.service';
 
 /**
@@ -28,6 +29,7 @@ import { RadarStatsService } from './stats.service';
   providers: [
     RadarService,
     RadarStatsService,
+    RadarReportService,
     RadarScheduler,
     // ADR 0051: raw photos in the private bucket (radar/raw/), thumbnails in public-media (radar/).
     {
