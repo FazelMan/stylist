@@ -27,6 +27,7 @@ import { z } from 'zod';
 import { PrismaService } from '../../infra/prisma.service';
 import { SettingsService } from '../../infra/settings.service';
 import { CategoriesService, PublicCatalogService } from '../catalog';
+import { RadarService } from '../radar';
 import { SearchService } from '../search';
 import { ShopsService } from '../shops';
 import { StorefrontService } from '../storefront';
@@ -69,6 +70,13 @@ interface Offer {
 }
 
 /**
+ * ADR 0058: the shop key of a radar brand in an outfit. Not a platform shop id (no tenant, never
+ * ordered); one brand still counts as one shop for shipping and for «one shop» outfits.
+ */
+const RADAR_SHOP = 'radar:';
+const isRadar = (shopId: string) => shopId.startsWith(RADAR_SHOP);
+
+/**
  * Multi-shop stylist (phase-3 M3.1, ADR 0029). Reads only through public services: search for
  * candidates (organic ranking), catalog for variants in each shop's tenant transaction, shops for
  * ids. No AI call: the explanation is built from coded facts of the re-checked outfit.
@@ -83,6 +91,7 @@ export class StylistService {
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(ShopsService) private readonly shops: ShopsService,
     @Inject(StorefrontService) private readonly storefront: StorefrontService,
+    @Inject(RadarService) private readonly radar: RadarService,
   ) {}
 
   /** The need from the text and the form (form fields win), validated. */
@@ -238,15 +247,45 @@ export class StylistService {
         maxRial: opts.budgetRial,
         limit,
         ...(shopIds ? { shopIds } : {}),
+        // ADR 0058: radar brands too, except for a platform-API key's own catalog.
+        external: !shopIds,
       })
     ).filter((h) => !need.exclude.includes(h.productId));
     const byShop = new Map<string, { hit: SearchHit; rank: number }[]>();
-    hits.forEach((hit, rank) => {
-      byShop.set(hit.shopSlug, [...(byShop.get(hit.shopSlug) ?? []), { hit, rank }]);
-    });
     const liked = need.colors.map(normalizeFa);
     const avoided = need.avoidColors.map(normalizeFa);
     const out: StylistCandidate[] = [];
+    const score = (color: string, rank: number) => {
+      const name = normalizeFa(color);
+      let quality = 1 - (0.6 * rank) / Math.max(1, hits.length);
+      if (liked.some((c) => name.includes(c))) quality += 0.25;
+      if (avoided.some((c) => name.includes(c))) quality -= 0.6;
+      return Math.max(0, Math.min(1, quality));
+    };
+    hits.forEach((hit, rank) => {
+      if (hit.kind !== 'EXTERNAL') {
+        byShop.set(hit.shopSlug, [...(byShop.get(hit.shopSlug) ?? []), { hit, rank }]);
+        return;
+      }
+      // ADR 0058: a radar item has no variants here: one piece per colour it is sold in (the
+      // search already kept only items in the shopper's size when one was given).
+      const shopId = `${RADAR_SHOP}${hit.shopSlug}`;
+      offers.set(hit.productId, { hit, shopId, rank });
+      const colors = hit.colors.length > 0 ? hit.colors : [''];
+      colors.forEach((color, i) => {
+        out.push({
+          productId: hit.productId,
+          variantId: `${hit.productId}:${String(i)}`,
+          shopId,
+          priceRial: BigInt(hit.minPriceRial),
+          available: true,
+          size: size ?? '',
+          color,
+          colorHex: null,
+          quality: score(color, rank),
+        });
+      });
+    });
     // Shops in parallel (one tenant transaction each), not one after another.
     const loaded = await Promise.all(
       [...byShop].map(async ([slug, list]) => {
@@ -276,10 +315,6 @@ export class StylistService {
           if (!prev || v.priceRial < prev.priceRial) best.set(v.colorName, v);
         }
         for (const v of best.values()) {
-          const name = normalizeFa(v.colorName);
-          let quality = 1 - (0.6 * rank) / Math.max(1, hits.length);
-          if (liked.some((c) => name.includes(c))) quality += 0.25;
-          if (avoided.some((c) => name.includes(c))) quality -= 0.6;
           out.push({
             productId: v.productId,
             variantId: v.variantId,
@@ -289,7 +324,7 @@ export class StylistService {
             size: v.size,
             color: v.colorName,
             colorHex: v.colorHex,
-            quality: Math.max(0, Math.min(1, quality)),
+            quality: score(v.colorName, rank),
           });
         }
       }
@@ -311,8 +346,13 @@ export class StylistService {
     opts: PlanOptions,
   ): Promise<PlannedOutfit[]> {
     const byShop = new Map<string, { productIds: Set<string>; variantIds: Set<string> }>();
+    const radarPieces: StylistCandidate[] = [];
     for (const o of outfits) {
       for (const it of o.items) {
+        if (isRadar(it.candidate.shopId)) {
+          radarPieces.push(it.candidate);
+          continue;
+        }
         const e = byShop.get(it.candidate.shopId) ?? {
           productIds: new Set(),
           variantIds: new Set(),
@@ -331,6 +371,20 @@ export class StylistService {
         ),
       })),
     );
+    // ADR 0058: a radar piece is valid only at its current price on the brand's site (read
+    // again; an expired or vanished item makes the outfit invalid, as an out-of-stock variant).
+    const prices = await this.radar.currentPrices([...new Set(radarPieces.map((c) => c.productId))]);
+    for (const c of radarPieces) {
+      const price = prices.get(c.productId);
+      if (price === undefined) continue;
+      fresh.set(c.variantId, {
+        priceRial: price,
+        available: true,
+        size: c.size,
+        shopId: c.shopId,
+        productId: c.productId,
+      });
+    }
     for (const { shopId, rows } of read) {
       for (const r of rows) {
         fresh.set(r.variantId, {
@@ -387,6 +441,10 @@ export class StylistService {
           size: i.candidate.size,
           priceRial: i.candidate.priceRial.toString(),
           image: offer?.hit.image ?? null,
+          external:
+            isRadar(i.candidate.shopId) && offer?.hit.externalUrl
+              ? { goUrl: offer.hit.externalUrl, priceAt: offer.hit.priceAt }
+              : null,
         };
       }),
       itemsRial: o.itemsRial.toString(),

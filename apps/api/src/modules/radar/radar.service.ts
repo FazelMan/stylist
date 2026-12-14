@@ -225,6 +225,26 @@ export class RadarService implements OnModuleInit {
     };
   }
 
+  /**
+   * ADR 0058: the current price of radar items the stylist put in an outfit, read again before it
+   * is shown. Only items the public site would show (enabled shop, priced, not out of stock, not
+   * expired) are in the map; a missing one makes the outfit invalid.
+   */
+  async currentPrices(itemIds: readonly string[], now = new Date()): Promise<Map<string, bigint>> {
+    if (itemIds.length === 0) return new Map();
+    const rows = await this.db.radarItem.findMany({
+      where: {
+        id: { in: [...itemIds] },
+        expiresAt: { gt: now },
+        priceRial: { gt: 0n },
+        NOT: { inStock: false },
+        source: { enabled: true },
+      },
+      select: { id: true, priceRial: true },
+    });
+    return new Map(rows.flatMap((r) => (r.priceRial === null ? [] : [[r.id, r.priceRial]])));
+  }
+
   async outbound(itemId: string, bot: boolean, now = new Date()): Promise<string | null> {
     const item = await this.db.radarItem.findUnique({
       where: { id: itemId },

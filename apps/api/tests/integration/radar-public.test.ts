@@ -2,7 +2,12 @@
 // shop's site is a fake transport serving a saved real page; no request leaves the test.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { RadarPublicItem, SearchHit, SearchResponse } from '@stylist/contracts';
+import type {
+  RadarPublicItem,
+  SearchHit,
+  SearchResponse,
+  StylistResponse,
+} from '@stylist/contracts';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -167,21 +172,78 @@ describe('radar items in the public search (ADR 0050)', () => {
     expect(ours(await search('کاور مردانه'))[0]?.image?.w400).toBe(`${base}/radar/${id}/w400.webp`);
   });
 
-  it('platform-only views never show radar items (a platform-API key, the stylist)', async () => {
+  it('platform-only views never show radar items (a platform-API key); ADR 0058: the stylist does', async () => {
     const svc = t.app.get(SearchService);
     const scoped = await svc.search(
       { q: 'کاور مردانه', page: 1, limit: 24, sort: 'relevance', market: 'IR' } as never,
       { shopIds: ['no-such-shop'] },
     );
     expect(scoped.items).toHaveLength(0);
-    const slot = await svc.stylistCandidates({
+    const slot = {
       categories: ['top', 'bottom', 'outer', 'accessory'],
-      gender: 'MALE',
+      gender: 'MALE' as const,
       size: null,
       maxRial: 10n ** 12n,
       limit: 200,
+    };
+    expect((await svc.stylistCandidates(slot)).filter((h) => h.shopSlug === host)).toHaveLength(0);
+    const withRadar = await svc.stylistCandidates({ ...slot, external: true });
+    expect(withRadar.filter((h) => h.shopSlug === host && h.kind === 'EXTERNAL')).toHaveLength(1);
+    const key = await svc.stylistCandidates({ ...slot, external: true, shopIds: ['no-such-shop'] });
+    expect(key).toHaveLength(0);
+  });
+
+  it('ADR 0058: a stylist outfit may hold radar pieces, marked to buy on the brand site at their current price', async () => {
+    const now = Date.now();
+    const piece = (path: string, title: string, category: string, priceRial: bigint) => ({
+      id: radarItemId(sourceId, `${base}${path}`),
+      sourceId,
+      url: `${base}${path}`,
+      title,
+      titleNorm: title,
+      category,
+      gender: 'MALE' as const,
+      colors: ['سرمه‌ای'],
+      sizes: ['l', 'xl'],
+      priceRial,
+      inStock: true,
+      fetchedAt: new Date(now),
+      expiresAt: new Date(now + 6 * 3_600_000),
     });
-    expect(slot.filter((h) => h.shopSlug === host)).toHaveLength(0);
+    const top = piece('/product/tee-1/', 'تیشرت نخی مردانه', 'top.tshirt', 8_000_000n);
+    const bottom = piece('/product/chino-1/', 'شلوار کتان مردانه', 'bottom.trousers', 15_000_000n);
+    await db.radarItem.createMany({ data: [top, bottom] });
+    await radar.publish(sourceId);
+    await indexer.refresh();
+    const ask = async () =>
+      (
+        await http()
+          .post('/v1/public/stylist')
+          .send({ text: 'یه تیپ روزمره مردانه', need: { gender: 'MALE' } })
+          .expect(200)
+      ).body as StylistResponse;
+    try {
+      const body = await ask();
+      const pieces = body.outfits.flatMap((o) => o.items).filter((i) => i.shopSlug === host);
+      expect(pieces.length).toBeGreaterThan(0);
+      for (const p of pieces) {
+        expect([top.id, bottom.id]).toContain(p.productId);
+        expect(p.external?.goUrl).toBe(`/v1/public/go/${p.productId}`);
+        expect(p.priceRial).toBe(p.productId === top.id ? '8000000' : '15000000');
+      }
+      // The price changed on the brand's site after the search was written: no outfit shows the
+      // old one (every piece is read again before an outfit is shown).
+      await db.radarItem.update({ where: { id: top.id }, data: { priceRial: 9_000_000n } });
+      const again = await ask();
+      const old = again.outfits
+        .flatMap((o) => o.items)
+        .filter((i) => i.productId === top.id && i.priceRial === '8000000');
+      expect(old).toHaveLength(0);
+    } finally {
+      await db.radarItem.deleteMany({ where: { id: { in: [top.id, bottom.id] } } });
+      await radar.publish(sourceId);
+      await indexer.refresh();
+    }
   });
 
   it('the link counts one visit and sends the browser to the page with our referral tag', async () => {
@@ -407,6 +469,10 @@ describe('radar items in the public search (ADR 0050)', () => {
       newest: SearchHit[];
     };
     expect(home.newest.some((h) => h.kind === 'EXTERNAL' && h.shopSlug === host)).toBe(true);
+    // In turn per shop: no shop fills the row, however fresh all its items are.
+    const perShop = new Map<string, number>();
+    for (const h of home.newest) perShop.set(h.shopSlug, (perShop.get(h.shopSlug) ?? 0) + 1);
+    expect(Math.max(...perShop.values())).toBeLessThanOrEqual(4);
   });
 
   it('a disabled shop leaves the search at once', async () => {

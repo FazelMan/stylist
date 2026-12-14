@@ -660,6 +660,15 @@ export const stylistItemSchema = z.object({
   size: z.string(),
   priceRial: rial,
   image: publicImageSchema.nullable(),
+  /**
+   * ADR 0058: a piece of a brand that is not on the platform (market radar): bought only on the
+   * brand's site through `goUrl`; its price was read at `priceAt`. The shopping agent never orders
+   * it. Null for a piece of a shop on the platform.
+   */
+  external: z
+    .object({ goUrl: z.string(), priceAt: z.iso.datetime().nullable() })
+    .nullable()
+    .default(null),
 });
 
 export const stylistOutfitSchema = z.object({

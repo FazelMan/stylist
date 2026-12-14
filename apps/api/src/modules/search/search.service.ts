@@ -65,9 +65,22 @@ const searchResult = z.object({
   }),
 });
 
-// [پیکربندی] Newest items on the home page, picked from this many newest (ADR 0057).
+// [پیکربندی] Newest items on the home page: up to this many per shop, from this many shops.
 const HOME_NEWEST = 12;
-const HOME_POOL = 60;
+const HOME_PER_SHOP = 4;
+const HOME_SHOPS = 20;
+
+const homeResult = searchResult.extend({
+  aggregations: searchResult.shape.aggregations.extend({
+    shops: z
+      .object({
+        buckets: z.array(
+          z.object({ newest: z.object({ hits: z.object({ hits: z.array(hitSchema) }) }) }),
+        ),
+      })
+      .optional(),
+  }),
+});
 
 /** ADR 0050: a radar item links out (counted) and shows when its price was read. */
 export function externalFields(
@@ -267,6 +280,8 @@ export class SearchService {
     limit: number;
     /** M3.5: only these shops (a platform-API key). */
     shopIds?: string[];
+    /** ADR 0058: radar brands too (never for a platform-API key's own catalog). */
+    external?: boolean;
   }): Promise<SearchHit[]> {
     await this.assertOn();
     const body = buildSearchBody(
@@ -277,6 +292,7 @@ export class SearchService {
         categories: [...input.categories],
         adultOnly: true,
         ...(input.shopIds ? { shopIds: input.shopIds } : {}),
+        external: input.external === true && !input.shopIds,
         gender: input.gender,
         color: null,
         size: input.size,
@@ -510,12 +526,45 @@ export class SearchService {
         maxRial: null,
         external: true,
       },
-      { sort: 'newest', from: 0, size: HOME_POOL, now: new Date(), facets: false },
+      { sort: 'newest', from: 0, size: 0, now: new Date(), facets: false },
     );
-    (body.aggs as Record<string, unknown>).roots = {
+    const aggs = body.aggs as Record<string, unknown>;
+    aggs.roots = {
       terms: { field: 'categoryPath', include: roots.map((r) => r.id), size: roots.length },
     };
-    const res = await this.run(body);
+    // ADR 0057: the newest few of every shop, shops with the newest first. A radar shop's items
+    // are all «new» after each refresh, so one shop would otherwise fill the row.
+    aggs.shops = {
+      terms: { field: 'shopId', size: HOME_SHOPS, order: { latest: 'desc' } },
+      aggs: {
+        latest: { max: { field: 'updatedAt' } },
+        newest: {
+          top_hits: {
+            size: HOME_PER_SHOP,
+            sort: [{ updatedAt: 'desc' }, { productId: 'asc' }],
+            _source: { excludes: ['description', 'attributeText', 'imageVector'] },
+          },
+        },
+      },
+    };
+    let res: z.infer<typeof homeResult>;
+    try {
+      const out = await this.os.request('POST', `/${this.os.alias}/_search`, homeResult, body);
+      if (!out) throw new DomainError('SEARCH_UNAVAILABLE');
+      res = out;
+    } catch (err) {
+      if (err instanceof OpenSearchError) throw new DomainError('SEARCH_UNAVAILABLE');
+      throw err;
+    }
+    const perShop = (res.aggregations.shops?.buckets ?? []).map((b) => b.newest.hits.hits);
+    // In turn: the newest of each shop, then the second of each, and so on.
+    const newest: z.infer<typeof hitSchema>[] = [];
+    for (let i = 0; i < HOME_PER_SHOP && newest.length < HOME_NEWEST; i++) {
+      for (const list of perShop) {
+        const h = list[i];
+        if (h && newest.length < HOME_NEWEST) newest.push(h);
+      }
+    }
     const counts = new Map(
       (res.aggregations.roots?.buckets ?? []).map((b) => [b.key, b.doc_count] as const),
     );
@@ -523,13 +572,7 @@ export class SearchService {
       categories: roots
         .map((r) => ({ id: r.id, nameFa: r.nameFa, count: counts.get(r.id) ?? 0 }))
         .filter((c) => c.count > 0),
-      newest: diversify(
-        res.hits.hits,
-        (h) => h._source.shopSlug,
-        byPlace(res.hits.hits.length),
-      )
-        .slice(0, HOME_NEWEST)
-        .map((h) => this.hit(h)),
+      newest: newest.map((h) => this.hit(h)),
     };
   }
 

@@ -72,12 +72,15 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
     try {
       const plan = await authedCall(agentEndpoints.plan, {
         source: 'STYLIST',
-        lines: o.items.map((i) => ({
-          shopSlug: i.shopSlug,
-          productId: i.productId,
-          variantId: i.variantId,
-          quantity: 1,
-        })),
+        // ADR 0058: a radar brand's piece is bought on its own site, never by the agent.
+        lines: o.items
+          .filter((i) => !i.external)
+          .map((i) => ({
+            shopSlug: i.shopSlug,
+            productId: i.productId,
+            variantId: i.variantId,
+            quantity: 1,
+          })),
       });
       router.push(`/account/agent/${plan.id}`);
     } catch (err) {
@@ -300,14 +303,28 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
                     <span className="text-xs text-gray-500">{label(`slots.${i.slot}`)}</span>
                     <Link
-                      href={`/s/${encodeURIComponent(i.shopSlug)}/p/${encodeURIComponent(i.productId)}`}
+                      href={
+                        i.external
+                          ? `/r/${encodeURIComponent(i.productId)}`
+                          : `/s/${encodeURIComponent(i.shopSlug)}/p/${encodeURIComponent(i.productId)}`
+                      }
                       className="truncate font-medium text-brand-700 underline"
                     >
                       {i.title}
                     </Link>
                     <span className="text-xs text-gray-600">
-                      {i.shopName} · {i.color} · {toFaDigits(i.size)}
+                      {[i.shopName, i.color, i.size ? toFaDigits(i.size) : '']
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
+                    {i.external ? (
+                      <span
+                        className="w-fit rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600"
+                        data-testid="stylist-item-external"
+                      >
+                        {t('discovery.externalBadge')}
+                      </span>
+                    ) : null}
                     <span>{formatToman(BigInt(i.priceRial))}</span>
                     <span className="flex gap-3 text-xs">
                       <button
@@ -363,15 +380,35 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
             >
               {label('cheaper')}
             </Button>
-            <Button
-              loading={buying === index}
-              disabled={buying !== null}
-              onClick={() => void buyWithAgent(o, index)}
-              data-testid="stylist-agent-buy"
-            >
-              {t('agent.buy')}
-            </Button>
-            <p className="text-xs text-gray-500">{t('agent.buyHint')}</p>
+            {(() => {
+              // ADR 0058: the agent orders only pieces of shops on the platform.
+              const outside = o.items.filter((i) => i.external).length;
+              if (outside === o.items.length) {
+                return (
+                  <p className="text-xs text-gray-600" data-testid="stylist-external-only">
+                    {t('agent.externalOnly')}
+                  </p>
+                );
+              }
+              return (
+                <>
+                  <Button
+                    loading={buying === index}
+                    disabled={buying !== null}
+                    onClick={() => void buyWithAgent(o, index)}
+                    data-testid="stylist-agent-buy"
+                  >
+                    {outside > 0 ? t('agent.buyRest') : t('agent.buy')}
+                  </Button>
+                  {outside > 0 ? (
+                    <p className="text-xs text-gray-600" data-testid="stylist-external-note">
+                      {t('agent.externalPieces', { count: toFaDigits(outside) })}
+                    </p>
+                  ) : null}
+                  <p className="text-xs text-gray-500">{t('agent.buyHint')}</p>
+                </>
+              );
+            })()}
           </section>
         ))}
       </div>
