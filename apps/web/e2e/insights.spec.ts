@@ -30,7 +30,14 @@ test('storefront view and order click show up in the seller dashboard', async ({
   );
   await page.getByTestId('order-TELEGRAM').click();
   expect((await intent).status()).toBe(201);
-  // Leaving the page sends the queued view event (sendBeacon on pagehide).
+  // Leaving the page sends the queued view event (sendBeacon on pagehide). The test browser drops
+  // a beacon of a page that page.goto leaves, so the pagehide is fired with the page still open
+  // and the batch is awaited before leaving.
+  const sent = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/public/events') && r.request().method() === 'POST',
+  );
+  await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+  expect((await sent).status()).toBe(204);
   await page.goto('/');
 
   await login(page, s.phone);
