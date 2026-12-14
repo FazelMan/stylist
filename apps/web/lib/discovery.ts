@@ -6,6 +6,7 @@ import {
   type SearchSort,
   type SimilarMode,
   buildPath,
+  publicRadarEndpoints,
   searchEndpoints,
   searchQuerySchema,
   visualEndpoints,
@@ -43,6 +44,10 @@ async function get<E extends Endpoint>(
 export { siteUrl as siteUrlOf } from './storefront';
 
 export const getHome = () => get(searchEndpoints.home, {}, undefined, { revalidate: 60 });
+
+/** ADR 0057: a brand's item (market radar); cached a minute, as its price ages by the hour. */
+export const getRadarItem = (id: string) =>
+  get(publicRadarEndpoints.item, { id }, undefined, { revalidate: 60 });
 
 export const getCluster = (id: string) =>
   get(searchEndpoints.cluster, { id }, undefined, { revalidate: 60 });

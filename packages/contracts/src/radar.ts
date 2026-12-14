@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, emptyResponse, noBody } from './endpoint';
+import { publicImageSchema } from './storefront';
 
 // ADR 0047: market radar of the central console. Public product data of other apparel shops,
 // kept 6 hours and shown only to platform admins; never to shoppers. Amounts are rial strings
@@ -244,7 +245,41 @@ export const radarGoQuery = z.object({
 });
 export type RadarGoQuery = z.infer<typeof radarGoQuery>;
 
+/**
+ * ADR 0057: an item of a brand that is not on the platform, as the public site shows it. Same
+ * details as a shop's product, but bought only on the brand's own site (`goUrl`, counted). The
+ * price is as read at `priceAt` and never shown after `expiresAt`.
+ */
+export const radarPublicItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  brand: z.object({ name: z.string(), domain: z.string() }),
+  priceRial: z.string(),
+  /** The price before the brand's discount, when it shows one. */
+  regularRial: z.string().nullable(),
+  colors: z.array(z.string()),
+  sizes: z.array(z.string()),
+  /** Null when the brand's page does not say. */
+  inStock: z.boolean().nullable(),
+  gender: genderSchema.nullable(),
+  /** Root first, e.g. «پوشاک» then «شلوار». */
+  categories: z.array(z.object({ id: z.string(), nameFa: z.string() })),
+  image: publicImageSchema.nullable(),
+  priceAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  /** Our counting redirect to the brand's page (ADR 0050). */
+  goUrl: z.string(),
+});
+export type RadarPublicItem = z.infer<typeof radarPublicItemSchema>;
+
 export const publicRadarEndpoints = {
+  item: defineEndpoint({
+    method: 'GET',
+    path: '/v1/public/radar/items/:id',
+    request: noBody,
+    response: radarPublicItemSchema,
+    auth: false,
+  }),
   seen: defineEndpoint({
     method: 'POST',
     path: '/v1/public/radar/seen',

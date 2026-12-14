@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type {
   RadarAnswer,
+  RadarPublicItem,
   RadarRefreshResponse,
   RadarRun,
   RadarSource,
@@ -25,6 +26,7 @@ import { PoliteClient, RADAR_TRANSPORT, type RadarTransport, siteHosts } from '.
 import { fetchImage } from './images';
 import {
   type CategoryNode,
+  goPath,
   radarImageId,
   radarItemId,
   radarRawKey,
@@ -39,6 +41,8 @@ const HOUR_MS = 3_600_000;
 const STALE_RUN_MS = 3 * HOUR_MS;
 /** Per-shop lock: one refresh of a site at a time, across API instances. */
 const LOCK_SECONDS = 3 * 3600;
+/** ADR 0057: a shop is read again this long before its items expire. */
+const REFRESH_LEAD_MS = HOUR_MS;
 /** A failed shop is tried again after an hour, not after the whole TTL. */
 const RETRY_FAILED_MS = HOUR_MS;
 const RUNS_SHOWN = 20;
@@ -174,6 +178,53 @@ export class RadarService implements OnModuleInit {
    * ADR 0050: the shop's page for `/v1/public/go/:id`, with our referral tag; null when unknown.
    * A visit is counted per shop and day only (no IP, session or user); a bot is not counted.
    */
+  /**
+   * ADR 0057: one item of a brand that is not on the platform, for its page on the public site.
+   * Only what the public search shows: an enabled shop, a price, not out of stock, not expired
+   * (a price older than the TTL is never shown as current). Otherwise RADAR_ITEM_NOT_FOUND.
+   */
+  async publicItem(itemId: string, now = new Date()): Promise<RadarPublicItem> {
+    const item = await this.db.radarItem.findUnique({
+      where: { id: itemId },
+      include: { source: { select: { name: true, domain: true, enabled: true } } },
+    });
+    if (
+      !item?.source.enabled ||
+      item.expiresAt <= now ||
+      item.priceRial === null ||
+      item.priceRial <= 0n ||
+      item.inStock === false
+    ) {
+      throw new DomainError('RADAR_ITEM_NOT_FOUND');
+    }
+    const cats = await this.categoryMap();
+    const path: { id: string; nameFa: string }[] = [];
+    for (let c = item.category ? cats.get(item.category) : undefined; c; ) {
+      path.unshift({ id: c.id, nameFa: c.nameFa });
+      c = c.parentId ? cats.get(c.parentId) : undefined;
+    }
+    const thumb = item.imageUrl ? (await this.thumbs([item.imageUrl])).get(item.imageUrl) : null;
+    const regular =
+      item.regularRial !== null && item.regularRial > item.priceRial ? item.regularRial : null;
+    return {
+      id: item.id,
+      title: item.title,
+      brand: { name: item.source.name, domain: item.source.domain },
+      priceRial: item.priceRial.toString(),
+      regularRial: regular?.toString() ?? null,
+      colors: item.colors,
+      sizes: item.sizes,
+      inStock: item.inStock,
+      gender: item.gender,
+      categories: path,
+      // thumbImage builds exactly a public image; SearchDoc only types it loosely.
+      image: (thumb?.image ?? null) as RadarPublicItem['image'],
+      priceAt: item.fetchedAt.toISOString(),
+      expiresAt: item.expiresAt.toISOString(),
+      goUrl: goPath(item.id),
+    };
+  }
+
   async outbound(itemId: string, bot: boolean, now = new Date()): Promise<string | null> {
     const item = await this.db.radarItem.findUnique({
       where: { id: itemId },
@@ -371,7 +422,11 @@ export class RadarService implements OnModuleInit {
     return { started, running };
   }
 
-  /** Scheduler tick: shops whose last run is older than the TTL (a failed one after an hour). */
+  /**
+   * Scheduler tick: shops whose last run is older than the TTL less one hour (ADR 0057: read again
+   * before the items expire, so a working shop never drops out of the public search), a failed
+   * one after an hour.
+   */
   async runDue(now = new Date()): Promise<string[]> {
     await this.closeStaleRuns(now);
     await this.purgeExpired(now);
@@ -385,7 +440,8 @@ export class RadarService implements OnModuleInit {
     const due = rows.filter((s) => {
       if (!s.lastRunAt) return true;
       const age = now.getTime() - s.lastRunAt.getTime();
-      return age >= this.ttlMs || (s.lastStatus === 'FAILED' && age >= RETRY_FAILED_MS);
+      const refresh = Math.max(this.ttlMs - REFRESH_LEAD_MS, this.ttlMs / 2);
+      return age >= refresh || (s.lastStatus === 'FAILED' && age >= RETRY_FAILED_MS);
     });
     const started: string[] = [];
     for (const s of due) {

@@ -2,7 +2,7 @@
 // shop's site is a fake transport serving a saved real page; no request leaves the test.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { SearchHit, SearchResponse } from '@stylist/contracts';
+import type { RadarPublicItem, SearchHit, SearchResponse } from '@stylist/contracts';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -373,10 +373,48 @@ describe('radar items in the public search (ADR 0050)', () => {
     expect(ours(await search('کاور مردانه'))).toHaveLength(1);
   });
 
+  it('ADR 0057: a radar item has its own public page with the same details; out of stock, expired or unknown items have none', async () => {
+    const id = radarItemId(sourceId, `${base}/product/mens-t-shirt-4296/`);
+    const res = await http().get(`/v1/public/radar/items/${id}`).expect(200);
+    const body = res.body as RadarPublicItem;
+    expect(body).toMatchObject({
+      id,
+      brand: { name: 'فروشگاه بیرونی آزمایشی', domain: host },
+      priceRial: '9048000',
+      goUrl: `/v1/public/go/${id}`,
+      inStock: true,
+    });
+    // Our own copy (ADR 0051), never the brand's URL.
+    expect(body.image?.w400).toMatch(new RegExp(`/radar/${radarImageId(IMG)}/w400\\.webp$`));
+    expect(body.image?.w400).not.toContain(host);
+    expect(Date.parse(body.expiresAt)).toBeGreaterThan(Date.now());
+    const oos = radarItemId(sourceId, `${base}/product/mens-ploshirt-3990/`);
+    const gone = await http().get(`/v1/public/radar/items/${oos}`).expect(404);
+    expect((gone.body as { error: { code: string } }).error.code).toBe('RADAR_ITEM_NOT_FOUND');
+    await http().get('/v1/public/radar/items/rdr_unknown').expect(404);
+    await http()
+      .get(`/v1/public/radar/items/${encodeURIComponent('a/b')}`)
+      .expect(404);
+    // A price older than the TTL is never shown as current.
+    const row = await db.radarItem.findUniqueOrThrow({ where: { id } });
+    await db.radarItem.update({ where: { id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await http().get(`/v1/public/radar/items/${id}`).expect(404);
+    await db.radarItem.update({ where: { id }, data: { expiresAt: row.expiresAt } });
+  });
+
+  it('ADR 0057: the home page shows the newest radar items next to the platform products', async () => {
+    const home = (await http().get('/v1/public/search/home').expect(200)).body as {
+      newest: SearchHit[];
+    };
+    expect(home.newest.some((h) => h.kind === 'EXTERNAL' && h.shopSlug === host)).toBe(true);
+  });
+
   it('a disabled shop leaves the search at once', async () => {
     await db.radarSource.update({ where: { id: sourceId }, data: { enabled: false } });
     await radar.publish(sourceId);
     await indexer.refresh();
     expect(ours(await search('کاور مردانه'))).toHaveLength(0);
+    const id = radarItemId(sourceId, `${base}/product/mens-t-shirt-4296/`);
+    await http().get(`/v1/public/radar/items/${id}`).expect(404);
   });
 });

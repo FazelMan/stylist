@@ -23,6 +23,7 @@ import { PrismaService } from '../../infra/prisma.service';
 import { CategoriesService } from '../catalog';
 import { OpenSearchClient, OpenSearchError } from './opensearch.client';
 import { parseQuery } from './query-parser';
+import { DIVERSE_PAGES, byPlace, diversify } from './diversify';
 import { buildSearchBody } from './ranking';
 
 const sourceSchema = z.object({
@@ -46,6 +47,7 @@ const sourceSchema = z.object({
 type Source = z.infer<typeof sourceSchema>;
 
 const hitSchema = z.object({
+  _score: z.number().nullable().optional(),
   _source: sourceSchema,
   inner_hits: z
     .object({ offers: z.object({ hits: z.object({ total: z.object({ value: z.number() }) }) }) })
@@ -62,6 +64,10 @@ const searchResult = z.object({
     roots: z.object({ buckets: z.array(bucket) }).optional(),
   }),
 });
+
+// [پیکربندی] Newest items on the home page, picked from this many newest (ADR 0057).
+const HOME_NEWEST = 12;
+const HOME_POOL = 60;
 
 /** ADR 0050: a radar item links out (counted) and shows when its price was read. */
 export function externalFields(
@@ -176,11 +182,16 @@ export class SearchService {
       // ADR 0050: other shops' radar items too, but never for a platform-API key's own catalog.
       external: !scope.shopIds,
     };
+    // ADR 0057: the first pages of a relevance search come from one wider window, ordered so that
+    // no shop fills them (diversify); later pages and the explicit sorts keep the plain order.
+    const from = (q.page - 1) * q.limit;
+    const window = q.sort === 'relevance' ? q.limit * DIVERSE_PAGES : 0;
+    const inWindow = from + q.limit <= window;
     const query = (relaxed: boolean) => {
       const body = buildSearchBody(filters, {
         sort: q.sort,
-        from: (q.page - 1) * q.limit,
-        size: q.limit,
+        from: inWindow ? 0 : from,
+        size: inWindow ? window : q.limit,
         now: new Date(),
         facets: true,
         relaxed,
@@ -196,7 +207,14 @@ export class SearchService {
     }
     const total = res.aggregations.groups.value;
     const names = new Map(all.map((c) => [c.id, c.nameFa]));
-    const items = res.hits.hits.map((h) => this.hit(h));
+    const hits = inWindow
+      ? diversify(
+          res.hits.hits,
+          (h) => h._source.shopSlug,
+          (h, i) => h._score ?? byPlace(res.hits.hits.length)(h, i),
+        ).slice(from, from + q.limit)
+      : res.hits.hits;
+    const items = hits.map((h) => this.hit(h));
     const logId =
       q.page === 1
         ? await this.log(q.q, filters, total, Date.now() - started).catch(() => null)
@@ -471,7 +489,10 @@ export class SearchService {
     return rows.map((r) => ({ productId: r.product, at: r.day, count: Number(r.n) }));
   }
 
-  /** Home page: main categories with counts and the newest products. */
+  /**
+   * Home page: main categories with counts and the newest items. ADR 0057: radar items of other
+   * brands too, and the newest of every shop in turn (no shop fills the row).
+   */
   async home(): Promise<SearchHome> {
     await this.assertOn();
     const all = await this.categories.all();
@@ -487,8 +508,9 @@ export class SearchService {
         fitStrict: false,
         minRial: null,
         maxRial: null,
+        external: true,
       },
-      { sort: 'newest', from: 0, size: 12, now: new Date(), facets: false },
+      { sort: 'newest', from: 0, size: HOME_POOL, now: new Date(), facets: false },
     );
     (body.aggs as Record<string, unknown>).roots = {
       terms: { field: 'categoryPath', include: roots.map((r) => r.id), size: roots.length },
@@ -501,7 +523,13 @@ export class SearchService {
       categories: roots
         .map((r) => ({ id: r.id, nameFa: r.nameFa, count: counts.get(r.id) ?? 0 }))
         .filter((c) => c.count > 0),
-      newest: res.hits.hits.map((h) => this.hit(h)),
+      newest: diversify(
+        res.hits.hits,
+        (h) => h._source.shopSlug,
+        byPlace(res.hits.hits.length),
+      )
+        .slice(0, HOME_NEWEST)
+        .map((h) => this.hit(h)),
     };
   }
 

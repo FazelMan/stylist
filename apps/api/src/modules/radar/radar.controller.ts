@@ -33,6 +33,7 @@ import {
   radarSourcePatch,
 } from '@stylist/contracts';
 import type { Request, Response } from 'express';
+import { DomainError } from '../../common/domain-error';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { type AccessClaims, CurrentAuth } from '../auth';
 import { AdminChange, AdminRead, requestMeta } from '../admin';
@@ -147,6 +148,14 @@ export class RadarGoController {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'origin');
     res.redirect(302, target ?? '/');
+  }
+
+  /** ADR 0057: the page of a brand's item on the public site (cached briefly; prices age). */
+  @Get('radar/items/:id')
+  async item(@Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    if (!/^[\w-]{1,64}$/.test(id)) throw new DomainError('RADAR_ITEM_NOT_FOUND');
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return this.radar.publicItem(id);
   }
 
   @Post('radar/seen')

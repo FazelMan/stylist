@@ -26,7 +26,7 @@ function reportClick(logId: string, productId: string, position: number): void {
   }
 }
 
-/** ADR 0050: when a radar price was read, in whole hours (shown as «about», never as certain). */
+/** ADR 0050/0057: when a radar price was read, in whole hours (never shown as current). */
 function priceAge(priceAt: string | null): string | null {
   if (!priceAt) return null;
   const hours = Math.floor((Date.now() - Date.parse(priceAt)) / 3_600_000);
@@ -35,9 +35,18 @@ function priceAge(priceAt: string | null): string | null {
     : t('discovery.externalPriceAt', { hours: toFaDigits(hours) });
 }
 
+/** ADR 0057: the page of a radar item on our site; a logged search goes along for the count. */
+export function externalHref(hit: SearchHit, logId: string | null, position: number): string {
+  const path = `/r/${encodeURIComponent(hit.productId)}`;
+  return logId && position <= 100
+    ? `${path}?l=${encodeURIComponent(logId)}&p=${String(position)}`
+    : path;
+}
+
 /**
- * ADR 0050: an item another shop sells on its own site (market radar). Same card, no buying here:
- * the whole card opens the shop's page through our counting link, in a new tab.
+ * ADR 0057: an item of a brand that is not on the platform (market radar). The same card as a
+ * shop's product; it opens the item's page here, which sends the shopper to the brand's site to
+ * buy. Instead of the verified badge it says so, and when the price was read.
  */
 function ExternalCard({
   hit,
@@ -51,29 +60,23 @@ function ExternalCard({
   logId: string | null;
 }) {
   const price = formatToman(BigInt(hit.minPriceRial));
-  // ADR 0052: the counting link also names the logged search and the position (no text in it).
-  const href =
-    hit.externalUrl && logId && position <= 100
-      ? `${hit.externalUrl}?l=${encodeURIComponent(logId)}&p=${String(position)}`
-      : (hit.externalUrl ?? '#');
+  const img = hit.image;
   return (
     <li>
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener nofollow"
-        className="flex h-full flex-col gap-2 rounded-xl bg-white p-2 shadow-sm"
+      <Link
+        href={externalHref(hit, logId, position)}
+        className="flex flex-col gap-2 rounded-xl bg-white p-2 shadow-sm"
         data-testid="search-hit-external"
       >
         {/* The photo is our own 400 px copy (ADR 0051), never loaded from the shop's site (rule 9). */}
-        <span className="flex aspect-[3/4] items-center justify-center overflow-hidden rounded-lg bg-gray-100 p-0 text-center">
-          {hit.image ? (
+        <span className="relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-lg bg-gray-100 text-center">
+          {img ? (
             // eslint-disable-next-line @next/next/no-img-element -- our public-media WebP
             <img
-              src={hit.image.w400}
+              src={img.w400}
               alt={hit.title}
-              width={hit.image.width}
-              height={hit.image.height}
+              width={img.width}
+              height={img.height}
               loading={eager ? 'eager' : 'lazy'}
               decoding="async"
               className="size-full object-cover"
@@ -87,20 +90,25 @@ function ExternalCard({
         <span className="line-clamp-2 text-sm font-medium" dir="auto">
           {hit.title}
         </span>
-        <span className="truncate text-xs text-gray-500" dir="auto">
-          {hit.shopName}
+        <span className="flex min-w-0 items-center gap-1 text-xs text-gray-500">
+          <span className="truncate" dir="auto">
+            {hit.shopName}
+          </span>
+          <span
+            className="inline-flex shrink-0 items-center rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600"
+            title={t('discovery.externalBadgeHint')}
+            data-testid="search-hit-external-badge"
+          >
+            {t('discovery.externalBadge')}
+          </span>
         </span>
         <span className="text-sm font-bold text-gray-900" data-testid="search-hit-price">
-          {t('discovery.externalAbout', { price })}
+          {price}
         </span>
         <span className="text-[11px] leading-4 text-gray-500" suppressHydrationWarning>
           {priceAge(hit.priceAt)}
         </span>
-        <span className="mt-auto rounded-lg border border-brand-200 px-2 py-1.5 text-center text-xs font-medium text-brand-700">
-          {t('discovery.externalCta')} ↗
-          <span className="sr-only">{t('discovery.externalNewTab')}</span>
-        </span>
-      </a>
+      </Link>
     </li>
   );
 }

@@ -53,6 +53,7 @@ const NOT_SHOP_SCOPED = new Set([
   // items a logged search showed (ids and positions only).
   'GET /v1/public/go/:id',
   'POST /v1/public/radar/seen',
+  'GET /v1/public/radar/items/:id',
   'GET /v1/public/widget/tryon.js',
   'GET /v1/public/widget/tryon/:connectionId/:wooProductId',
   'POST /v1/public/tryon/session',
