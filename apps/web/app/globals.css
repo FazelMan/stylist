@@ -20,6 +20,10 @@ html {
     border: 1px solid #e5e7eb;
     break-inside: avoid;
   }
+  /* A fixed width that fits A4: the PDF is laid out before the chart could follow a new width. */
+  .report-print .echart {
+    width: 640px !important;
+  }
   .report-print svg {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;

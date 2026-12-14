@@ -9,7 +9,9 @@ import {
 import { type MessageKey, t } from '@stylist/i18n';
 import { Skeleton, formatJalali, formatToman, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DailyBars } from '../../../components/charts/DailyBars';
+import { CHART_DARK, CHART_LIGHT } from '../../../components/charts/options';
 import { authedCall, messageOf } from '../../../lib/api';
 import { useShop } from '../../../lib/dashboard-context';
 
@@ -36,59 +38,32 @@ function Tile({
   );
 }
 
-/** Daily bars of views and order clicks: plain SVG, no outside library (rule 9). */
+/** ADR 0056: views and order clicks per day (ECharts). */
 function DailyChart({ daily }: { daily: Insights['daily'] }) {
-  const max = Math.max(1, ...daily.map((d) => Math.max(d.views, d.orderClicks)));
-  const w = 100 / daily.length;
+  const days = useMemo(() => daily.map((d) => d.day), [daily]);
+  const series = useMemo(
+    () => [
+      { name: t('insights.legendViews'), values: daily.map((d) => d.views), color: CHART_LIGHT },
+      {
+        name: t('insights.legendOrders'),
+        values: daily.map((d) => d.orderClicks),
+        color: CHART_DARK,
+      },
+    ],
+    [daily],
+  );
   return (
-    <figure className="flex flex-col gap-2">
-      <svg
-        viewBox="0 0 100 40"
-        preserveAspectRatio="none"
-        className="h-40 w-full rounded bg-gray-50"
-        role="img"
-        aria-label={t('insights.daily')}
-        style={{ transform: 'scaleX(-1)' }}
-      >
-        {daily.map((d, i) => {
-          const hv = (d.views / max) * 38;
-          const ho = (d.orderClicks / max) * 38;
-          return (
-            <g key={d.day}>
-              <title>
-                {`${formatJalali(new Date(`${d.day}T12:00:00Z`))}: ${toFaDigits(d.views)} / ${toFaDigits(d.orderClicks)}`}
-              </title>
-              <rect
-                x={i * w + w * 0.1}
-                y={40 - hv}
-                width={w * 0.4}
-                height={hv}
-                className="fill-brand-300"
-              />
-              <rect
-                x={i * w + w * 0.5}
-                y={40 - ho}
-                width={w * 0.4}
-                height={ho}
-                className="fill-brand-700"
-              />
-            </g>
-          );
-        })}
-      </svg>
-      <figcaption className="flex gap-4 text-xs text-gray-600">
-        <span className="flex items-center gap-1">
-          <span className="inline-block size-3 rounded-sm bg-brand-300" />{' '}
-          {t('insights.legendViews')}
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block size-3 rounded-sm bg-brand-700" />{' '}
-          {t('insights.legendOrders')}
-        </span>
-      </figcaption>
-    </figure>
+    <DailyBars
+      days={days}
+      series={series}
+      dayLabel={jalaliOf}
+      label={t('insights.daily')}
+      testId="insights-chart"
+    />
   );
 }
+
+const jalaliOf = (d: string) => formatJalali(new Date(`${d}T12:00:00Z`));
 
 /** M2.8 (ADR 0027): the seller's own numbers. */
 export default function InsightsPage() {

@@ -3,7 +3,9 @@ import { type TrendDashboard, trendsEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Input, Skeleton, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { EChart } from '../../../components/charts/EChart';
+import { sparkline } from '../../../components/charts/options';
 import { TrendTable } from '../../../components/trends/TrendTable';
 import { ApiError } from '@stylist/contracts';
 import { authedCall, messageOf } from '../../../lib/api';
@@ -12,19 +14,10 @@ import { useShop } from '../../../lib/dashboard-context';
 const DAY_MS = 86_400_000;
 const tehranDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Tehran' });
 
-/** A tiny weekly line of one key (plain SVG, rule 9). */
-function Spark({ points }: { points: readonly (number | null)[] }) {
-  const max = Math.max(1, ...points.map((p) => p ?? 0));
-  const step = points.length > 1 ? 100 / (points.length - 1) : 100;
-  const d = points
-    .map((p, i) => (p === null ? null : `${String(i * step)},${String(30 - (p / max) * 28)}`))
-    .filter((x): x is string => x !== null)
-    .join(' ');
-  return (
-    <svg viewBox="0 0 100 30" className="h-6 w-24" aria-hidden>
-      <polyline points={d} fill="none" stroke="currentColor" strokeWidth="2" />
-    </svg>
-  );
+/** A tiny weekly line of one key (ADR 0056: ECharts, bundled; rule 9). */
+function Spark({ points, label }: { points: readonly (number | null)[]; label: string }) {
+  const option = useMemo(() => sparkline(points), [points]);
+  return <EChart option={option} label={label} className="h-6 w-24" />;
 }
 
 const initialTo = tehranDay(new Date());
@@ -149,20 +142,20 @@ export default function TrendsPage() {
               <section className="flex flex-col gap-2">
                 <h2 className="font-bold">{t('trends.weekly')}</h2>
                 <ul className="flex flex-col gap-1 text-sm" data-testid="trend-series">
-                  {data.series.slice(0, 20).map((s) => (
-                    <li
-                      key={`${s.dimension}:${s.key}`}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <span>
-                        {data.rows.find((r) => r.dimension === s.dimension && r.key === s.key)
-                          ?.label ?? s.key}
-                      </span>
-                      <span className="text-brand-700">
-                        <Spark points={s.points} />
-                      </span>
-                    </li>
-                  ))}
+                  {data.series.slice(0, 20).map((s) => {
+                    const name =
+                      data.rows.find((r) => r.dimension === s.dimension && r.key === s.key)
+                        ?.label ?? s.key;
+                    return (
+                      <li
+                        key={`${s.dimension}:${s.key}`}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span>{name}</span>
+                        <Spark points={s.points} label={name} />
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             </>

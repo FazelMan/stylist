@@ -50,6 +50,16 @@ test('radar brand report: numbers on screen, a clean A4 print with the owner not
     const note = page.getByTestId('radar-report-note');
     await expect(note).toHaveValue(new RegExp(`برند آزمایشی ${tag}`));
     await note.fill('سلام، گزارش ماه شما آماده است.');
+    // ADR 0056: the daily chart is an ECharts SVG (sharp in print), with both series.
+    await expect(page.getByTestId('radar-report-chart').locator('svg')).toBeVisible();
+    // Bars of both counts are drawn (light: impressions, dark: clicks), and the HTML legend names them.
+    await expect(
+      page.getByTestId('radar-report-chart').locator('path[fill="#c4b5fd"]'),
+    ).not.toHaveCount(0);
+    await expect(
+      page.getByTestId('radar-report-chart').locator('path[fill="#4c1d95"]'),
+    ).not.toHaveCount(0);
+    await expect(page.getByText('دیده شدن', { exact: true }).first()).toBeVisible();
     await expect(page).toHaveTitle(new RegExp(`گزارش برند آزمایشی ${tag}`));
 
     // The printed page: cover and note in, console menu, controls and the note box out.
@@ -61,6 +71,8 @@ test('radar brand report: numbers on screen, a clean A4 print with the owner not
     await expect(page.getByTestId('radar-report-send')).toBeHidden();
     await expect(page.getByTestId('admin-role')).toBeHidden();
     await expect(page.getByRole('link', { name: 'رادار بازار' }).first()).toBeHidden();
+    // The chart redraws for the narrower print width (ResizeObserver, then a 400 ms animation).
+    await page.waitForTimeout(800);
     await page.pdf({
       path: path.join(info.outputDir, 'radar-report.pdf'),
       format: 'A4',

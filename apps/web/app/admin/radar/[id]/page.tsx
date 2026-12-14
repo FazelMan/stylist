@@ -9,8 +9,10 @@ import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Skeleton, formatJalali, formatToman, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Section } from '../../../../components/admin/CreditsNav';
+import { DailyBars } from '../../../../components/charts/DailyBars';
+import { CHART_DARK, CHART_LIGHT } from '../../../../components/charts/options';
 import { faN, useAdmin, useAdminData } from '../../../../lib/admin';
 
 const label = (key: string, params?: Record<string, string>) =>
@@ -60,51 +62,22 @@ function Tile({
 }
 
 function DailyChart({ daily }: { daily: RadarReport['daily'] }) {
-  const max = Math.max(1, ...daily.map((d) => Math.max(d.impressions, d.clicks)));
-  const w = 100 / daily.length;
+  const days = useMemo(() => daily.map((d) => d.day), [daily]);
+  const series = useMemo(
+    () => [
+      { name: label('impressions'), values: daily.map((d) => d.impressions), color: CHART_LIGHT },
+      { name: label('clicks'), values: daily.map((d) => d.clicks), color: CHART_DARK },
+    ],
+    [daily],
+  );
   return (
-    <figure className="flex flex-col gap-2">
-      <svg
-        viewBox="0 0 100 40"
-        preserveAspectRatio="none"
-        className="h-40 w-full rounded bg-gray-50"
-        role="img"
-        aria-label={label('daily')}
-        style={{ transform: 'scaleX(-1)' }}
-      >
-        {daily.map((d, i) => {
-          const hi = (d.impressions / max) * 38;
-          const hc = (d.clicks / max) * 38;
-          return (
-            <g key={d.day}>
-              <title>{`${day(d.day)}: ${faN(d.impressions)} / ${faN(d.clicks)}`}</title>
-              <rect
-                x={i * w + w * 0.1}
-                y={40 - hi}
-                width={w * 0.4}
-                height={hi}
-                className="fill-brand-300"
-              />
-              <rect
-                x={i * w + w * 0.5}
-                y={40 - hc}
-                width={w * 0.4}
-                height={hc}
-                className="fill-brand-700"
-              />
-            </g>
-          );
-        })}
-      </svg>
-      <figcaption className="flex gap-4 text-xs text-gray-600">
-        <span className="flex items-center gap-1">
-          <span className="inline-block size-3 rounded-sm bg-brand-300" /> {label('impressions')}
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block size-3 rounded-sm bg-brand-700" /> {label('clicks')}
-        </span>
-      </figcaption>
-    </figure>
+    <DailyBars
+      days={days}
+      series={series}
+      dayLabel={day}
+      label={label('daily')}
+      testId="radar-report-chart"
+    />
   );
 }
 
