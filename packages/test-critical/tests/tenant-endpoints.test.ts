@@ -48,8 +48,10 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/public/tryon/personas',
   'GET /v1/public/personas/:file',
   'GET /v1/public/ai-status',
-  // ADR 0050: counting redirect to a radar item's page (no tenant data).
+  // ADR 0050: counting redirect to a radar item's page (no tenant data); ADR 0052: the radar
+  // items a logged search showed (ids and positions only).
   'GET /v1/public/go/:id',
+  'POST /v1/public/radar/seen',
   'GET /v1/public/widget/tryon.js',
   'GET /v1/public/widget/tryon/:connectionId/:wooProductId',
   'POST /v1/public/tryon/session',

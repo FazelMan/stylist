@@ -4,6 +4,7 @@ import { formatToman, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
 import { searchHref } from '../../lib/discovery';
 import { HitCard } from './HitCard';
+import { RadarSeen } from './RadarSeen';
 
 const label = (key: string, params?: Record<string, string>) =>
   t(`discovery.${key}` as MessageKey, params);
@@ -181,6 +182,8 @@ export function Results({
           ))}
         </ul>
       )}
+      {/* Only the first page carries a log id (ADR 0052: impressions are first-page ones). */}
+      <RadarSeen logId={page === 1 ? res.logId : null} items={res.items} />
 
       {res.pageCount > 1 ? (
         <nav

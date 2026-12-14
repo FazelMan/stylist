@@ -39,12 +39,27 @@ function priceAge(priceAt: string | null): string | null {
  * ADR 0050: an item another shop sells on its own site (market radar). Same card, no buying here:
  * the whole card opens the shop's page through our counting link, in a new tab.
  */
-function ExternalCard({ hit, eager }: { hit: SearchHit; eager: boolean }) {
+function ExternalCard({
+  hit,
+  eager,
+  position,
+  logId,
+}: {
+  hit: SearchHit;
+  eager: boolean;
+  position: number;
+  logId: string | null;
+}) {
   const price = formatToman(BigInt(hit.minPriceRial));
+  // ADR 0052: the counting link also names the logged search and the position (no text in it).
+  const href =
+    hit.externalUrl && logId && position <= 100
+      ? `${hit.externalUrl}?l=${encodeURIComponent(logId)}&p=${String(position)}`
+      : (hit.externalUrl ?? '#');
   return (
     <li>
       <a
-        href={hit.externalUrl ?? '#'}
+        href={href}
         target="_blank"
         rel="noopener nofollow"
         className="flex h-full flex-col gap-2 rounded-xl bg-white p-2 shadow-sm"
@@ -101,7 +116,9 @@ export function HitCard({
   logId: string | null;
   eager?: boolean;
 }) {
-  if (hit.kind === 'EXTERNAL') return <ExternalCard hit={hit} eager={eager} />;
+  if (hit.kind === 'EXTERNAL') {
+    return <ExternalCard hit={hit} eager={eager} position={position} logId={logId} />;
+  }
   const price = formatToman(BigInt(hit.minPriceRial));
   const img = hit.image;
   return (

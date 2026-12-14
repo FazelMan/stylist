@@ -379,6 +379,22 @@ export class SearchService {
     return n > 0;
   }
 
+  /**
+   * ADR 0052: the scrubbed text of a public search logged within `withinMs` that had results, or
+   * null. Only the text leaves this module (no filters, time or click).
+   */
+  async recentQuery(logId: string, withinMs: number): Promise<string | null> {
+    const row = await this.db.searchLog.findFirst({
+      where: {
+        id: BigInt(logId),
+        resultCount: { gt: 0 },
+        at: { gte: new Date(Date.now() - withinMs) },
+      },
+      select: { query: true },
+    });
+    return row ? row.query : null;
+  }
+
   /** The first click of a logged search (position is 1-based). */
   async click(body: SearchClickBody): Promise<void> {
     await this.db.searchLog.updateMany({

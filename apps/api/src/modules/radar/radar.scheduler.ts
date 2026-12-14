@@ -8,6 +8,7 @@ import {
 import { ENV, type Env } from '../../config/env';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
 import { RadarService } from './radar.service';
+import { RadarStatsService } from './stats.service';
 
 /**
  * ADR 0047: every RADAR_TICK_MS, one API instance (Redis NX) starts the shops whose data is older
@@ -22,6 +23,7 @@ export class RadarScheduler implements OnApplicationBootstrap, OnApplicationShut
     @Inject(ENV) private readonly env: Env,
     @Inject(REDIS) private readonly redis: RedisLike,
     @Inject(RadarService) private readonly radar: RadarService,
+    @Inject(RadarStatsService) private readonly stats: RadarStatsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -48,5 +50,9 @@ export class RadarScheduler implements OnApplicationBootstrap, OnApplicationShut
     } catch (err) {
       this.logger.error({ err: String(err) }, 'radar tick failed');
     }
+    // ADR 0052: daily counts past their retention.
+    await this.stats.purge().catch((err: unknown) => {
+      this.logger.warn({ err: String(err) }, 'old radar counts not deleted');
+    });
   }
 }

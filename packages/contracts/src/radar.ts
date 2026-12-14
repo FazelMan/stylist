@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineEndpoint, noBody } from './endpoint';
+import { defineEndpoint, emptyResponse, noBody } from './endpoint';
 
 // ADR 0047: market radar of the central console. Public product data of other apparel shops,
 // kept 6 hours and shown only to platform admins; never to shoppers. Amounts are rial strings
@@ -213,6 +213,46 @@ export const radarAnswerSchema = z.object({
   oldestFetchedAt: z.string().nullable(),
 });
 export type RadarAnswer = z.infer<typeof radarAnswerSchema>;
+
+/**
+ * ADR 0052: the browser reports the radar items it showed on the first page of one logged search
+ * (once per log id). Ids and positions only: nothing personal.
+ */
+export const radarSeenBody = z
+  .object({
+    logId: z.string().regex(/^\d{1,20}$/),
+    items: z
+      .array(
+        z.object({
+          id: z.string().regex(/^[\w-]{1,64}$/),
+          position: z.number().int().min(1).max(100),
+        }),
+      )
+      .min(1)
+      .max(60),
+  })
+  .strict();
+export type RadarSeenBody = z.infer<typeof radarSeenBody>;
+
+/** ADR 0052: the optional query of `/v1/public/go/:id`: which logged search and which position. */
+export const radarGoQuery = z.object({
+  l: z
+    .string()
+    .regex(/^\d{1,20}$/)
+    .optional(),
+  p: z.coerce.number().int().min(1).max(100).optional(),
+});
+export type RadarGoQuery = z.infer<typeof radarGoQuery>;
+
+export const publicRadarEndpoints = {
+  seen: defineEndpoint({
+    method: 'POST',
+    path: '/v1/public/radar/seen',
+    request: radarSeenBody,
+    response: emptyResponse,
+    auth: false,
+  }),
+};
 
 const base = '/v1/admin/radar';
 

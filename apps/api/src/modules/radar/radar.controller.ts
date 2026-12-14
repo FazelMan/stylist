@@ -15,6 +15,7 @@ import {
   type RadarAnswer,
   type RadarAskQuery,
   type RadarRefreshBody,
+  type RadarSeenBody,
   type RadarRefreshResponse,
   type RadarRun,
   type RadarSource,
@@ -22,7 +23,9 @@ import {
   type RadarSourcePatch,
   type RadarSources,
   radarAskQuery,
+  radarGoQuery,
   radarRefreshBody,
+  radarSeenBody,
   radarSourceBody,
   radarSourcePatch,
 } from '@stylist/contracts';
@@ -31,6 +34,7 @@ import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { type AccessClaims, CurrentAuth } from '../auth';
 import { AdminChange, AdminRead, requestMeta } from '../admin';
 import { RadarService } from './radar.service';
+import { RadarStatsService } from './stats.service';
 
 /**
  * Market radar of the central console (ADR 0047). Reads and questions: SUPPORT and up; refresh and
@@ -99,18 +103,41 @@ const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegra
  * ADR 0050: a radar result of the public search opens the shop's own page through here: the
  * visit is counted (per shop and day) and the browser goes on with a 302. The target comes from
  * the radar_items row only (no URL in the request: no open redirect); an unknown id goes home.
+ * ADR 0052: `?l=<search log id>&p=<position>` also counts the click per item and search text, and
+ * the browser reports the radar items it showed (`/v1/public/radar/seen`).
  */
-@Controller('v1/public/go')
+@Controller('v1/public')
 export class RadarGoController {
-  constructor(@Inject(RadarService) private readonly radar: RadarService) {}
+  constructor(
+    @Inject(RadarService) private readonly radar: RadarService,
+    @Inject(RadarStatsService) private readonly stats: RadarStatsService,
+  ) {}
 
-  @Get(':id')
-  async go(@Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
-    const target = /^[\w-]{1,64}$/.test(id)
-      ? await this.radar.outbound(id, BOT.test(req.get('user-agent') ?? ''))
-      : null;
+  @Get('go/:id')
+  async go(
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const bot = BOT.test(req.get('user-agent') ?? '');
+    const target = /^[\w-]{1,64}$/.test(id) ? await this.radar.outbound(id, bot) : null;
+    if (target && !bot) {
+      // A bad or old `l` only loses the search text; the visit still goes on.
+      const ctx = radarGoQuery.safeParse(query);
+      await this.stats.clicked(id, ctx.success ? ctx.data.l : undefined).catch(() => undefined);
+    }
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'origin');
     res.redirect(302, target ?? '/');
+  }
+
+  @Post('radar/seen')
+  @HttpCode(204)
+  async seen(
+    @Body(new ZodBodyPipe(radarSeenBody)) body: RadarSeenBody,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.stats.seen(body, BOT.test(req.get('user-agent') ?? ''));
   }
 }

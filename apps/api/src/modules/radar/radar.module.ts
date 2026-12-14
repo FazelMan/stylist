@@ -14,18 +14,20 @@ import { RADAR_TRANSPORT, safeTransport } from './polite-client';
 import { RadarController, RadarGoController } from './radar.controller';
 import { RadarScheduler } from './radar.scheduler';
 import { RADAR_PUBLIC_STORAGE, RADAR_RAW_STORAGE, RadarService } from './radar.service';
+import { RadarStatsService } from './stats.service';
 
 /**
  * Market radar (ADR 0047): public product data of other Iranian apparel shops; the console routes
  * under /v1/admin/radar with the console guards. ADR 0050: priced items also in the public text
  * search, linking out through /v1/public/go/:id. Owns radar_sources, radar_items, radar_runs and
- * radar_clicks.
+ * radar_clicks; ADR 0052: radar_item_days and radar_query_days (RadarStatsService).
  */
 @Module({
   imports: [AdminModule, AuditModule, CatalogModule, SearchModule],
   controllers: [RadarController, RadarGoController],
   providers: [
     RadarService,
+    RadarStatsService,
     RadarScheduler,
     // ADR 0051: raw photos in the private bucket (radar/raw/), thumbnails in public-media (radar/).
     {
@@ -46,6 +48,6 @@ import { RADAR_PUBLIC_STORAGE, RADAR_RAW_STORAGE, RadarService } from './radar.s
       inject: [ENV],
     },
   ],
-  exports: [RadarService],
+  exports: [RadarService, RadarStatsService],
 })
 export class RadarModule {}

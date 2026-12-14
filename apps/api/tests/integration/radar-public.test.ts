@@ -16,6 +16,7 @@ import { MemoryPrivateStorage, MemoryPublicStorage } from '../../src/modules/med
 import type { RadarTransport } from '../../src/modules/radar/polite-client';
 import { radarImageId, radarItemId } from '../../src/modules/radar/public';
 import { RadarService } from '../../src/modules/radar/radar.service';
+import { RadarStatsService } from '../../src/modules/radar/stats.service';
 import { SearchIndexer, SearchService } from '../../src/modules/search';
 import { type TestApp, startApp } from './app';
 
@@ -195,6 +196,68 @@ describe('radar items in the public search (ADR 0050)', () => {
     expect(rows.map((r) => r.clicks)).toEqual([1]);
     const listed = (await radar.sources()).sources.find((s) => s.id === sourceId);
     expect(listed?.clicks30d).toBe(1);
+  });
+
+  it('ADR 0052: the browser reports the radar items of a logged search once; a click counts per item and search text; bots and unknown searches add nothing', async () => {
+    const id = radarItemId(sourceId, `${base}/product/mens-t-shirt-4296/`);
+    const r = await search('کاور مردانه');
+    const hit = ours(r)[0];
+    expect(hit).toBeTruthy();
+    expect(r.logId).toBeTruthy();
+    const logId = r.logId ?? '';
+    const position = r.items.findIndex((i) => i.productId === id) + 1;
+    const body = {
+      logId,
+      items: [
+        { id, position },
+        { id: 'rdr_unknown', position: 20 },
+      ],
+    };
+    await http().post('/v1/public/radar/seen').send(body).expect(204);
+    // A reload or a replay of the same search adds nothing.
+    await http().post('/v1/public/radar/seen').send(body).expect(204);
+    // A crawler, a search that was never logged, and a malformed report add nothing either.
+    const other = (await search('کاور مردانه')).logId ?? '';
+    await http()
+      .post('/v1/public/radar/seen')
+      .set('user-agent', 'Googlebot/2.1')
+      .send({ ...body, logId: other })
+      .expect(204);
+    await http()
+      .post('/v1/public/radar/seen')
+      .send({ ...body, logId: '999999999999' })
+      .expect(204);
+    await http().post('/v1/public/radar/seen').send({ logId, items: [] }).expect(400);
+
+    // The visit from that search names it: counted per item (the earlier visit had no search).
+    await http().get(`/v1/public/go/${id}`).query({ l: logId, p: position }).expect(302);
+    // A bad `l` still sends the browser on, without a search text.
+    await http().get(`/v1/public/go/${id}`).query({ l: 'x' }).expect(302);
+
+    const logged = await db.searchLog.findUniqueOrThrow({ where: { id: BigInt(logId) } });
+    const items = await db.radarItemDay.findMany({ where: { sourceId } });
+    expect(items).toEqual([
+      expect.objectContaining({
+        itemId: id,
+        impressions: 1,
+        positionSum: position,
+        clicks: 3,
+        title: expect.stringMatching(/\S/) as unknown,
+      }),
+    ]);
+    const queries = await db.radarQueryDay.findMany({ where: { sourceId } });
+    expect(queries).toEqual([
+      expect.objectContaining({ query: logged.query, impressions: 1, clicks: 1 }),
+    ]);
+  });
+
+  it('ADR 0052: counts past the retention are deleted', async () => {
+    const stats = t.app.get(RadarStatsService);
+    const old = new Date(Date.now() - 500 * 86_400_000);
+    await db.radarQueryDay.create({ data: { day: old, sourceId, query: 'قدیمی', impressions: 1 } });
+    await stats.purge();
+    expect(await db.radarQueryDay.count({ where: { sourceId, query: 'قدیمی' } })).toBe(0);
+    expect(await db.radarItemDay.count({ where: { sourceId } })).toBe(1);
   });
 
   it('an unknown or malformed id goes home, never to a URL from the request', async () => {

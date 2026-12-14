@@ -1873,6 +1873,8 @@ model RadarSource {
   runs           RadarRun[]
   clicks         RadarClick[]
   images         RadarImage[]
+  itemDays       RadarItemDay[]
+  queryDays      RadarQueryDay[]
 
   @@map("radar_sources")
 }
@@ -1933,6 +1935,39 @@ model RadarClick {
 
   @@id([sourceId, day])
   @@map("radar_clicks")
+}
+
+/// ADR 0052: one radar item in the public search on one day: times shown on a first page, the sum
+/// of its positions (average = positionSum / impressions) and the clicks out. The title is copied
+/// so the report still names an item after it expired. Counts only: no IP, session or user.
+model RadarItemDay {
+  day         DateTime    @db.Date
+  itemId      String
+  sourceId    String
+  title       String      @default("")
+  impressions Int         @default(0)
+  positionSum Int         @default(0)
+  clicks      Int         @default(0)
+  source      RadarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@id([day, itemId])
+  @@index([sourceId, day])
+  @@map("radar_item_days")
+}
+
+/// ADR 0052: one shop and one scrubbed search text on one day: searches whose first page showed
+/// the shop, and clicks out from them. A report shows a text only when enough searches made it.
+model RadarQueryDay {
+  day         DateTime    @db.Date
+  sourceId    String
+  query       String
+  impressions Int         @default(0)
+  clicks      Int         @default(0)
+  source      RadarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@id([day, sourceId, query])
+  @@index([sourceId, day])
+  @@map("radar_query_days")
 }
 
 /// ADR 0047: one refresh of one RadarSource (scheduled or by a SUPER_ADMIN).
