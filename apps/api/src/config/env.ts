@@ -20,7 +20,14 @@ export const envSchema = z
     REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).max(60).default(10),
     COOKIE_SECURE: bool.default(true),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
-    SMS_PROVIDER: z.enum(['fake']).default('fake'),
+    SMS_PROVIDER: z.enum(['fake', 'kavenegar']).default('fake'),
+    // ADR 0054: Kavenegar. The key is a secret (Vault in development, .env.prod on the server).
+    KAVENEGAR_API_KEY: z.string().default(''),
+    /** Verify Lookup template approved in the Kavenegar panel, with %token for the code. */
+    KAVENEGAR_OTP_TEMPLATE: z.string().default(''),
+    /** Dedicated line for notices (plain send); empty: notices are not sent by SMS. */
+    KAVENEGAR_SENDER: z.string().default(''),
+    KAVENEGAR_TIMEOUT_MS: positiveInt.default(10_000),
     /**
      * ADR 0042: a public demo of a production build. Only then may the fake SMS provider, the fake
      * credits gateway and the fake order facilitator run with NODE_ENV=production; every page shows
@@ -210,6 +217,16 @@ export const envSchema = z
         code: 'custom',
         path: ['SMS_PROVIDER'],
         message: 'SMS_PROVIDER=fake is not allowed when NODE_ENV=production',
+      });
+    }
+    if (
+      env.SMS_PROVIDER === 'kavenegar' &&
+      (env.KAVENEGAR_API_KEY === '' || env.KAVENEGAR_OTP_TEMPLATE === '')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['KAVENEGAR_API_KEY'],
+        message: 'SMS_PROVIDER=kavenegar needs KAVENEGAR_API_KEY and KAVENEGAR_OTP_TEMPLATE',
       });
     }
     if (env.NODE_ENV === 'production' && env.STORAGE_DRIVER === 'memory') {

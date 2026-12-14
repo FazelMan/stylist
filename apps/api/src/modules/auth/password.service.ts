@@ -1,6 +1,11 @@
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type Me } from '@stylist/contracts';
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  STAFF_PASSWORD_MIN_LENGTH,
+  type Me,
+} from '@stylist/contracts';
 import { DomainError } from '../../common/domain-error';
 import { maskPhone } from '../../common/log';
 import { ENV, type Env } from '../../config/env';
@@ -56,13 +61,21 @@ export async function checkPassword(password: string, stored: string): Promise<b
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+function strongEnough(password: string, role: string): void {
+  const min = STAFF.has(role) ? STAFF_PASSWORD_MIN_LENGTH : PASSWORD_MIN_LENGTH;
+  if (password.length < min || password.length > PASSWORD_MAX_LENGTH) {
+    throw new DomainError('PASSWORD_WEAK');
+  }
+}
+
 // A real hash of a random password: a phone without a password costs the same time as one with.
 const DUMMY = hashPassword(randomBytes(24).toString('base64url'));
 
 /**
- * Password login for platform staff only (ADR 0049). Buyers and sellers keep OTP login. The
- * password is set only from the operator CLI; the console still asks for TOTP step-up for changes.
- * One error for an unknown phone, a non-staff user, no password and a wrong password.
+ * Fixed-password login for every user (ADR 0054; ADR 0049 was staff only). A password is set or
+ * replaced only with a fresh OTP code (`/v1/auth/password/set`) or from the operator CLI; staff
+ * need 12 characters, and the console still asks for TOTP. One error for an unknown phone, no
+ * password and a wrong password.
  */
 @Injectable()
 export class PasswordService {
@@ -87,7 +100,7 @@ export class PasswordService {
       where: { phone },
       select: { id: true, phone: true, name: true, platformRole: true, passwordHash: true },
     });
-    const usable = user !== null && user.passwordHash !== null && STAFF.has(user.platformRole);
+    const usable = user !== null && user.passwordHash !== null;
     const ok = await checkPassword(password, usable ? (user.passwordHash ?? '') : await DUMMY);
     if (!usable || !ok) {
       await this.redis.incr(failKey);
@@ -100,17 +113,30 @@ export class PasswordService {
     return { id: user.id, phone: user.phone, name: user.name, platformRole: user.platformRole };
   }
 
-  /** Operator CLI only: sets or replaces a staff member's password. */
+  /**
+   * Sets or replaces a user's password (after an OTP check, or from the operator CLI) and lifts a
+   * lock of failed logins on the phone. Staff need STAFF_PASSWORD_MIN_LENGTH characters.
+   */
   async set(userId: string, password: string): Promise<void> {
     const user = await this.prisma.client.user.findUnique({
       where: { id: userId },
-      select: { platformRole: true },
+      select: { platformRole: true, phone: true },
     });
-    if (!user || !STAFF.has(user.platformRole)) {
-      throw new Error('only SUPPORT or SUPER_ADMIN users can have a password');
-    }
+    if (!user) throw new DomainError('NOT_FOUND');
+    strongEnough(password, user.platformRole);
     const passwordHash = await hashPassword(password);
     await this.prisma.client.user.update({ where: { id: userId }, data: { passwordHash } });
+    await this.redis.del(`pw:fail:${this.hmac(`phone:${user.phone}`)}`);
+    this.logger.log({ phoneMasked: maskPhone(user.phone), userId }, 'password set');
+  }
+
+  /** Checked before the OTP code is used up: a staff phone needs the longer password. */
+  async assertStrongEnough(phone: string, password: string): Promise<void> {
+    const user = await this.prisma.client.user.findUnique({
+      where: { phone },
+      select: { platformRole: true },
+    });
+    strongEnough(password, user?.platformRole ?? 'USER');
   }
 
   /** Operator CLI only: removes the password (login with OTP only again). */

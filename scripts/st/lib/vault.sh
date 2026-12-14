@@ -155,6 +155,17 @@ st_secret_show() {
   printf '\n' >/dev/tty
 }
 
+# ADR 0054: one value from the Vault to the server's deploy/.env.prod, through a pipe only (never
+# argv, a file or the terminal); deploy/shared-host/set-env.sh on the server writes it (mode 600).
+st_secret_push() {
+  local name="$1" host="$2"
+  [[ "$name" =~ $ST_SECRET_NAME_RE ]] || st_die "secret names look like APINEX_API_KEY"
+  [[ "$host" =~ ^[A-Za-z0-9._@-]+$ ]] || st_die "unexpected ssh host"
+  st_secret_names | grep -qx "$name" || st_die "$name is not in vault (st secret set $name)"
+  st_vault_cli kv get -mount=secret -field="$name" "$ST_VAULT_PATH" |
+    ssh "$host" "/srv/stylist/deploy/shared-host/set-env.sh $name"
+}
+
 st_secret_rm() {
   local name="$1"
   [[ "$name" =~ $ST_SECRET_NAME_RE ]] || st_die "secret names look like APINEX_API_KEY"

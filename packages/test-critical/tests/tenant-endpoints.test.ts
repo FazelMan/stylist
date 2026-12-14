@@ -19,6 +19,7 @@ const NOT_SHOP_SCOPED = new Set([
   'POST /v1/auth/otp/request',
   'POST /v1/auth/otp/verify',
   'POST /v1/auth/password/login',
+  'POST /v1/auth/password/set',
   'POST /v1/auth/refresh',
   'POST /v1/auth/logout',
   'GET /v1/me',

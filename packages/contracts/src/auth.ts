@@ -14,8 +14,13 @@ export const otpVerifyBody = z.object({
     .pipe(z.string().regex(/^\d{6}$/, 'OTP_INVALID')),
 });
 export const accessTokenResponse = z.object({ accessToken: z.string().min(1) });
-/** ADR 0049: staff (SUPPORT, SUPER_ADMIN) password login; buyers and sellers log in with OTP. */
-export const PASSWORD_MIN_LENGTH = 12;
+/**
+ * ADR 0054: every user may log in with OTP or with a fixed password (ADR 0049 was staff only).
+ * The password is set or replaced only with a fresh OTP code of the same phone.
+ */
+export const PASSWORD_MIN_LENGTH = 8;
+/** Platform staff (SUPPORT, SUPER_ADMIN) need a longer one. */
+export const STAFF_PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 200;
 export const passwordLoginBody = z.object({
   phone: phoneSchema,
@@ -24,6 +29,15 @@ export const passwordLoginBody = z.object({
     .min(1, 'PASSWORD_LOGIN_INVALID')
     .max(PASSWORD_MAX_LENGTH, 'PASSWORD_LOGIN_INVALID'),
 });
+export const passwordSetBody = z.object({
+  phone: phoneSchema,
+  code: otpVerifyBody.shape.code,
+  password: z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, 'PASSWORD_WEAK')
+    .max(PASSWORD_MAX_LENGTH, 'PASSWORD_WEAK'),
+});
+export type PasswordSetBody = z.infer<typeof passwordSetBody>;
 export const meResponse = z.object({
   id: z.string(),
   phone: z.string(),
@@ -51,6 +65,14 @@ export const authEndpoints = {
     method: 'POST',
     path: '/v1/auth/password/login',
     request: passwordLoginBody,
+    response: accessTokenResponse, // + refresh cookie
+    auth: false,
+  }),
+  /** ADR 0054: sets or replaces the password with an OTP code; logs in and ends other sessions. */
+  passwordSet: defineEndpoint({
+    method: 'POST',
+    path: '/v1/auth/password/set',
+    request: passwordSetBody,
     response: accessTokenResponse, // + refresh cookie
     auth: false,
   }),

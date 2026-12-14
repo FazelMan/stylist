@@ -72,7 +72,7 @@ const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
 const USAGE = `usage:
   cli admin:set-role --phone <phone> --role USER|SUPPORT|SUPER_ADMIN [--create-user]
   cli admin:totp-enroll --phone <phone>
-  cli admin:set-password --phone <SUPPORT or SUPER_ADMIN phone>   (asks for the password; or one line on stdin)
+  cli admin:set-password --phone <phone>   (asks for the password; or one line on stdin)
   cli admin:clear-password --phone <phone>
   cli ai:switch --off|--on --phone <SUPER_ADMIN phone>
   cli tryon:multi --mode OFF|RESEARCH|PUBLIC [--shop <id>]... [--add] [--report <layered_benchmark output>] --phone <SUPER_ADMIN phone>

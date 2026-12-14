@@ -93,6 +93,14 @@ export class SessionService {
     if (session) await this.revokeFamily(session.familyId, now);
   }
 
+  /** ADR 0054: a new password ends every session of the user (a stolen one included). */
+  async revokeAll(userId: string, now = new Date()): Promise<void> {
+    await this.prisma.client.authSession.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+  }
+
   private withinGrace(revokedAt: Date, now: Date): boolean {
     return now.getTime() - revokedAt.getTime() <= this.env.REFRESH_REUSE_GRACE_SECONDS * 1000;
   }

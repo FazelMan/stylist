@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkPassword, hashPassword } from '../../src/modules/auth/password.service';
 
-describe('staff password hash (ADR 0049)', () => {
+describe('password hash (ADR 0049, ADR 0054)', () => {
   it('checks the right password and refuses a wrong one', async () => {
     const hash = await hashPassword('correct horse battery');
     expect(hash).toMatch(/^scrypt\$32768\$8\$1\$[\w-]+\$[\w-]+$/);
@@ -21,7 +21,7 @@ describe('staff password hash (ADR 0049)', () => {
     expect(await checkPassword('x', 'scrypt$1024$8$1$c2FsdA$aGFzaA')).toBe(false);
   });
 
-  it('refuses a password shorter than 12 characters', async () => {
-    await expect(hashPassword('short')).rejects.toThrow(/12/);
+  it('refuses a password shorter than 8 characters', async () => {
+    await expect(hashPassword('short')).rejects.toThrow(/8/);
   });
 });

@@ -48,6 +48,7 @@ st — local Stylist CLI
   st vault <up|status>                            local Vault (keys in the Keychain)
   st secret set <NAME> | list | rm <NAME>         value asked on the terminal, never echoed
   st secret show <NAME>                           one value, to the terminal only
+  st secret push <NAME> <ssh-host>                one value to the server's .env.prod
 EOF
       ;;
     run) bash "$scripts/st-run.sh" "${@:2}" ;;

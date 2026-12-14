@@ -8,6 +8,7 @@ import { OtpService } from './otp.service';
 import { PasswordService } from './password.service';
 import { SessionService } from './session.service';
 import { FakeSmsProvider } from './sms/fake-sms.provider';
+import { KavenegarSmsProvider } from './sms/kavenegar-sms.provider';
 import { SMS_PROVIDER } from './sms/sms-provider';
 import { TokenService } from './token.service';
 import { UsersService } from './users.service';
@@ -15,7 +16,9 @@ import { UsersService } from './users.service';
 @Module({})
 export class AuthModule {
   static register(env: Env): DynamicModule {
-    const devOutbox = env.NODE_ENV !== 'production';
+    // The fake outbox (codes readable by tests and the dev panel) exists only with the fake provider.
+    const fake = env.SMS_PROVIDER === 'fake';
+    const devOutbox = fake && env.NODE_ENV !== 'production';
     return {
       module: AuthModule,
       // Credits: the USER_CREATED welcome grant when a user is created (Q142).
@@ -30,10 +33,18 @@ export class AuthModule {
         TokenService,
         UsersService,
         AuthGuard,
-        FakeSmsProvider,
-        { provide: SMS_PROVIDER, useExisting: FakeSmsProvider },
+        ...(fake
+          ? [FakeSmsProvider, { provide: SMS_PROVIDER, useExisting: FakeSmsProvider }]
+          : [{ provide: SMS_PROVIDER, useClass: KavenegarSmsProvider }]),
       ],
-      exports: [AuthGuard, TokenService, UsersService, PasswordService, SMS_PROVIDER, FakeSmsProvider],
+      exports: [
+        AuthGuard,
+        TokenService,
+        UsersService,
+        PasswordService,
+        SMS_PROVIDER,
+        ...(fake ? [FakeSmsProvider] : []),
+      ],
     };
   }
 }

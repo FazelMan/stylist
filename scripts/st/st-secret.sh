@@ -6,6 +6,7 @@
 #   st secret list                   names only, never values
 #   st secret rm <NAME>
 #   st secret show <NAME>            print one value to the terminal only (e.g. Grafana login)
+#   st secret push <NAME> <ssh-host> copy one value to the server's deploy/.env.prod (ADR 0054)
 set -euo pipefail
 _dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
@@ -21,6 +22,7 @@ usage:
   st secret list
   st secret rm <NAME>
   st secret show <NAME>     terminal only, e.g. GRAFANA_ADMIN_PASSWORD
+  st secret push <NAME> <ssh-host>   e.g. st secret push KAVENEGAR_API_KEY holiday
 EOF2
   exit 1
 }
@@ -51,6 +53,11 @@ case "${1:-} ${2:-}" in
     [ -n "${3:-}" ] || usage
     st_vault_up
     st_secret_show "$3"
+    ;;
+  "secret push")
+    [ -n "${3:-}" ] && [ -n "${4:-}" ] || usage
+    st_vault_up
+    st_secret_push "$3" "$4"
     ;;
   *) usage ;;
 esac

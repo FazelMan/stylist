@@ -55,7 +55,7 @@ export class AuthController {
     return { accessToken: await this.tokens.sign({ sub: user.id, role: user.platformRole }) };
   }
 
-  /** ADR 0049: staff only (SUPPORT, SUPER_ADMIN); everyone else logs in with OTP. */
+  /** ADR 0054: every user with a password (ADR 0049 was staff only). */
   @Post('auth/password/login')
   @HttpCode(200)
   async passwordLogin(
@@ -65,6 +65,28 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AccessTokenResponse> {
     const user = await this.passwords.login(body.phone, body.password, req.ip ?? 'unknown');
+    const refresh = await this.sessions.issue(user.id);
+    this.setRefreshCookie(res, refresh);
+    return { accessToken: await this.tokens.sign({ sub: user.id, role: user.platformRole }) };
+  }
+
+  /**
+   * ADR 0054: sets or replaces the password with an OTP code of the phone (also «forgot my
+   * password»). A new phone becomes a user, as with OTP login. Every other session ends.
+   */
+  @Post('auth/password/set')
+  @HttpCode(200)
+  async passwordSet(
+    @Body(new ZodBodyPipe(authEndpoints.passwordSet.request))
+    body: z.output<typeof authEndpoints.passwordSet.request>,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AccessTokenResponse> {
+    // A staff phone's short password is refused before the code is used up.
+    await this.passwords.assertStrongEnough(body.phone, body.password);
+    await this.otp.verify(body.phone, body.code);
+    const user = await this.users.findOrCreateByPhone(body.phone);
+    await this.passwords.set(user.id, body.password);
+    await this.sessions.revokeAll(user.id);
     const refresh = await this.sessions.issue(user.id);
     this.setRefreshCookie(res, refresh);
     return { accessToken: await this.tokens.sign({ sub: user.id, role: user.platformRole }) };
