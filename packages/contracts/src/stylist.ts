@@ -386,11 +386,13 @@ export function colorHarmony(a: StylistCandidate, b: StylistCandidate): number {
   const y = classOf(b);
   if (x.kind === 'NEUTRAL' || y.kind === 'NEUTRAL') return 1;
   if (x.kind === 'UNKNOWN' || y.kind === 'UNKNOWN') return 0.6;
+  // Two colored pieces (no neutral between them) rarely make a good outfit: a light blue top on
+  // bright blue trousers was offered (owner, 1405/09/24). Close hues stay acceptable, never ideal.
   const d = Math.min(Math.abs(x.hue - y.hue), 360 - Math.abs(x.hue - y.hue));
-  if (d <= 30) return 0.9;
-  if (d >= 150) return 0.75;
-  if (d <= 60) return 0.6;
-  return 0.25;
+  if (d <= 30) return 0.6;
+  if (d >= 150) return 0.5;
+  if (d <= 60) return 0.4;
+  return 0.2;
 }
 
 /** Whether a candidate may fill a slot at all: in stock, and in the shopper's size if given. */
@@ -408,6 +410,10 @@ export function fitsSlot(
 const W_QUALITY = 1;
 const W_HARMONY = 1.2;
 const MIN_PAIR = 0.5;
+/** Score lost per piece already shown in an earlier outfit: three outfits, three looks. */
+const REPEAT_PENALTY = 0.5;
+/** Kept candidates of one product per slot (its colors), so one product cannot fill the list. */
+const PER_PRODUCT = 2;
 
 interface Choice {
   slot: StylistSlot;
@@ -417,6 +423,7 @@ interface Choice {
 function evaluate(
   choices: readonly Choice[],
   opts: PlanOptions,
+  used: ReadonlySet<string> = new Set(),
 ): {
   items: PlannedItem[];
   itemsRial: bigint;
@@ -446,11 +453,13 @@ function evaluate(
   const harmony = pairs === 0 ? 1 : sum / pairs;
   const skipped = choices.filter((ch) => ch.c === null).length;
   const quality = items.reduce((a, i) => a + i.candidate.quality, 0);
+  const repeats = items.filter((i) => used.has(i.candidate.productId)).length;
   const score =
     W_QUALITY * quality +
     W_HARMONY * harmony * items.length -
     opts.lambda * Math.max(0, shops.size - 1) -
-    0.6 * skipped;
+    0.6 * skipped -
+    REPEAT_PENALTY * repeats;
   return {
     items,
     itemsRial,
@@ -462,32 +471,69 @@ function evaluate(
 }
 
 /**
+ * The candidates of a slot the exact search looks at: the best piece of every shop first (owner,
+ * 1405/09/24: the outfit is built from all shops, not from the two products ranked first), then
+ * the best by quality, at most `PER_PRODUCT` colors of one product, then the cheapest.
+ */
+export function keptCandidates(
+  candidates: readonly StylistCandidate[],
+  perSlot: number,
+): StylistCandidate[] {
+  const ok = [...candidates].sort(
+    (a, b) => b.quality - a.quality || (a.priceRial < b.priceRial ? -1 : 1),
+  );
+  const kept = new Map<string, StylistCandidate>();
+  const ofProduct = new Map<string, number>();
+  const add = (c: StylistCandidate) => {
+    if (kept.has(c.variantId) || (ofProduct.get(c.productId) ?? 0) >= PER_PRODUCT) return;
+    kept.set(c.variantId, c);
+    ofProduct.set(c.productId, (ofProduct.get(c.productId) ?? 0) + 1);
+  };
+  const shops = new Set<string>();
+  for (const c of ok) {
+    if (kept.size >= perSlot) break;
+    if (shops.has(c.shopId)) continue;
+    shops.add(c.shopId);
+    add(c);
+  }
+  for (const c of ok) {
+    if (kept.size >= perSlot) break;
+    add(c);
+  }
+  // The cheapest too, so ECONOMY still sees cheap pieces.
+  const byPrice = [...ok].sort((a, b) =>
+    a.priceRial < b.priceRial ? -1 : a.priceRial > b.priceRial ? 1 : 0,
+  );
+  const cheap = Math.ceil(perSlot / 3);
+  for (const c of byPrice.slice(0, cheap * 2)) {
+    if (kept.size >= perSlot + cheap) break;
+    add(c);
+  }
+  return [...kept.values()];
+}
+
+/**
  * The best outfit of one kind, exactly (branch and bound over the kept candidates), or null when
  * no combination fits. Constraints: one piece per required slot, at most one per optional slot,
  * items + shipping ≤ budget, stock and size per `fitsSlot`; SINGLE_SHOP: one shop only;
- * ECONOMY: the cheapest whose every pair goes together (ties: higher score).
+ * ECONOMY: the cheapest (ties: higher score). Every pair of colors goes together unless
+ * `loose`; pieces in `used` (shown in an earlier outfit) lose score.
  */
 export function solveOutfit(
   slots: readonly SlotCandidates[],
   opts: PlanOptions,
   kind: OutfitKind,
+  used: ReadonlySet<string> = new Set(),
+  loose = false,
 ): PlannedOutfit | null {
   const lists = slots.map((sl) => {
-    const ok = sl.candidates
-      .filter((c) => fitsSlot(c, sl.slot, opts.sizes) && c.priceRial <= opts.budgetRial)
-      .sort((a, b) => b.quality - a.quality || (a.priceRial < b.priceRial ? -1 : 1));
-    // Keep the best by quality and the cheapest, so ECONOMY still sees cheap pieces.
-    const byPrice = [...ok].sort((a, b) =>
-      a.priceRial < b.priceRial ? -1 : a.priceRial > b.priceRial ? 1 : 0,
+    const kept = keptCandidates(
+      sl.candidates.filter(
+        (c) => fitsSlot(c, sl.slot, opts.sizes) && c.priceRial <= opts.budgetRial,
+      ),
+      opts.perSlot,
     );
-    const kept = new Map<string, StylistCandidate>();
-    for (const c of [
-      ...ok.slice(0, opts.perSlot),
-      ...byPrice.slice(0, Math.ceil(opts.perSlot / 3)),
-    ]) {
-      kept.set(c.variantId, c);
-    }
-    const options: (StylistCandidate | null)[] = [...kept.values()];
+    const options: (StylistCandidate | null)[] = [...kept];
     if (!sl.required) options.push(null);
     return { slot: sl.slot, options };
   });
@@ -528,11 +574,11 @@ export function solveOutfit(
     if (floor > opts.budgetRial) return;
     if (kind === 'ECONOMY' && best && spent + (minRest[i] ?? 0n) > best.total) return;
     if (i === lists.length) {
-      const e = evaluate(chosen, opts);
+      const e = evaluate(chosen, opts, used);
       if (e.items.length === 0) return;
       const total = e.itemsRial + e.shippingRial;
       if (total > opts.budgetRial) return;
-      if (kind === 'ECONOMY' && e.minPair < MIN_PAIR) return;
+      if (!loose && e.minPair < MIN_PAIR) return;
       if (better(e, total)) best = { outfit: e, total };
       return;
     }
@@ -558,12 +604,17 @@ export function solveOutfit(
   };
 }
 
-/** The three outfits; a kind that repeats an earlier outfit's pieces is dropped. */
+/**
+ * The three outfits, each with other pieces where the catalog allows (a piece of an earlier
+ * outfit loses score); a kind that repeats an earlier outfit exactly is dropped. Colors that
+ * clash are taken only when no outfit of that kind has every pair going together.
+ */
 export function planOutfits(slots: readonly SlotCandidates[], opts: PlanOptions): PlannedOutfit[] {
   const out: PlannedOutfit[] = [];
   const seen = new Set<string>();
+  const used = new Set<string>();
   for (const kind of OUTFIT_KINDS) {
-    const o = solveOutfit(slots, opts, kind);
+    const o = solveOutfit(slots, opts, kind, used) ?? solveOutfit(slots, opts, kind, used, true);
     if (!o) continue;
     const key = o.items
       .map((i) => i.candidate.variantId)
@@ -572,6 +623,7 @@ export function planOutfits(slots: readonly SlotCandidates[], opts: PlanOptions)
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(o);
+    for (const i of o.items) used.add(i.candidate.productId);
   }
   return out;
 }
@@ -668,6 +720,12 @@ export const stylistItemSchema = z.object({
   shopName: z.string(),
   color: z.string(),
   size: z.string(),
+  /**
+   * Sizes of this color that can be ordered now (owner, 1405/09/24). With no size given, `size`
+   * is the same middle size across the outfit where the shops have it; the shopper sees the rest.
+   * Empty for a radar piece (sizes only on the brand's site).
+   */
+  sizes: z.array(z.string()).default([]),
   priceRial: rial,
   image: publicImageSchema.nullable(),
   /**

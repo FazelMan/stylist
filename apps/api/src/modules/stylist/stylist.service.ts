@@ -7,6 +7,7 @@ import {
   type OutfitTemplate,
   type PlanOptions,
   type PlannedOutfit,
+  type PublicImage,
   SLOT_SIZE_GROUP,
   STYLIST_GRAPH_VERSION,
   type SearchHit,
@@ -32,6 +33,7 @@ import { SearchService } from '../search';
 import { ShopsService } from '../shops';
 import { StorefrontService } from '../storefront';
 import { parseStylistText } from './parse';
+import { preferredSize } from './sizes';
 
 const CONFIG_KEY = 'stylist.config';
 /** [پیکربندی] Shipping estimate per shop, λ per extra shop, candidates per slot, rate limit. */
@@ -79,7 +81,13 @@ interface Offer {
   hit: SearchHit;
   shopId: string;
   rank: number;
+  /** Per color of a platform product: its photo (if the shop tagged one) and orderable sizes. */
+  colors?: Map<string, { image: PublicImage | null; sizes: string[] }>;
 }
+
+/** [پیکربندی] A piece over this many times the slot's median price loses `PRICEY_LOSS` quality. */
+const PRICEY_TIMES = 2.5;
+const PRICEY_LOSS = 0.35;
 
 /**
  * ADR 0058: the shop key of a radar brand in an outfit. Not a platform shop id (no tenant, never
@@ -310,26 +318,36 @@ export class StylistService {
       [...byShop].map(async ([slug, list]) => {
         const shop = await this.shops.findBySlug(slug);
         if (!shop || shop.status !== 'ACTIVE') return null;
-        const variants = await this.prisma.forShop(shop.id, (tx) =>
-          this.catalog.stylistVariants(
-            tx,
-            shop.id,
-            list.map((l) => l.hit.productId),
-          ),
+        const ids = list.map((l) => l.hit.productId);
+        const [variants, images] = await this.prisma.forShop(shop.id, (tx) =>
+          Promise.all([
+            this.catalog.stylistVariants(tx, shop.id, ids),
+            this.catalog.stylistImages(tx, shop.id, ids),
+          ]),
         );
-        return { shop, list, variants };
+        return { shop, list, variants, images };
       }),
     );
     for (const entry of loaded) {
       if (!entry) continue;
-      const { shop, list, variants } = entry;
+      const { shop, list, variants, images } = entry;
       for (const { hit, rank } of list) {
-        offers.set(hit.productId, { hit, shopId: shop.id, rank });
-        // One variant per color (the cheapest in the shopper's size, or in any size).
+        const own = variants.filter((v) => v.productId === hit.productId && v.available);
+        const photos = images.get(hit.productId) ?? [];
+        const colors = new Map<string, { image: PublicImage | null; sizes: string[] }>();
+        for (const color of new Set(own.map((v) => v.colorName))) {
+          colors.set(color, {
+            image: photos.find((p) => p.colorName === color) ?? null,
+            sizes: [...new Set(own.filter((v) => v.colorName === color).map((v) => v.size))],
+          });
+        }
+        offers.set(hit.productId, { hit, shopId: shop.id, rank, colors });
+        // One variant per color: in the shopper's size, or (none given) in the middle size of
+        // that color; the cheapest of those.
         const best = new Map<string, (typeof variants)[number]>();
-        for (const v of variants) {
-          if (v.productId !== hit.productId || !v.available) continue;
-          if (size !== null && v.size !== size) continue;
+        for (const v of own) {
+          const want = size ?? preferredSize(colors.get(v.colorName)?.sizes ?? []);
+          if (v.size !== want) continue;
           const prev = best.get(v.colorName);
           if (!prev || v.priceRial < prev.priceRial) best.set(v.colorName, v);
         }
@@ -346,6 +364,16 @@ export class StylistService {
             quality: score(v.colorName, rank),
           });
         }
+      }
+    }
+    // A piece far pricier than the others of its slot (a 26.8-million shoe next to a 5-million
+    // hoodie, with no budget given) is kept only when nothing else fits.
+    if (out.length > 2) {
+      const prices = out.map((c) => c.priceRial).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      const median = prices[Math.floor(prices.length / 2)] ?? 0n;
+      const limit = (median * BigInt(Math.round(PRICEY_TIMES * 10))) / 10n;
+      for (const c of out) {
+        if (median > 0n && c.priceRial > limit) c.quality = Math.max(0, c.quality - PRICEY_LOSS);
       }
     }
     // «شلوار سفید»: the named piece comes in the color asked for whenever a shop has it in that
@@ -458,8 +486,10 @@ export class StylistService {
           shopName: offer?.hit.shopName ?? '',
           color: i.candidate.color,
           size: i.candidate.size,
+          sizes: offer?.colors?.get(i.candidate.color)?.sizes ?? [],
           priceRial: i.candidate.priceRial.toString(),
-          image: offer?.hit.image ?? null,
+          // The photo of the color offered when the shop tagged one, else the product's first.
+          image: offer?.colors?.get(i.candidate.color)?.image ?? offer?.hit.image ?? null,
           external:
             isRadar(i.candidate.shopId) && offer?.hit.externalUrl
               ? { goUrl: offer.hit.externalUrl, priceAt: offer.hit.priceAt }

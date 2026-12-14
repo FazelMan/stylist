@@ -435,6 +435,18 @@ export class PublicCatalogService {
    * whether a shopper can order them now; for the stylist's candidates and its re-check before
    * answering. With `variantIds`, only those variants (fresh read).
    */
+  /**
+   * Published images of products for the stylist, each with its color (owner, 1405/09/24: the
+   * piece is shown in the color offered, not in the product's first photo).
+   */
+  stylistImages(
+    tx: TenantTx,
+    shopId: string,
+    productIds: string[],
+  ): Promise<Map<string, PublicImage[]>> {
+    return this.publishedImages(tx, shopId, productIds);
+  }
+
   async stylistVariants(
     tx: TenantTx,
     shopId: string,

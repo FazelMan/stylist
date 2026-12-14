@@ -226,10 +226,12 @@ describe('radar items in the public search (ADR 0050)', () => {
       const body = await ask();
       const pieces = body.outfits.flatMap((o) => o.items).filter((i) => i.shopSlug === host);
       expect(pieces.length).toBeGreaterThan(0);
+      // Other radar items of this brand (earlier tests) may join too: every shop's best is kept.
+      expect(pieces.some((p) => [top.id, bottom.id].includes(p.productId))).toBe(true);
       for (const p of pieces) {
-        expect([top.id, bottom.id]).toContain(p.productId);
         expect(p.external?.goUrl).toBe(`/v1/public/go/${p.productId}`);
-        expect(p.priceRial).toBe(p.productId === top.id ? '8000000' : '15000000');
+        if (p.productId === top.id) expect(p.priceRial).toBe('8000000');
+        if (p.productId === bottom.id) expect(p.priceRial).toBe('15000000');
       }
       // The price changed on the brand's site after the search was written: no outfit shows the
       // old one (every piece is read again before an outfit is shown).

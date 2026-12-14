@@ -23,7 +23,7 @@ import { PrismaService } from '../../infra/prisma.service';
 import { CategoriesService } from '../catalog';
 import { OpenSearchClient, OpenSearchError } from './opensearch.client';
 import { parseQuery } from './query-parser';
-import { DIVERSE_PAGES, byPlace, diversify } from './diversify';
+import { DIVERSE_PAGES, STYLIST_SHOP_DECAY, byPlace, diversify } from './diversify';
 import { buildSearchBody } from './ranking';
 
 const sourceSchema = z.object({
@@ -306,14 +306,24 @@ export class SearchService {
       {
         sort: 'relevance',
         from: 0,
-        size: input.limit,
+        // A wider window, then shops taken in turn (owner, 1405/09/24: the stylist builds the
+        // outfit from all shops, not from the one with the most products).
+        size: input.limit * 2,
         now: new Date(),
         facets: false,
         relaxed: true,
       },
     );
     const res = await this.run(body);
-    return res.hits.hits.map((h) => this.hit(h));
+    const all = res.hits.hits;
+    return diversify(
+      all,
+      (h) => h._source.shopSlug,
+      (h, i) => h._score ?? byPlace(all.length)(h, i),
+      STYLIST_SHOP_DECAY,
+    )
+      .slice(0, input.limit)
+      .map((h) => this.hit(h));
   }
 
   /** Search log row (M2.1 task 9): normalized, scrubbed query and filters; nothing personal. */

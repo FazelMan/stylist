@@ -317,6 +317,13 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
+                    {i.sizes.length > 1 ? (
+                      <span className="text-xs text-gray-500" data-testid="stylist-item-sizes">
+                        {t('stylist.sizesAvailable', {
+                          sizes: i.sizes.map((x) => toFaDigits(x)).join('، '),
+                        })}
+                      </span>
+                    ) : null}
                     {i.external ? (
                       <span
                         className="w-fit rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600"

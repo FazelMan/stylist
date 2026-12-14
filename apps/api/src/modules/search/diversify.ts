@@ -8,6 +8,8 @@
 export const SHOP_DECAY = 0.8;
 // [پیکربندی] Pages of a text search ordered this way; later pages keep the plain order.
 export const DIVERSE_PAGES = 4;
+// [پیکربندی] Stylist candidates of one slot: shops in turn more strongly than a results page.
+export const STYLIST_SHOP_DECAY = 0.7;
 
 export function diversify<T>(
   items: readonly T[],

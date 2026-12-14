@@ -7,6 +7,7 @@ import {
   type PlanOptions,
   type SlotCandidates,
   type StylistCandidate,
+  keptCandidates,
   planOutfits,
   solveOutfit,
   templatesForNeed,
@@ -205,6 +206,64 @@ describe('planOutfits and validateOutfit', () => {
       'PRICE_CHANGED',
     ]);
     expect(validateOutfit(o, slots, opts(6_000_000), new Map())).toContain('UNKNOWN_ITEM');
+  });
+});
+
+describe('owner, 1405/09/24: all shops, other looks, colors that go together', () => {
+  it('the kept list holds the best piece of every shop, not ten colors of the top product', () => {
+    const big = Array.from({ length: 10 }, (_, i) =>
+      c('holiday', 1_000_000, `رنگ${String(i)}`, { productId: 'hoodie-1', quality: 0.95 }),
+    );
+    const others = [
+      c('brand-b', 1_200_000, 'مشکی', { quality: 0.5 }),
+      c('radar:brand-c', 900_000, 'طوسی', { quality: 0.4 }),
+    ];
+    const kept = keptCandidates([...big, ...others], 8);
+    expect(new Set(kept.map((k) => k.shopId))).toEqual(
+      new Set(['holiday', 'brand-b', 'radar:brand-c']),
+    );
+    expect(kept.filter((k) => k.productId === 'hoodie-1').length).toBeLessThanOrEqual(2);
+  });
+
+  it('the three outfits show other pieces where the catalog has them', () => {
+    const tops = [
+      c('shop-a', 2_000_000, 'زرشکی', { quality: 0.95 }),
+      c('shop-b', 1_500_000, 'مشکی', { quality: 0.8 }),
+      c('shop-c', 1_800_000, 'طوسی', { quality: 0.75 }),
+    ];
+    const bottoms = [
+      c('shop-a', 1_500_000, 'مشکی', { quality: 0.95 }),
+      c('shop-b', 900_000, 'طوسی', { quality: 0.8 }),
+      c('shop-c', 1_100_000, 'مشکی', { quality: 0.75 }),
+    ];
+    const out = planOutfits(
+      [
+        { slot: 'TOP', required: true, candidates: tops },
+        { slot: 'BOTTOM', required: true, candidates: bottoms },
+      ],
+      opts(100_000_000),
+    );
+    expect(out).toHaveLength(3);
+    const pieces = out.flatMap((o) => o.items.map((i) => i.candidate.productId));
+    expect(new Set(pieces).size).toBe(pieces.length);
+  });
+
+  it('two colored pieces that clash are not paired while a neutral one fits', () => {
+    const tops = [c('shop-a', 1_000_000, 'آبی روشن', { quality: 0.95 })];
+    const bottoms = [
+      c('shop-a', 900_000, 'آبی', { quality: 0.95 }),
+      c('shop-b', 1_000_000, 'زرد', { quality: 0.9 }),
+      c('shop-b', 1_100_000, 'مشکی', { quality: 0.5 }),
+    ];
+    const o = solveOutfit(
+      [
+        { slot: 'TOP', required: true, candidates: tops },
+        { slot: 'BOTTOM', required: true, candidates: bottoms },
+      ],
+      opts(100_000_000),
+      'BALANCED',
+    );
+    expect(o?.items.find((i) => i.slot === 'BOTTOM')?.candidate.color).toBe('مشکی');
   });
 });
 
