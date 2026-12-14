@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -29,8 +30,9 @@ from ai_worker.ai.photoshoot import (
     handle_model_create,
     handle_photoshoot_shot,
 )
-from ai_worker.ai.readiness import assert_production_ready
+from ai_worker.ai.readiness import assert_production_ready, assert_stylist_ready
 from ai_worker.ai.repo import PgAiJobRepo
+from ai_worker.ai.stylist_parse import handle_stylist_parse
 from ai_worker.log import log
 from ai_worker.media.job import PgMediaRepo, handle_media_process
 from ai_worker.prompts import Prompts
@@ -39,6 +41,7 @@ from ai_worker.qc.backends import load_qc_backends
 from ai_worker.queue import (
     AI_JOB_TYPES,
     MEDIA_JOB_TYPES,
+    STYLIST_JOB_TYPES,
     Job,
     claim,
     heartbeat,
@@ -61,9 +64,17 @@ from ai_worker.visual import PgVisualRepo, embed_products, handle_query, sweep
 JOB_TYPES = MEDIA_JOB_TYPES + AI_JOB_TYPES
 
 
+# ADR 0061: the routing file of the stylist expert, read alone by a media_stylist worker.
+STYLIST_ROUTING = "routing.stylist.yaml"
+
+
 def job_types(scope: str) -> list[str]:
-    """Job types a worker of this scope claims (ADR 0045)."""
-    return list(MEDIA_JOB_TYPES) if scope == "media" else list(JOB_TYPES)
+    """Job types a worker of this scope claims (ADR 0045, ADR 0061)."""
+    if scope == "media":
+        return list(MEDIA_JOB_TYPES)
+    if scope == "media_stylist":
+        return list(STYLIST_JOB_TYPES) + list(MEDIA_JOB_TYPES)
+    return list(JOB_TYPES)
 
 
 EXIT_CONFIG = 3
@@ -194,11 +205,27 @@ def run(settings: Settings, drain: bool) -> int:
         httpx.Client() as http,
     ):
         media_only = settings.scope == "media"
+        stylist_only = settings.scope == "media_stylist"
         types = job_types(settings.scope)
+
+        def stylist_config() -> Any:
+            # Only the providers' switches apply; the console's routing overrides are for the
+            # image routes of routing.yaml (ADR 0061).
+            overrides = load_overrides(conn)
+            return load_router_config(
+                cfg_dir,
+                providers_override=overrides["providers_override"],
+                personal_images_domestic_only=overrides["personal_images_domestic_only"],
+                routing_file=STYLIST_ROUTING,
+            )
+
         try:
-            startup = load_router_config(cfg_dir, **load_overrides(conn))
-            if not media_only:  # ADR 0045: a media-only worker never calls a model
-                assert_production_ready(settings.node_env, startup, qc, settings.api_keys)
+            if stylist_only:
+                assert_stylist_ready(settings.node_env, stylist_config(), settings.api_keys)
+            else:
+                startup = load_router_config(cfg_dir, **load_overrides(conn))
+                if not media_only:  # ADR 0045: a media-only worker never calls a model
+                    assert_production_ready(settings.node_env, startup, qc, settings.api_keys)
         except ConfigError as err:
             log("ai-worker refuses to start", code=err.code, detail=str(err))
             return EXIT_CONFIG
@@ -219,6 +246,8 @@ def run(settings: Settings, drain: bool) -> int:
         def router_for() -> Router:
             if media_only:  # never reached: AI jobs are not claimed in this scope
                 raise ConfigError("WORKER_SCOPE_MEDIA", "media-only worker has no router")
+            if stylist_only:  # never reached: only STYLIST_PARSE, which uses stylist_router
+                raise ConfigError("WORKER_SCOPE_MEDIA", "media_stylist worker has no image router")
             config = load_router_config(cfg_dir, **load_overrides(conn))
             assert_production_ready(settings.node_env, config, qc, settings.api_keys)
             return build_router(
@@ -237,6 +266,16 @@ def run(settings: Settings, drain: bool) -> int:
         )
         media_repo = PgMediaRepo(conn)
 
+        def stylist_router() -> Router:
+            """ADR 0061: the stylist expert's routes and nothing else, in every scope."""
+            text_config = stylist_config()
+            assert_stylist_ready(settings.node_env, text_config, settings.api_keys)
+            return build_router(
+                text_config, fake=settings.fake_provider, api_keys=settings.api_keys, client=http
+            )
+
+        stylist_ai = replace(ai, router_for=stylist_router)
+
         def handle(job: Job) -> str:
             with tracing.job_span(job.id, job.type, job.traceparent):
                 if job.type in MEDIA_JOB_TYPES:
@@ -251,6 +290,8 @@ def run(settings: Settings, drain: bool) -> int:
                     return handle_model_create(job, ai)
                 if job.type == "SHOPPER_PHOTO_CHECK":
                     return handle_photo_check(job, ai)
+                if job.type == "STYLIST_PARSE":
+                    return handle_stylist_parse(job, stylist_ai)
                 return handle_ai_job(job, ai)
 
         log(

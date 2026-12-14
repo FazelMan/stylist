@@ -1,0 +1,28 @@
+# Model Router routing of the stylist expert only (ADR 0061). Its own version and status: it is
+# approved by its own EvalRun (eval/stylist_parse, CLAUDE.md rule 12), apart from the image routes
+# of routing.yaml, which stay PROVISIONAL. A worker with WORKER_SCOPE=media_stylist reads this file
+# only, so it can call no other capability.
+#
+# APInex free text models (ADR 0018), JSON object (not strict schema: strict decoding wrote broken
+# Persian, see attribute_extraction in routing.yaml). Short timeouts: a shopper is waiting; the API
+# answers with its rules after STYLIST_EXPERT_WAIT_MS anyway.
+#
+# APPROVED 2026-12-14 by its EvalRun (eval/runs/stylist_parse-routing-stylist-2026-12-14.1.json,
+# eval set stylist-parse-eval-2026-12-14.1, prompt stylist_parse/default@3, real APInex calls,
+# cost 0: balance unchanged). Two runs passed the gate: pieces 90% / 95%, gender 94% / 100%,
+# shopper's word 100%, color 100%, child requests 100% with no adult read as a child, whole case
+# 87.5% / 92.5%; p50 3.3-3.6 s, p95 10-11 s (the API waits 7 s, then the rules answer alone).
+# Prompt @1 failed it (pieces 65%), @2 too (word 75%). Any change of route, prompt or eval set
+# needs a new run (CLAUDE.md rule 12).
+version: routing-stylist-2026-12-14.1
+status: APPROVED
+capabilities:
+  stylist_parse:
+    - {provider: apinex, protocol: openai_chat, model: free/gemini-3.8-flash, response_format: json_object, timeout_s: 12}
+    - {provider: apinex, protocol: openai_chat, model: free/qwen-3.8-max, response_format: json_object, timeout_s: 12}
+    - {provider: apinex, protocol: openai_chat, model: free/claude-sonnet-4.6, response_format: json_object, timeout_s: 15}
+fallback_policy:
+  "on": [TIMEOUT, PROVIDER_5XX, RATE_LIMITED, CONTENT_REFUSED, QC_HARD_FAIL, MALFORMED_OUTPUT]
+  max_total_attempts: 3
+  rate_limit_max_wait_s: 2
+experiments: {}

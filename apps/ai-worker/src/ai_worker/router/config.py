@@ -111,6 +111,7 @@ def load_router_config(
     providers_override: dict[str, Any] | None = None,
     routing_override: dict[str, Any] | None = None,
     personal_images_domestic_only: bool = False,
+    routing_file: str = "routing.yaml",
 ) -> RouterConfig:
     """Reads the yaml files and applies the `settings` overrides (Decision Q92):
     - `ai.providers.overrides`: per-provider field updates, e.g. {"openrouter":
@@ -133,7 +134,9 @@ def load_router_config(
         if personal_images_domestic_only and not p.get("domestic", False):
             p["allows_personal_images"] = False
 
-    raw_routing = _read_yaml(config_dir / "routing.yaml")
+    # ADR 0061: a scoped worker reads its own routing file (routing.stylist.yaml), apart from the
+    # image routes; console overrides still apply to it.
+    raw_routing = _read_yaml(config_dir / routing_file)
     if routing_override:
         caps = routing_override.get("capabilities") or {}
         raw_routing["capabilities"] = {**raw_routing.get("capabilities", {}), **caps}

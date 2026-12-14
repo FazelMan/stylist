@@ -53,10 +53,22 @@ test('the stylist needs only the text and answers with outfits from several shop
   const outfits = page.getByTestId('stylist-outfit');
   await expect(outfits.first()).toBeVisible();
   await expect(page.getByTestId('stylist-question')).toHaveCount(0);
-  await expect(page.getByTestId('stylist-occasion-OFFICE')).toHaveAttribute('aria-pressed', 'true');
+  // What was understood is shown on its own line, not pressed in the form (48dfeae, ADR 0046).
+  await expect(page.getByTestId('stylist-understood')).toContainText('اداری');
+  await expect(page.getByTestId('stylist-occasion-OFFICE')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('stylist-total').first()).toContainText('تومان');
   await expect(page.getByTestId('stylist-total').first()).not.toContainText(/[0-9]/);
   await expectNoHorizontalScroll(page);
+  // ADR 0061 «درست فهمیدیم؟»: no → coded reasons → sent, thanked (rule 11).
+  await page.getByTestId('stylist-feedback-no').click();
+  await expect(page.getByTestId('stylist-feedback-send')).toBeDisabled();
+  await page.getByTestId('stylist-feedback-reason').first().click();
+  const sent = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/public/stylist/feedback') && r.request().method() === 'POST',
+  );
+  await page.getByTestId('stylist-feedback-send').click();
+  expect((await sent).status()).toBe(200);
+  await expect(page.getByTestId('stylist-feedback-thanks')).toBeVisible();
 
   const call1 = page.waitForRequest((r) => r.url().endsWith('/v1/public/stylist'));
   await page.getByTestId('stylist-swap').first().click();

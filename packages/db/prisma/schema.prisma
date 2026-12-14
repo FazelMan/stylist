@@ -112,6 +112,7 @@ enum JobType {
   STUDIO_GARMENT_EXTRACT // M2.5 (ADR 0024)
   STUDIO_RESTYLE // M2.5
   STUDIO_RACK // M2.5
+  STYLIST_PARSE // ADR 0061: the stylist expert's reading of a request; platform tenant, cost 0
 }
 
 /// M1.9: a shopper photo is usable for try-on only when APPROVED.

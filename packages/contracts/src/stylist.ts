@@ -78,6 +78,19 @@ export const stylistNeedSchema = z
       .record(z.string().trim().min(1).max(60), z.string().trim().min(1).max(30))
       .refine((r) => Object.keys(r).length <= 3)
       .default({}),
+    /**
+     * ADR 0061: other words shops use in titles for a named piece, by category («اسلش», «گرمکن»
+     * for a jogger), from the stylist expert; any one may match.
+     */
+    also: z
+      .record(z.string().trim().min(1).max(60), z.array(z.string().trim().min(1).max(30)).max(4))
+      .refine((r) => Object.keys(r).length <= 3)
+      .default({}),
+    /** ADR 0061: a color asked for one named piece only («هودی مشکی و شلوار طوسی»). */
+    pieceColors: z
+      .record(z.string().trim().min(1).max(60), z.string().trim().min(1).max(30))
+      .refine((r) => Object.keys(r).length <= 3)
+      .default({}),
   })
   .strict();
 export type StylistNeed = z.infer<typeof stylistNeedSchema>;
@@ -94,6 +107,8 @@ export const EMPTY_NEED: StylistNeed = {
   exclude: [],
   items: [],
   styles: {},
+  also: {},
+  pieceColors: {},
 };
 
 /** A request: free text plus whatever the form already fixed (form fields win over the text). */
@@ -418,7 +433,15 @@ const PER_PRODUCT = 2;
 interface Choice {
   slot: StylistSlot;
   c: StylistCandidate | null;
+  required?: boolean;
 }
+
+/**
+ * An added piece the shopper did not ask for (shoes next to a hoodie and joggers) never costs
+ * more than this many times the dearest piece they asked for; the outfit goes without it (owner,
+ * 1405/09/24: a 26.8-million shoe next to a 5.6-million hoodie).
+ */
+const ADDED_PRICEY_TIMES = 2n;
 
 function evaluate(
   choices: readonly Choice[],
@@ -431,6 +454,7 @@ function evaluate(
   score: number;
   harmony: number;
   minPair: number;
+  pricey: number;
 } {
   const items = choices.flatMap((ch) => (ch.c ? [{ slot: ch.slot, candidate: ch.c }] : []));
   const itemsRial = items.reduce((a, i) => a + i.candidate.priceRial, 0n);
@@ -454,6 +478,14 @@ function evaluate(
   const skipped = choices.filter((ch) => ch.c === null).length;
   const quality = items.reduce((a, i) => a + i.candidate.quality, 0);
   const repeats = items.filter((i) => used.has(i.candidate.productId)).length;
+  const asked = choices.flatMap((ch) => (ch.required && ch.c ? [ch.c.priceRial] : []));
+  const dearest = asked.reduce((m, p) => (p > m ? p : m), 0n);
+  const pricey =
+    dearest > 0n
+      ? choices.filter(
+          (ch) => !ch.required && ch.c !== null && ch.c.priceRial > dearest * ADDED_PRICEY_TIMES,
+        ).length
+      : 0;
   const score =
     W_QUALITY * quality +
     W_HARMONY * harmony * items.length -
@@ -467,6 +499,7 @@ function evaluate(
     score: Math.round(score * 1000) / 1000,
     harmony,
     minPair,
+    pricey,
   };
 }
 
@@ -535,7 +568,7 @@ export function solveOutfit(
     );
     const options: (StylistCandidate | null)[] = [...kept];
     if (!sl.required) options.push(null);
-    return { slot: sl.slot, options };
+    return { slot: sl.slot, required: sl.required, options };
   });
   if (lists.some((l) => l.options.length === 0)) return null;
   const minRest: bigint[] = [];
@@ -579,12 +612,13 @@ export function solveOutfit(
       const total = e.itemsRial + e.shippingRial;
       if (total > opts.budgetRial) return;
       if (!loose && e.minPair < MIN_PAIR) return;
+      if (e.pricey > 0) return;
       if (better(e, total)) best = { outfit: e, total };
       return;
     }
     const l = lists[i] as (typeof lists)[number];
     for (const c of l.options) {
-      chosen.push({ slot: l.slot, c });
+      chosen.push({ slot: l.slot, c, required: l.required });
       walk(i + 1, spent + (c?.priceRial ?? 0n));
       chosen.pop();
     }
@@ -763,7 +797,8 @@ export const stylistResponseSchema = z.object({
   question: z.enum(STYLIST_QUESTIONS).nullable(),
   outfits: z.array(stylistOutfitSchema),
   /** Why nothing came back: no template, no product at all for it, or nothing within the limits. */
-  empty: z.enum(['NO_TEMPLATE', 'NO_PRODUCTS', 'NOTHING_FITS']).nullable(),
+  // FOR_CHILD (ADR 0061): the expert read a request for a child; the stylist is for adults only.
+  empty: z.enum(['NO_TEMPLATE', 'NO_PRODUCTS', 'NOTHING_FITS', 'FOR_CHILD']).nullable(),
   /**
    * How the request was widened when, as asked, it gave nothing (owner, 1405/09/23: an empty answer
    * to an ordinary request reads as «broken»). `occasion`: the outfits are of this nearby occasion,
@@ -777,6 +812,14 @@ export const stylistResponseSchema = z.object({
   /** Persian names of `need.items`, in the same order, for «what was understood». */
   itemNames: z.array(z.string()).default([]),
   graphVersion: z.string(),
+  /**
+   * ADR 0061: the stylist expert read the request (null: the rules alone, the expert was off,
+   * slow or failed). `jobId` goes back with «درست نفهمیدیم؟»; `vibe` is the look it understood.
+   */
+  expert: z
+    .object({ jobId: z.string(), vibe: z.string().nullable(), forChild: z.boolean() })
+    .nullable()
+    .default(null),
 });
 export type StylistResponse = z.infer<typeof stylistResponseSchema>;
 

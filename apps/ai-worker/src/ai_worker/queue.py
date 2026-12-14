@@ -14,6 +14,7 @@ from psycopg.rows import dict_row
 
 # AI job types handled by ai_worker.ai.
 AI_JOB_TYPES = [
+    "STYLIST_PARSE",
     "STUDIO_DRESS",
     "STUDIO_PRODUCT_SHOT",
     "STUDIO_MODEL_CREATE",
@@ -27,6 +28,8 @@ AI_JOB_TYPES = [
     "STUDIO_RACK",
 ]
 MEDIA_JOB_TYPES = ["MEDIA_PROCESS"]
+# ADR 0061: the stylist expert; a shopper waits on the screen, so it is claimed first (priority).
+STYLIST_JOB_TYPES = ["STYLIST_PARSE"]
 
 
 @dataclass(frozen=True)

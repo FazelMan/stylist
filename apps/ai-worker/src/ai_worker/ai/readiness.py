@@ -26,6 +26,29 @@ def production_problems(
     return provisional, keys
 
 
+def assert_stylist_ready(node_env: str, router: RouterConfig, api_keys: dict[str, str]) -> None:
+    """ADR 0061: a media_stylist worker calls only the stylist expert. In production its own
+    routing file must be APPROVED (its EvalRun passed, rule 12) and its provider keys set. The
+    image QC thresholds do not apply: the answer is text, checked against its schema."""
+    caps = set(router.routing.capabilities)
+    if caps != {"stylist_parse"}:
+        raise ConfigError("CONFIG_INVALID", f"stylist routing holds {sorted(caps)}")
+    if node_env != "production":
+        return
+    if router.routing.status == "PROVISIONAL":
+        raise ConfigError(
+            "CONFIG_PROVISIONAL_IN_PRODUCTION", f"routing {router.routing.version} is PROVISIONAL"
+        )
+    used = {r.provider for routes in router.routing.capabilities.values() for r in routes}
+    keys = [
+        router.providers[p].api_key_env
+        for p in sorted(used - {"local"})
+        if not api_keys.get(router.providers[p].api_key_env)
+    ]
+    if keys:
+        raise ConfigError("PROVIDER_KEY_MISSING", ", ".join(keys))
+
+
 def assert_production_ready(
     node_env: str, router: RouterConfig, qc: QualityControl, api_keys: dict[str, str]
 ) -> None:

@@ -31,7 +31,8 @@ class Settings(BaseSettings):
     # Seconds between polls of an empty queue.
     # ADR 0045: "media" claims only MEDIA_PROCESS (no AI call at all), so it starts in production
     # while routing or QC is PROVISIONAL; "all" (the default) keeps the ADR 0014 start check.
-    scope: Literal["all", "media"] = Field(default="all", alias="WORKER_SCOPE")
+    # ADR 0045 media; ADR 0061 media_stylist: media jobs plus the stylist expert (STYLIST_PARSE).
+    scope: Literal["all", "media", "media_stylist"] = Field(default="all", alias="WORKER_SCOPE")
     poll_interval: float = Field(default=1.0, gt=0, alias="WORKER_POLL_INTERVAL")
     # Job lock (docs/01 §4: 10 minutes), heartbeat and shutdown grace (M1.5; Decision Q97).
     lock_seconds: int = Field(default=600, ge=1, alias="WORKER_LOCK_SECONDS")

@@ -16,6 +16,9 @@ import {
   modelCreateJobInputSchema,
   photoshootShotInputSchema,
   mediaProcessInputSchema,
+  PLATFORM_SHOP_ID,
+  type StylistParseInput,
+  stylistParseInputSchema,
 } from '@stylist/contracts';
 import { fa, errorMessage } from '@stylist/i18n';
 import type { Prisma } from '@stylist/db';
@@ -252,6 +255,9 @@ function currentTraceparent(): string | null {
  * credits and no Model Router. AI jobs (M1.5) reserve credits on creation; studio and try-on
  * call `createAiJob` from their own endpoints (M1.7, M1.9; Decision Q86).
  */
+/** ADR 0061: a shopper waits for the stylist expert; its jobs are claimed before others. */
+const STYLIST_PARSE_PRIORITY = 10;
+
 @Injectable()
 export class JobsService {
   private readonly finishedHandlers: JobFinishedHandler[] = [];
@@ -448,6 +454,56 @@ export class JobsService {
       select: { id: true },
     });
     return job.id;
+  }
+
+  /**
+   * ADR 0061: queues the stylist expert's reading of a request, in the platform's own tenant
+   * (`PLATFORM_SHOP_ID`), claimed before other jobs (a shopper waits) and tried once. No credits:
+   * free text models only. Returns the job id.
+   */
+  async enqueueStylistParse(input: StylistParseInput): Promise<string> {
+    const data = stylistParseInputSchema.parse(input);
+    const job = await this.prisma.forShop(PLATFORM_SHOP_ID, (tx) =>
+      tx.job.create({
+        data: {
+          shopId: PLATFORM_SHOP_ID,
+          type: 'STYLIST_PARSE',
+          input: data,
+          costCredits: 0,
+          priority: STYLIST_PARSE_PRIORITY,
+          maxAttempts: 1,
+        },
+        select: { id: true },
+      }),
+    );
+    return job.id;
+  }
+
+  /**
+   * ADR 0061: a stylist expert job no worker took in time is dropped (FAILED, STYLIST_EXPERT_LATE)
+   * so the queue never fills while the expert is off; the shopper already got the rules' answer.
+   * A job already claimed is left to finish (its answer still fills the cache).
+   */
+  async dropLateStylistParse(jobId: string): Promise<void> {
+    await this.prisma.forShop(PLATFORM_SHOP_ID, (tx) =>
+      tx.job.updateMany({
+        where: { id: jobId, shopId: PLATFORM_SHOP_ID, type: 'STYLIST_PARSE', status: 'QUEUED' },
+        data: { status: 'FAILED', errorCode: 'STYLIST_EXPERT_LATE', finishedAt: new Date() },
+      }),
+    );
+  }
+
+  /** ADR 0061: the expert's answer of a finished job (`job.qc.stylist`), or null. */
+  async stylistParseAnswer(jobId: string): Promise<{ status: string; answer: unknown } | null> {
+    const row = await this.prisma.forShop(PLATFORM_SHOP_ID, (tx) =>
+      tx.job.findFirst({
+        where: { id: jobId, shopId: PLATFORM_SHOP_ID, type: 'STYLIST_PARSE' },
+        select: { status: true, qc: true },
+      }),
+    );
+    if (!row) return null;
+    const qc = row.qc as { stylist?: unknown } | null;
+    return { status: row.status, answer: qc?.stylist ?? null };
   }
 
   /**

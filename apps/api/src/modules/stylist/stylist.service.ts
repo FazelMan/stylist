@@ -18,6 +18,7 @@ import {
   type StylistRequestBody,
   type StylistResponse,
   colorClass,
+  mergeExpertNeed,
   normalizeFa,
   planOutfits,
   stylistNeedSchema,
@@ -34,6 +35,7 @@ import { ShopsService } from '../shops';
 import { StorefrontService } from '../storefront';
 import { parseStylistText } from './parse';
 import { preferredSize } from './sizes';
+import { type ExpertReading, StylistExpertService } from './stylist-expert.service';
 
 const CONFIG_KEY = 'stylist.config';
 /** [پیکربندی] Shipping estimate per shop, λ per extra shop, candidates per slot, rate limit. */
@@ -112,20 +114,37 @@ export class StylistService {
     @Inject(ShopsService) private readonly shops: ShopsService,
     @Inject(StorefrontService) private readonly storefront: StorefrontService,
     @Inject(RadarService) private readonly radar: RadarService,
+    @Inject(StylistExpertService) private readonly expert: StylistExpertService,
   ) {}
 
   /** The need from the text and the form (form fields win), validated. */
   async need(body: StylistRequestBody): Promise<StylistNeed> {
-    const parsed = parseStylistText(body.text, await this.categories.all());
+    return (await this.understand(body)).need;
+  }
+
+  /**
+   * The need from the rules, the stylist expert's reading of any wording (ADR 0061, when it is
+   * on and answers in time) and the form; form fields win, then what the rules read for sure.
+   */
+  async understand(
+    body: StylistRequestBody,
+  ): Promise<{ need: StylistNeed; expert: ExpertReading | null }> {
+    const all = await this.categories.all();
+    const parsed = parseStylistText(body.text, all);
+    const rules = stylistNeedSchema.parse({ ...EMPTY_NEED, ...parsed });
+    const expert = body.text.trim() ? await this.expert.read(body.text) : null;
+    const read = expert
+      ? mergeExpertNeed(rules, expert.answer, new Set(all.map((c) => c.id)))
+      : rules;
     const defined = Object.fromEntries(
       // A null from the form (cleared field) does not override what the text said.
       Object.entries(body.need).filter(([, v]) => (v as unknown) != null),
     );
     // Named pieces add up: the form's (an empty list by default) and the text's.
     const items = [
-      ...new Set([...((defined.items as string[] | undefined) ?? []), ...(parsed.items ?? [])]),
-    ];
-    return stylistNeedSchema.parse({ ...EMPTY_NEED, ...parsed, ...defined, items });
+      ...new Set([...((defined.items as string[] | undefined) ?? []), ...read.items]),
+    ].slice(0, 3);
+    return { need: stylistNeedSchema.parse({ ...read, ...defined, items }), expert };
   }
 
   /** `shopIds` (M3.5): a platform-API key that embeds its own catalog only. */
@@ -136,17 +155,26 @@ export class StylistService {
   ): Promise<StylistResponse> {
     const config = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
     await this.storefront.rateLimit(ip, 'stylist', config.perMinutePerIp, 60);
-    const need = await this.need(body);
+    const { need, expert } = await this.understand(body);
     const base = {
       need,
       outfits: [],
       fallback: null,
       itemNames: [],
       graphVersion: STYLIST_GRAPH_VERSION,
+      expert: expert
+        ? {
+            jobId: expert.jobId,
+            vibe: expert.answer.vibe,
+            forChild: expert.answer.forChild,
+          }
+        : null,
     };
     // Owner, 1405/09/22: the text is the only required field. Budget, occasion and gender come
     // from the text or the form; what is still missing gets a default instead of a question.
     if (!body.text.trim()) return { ...base, question: 'TEXT', empty: null };
+    // ADR 0061: the stylist dresses adults only (CLAUDE.md: no try-on or styling of children).
+    if (expert?.answer.forChild) return { ...base, question: null, empty: 'FOR_CHILD' };
     const occasion = need.occasion ?? DEFAULT_OCCASION;
     // Gender unknown: women's outfits first, then men's.
     const genders = need.gender ? [need.gender] : (['FEMALE', 'MALE'] as const);
@@ -275,11 +303,16 @@ export class StylistService {
     // category alone (owner, 1405/09/24).
     const only = spec.categories.length === 1 ? spec.categories[0] : undefined;
     const style = only ? need.styles[only] : undefined;
-    let found = style ? await query([style, STYLE_ALSO[style] ?? ''].join(' ').trim()) : [];
+    // ADR 0061: the expert's words shops use for the piece; the fixed list when it gave none.
+    const also = (only ? need.also[only] : undefined) ?? [];
+    const words = style ? [style, ...(also.length > 0 ? also : [STYLE_ALSO[style] ?? ''])] : also;
+    let found = words.length > 0 ? await query([...new Set(words)].join(' ').trim()) : [];
     if (found.length === 0) found = await query();
     const hits = found.filter((h) => !need.exclude.includes(h.productId));
     const byShop = new Map<string, { hit: SearchHit; rank: number }[]>();
-    const liked = need.colors.map(normalizeFa);
+    // A color asked for this piece only («هودی مشکی») wins over the outfit's colors (ADR 0061).
+    const pieceColor = only ? need.pieceColors[only] : undefined;
+    const liked = (pieceColor ? [pieceColor] : need.colors).map(normalizeFa);
     const avoided = need.avoidColors.map(normalizeFa);
     const out: StylistCandidate[] = [];
     const score = (color: string, rank: number) => {
@@ -420,7 +453,9 @@ export class StylistService {
     );
     // ADR 0058: a radar piece is valid only at its current price on the brand's site (read
     // again; an expired or vanished item makes the outfit invalid, as an out-of-stock variant).
-    const prices = await this.radar.currentPrices([...new Set(radarPieces.map((c) => c.productId))]);
+    const prices = await this.radar.currentPrices([
+      ...new Set(radarPieces.map((c) => c.productId)),
+    ]);
     for (const c of radarPieces) {
       const price = prices.get(c.productId);
       if (price === undefined) continue;

@@ -18,6 +18,7 @@ export * from './admin-ops';
 export * from './referrals';
 export * from './returns';
 export * from './stylist';
+export * from './stylist-expert';
 export * from './evaluation';
 export * from './enrichment';
 export * from './photoshoot';

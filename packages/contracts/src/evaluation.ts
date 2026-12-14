@@ -26,6 +26,14 @@ export const FEEDBACK_REASONS = [
   'STYLE_MISMATCH',
   'FORMALITY_MISMATCH',
   'NOT_MY_TASTE',
+  // the stylist expert (ADR 0061)
+  'PIECE_WRONG',
+  'PIECE_MISSING',
+  'GENDER_WRONG',
+  'OCCASION_WRONG',
+  'SIZE_WRONG',
+  'STYLE_WRONG',
+  'OUTFIT_UGLY',
   'OTHER',
 ] as const;
 export const feedbackReason = z.enum(FEEDBACK_REASONS);

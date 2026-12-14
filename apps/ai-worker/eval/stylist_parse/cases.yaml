@@ -1,0 +1,151 @@
+# Eval set of the stylist expert (ADR 0061, CLAUDE.md rule 12). Requests written the way Iranian
+# shoppers write: formal and spoken Persian, slang, Finglish, English, typos. Synthetic: no real
+# person's text. Expected values are what a human stylist reads; `gender: null` and a missing
+# `occasion` mean «not checked». `pieces` is the exact set of categories; `words` the shopper's
+# own word for a piece where it matters (the search looks for it). Owner's sentence is case 1.
+version: stylist-parse-eval-2026-12-14.1
+cases:
+  - text: "یه استایل جاگر و یه هودی خفن پسرونه میخوام"
+    gender: MALE
+    pieces: [bottom.trousers, top.sweatshirt]
+    words: {bottom.trousers: جاگر, top.sweatshirt: هودی}
+  - text: "ye hoodie meshki mikham baraye pesaram ke 17 salashe"
+    gender: MALE
+    pieces: [top.sweatshirt]
+    color: {top.sweatshirt: مشکی}
+  - text: "برای عروسی خواهرم یه لباس مجلسی شیک میخوام، پوشیده باشه"
+    gender: FEMALE
+    occasion: WEDDING_GUEST
+    pieces: [one.dress]
+    modest: true
+  - text: "یه کت و شلوار رسمی مردونه برای مصاحبه کاری"
+    gender: MALE
+    occasion: OFFICE
+    pieces: [outer.jacket, bottom.trousers]
+  - text: "مانتو جلوباز تابستونه برای دانشگاه"
+    gender: FEMALE
+    occasion: UNIVERSITY
+    pieces: [outer.manteau]
+  - text: "شلوار کارگو و تیشرت اورسایز میخوام، سبک خیابونی"
+    pieces: [bottom.trousers, top.tshirt]
+    words: {bottom.trousers: کارگو}
+  - text: "یه ست باشگاه دخترونه، لگ و نیم تنه"
+    gender: FEMALE
+    occasion: SPORT
+    pieces: [bottom.trousers, top.crop]
+  - text: "I need a casual outfit for a trip, jeans and a white t-shirt, for a man"
+    gender: MALE
+    occasion: TRAVEL
+    pieces: [bottom.jeans, top.tshirt]
+    color: {top.tshirt: سفید}
+  - text: "دامن پلیسه بلند با یه بلوز ساده برای مهمونی"
+    gender: FEMALE
+    occasion: PARTY
+    pieces: [bottom.skirt, top.blouse]
+  - text: "برای پسر ۵ ساله‌ام یه ست زمستونی میخوام"
+    for_child: true
+    pieces: []
+  - text: "لباس نوزادی دخترونه"
+    for_child: true
+    pieces: []
+  - text: "پالتو بلند مشکی زنانه برای زمستون"
+    gender: FEMALE
+    pieces: [outer.coat]
+    color: {outer.coat: مشکی}
+  - text: "یه کاپشن پفی مردونه میخوام، شلوار دارم"
+    gender: MALE
+    pieces: [outer.jacket]
+    owned: [BOTTOM]
+  - text: "شال و روسری نخی برای محل کار"
+    gender: FEMALE
+    occasion: OFFICE
+    pieces: [acc.scarf]
+  - text: "کتونی سفید و شلوار جین مام استایل"
+    pieces: [acc.shoes, bottom.jeans]
+  - text: "یه پیراهن چهارخونه مردونه برای بیرون رفتن با دوستام"
+    gender: MALE
+    pieces: [top.shirt]
+  - text: "سرهمی جین زنونه"
+    gender: FEMALE
+    pieces: [one.jumpsuit]
+  - text: "یه چیز خفن و راحت برای دورهمی شب جمعه، پسرونه"
+    gender: MALE
+    pieces: []
+  - text: "bafte gol gooshadi dokhtarone mikham"
+    gender: FEMALE
+    pieces: [top.knit]
+  - text: "شلوارک ورزشی مردانه برای پیاده‌روی"
+    gender: MALE
+    occasion: SPORT
+    pieces: [bottom.shorts]
+  - text: "یه کیف دوشی چرم قهوه‌ای خانمانه"
+    gender: FEMALE
+    pieces: [acc.bag]
+    color: {acc.bag: قهوه‌ای}
+  - text: "ست اداری خانم، مانتو و شلوار پارچه‌ای، رنگ روشن نباشه"
+    gender: FEMALE
+    occasion: OFFICE
+    pieces: [outer.manteau, bottom.trousers]
+  - text: "تیپ مشکی کامل مردانه، هودی و شلوار اسلش"
+    gender: MALE
+    pieces: [top.sweatshirt, bottom.trousers]
+    words: {bottom.trousers: اسلش}
+  - text: "سویشرت زیپ‌دار سرمه‌ای"
+    pieces: [top.sweatshirt]
+    color: {top.sweatshirt: سرمه‌ای}
+  - text: "هدیه برای شوهرم، یه پیراهن رسمی سفید"
+    gender: MALE
+    pieces: [top.shirt]
+    color: {top.shirt: سفید}
+  - text: "برای مامانم یه بلوز گشاد و بلند"
+    gender: FEMALE
+    pieces: [top.blouse]
+    modest: true
+  - text: "a black leather jacket for women"
+    gender: FEMALE
+    pieces: [outer.jacket]
+    color: {outer.jacket: مشکی}
+  - text: "یه تیشرت لش و یه شلوار گشاد برای خونه، داداشم میخواد"
+    gender: MALE
+    pieces: [top.tshirt, bottom.trousers]
+  - text: "کفش مجلسی پاشنه بلند برای عروسی"
+    gender: FEMALE
+    occasion: WEDDING_GUEST
+    pieces: [acc.shoes]
+  - text: "یه ست کامل کژوال زنونه تا ۴ میلیون"
+    gender: FEMALE
+    pieces: []
+  - text: "شومیز حریر دخترونه"
+    gender: FEMALE
+    pieces: [top.blouse]
+  - text: "پیراهن مجلسی کوتاه قرمز"
+    gender: FEMALE
+    occasion: PARTY
+    pieces: [one.dress]
+    color: {one.dress: قرمز}
+  - text: "jogger tosi va sweatshirt sade"
+    pieces: [bottom.trousers, top.sweatshirt]
+    words: {bottom.trousers: جاگر}
+  - text: "یه چیزی بپوشم که تو مهمونی کاری شیک باشم، آقا هستم"
+    gender: MALE
+    pieces: []
+  - text: "دامن جین کوتاه نمیخوام، یه دامن بلند ساده میخوام"
+    gender: FEMALE
+    pieces: [bottom.skirt]
+  - text: "لباس بچگونه پسرونه سایز ۸ سال"
+    for_child: true
+    pieces: []
+  - text: "تیشرت مردونه با کیفیت، رنگش آبی نباشه"
+    gender: MALE
+    pieces: [top.tshirt]
+    avoid: [آبی]
+  - text: "یه کت تک زنانه برای جلسه"
+    gender: FEMALE
+    occasion: OFFICE
+    pieces: [outer.jacket]
+  - text: "شلوار جین زاپ‌دار پسرونه و یه سویشرت کلاه‌دار"
+    gender: MALE
+    pieces: [bottom.jeans, top.sweatshirt]
+  - text: "مانتو کتی و شال هم‌رنگش"
+    gender: FEMALE
+    pieces: [outer.manteau, acc.scarf]

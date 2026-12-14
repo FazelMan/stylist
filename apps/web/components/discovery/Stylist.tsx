@@ -5,8 +5,10 @@ import {
   type StylistSlot,
   type StylistOutfit,
   type StylistResponse,
+  STYLIST_FEEDBACK_REASONS,
   agentEndpoints,
   stylistEndpoints,
+  stylistExpertEndpoints,
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, formatToman, toFaDigits } from '@stylist/ui';
@@ -268,6 +270,7 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
       </form>
 
       {res && !res.question ? <Understood res={res} /> : null}
+      {res && !res.question ? <ExpertFeedback key={res.expert?.jobId ?? asked} res={res} /> : null}
 
       {res && !res.question && res.outfits.length === 0 ? (
         <p className="rounded-xl bg-white p-4 text-sm text-gray-700" data-testid="stylist-empty">
@@ -429,8 +432,12 @@ export function Stylist({ owned = [] }: { owned?: StylistSlot[] } = {}) {
 /** What the server read from the text and the form, and how the request was widened, if at all. */
 function Understood({ res }: { res: StylistResponse }) {
   const n = res.need;
+  // The shopper's own word and color for a named piece («جاگر مشکی»), else its category name.
+  const pieces = n.items.map((c, i) =>
+    [n.styles[c] ?? res.itemNames[i] ?? c, n.pieceColors[c]].filter(Boolean).join(' '),
+  );
   const parts = [
-    ...res.itemNames,
+    ...pieces,
     ...(n.gender ? [label(`genders.${n.gender}`)] : []),
     ...n.colors,
     ...(n.occasion ? [label(`occasions.${n.occasion}`)] : []),
@@ -442,6 +449,11 @@ function Understood({ res }: { res: StylistResponse }) {
     <div className="flex flex-col gap-1 text-sm" data-testid="stylist-understood">
       {parts.length > 0 ? (
         <p className="text-gray-700">{label('understood', { parts: parts.join(' · ') })}</p>
+      ) : null}
+      {res.expert?.vibe ? (
+        <p className="text-gray-600" data-testid="stylist-vibe">
+          {label('vibe', { vibe: res.expert.vibe })}
+        </p>
       ) : null}
       {fb?.occasion ? (
         <p className="rounded-lg bg-amber-50 p-2 text-amber-900" data-testid="stylist-fallback">
@@ -455,6 +467,92 @@ function Understood({ res }: { res: StylistResponse }) {
         <p className="rounded-lg bg-amber-50 p-2 text-amber-900" data-testid="stylist-fallback">
           {label('fallback.itemOnly', { items: res.itemNames.join('، ') })}
         </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** «درست فهمیدیم؟» (ADR 0061, rule 11): yes, or no with coded reasons and an optional note. */
+function ExpertFeedback({ res }: { res: StylistResponse }) {
+  const [state, setState] = useState<'ask' | 'reasons' | 'sent'>('ask');
+  const [reasons, setReasons] = useState<string[]>([]);
+  const [comment, setComment] = useState('');
+  async function send(helpful: boolean) {
+    setState('sent');
+    try {
+      await api.call(stylistExpertEndpoints.feedback, {
+        expertJobId: res.expert?.jobId ?? null,
+        helpful,
+        reasons: reasons as (typeof STYLIST_FEEDBACK_REASONS)[number][],
+        ...(comment.trim() ? { comment: comment.trim() } : {}),
+      });
+    } catch {
+      // Feedback is never in the way: a failed send is not shown.
+    }
+  }
+  if (state === 'sent') {
+    return (
+      <p className="text-xs text-gray-600" data-testid="stylist-feedback-thanks">
+        {label('expertFeedback.thanks')}
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 text-sm" data-testid="stylist-feedback">
+      <div className="flex items-center gap-3">
+        <span className="text-gray-700">{label('expertFeedback.ask')}</span>
+        <button
+          type="button"
+          className="text-brand-700 underline"
+          onClick={() => void send(true)}
+          data-testid="stylist-feedback-yes"
+        >
+          {label('expertFeedback.yes')}
+        </button>
+        <button
+          type="button"
+          className="text-brand-700 underline"
+          onClick={() => { setState('reasons'); }}
+          data-testid="stylist-feedback-no"
+        >
+          {label('expertFeedback.no')}
+        </button>
+      </div>
+      {state === 'reasons' ? (
+        <div className="flex flex-col gap-2 rounded-lg bg-white p-3">
+          <div className="flex flex-wrap gap-2">
+            {STYLIST_FEEDBACK_REASONS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                aria-pressed={reasons.includes(r)}
+                className={`rounded-full border px-3 py-1 text-xs ${
+                  reasons.includes(r) ? 'border-brand-700 bg-brand-50' : 'border-gray-300'
+                }`}
+                onClick={() => { setReasons((x) => (x.includes(r) ? x.filter((y) => y !== r) : [...x, r])); }
+                }
+                data-testid="stylist-feedback-reason"
+              >
+                {label(`expertFeedback.reasons.${r}`)}
+              </button>
+            ))}
+          </div>
+          <textarea
+            className="rounded-lg border border-gray-300 p-2 text-sm"
+            rows={2}
+            maxLength={500}
+            value={comment}
+            onChange={(e) => { setComment(e.target.value); }}
+          />
+          <Button
+            type="button"
+            onClick={() => void send(false)}
+            disabled={reasons.length === 0}
+            data-testid="stylist-feedback-send"
+          >
+            {label('expertFeedback.send')}
+          </Button>
+        </div>
       ) : null}
     </div>
   );

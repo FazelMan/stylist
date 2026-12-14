@@ -1,0 +1,21 @@
+[
+  {"id": "top.tshirt", "name": "تیشرت"},
+  {"id": "top.shirt", "name": "پیراهن"},
+  {"id": "top.blouse", "name": "بلوز"},
+  {"id": "top.crop", "name": "نیم‌تنه"},
+  {"id": "top.sweatshirt", "name": "سویشرت و هودی"},
+  {"id": "top.knit", "name": "بافت"},
+  {"id": "outer.jacket", "name": "کت و کاپشن"},
+  {"id": "outer.manteau", "name": "مانتو"},
+  {"id": "outer.coat", "name": "پالتو"},
+  {"id": "bottom.trousers", "name": "شلوار"},
+  {"id": "bottom.jeans", "name": "شلوار جین"},
+  {"id": "bottom.skirt", "name": "دامن"},
+  {"id": "bottom.shorts", "name": "شلوارک"},
+  {"id": "one.dress", "name": "پیراهن زنانه یک‌تکه"},
+  {"id": "one.jumpsuit", "name": "سرهمی"},
+  {"id": "set.full", "name": "ست"},
+  {"id": "acc.bag", "name": "کیف"},
+  {"id": "acc.shoes", "name": "کفش"},
+  {"id": "acc.scarf", "name": "شال و روسری"}
+]

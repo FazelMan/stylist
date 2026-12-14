@@ -267,6 +267,38 @@ describe('owner, 1405/09/24: all shops, other looks, colors that go together', (
   });
 });
 
+describe('an added piece is not dearer than what was asked for (owner, 1405/09/24)', () => {
+  it('a 26.8-million shoe is left out next to a 5.6-million hoodie and 6.7-million trousers', () => {
+    const o = solveOutfit(
+      [
+        { slot: 'TOP', required: true, candidates: [c('a', 5_650_000, 'مشکی')] },
+        { slot: 'BOTTOM', required: true, candidates: [c('a', 6_700_000, 'طوسی')] },
+        {
+          slot: 'SHOES',
+          required: false,
+          candidates: [c('b', 26_800_000, 'مشکی', { quality: 0.95 })],
+        },
+      ],
+      opts(1_000_000_000),
+      'BALANCED',
+    );
+    expect(o?.items.map((i) => i.slot)).toEqual(['TOP', 'BOTTOM']);
+  });
+
+  it('a shoe in proportion stays', () => {
+    const o = solveOutfit(
+      [
+        { slot: 'TOP', required: true, candidates: [c('a', 5_650_000, 'مشکی')] },
+        { slot: 'BOTTOM', required: true, candidates: [c('a', 6_700_000, 'طوسی')] },
+        { slot: 'SHOES', required: false, candidates: [c('b', 4_000_000, 'مشکی')] },
+      ],
+      opts(1_000_000_000),
+      'BALANCED',
+    );
+    expect(o?.items.map((i) => i.slot)).toEqual(['TOP', 'BOTTOM', 'SHOES']);
+  });
+});
+
 describe('OCCASION_FALLBACK', () => {
   it('every occasion widens towards CASUAL, never to itself', () => {
     for (const occ of STYLIST_OCCASIONS) {
