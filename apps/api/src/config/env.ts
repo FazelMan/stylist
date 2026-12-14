@@ -171,6 +171,8 @@ export const envSchema = z
     RADAR_HTTP_TIMEOUT_MS: positiveInt.default(20_000),
     /** Shops refreshed at the same time (each one is still one request at a time). */
     RADAR_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(3),
+    // ADR 0051: product photos fetched per shop and run (each photo once; the first run is the long one).
+    RADAR_IMAGES_PER_RUN: z.coerce.number().int().min(0).max(2000).default(300),
     /** M2.7 [پیکربندی]: requests per minute of one API key. */
     API_KEY_RATE_LIMIT: positiveInt.default(60),
     WEBHOOK_DISPATCHER: bool.default(true),

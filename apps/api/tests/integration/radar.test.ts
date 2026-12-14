@@ -14,6 +14,7 @@ import type { RadarTransport } from '../../src/modules/radar/polite-client';
 import { RadarService } from '../../src/modules/radar/radar.service';
 import { AuditService } from '../../src/modules/audit';
 import { CategoriesService } from '../../src/modules/catalog';
+import { MemoryPrivateStorage, MemoryPublicStorage } from '../../src/modules/media';
 import { SearchIndexer } from '../../src/modules/search';
 import { type TestApp, startApp } from './app';
 
@@ -70,6 +71,8 @@ beforeAll(async () => {
     t.app.get(CategoriesService),
     transport,
     t.app.get(SearchIndexer),
+    new MemoryPrivateStorage(),
+    new MemoryPublicStorage(),
   );
   sourceId = (
     await db.radarSource.create({

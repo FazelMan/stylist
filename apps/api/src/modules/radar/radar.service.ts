@@ -16,12 +16,22 @@ import { PrismaService } from '../../infra/prisma.service';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
 import { AuditService } from '../audit';
 import { CategoriesService } from '../catalog';
+import type { PrivateStorage, PublicStorage } from '../media';
 import { type SearchDoc, SearchIndexer } from '../search';
 import { type AdminRequestMeta, auditRequest } from '../credits';
 import { type StoredItem, answer } from './answer';
 import { type CrawlResult, crawl } from './crawler';
 import { PoliteClient, RADAR_TRANSPORT, type RadarTransport, siteHosts } from './polite-client';
-import { type CategoryNode, radarItemId, toExternalDoc, withReferral } from './public';
+import { fetchImage } from './images';
+import {
+  type CategoryNode,
+  radarImageId,
+  radarItemId,
+  radarRawKey,
+  thumbImage,
+  toExternalDoc,
+  withReferral,
+} from './public';
 import { toItem } from './understand';
 
 const HOUR_MS = 3_600_000;
@@ -34,6 +44,14 @@ const RETRY_FAILED_MS = HOUR_MS;
 const RUNS_SHOWN = 20;
 
 const lockKey = (id: string) => `radar:run:${id}`;
+/** ADR 0051: a photo seen in no run for this long is deleted with its files. */
+const IMAGE_KEEP_MS = 7 * 24 * HOUR_MS;
+/** Redis: newest `readyAt` already in the search documents. */
+const THUMBS_PUBLISHED_KEY = 'radar:thumbs:published';
+
+/** Private bucket of the raw photos and public bucket of the thumbnails (ADR 0051). */
+export const RADAR_RAW_STORAGE = Symbol('RADAR_RAW_STORAGE');
+export const RADAR_PUBLIC_STORAGE = Symbol('RADAR_PUBLIC_STORAGE');
 
 /** Nested quantifiers («(a+)+», «(.*)*»): catastrophic backtracking on a long URL. */
 const NESTED_QUANTIFIER = /\([^)]*[+*][^)]*\)\s*[+*{]/;
@@ -74,6 +92,8 @@ export class RadarService implements OnModuleInit {
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(RADAR_TRANSPORT) private readonly transport: RadarTransport,
     @Inject(SearchIndexer) private readonly indexer: SearchIndexer,
+    @Inject(RADAR_RAW_STORAGE) private readonly raw: PrivateStorage,
+    @Inject(RADAR_PUBLIC_STORAGE) private readonly pub: PublicStorage,
   ) {}
 
   onModuleInit(): void {
@@ -84,6 +104,47 @@ export class RadarService implements OnModuleInit {
     return new Map((await this.categories.all()).map((c) => [c.id, c]));
   }
 
+  /** ADR 0051: ready thumbnails of these photo URLs, by URL. */
+  private async thumbs(
+    urls: (string | null)[],
+  ): Promise<Map<string, { image: SearchDoc['image'] }>> {
+    const byId = new Map<string, string>();
+    for (const u of urls) if (u) byId.set(radarImageId(u), u);
+    if (byId.size === 0) return new Map();
+    const rows = await this.db.radarImage.findMany({
+      where: { id: { in: [...byId.keys()] }, status: 'READY' },
+      select: { id: true, thumbKey: true, width: true, height: true },
+    });
+    const out = new Map<string, { image: SearchDoc['image'] }>();
+    for (const r of rows) {
+      const url = byId.get(r.id);
+      if (!url || !r.thumbKey || !r.width || !r.height) continue;
+      out.set(url, {
+        image: thumbImage(
+          { id: r.id, thumbKey: r.thumbKey, width: r.width, height: r.height },
+          this.env.PUBLIC_MEDIA_BASE_URL,
+        ),
+      });
+    }
+    return out;
+  }
+
+  /** The search documents of one shop's fresh items (ADR 0050), with their photos (ADR 0051). */
+  private async docsOf(
+    s: { id: string; name: string; domain: string },
+    cats: Map<string, CategoryNode>,
+    now: Date,
+  ): Promise<SearchDoc[]> {
+    const items = await this.db.radarItem.findMany({
+      where: { sourceId: s.id, expiresAt: { gt: now } },
+    });
+    const thumbs = await this.thumbs(items.map((i) => i.imageUrl));
+    return items.flatMap(
+      (i) =>
+        toExternalDoc(i, s, cats, now, i.imageUrl ? (thumbs.get(i.imageUrl) ?? null) : null) ?? [],
+    );
+  }
+
   /** ADR 0050: the search documents of every enabled shop's fresh items, by shop. */
   async externalDocs(now = new Date()): Promise<Map<string, SearchDoc[]>> {
     const [sources, cats] = await Promise.all([
@@ -91,15 +152,7 @@ export class RadarService implements OnModuleInit {
       this.categoryMap(),
     ]);
     const out = new Map<string, SearchDoc[]>();
-    for (const s of sources) {
-      const items = await this.db.radarItem.findMany({
-        where: { sourceId: s.id, expiresAt: { gt: now } },
-      });
-      out.set(
-        s.id,
-        items.flatMap((i) => toExternalDoc(i, s, cats, now) ?? []),
-      );
-    }
+    for (const s of sources) out.set(s.id, await this.docsOf(s, cats, now));
     return out;
   }
 
@@ -107,14 +160,7 @@ export class RadarService implements OnModuleInit {
   async publish(sourceId: string): Promise<number> {
     const s = await this.db.radarSource.findUnique({ where: { id: sourceId } });
     let docs: SearchDoc[] = [];
-    if (s?.enabled) {
-      const now = new Date();
-      const [items, cats] = await Promise.all([
-        this.db.radarItem.findMany({ where: { sourceId, expiresAt: { gt: now } } }),
-        this.categoryMap(),
-      ]);
-      docs = items.flatMap((i) => toExternalDoc(i, s, cats, now) ?? []);
-    }
+    if (s?.enabled) docs = await this.docsOf(s, await this.categoryMap(), new Date());
     try {
       return await this.indexer.replaceExternal(sourceId, docs);
     } catch (err) {
@@ -329,6 +375,12 @@ export class RadarService implements OnModuleInit {
   async runDue(now = new Date()): Promise<string[]> {
     await this.closeStaleRuns(now);
     await this.purgeExpired(now);
+    await this.purgeImages(now).catch((err: unknown) => {
+      this.logger.warn({ err: String(err) }, 'old radar photos not deleted');
+    });
+    await this.publishNewThumbs().catch((err: unknown) => {
+      this.logger.warn({ err: String(err) }, 'radar thumbnails not published');
+    });
     const rows = await this.db.radarSource.findMany({ where: { enabled: true } });
     const due = rows.filter((s) => {
       if (!s.lastRunAt) return true;
@@ -343,6 +395,102 @@ export class RadarService implements OnModuleInit {
       }
     }
     return started;
+  }
+
+  /**
+   * ADR 0051: each new photo URL of a run is fetched once (`RADAR_IMAGES_PER_RUN` at most, as far
+   * apart as the pages) and kept raw in the private bucket for the worker; known ones are marked
+   * seen. A failure is recorded and not tried again until the row is dropped (7 days unseen).
+   */
+  async collectImages(
+    sourceId: string,
+    items: { imageUrl?: string | null }[],
+    sleep: (ms: number) => Promise<void>,
+    now = new Date(),
+  ): Promise<{ fetched: number; failed: number }> {
+    const urls = new Map<string, string>();
+    for (const i of items) {
+      if (i.imageUrl?.startsWith('https://')) urls.set(radarImageId(i.imageUrl), i.imageUrl);
+    }
+    const known = await this.db.radarImage.findMany({
+      where: { id: { in: [...urls.keys()] } },
+      select: { id: true },
+    });
+    const have = new Set(known.map((k) => k.id));
+    if (have.size > 0) {
+      await this.db.radarImage.updateMany({
+        where: { id: { in: [...have] } },
+        data: { lastSeenAt: now },
+      });
+    }
+    let fetched = 0;
+    let failed = 0;
+    const todo = [...urls].filter(([id]) => !have.has(id)).slice(0, this.env.RADAR_IMAGES_PER_RUN);
+    for (const [id, url] of todo) {
+      if (this.stopping) break;
+      await sleep(this.env.RADAR_DELAY_MS);
+      const got = await fetchImage(this.transport, url, this.env.RADAR_HTTP_TIMEOUT_MS);
+      if (got.ok) {
+        const rawKey = radarRawKey(id);
+        await this.raw.put(rawKey, got.body, got.type);
+        await this.db.radarImage.upsert({
+          where: { id },
+          create: { id, sourceId, imageUrl: url, status: 'PENDING', rawKey, lastSeenAt: now },
+          update: { lastSeenAt: now },
+        });
+        fetched++;
+      } else {
+        await this.db.radarImage.upsert({
+          where: { id },
+          create: {
+            id,
+            sourceId,
+            imageUrl: url,
+            status: 'FAILED',
+            errorCode: got.code,
+            lastSeenAt: now,
+          },
+          update: { lastSeenAt: now },
+        });
+        failed++;
+      }
+    }
+    if (todo.length > 0) this.logger.log({ sourceId, fetched, failed }, 'radar photos fetched');
+    return { fetched, failed };
+  }
+
+  /** ADR 0051: rewrites the search documents when the worker made new thumbnails. */
+  async publishNewThumbs(): Promise<boolean> {
+    const newest = await this.db.radarImage.aggregate({
+      where: { status: 'READY' },
+      _max: { readyAt: true },
+    });
+    const at = newest._max.readyAt?.toISOString();
+    if (!at || at === (await this.redis.get(THUMBS_PUBLISHED_KEY))) return false;
+    const sources = await this.db.radarSource.findMany({
+      where: { enabled: true },
+      select: { id: true },
+    });
+    for (const s of sources) await this.publish(s.id);
+    await this.redis.set(THUMBS_PUBLISHED_KEY, at, 'EX', 30 * 24 * 3600);
+    return true;
+  }
+
+  /** ADR 0051: photos seen in no run for a week go, with their files. */
+  async purgeImages(now = new Date()): Promise<number> {
+    const old = await this.db.radarImage.findMany({
+      where: { lastSeenAt: { lt: new Date(now.getTime() - IMAGE_KEEP_MS) } },
+      select: { id: true },
+      take: 500,
+    });
+    for (const { id } of old) {
+      await this.pub.deletePrefix(`radar/${id}/`);
+      await this.raw.deletePrefix(radarRawKey(id));
+    }
+    if (old.length > 0) {
+      await this.db.radarImage.deleteMany({ where: { id: { in: old.map((o) => o.id) } } });
+    }
+    return old.length;
   }
 
   async purgeExpired(now = new Date()): Promise<number> {
@@ -474,6 +622,12 @@ export class RadarService implements OnModuleInit {
       });
     }
     const ok = items.size > 0;
+    // ADR 0051: photos not fetched yet, once each, after the pages and as politely; their
+    // requests count in the run like the pages.
+    const photos = ok
+      ? await this.collectImages(s.id, [...items.values()], sleep)
+      : { fetched: 0, failed: 0 };
+    const requests = client.requests + photos.fetched + photos.failed;
     const finishedAt = new Date();
     await this.db.$transaction(async (tx) => {
       if (ok) {
@@ -485,7 +639,7 @@ export class RadarService implements OnModuleInit {
         data: {
           status: result.status,
           errorCode: result.errorCode,
-          pagesFetched: client.requests,
+          pagesFetched: requests,
           itemCount: items.size,
           skippedByRobots: result.skippedByRobots,
           failedPages: result.failedPages,
@@ -514,14 +668,15 @@ export class RadarService implements OnModuleInit {
         status: result.status,
         errorCode: result.errorCode,
         items: items.size,
-        requests: client.requests,
+        requests,
+        photos,
         skippedByRobots: result.skippedByRobots,
       },
     });
     // ADR 0050: the fresh items replace the shop's results in the public search.
     if (ok) await this.publish(s.id);
     this.logger.log(
-      { sourceId: s.id, status: result.status, items: items.size, requests: client.requests },
+      { sourceId: s.id, status: result.status, items: items.size, requests },
       'radar run finished',
     );
     return result;

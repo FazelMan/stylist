@@ -12,8 +12,9 @@ import { PrismaService } from '../../src/infra/prisma.service';
 import { REDIS, type RedisLike } from '../../src/infra/redis.service';
 import { AuditService } from '../../src/modules/audit';
 import { CategoriesService } from '../../src/modules/catalog';
+import { MemoryPrivateStorage, MemoryPublicStorage } from '../../src/modules/media';
 import type { RadarTransport } from '../../src/modules/radar/polite-client';
-import { radarItemId } from '../../src/modules/radar/public';
+import { radarImageId, radarItemId } from '../../src/modules/radar/public';
 import { RadarService } from '../../src/modules/radar/radar.service';
 import { SearchIndexer, SearchService } from '../../src/modules/search';
 import { type TestApp, startApp } from './app';
@@ -27,7 +28,12 @@ const sitemap = readFileSync(path.join(FIX, 'celebon.product-sitemap.xml'), 'utf
 );
 // The saved page says OutOfStock: one copy stays so (never shown), one is in stock.
 const outOfStock = readFileSync(path.join(FIX, 'celebon.product.html'), 'utf8');
-const ROUTES: Record<string, string> = {
+// The product photo the saved page names (one for both copies): a JPEG as far as sniffing goes.
+const IMG = 'https://www.celebon.ir/wp-content/uploads/2023/07/1-22-scaled.jpg';
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]);
+const requested: string[] = [];
+const ROUTES: Record<string, string | Buffer> = {
+  [IMG]: JPEG,
   [`${base}/robots.txt`]: 'User-agent: *\n',
   [`${base}/sitemap.xml`]: sitemap,
   [`${base}/product/mens-t-shirt-4296/`]: outOfStock.replace(
@@ -37,11 +43,12 @@ const ROUTES: Record<string, string> = {
   [`${base}/product/mens-ploshirt-3990/`]: outOfStock,
 };
 const transport: RadarTransport = (url) => {
+  requested.push(url);
   const body = ROUTES[url];
   const res: SafeResponse = {
     status: body === undefined ? 404 : 200,
     headers: {},
-    body: Buffer.from(body ?? ''),
+    body: Buffer.isBuffer(body) ? body : Buffer.from(body ?? ''),
   };
   return Promise.resolve(res);
 };
@@ -51,6 +58,7 @@ let db: PrismaClient;
 let radar: RadarService;
 let indexer: SearchIndexer;
 let sourceId = '';
+const rawStorage = new MemoryPrivateStorage();
 const http = () => request(t.app.getHttpServer());
 const search = async (q: string): Promise<SearchResponse> =>
   (await http().get('/v1/public/search').query({ q }).expect(200)).body as SearchResponse;
@@ -74,6 +82,8 @@ beforeAll(async () => {
     t.app.get(CategoriesService),
     transport,
     indexer,
+    rawStorage,
+    new MemoryPublicStorage(),
   );
   sourceId = (
     await db.radarSource.create({
@@ -112,6 +122,47 @@ describe('radar items in the public search (ADR 0050)', () => {
       image: null,
     });
     expect(hit?.priceAt).toBeTruthy();
+  });
+
+  it('a product photo is fetched once, kept raw for the worker, and shown once its thumbnail is ready', async () => {
+    const id = radarImageId(IMG);
+    const row = await db.radarImage.findUniqueOrThrow({ where: { id } });
+    expect(row).toMatchObject({ sourceId, status: 'PENDING', rawKey: `radar/raw/${id}` });
+    expect(await rawStorage.read(`radar/raw/${id}`)).toEqual(JPEG);
+    expect(requested.filter((u) => u === IMG)).toHaveLength(1);
+    const before = ours(await search('کاور مردانه'))[0];
+    expect(before?.image).toBeNull();
+
+    // The worker's part (apps/ai-worker radar_thumbs.py).
+    await db.radarImage.update({
+      where: { id },
+      data: {
+        status: 'READY',
+        thumbKey: `radar/${id}/w400.webp`,
+        width: 400,
+        height: 533,
+        rawKey: null,
+        readyAt: new Date(),
+      },
+    });
+    expect(await radar.publishNewThumbs()).toBe(true);
+    expect(await radar.publishNewThumbs()).toBe(false);
+    await indexer.refresh();
+    const hit = ours(await search('کاور مردانه'))[0];
+    const base = t.app.get<Env>(ENV).PUBLIC_MEDIA_BASE_URL.replace(/\/$/, '');
+    expect(hit?.image).toMatchObject({
+      w400: `${base}/radar/${id}/w400.webp`,
+      width: 400,
+      height: 533,
+      aiGenerated: false,
+    });
+
+    // The next run marks the photo seen and does not fetch it again.
+    const source = await db.radarSource.findUniqueOrThrow({ where: { id: sourceId } });
+    await radar.run(source, 'SCHEDULE', null, () => Promise.resolve());
+    expect(requested.filter((u) => u === IMG)).toHaveLength(1);
+    await indexer.refresh();
+    expect(ours(await search('کاور مردانه'))[0]?.image?.w400).toBe(`${base}/radar/${id}/w400.webp`);
   });
 
   it('platform-only views never show radar items (a platform-API key, the stylist)', async () => {

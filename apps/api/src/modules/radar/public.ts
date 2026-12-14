@@ -24,6 +24,7 @@ export const goPath = (itemId: string) => `/v1/public/go/${itemId}`;
 
 export interface ExternalItem {
   id: string;
+  imageUrl?: string | null;
   title: string;
   category: string | null;
   gender: 'FEMALE' | 'MALE' | 'UNISEX' | null;
@@ -47,6 +48,8 @@ export function toExternalDoc(
   source: { id: string; name: string; domain: string },
   categories: ReadonlyMap<string, CategoryNode>,
   now: Date,
+  /** ADR 0051: the item's photo on our own server, when the worker has made it. */
+  thumb: { image: SearchDoc['image'] } | null = null,
 ): SearchDoc | null {
   if (item.priceRial === null || item.priceRial <= 0n || item.inStock === false) return null;
   const path: string[] = [];
@@ -77,8 +80,8 @@ export function toExternalDoc(
     sizes: item.sizes,
     minPrice: price,
     maxPrice: price,
-    image: null,
-    imageCount: 0,
+    image: thumb?.image ?? null,
+    imageCount: thumb ? 1 : 0,
     healthScore: EXTERNAL_HEALTH,
     shopScore: EXTERNAL_SHOP_SCORE,
     clusterId: null,
@@ -104,4 +107,34 @@ export function withReferral(url: string): string | null {
   if (!u.searchParams.has('utm_source')) u.searchParams.set('utm_source', 'stylist');
   if (!u.searchParams.has('utm_medium')) u.searchParams.set('utm_medium', 'referral');
   return u.toString();
+}
+
+/** ADR 0051: same id for the same photo URL, so each photo is fetched once. */
+export function radarImageId(url: string): string {
+  return `rimg_${createHash('sha256').update(url).digest('base64url').slice(0, 24)}`;
+}
+
+/** ADR 0051: where the worker writes the 400 px WebP of a radar photo. */
+export const radarThumbKey = (imageId: string) => `radar/${imageId}/w400.webp`;
+export const radarRawKey = (imageId: string) => `radar/raw/${imageId}`;
+
+export interface ReadyThumb {
+  id: string;
+  thumbKey: string;
+  width: number;
+  height: number;
+}
+
+/** The card image of a radar item: one size only, so w400 and w1200 are the same file. */
+export function thumbImage(t: ReadyThumb, publicBase: string): SearchDoc['image'] {
+  const url = `${publicBase.replace(/\/$/, '')}/${t.thumbKey}`;
+  return {
+    id: t.id,
+    colorName: null,
+    aiGenerated: false,
+    width: t.width,
+    height: t.height,
+    w400: url,
+    w1200: url,
+  };
 }

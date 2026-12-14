@@ -1872,6 +1872,7 @@ model RadarSource {
   items          RadarItem[]
   runs           RadarRun[]
   clicks         RadarClick[]
+  images         RadarImage[]
 
   @@map("radar_sources")
 }
@@ -1898,6 +1899,28 @@ model RadarItem {
   @@unique([sourceId, url])
   @@index([expiresAt])
   @@map("radar_items")
+}
+
+/// ADR 0051: one product photo of a radar shop, fetched once (id from sha256 of its URL); the
+/// worker turns the raw file into public-media/radar/<id>/w400.webp.
+model RadarImage {
+  id         String      @id
+  sourceId   String
+  imageUrl   String
+  status     String      @default("PENDING") // PENDING | READY | FAILED
+  rawKey     String? // shop-private, until the worker has read it
+  thumbKey   String? // public-media
+  width      Int?
+  height     Int?
+  errorCode  String?
+  createdAt  DateTime    @default(now())
+  readyAt    DateTime?
+  lastSeenAt DateTime    @default(now())
+  source     RadarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([lastSeenAt])
+  @@map("radar_images")
 }
 
 /// ADR 0050: outbound clicks from the public search to a radar shop, counted per day. No IP,

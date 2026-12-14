@@ -39,7 +39,7 @@ function priceAge(priceAt: string | null): string | null {
  * ADR 0050: an item another shop sells on its own site (market radar). Same card, no buying here:
  * the whole card opens the shop's page through our counting link, in a new tab.
  */
-function ExternalCard({ hit }: { hit: SearchHit }) {
+function ExternalCard({ hit, eager }: { hit: SearchHit; eager: boolean }) {
   const price = formatToman(BigInt(hit.minPriceRial));
   return (
     <li>
@@ -50,11 +50,24 @@ function ExternalCard({ hit }: { hit: SearchHit }) {
         className="flex h-full flex-col gap-2 rounded-xl bg-white p-2 shadow-sm"
         data-testid="search-hit-external"
       >
-        {/* No photo of another shop is loaded from its site (CLAUDE.md rule 9, ADR 0050 §7). */}
-        <span className="flex aspect-[3/4] items-center justify-center rounded-lg bg-gray-100 p-3 text-center">
-          <span className="text-sm font-medium text-gray-500" dir="auto">
-            {hit.shopName}
-          </span>
+        {/* The photo is our own 400 px copy (ADR 0051), never loaded from the shop's site (rule 9). */}
+        <span className="flex aspect-[3/4] items-center justify-center overflow-hidden rounded-lg bg-gray-100 p-0 text-center">
+          {hit.image ? (
+            // eslint-disable-next-line @next/next/no-img-element -- our public-media WebP
+            <img
+              src={hit.image.w400}
+              alt={hit.title}
+              width={hit.image.width}
+              height={hit.image.height}
+              loading={eager ? 'eager' : 'lazy'}
+              decoding="async"
+              className="size-full object-cover"
+            />
+          ) : (
+            <span className="p-3 text-sm font-medium text-gray-500" dir="auto">
+              {hit.shopName}
+            </span>
+          )}
         </span>
         <span className="line-clamp-2 text-sm font-medium" dir="auto">
           {hit.title}
@@ -88,7 +101,7 @@ export function HitCard({
   logId: string | null;
   eager?: boolean;
 }) {
-  if (hit.kind === 'EXTERNAL') return <ExternalCard hit={hit} />;
+  if (hit.kind === 'EXTERNAL') return <ExternalCard hit={hit} eager={eager} />;
   const price = formatToman(BigInt(hit.minPriceRial));
   const img = hit.image;
   return (

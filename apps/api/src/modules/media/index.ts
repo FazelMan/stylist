@@ -13,6 +13,12 @@ export {
   type TrainingMedia,
 } from './product-media.service';
 export {
+  MemoryPublicStorage,
+  PUBLIC_STORAGE,
+  type PublicStorage,
+  S3PublicStorage,
+} from './storage';
+export {
   MemoryPrivateStorage,
   PRIVATE_STORAGE,
   type PrivateStorage,

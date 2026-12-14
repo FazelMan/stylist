@@ -46,6 +46,7 @@ from ai_worker.queue import (
     release,
     sweep_expired,
 )
+from ai_worker.radar_thumbs import PgRadarThumbRepo, process_thumbs
 from ai_worker.router import ConfigError, Router, build_router, config_dir, load_router_config
 from ai_worker.router.embedding import (
     DEFAULT_MODELS_DIR,
@@ -148,6 +149,19 @@ def run_one(
     return str(result["outcome"])
 
 
+# [پیکربندی] Radar thumbnails made per idle turn (ADR 0051): a job waiting is never held long.
+RADAR_THUMBS_PER_TURN = 20
+
+
+def _thumbs_some(repo: PgRadarThumbRepo, storage: S3Storage) -> bool:
+    """Radar thumbnails while the queue is idle; True when there was work."""
+    try:
+        return process_thumbs(repo, storage, RADAR_THUMBS_PER_TURN) > 0
+    except Exception as err:  # storage or database: tried again on the next idle turn
+        log("radar thumbnail error", error=type(err).__name__)
+        return False
+
+
 def _embed_some(
     visual: PgVisualRepo, storage: S3Storage, embedder: Any, settings: Settings
 ) -> bool:
@@ -196,6 +210,7 @@ def run(settings: Settings, drain: bool) -> int:
             return EXIT_CONFIG
         labels = load_labels()
         visual = PgVisualRepo(conn)
+        radar_thumbs = PgRadarThumbRepo(conn)
         shopper_storage = S3Storage(settings, settings.s3_bucket_shopper)
         visual.publish_model(embedder.model_id if embedder else None)
         tracing.setup(settings.git_sha)
@@ -266,6 +281,8 @@ def run(settings: Settings, drain: bool) -> int:
             job = claim(conn, types, settings.lock_seconds)
             if job is None:
                 if embedder is not None and _embed_some(visual, storage, embedder, settings):
+                    continue
+                if _thumbs_some(radar_thumbs, storage):
                     continue
                 if drain:
                     break
