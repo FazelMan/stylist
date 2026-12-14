@@ -5,6 +5,7 @@ import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { DevSmsController } from './dev-sms.controller';
 import { OtpService } from './otp.service';
+import { PasswordService } from './password.service';
 import { SessionService } from './session.service';
 import { FakeSmsProvider } from './sms/fake-sms.provider';
 import { SMS_PROVIDER } from './sms/sms-provider';
@@ -24,6 +25,7 @@ export class AuthModule {
       controllers: devOutbox ? [AuthController, DevSmsController] : [AuthController],
       providers: [
         OtpService,
+        PasswordService,
         SessionService,
         TokenService,
         UsersService,
@@ -31,7 +33,7 @@ export class AuthModule {
         FakeSmsProvider,
         { provide: SMS_PROVIDER, useExisting: FakeSmsProvider },
       ],
-      exports: [AuthGuard, TokenService, UsersService, SMS_PROVIDER, FakeSmsProvider],
+      exports: [AuthGuard, TokenService, UsersService, PasswordService, SMS_PROVIDER, FakeSmsProvider],
     };
   }
 }

@@ -14,6 +14,16 @@ export const otpVerifyBody = z.object({
     .pipe(z.string().regex(/^\d{6}$/, 'OTP_INVALID')),
 });
 export const accessTokenResponse = z.object({ accessToken: z.string().min(1) });
+/** ADR 0049: staff (SUPPORT, SUPER_ADMIN) password login; buyers and sellers log in with OTP. */
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 200;
+export const passwordLoginBody = z.object({
+  phone: phoneSchema,
+  password: z
+    .string()
+    .min(1, 'PASSWORD_LOGIN_INVALID')
+    .max(PASSWORD_MAX_LENGTH, 'PASSWORD_LOGIN_INVALID'),
+});
 export const meResponse = z.object({
   id: z.string(),
   phone: z.string(),
@@ -34,6 +44,13 @@ export const authEndpoints = {
     method: 'POST',
     path: '/v1/auth/otp/verify',
     request: otpVerifyBody,
+    response: accessTokenResponse, // + refresh cookie
+    auth: false,
+  }),
+  passwordLogin: defineEndpoint({
+    method: 'POST',
+    path: '/v1/auth/password/login',
+    request: passwordLoginBody,
     response: accessTokenResponse, // + refresh cookie
     auth: false,
   }),

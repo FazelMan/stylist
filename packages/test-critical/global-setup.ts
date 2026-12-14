@@ -48,6 +48,9 @@ export async function setup(project: TestProject): Promise<void> {
         DISABLE_SECURITY_PLUGIN: 'true',
         DISABLE_INSTALL_DEMO_CONFIG: 'true',
         OPENSEARCH_JAVA_OPTS: '-Xms512m -Xmx512m',
+        // A throwaway test node: a nearly full Docker disk must not block index creation
+        // (index_create_block_exception) and fail unrelated suites.
+        'cluster.routing.allocation.disk.threshold_enabled': 'false',
       })
       .withExposedPorts(9200)
       .withWaitStrategy(Wait.forHttp('/_cluster/health', 9200).forStatusCode(200))

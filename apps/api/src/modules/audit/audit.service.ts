@@ -21,6 +21,7 @@ export type AuditAction =
   | 'CREDITS_EXPIRING'
   | 'CREDITS_RECONCILE_MISMATCH'
   | 'ADMIN_ROLE_CHANGED'
+  | 'ADMIN_PASSWORD_CHANGED'
   // Dev panel (ADR 0023, development only): a tester switched their own shop role.
   | 'DEV_PANEL_SHOP_ROLE'
   | 'ADMIN_TOTP_ENROLLED'

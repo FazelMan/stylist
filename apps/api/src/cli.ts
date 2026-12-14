@@ -1,6 +1,7 @@
 // Operator CLI (Decision Q113): the only way to change a platform role or enroll admin TOTP.
 //   pnpm --filter @stylist/api cli admin:set-role --phone 09121234567 --role SUPER_ADMIN
 //   pnpm --filter @stylist/api cli admin:totp-enroll --phone 09121234567
+//   pnpm --filter @stylist/api cli admin:set-password --phone 09121234567   (password on stdin, ADR 0049)
 // --phone may come from the ADMIN_PHONE env instead (`st run all`, so it is not in argv), and
 // --create-user makes the user first, as a first OTP login would.
 // The TOTP secret and otpauth URI are printed once, to this terminal only (never logged).
@@ -57,7 +58,7 @@ import { FEATURES_KEY, FeaturesService } from './infra/features.service';
 import { SettingsService } from './infra/settings.service';
 import { AdminAuthService, type PlatformRoleName } from './modules/admin';
 import { AuditService } from './modules/audit';
-import { UsersService } from './modules/auth';
+import { PasswordService, UsersService } from './modules/auth';
 import { base32 } from './modules/admin/totp';
 import { TrendsService } from './modules/trends';
 import { MarketsService } from './modules/markets';
@@ -71,6 +72,8 @@ const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
 const USAGE = `usage:
   cli admin:set-role --phone <phone> --role USER|SUPPORT|SUPER_ADMIN [--create-user]
   cli admin:totp-enroll --phone <phone>
+  cli admin:set-password --phone <SUPPORT or SUPER_ADMIN phone>   (asks for the password; or one line on stdin)
+  cli admin:clear-password --phone <phone>
   cli ai:switch --off|--on --phone <SUPER_ADMIN phone>
   cli tryon:multi --mode OFF|RESEARCH|PUBLIC [--shop <id>]... [--add] [--report <layered_benchmark output>] --phone <SUPER_ADMIN phone>
   cli trends:aggregate --from <YYYY-MM-DD> [--to <YYYY-MM-DD>] --phone <SUPER_ADMIN phone>
@@ -134,6 +137,7 @@ async function main(argv: string[]): Promise<void> {
     JOBS_LISTENER: 'false',
     CREDITS_SCHEDULER: 'false',
     OPS_SCHEDULER: 'false',
+    RADAR_SCHEDULER: 'false',
   });
   // Nest types its options as a class, but documents and expects a plain object here.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
@@ -158,6 +162,23 @@ async function main(argv: string[]): Promise<void> {
       }
       await admin.setRole(user.id, role, null);
       process.stdout.write(`role of ${user.id} is now ${role}\n`);
+    } else if (command === 'admin:set-password' || command === 'admin:clear-password') {
+      const passwords = app.get(PasswordService);
+      if (command === 'admin:set-password') await passwords.set(user.id, await readPassword());
+      else await passwords.clear(user.id);
+      await app.get(AuditService).record({
+        actorUserId: null,
+        shopId: null,
+        action: 'ADMIN_PASSWORD_CHANGED',
+        targetType: 'User',
+        targetId: user.id,
+        meta: { via: 'cli', set: command === 'admin:set-password' },
+      });
+      process.stdout.write(
+        command === 'admin:set-password'
+          ? `password of ${user.id} is set\n`
+          : `password of ${user.id} is removed\n`,
+      );
     } else if (command === 'admin:totp-enroll') {
       const { secret, uri } = await admin.enroll(user.id, user.id);
       process.stdout.write(`secret: ${base32(secret)}\nuri: ${uri}\n`);
@@ -416,7 +437,10 @@ async function trendsCommand(
 }
 
 /** {feed category: platform leaf category id} from the operator's JSON file. */
-const categoryMapFile = z.record(z.string().trim().min(1).max(300), z.string().trim().min(1).max(60));
+const categoryMapFile = z.record(
+  z.string().trim().min(1).max(300),
+  z.string().trim().min(1).max(60),
+);
 
 async function importFeedFile(
   app: INestApplicationContext,
@@ -474,6 +498,46 @@ async function importFeedFile(
     meta: { via: 'cli', command: 'feeds:import-file', created: !existing, reason },
   });
   process.stdout.write(`${JSON.stringify({ shopId, created: !existing, run }, null, 2)}\n`);
+}
+
+/**
+ * The password, never from argv (shell history, `ps`): typed twice without echo on a terminal,
+ * otherwise the first line of stdin.
+ */
+async function readPassword(): Promise<string> {
+  if (!process.stdin.isTTY) {
+    let data = '';
+    for await (const chunk of process.stdin) data += String(chunk);
+    return data.split(/\r?\n/)[0] ?? '';
+  }
+  const ask = (prompt: string) =>
+    new Promise<string>((resolve) => {
+      process.stdout.write(prompt);
+      const stdin = process.stdin;
+      stdin.setRawMode(true);
+      stdin.resume();
+      let value = '';
+      const onData = (buf: Buffer) => {
+        for (const ch of buf.toString('utf8')) {
+          if (ch === '\r' || ch === '\n') {
+            stdin.setRawMode(false);
+            stdin.pause();
+            stdin.off('data', onData);
+            process.stdout.write('\n');
+            resolve(value);
+            return;
+          }
+          if (ch === '\u0003') process.exit(130);
+          if (ch === '\u007f') value = value.slice(0, -1);
+          else value += ch;
+        }
+      };
+      stdin.on('data', onData);
+    });
+  const first = await ask('password: ');
+  const again = await ask('again: ');
+  if (first !== again) throw new Error('the two passwords differ; nothing is changed');
+  return first;
 }
 
 const nextDay = (d: string) =>

@@ -17,10 +17,11 @@ function nextPath(): string {
 
 export default function LoginPage() {
   const router = useRouter();
-  const [step, setStep] = useState<'phone' | 'code'>('phone');
+  const [step, setStep] = useState<'phone' | 'code' | 'password'>('phone');
   const [phoneInput, setPhoneInput] = useState('');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
@@ -58,28 +59,104 @@ export default function LoginPage() {
     }
   }
 
+  /** ADR 0049: staff (SUPPORT, SUPER_ADMIN) only; the API gives one error for any mismatch. */
+  async function passwordLogin(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const e164 = normalizeIranMobile(phoneInput);
+    if (!e164) {
+      setError(errorMessage('PHONE_INVALID'));
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { accessToken } = await api.call(authEndpoints.passwordLogin, {
+        phone: e164,
+        password,
+      });
+      setAccessToken(accessToken);
+      router.replace(nextPath());
+    } catch (err) {
+      setError(messageOf(err));
+      setBusy(false);
+    }
+  }
+
+  function switchTo(next: 'phone' | 'password') {
+    setStep(next);
+    setPassword('');
+    setCode('');
+    setError(undefined);
+  }
+
+  const phoneField = (
+    <Input
+      label={t('auth.phoneLabel')}
+      name="phone"
+      type="tel"
+      inputMode="tel"
+      autoComplete={step === 'password' ? 'username' : 'tel'}
+      dir="ltr"
+      placeholder={t('auth.phonePlaceholder')}
+      value={phoneInput}
+      onChange={(e) => {
+        setPhoneInput(e.target.value);
+      }}
+      error={step === 'password' ? undefined : error}
+      required
+    />
+  );
+
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-6">
       <h1 className="text-2xl font-bold">{t('auth.loginTitle')}</h1>
-      {step === 'phone' ? (
-        <form onSubmit={(e) => void requestCode(e)} className="flex flex-col gap-4" noValidate>
+      {step === 'password' ? (
+        <form
+          onSubmit={(e) => void passwordLogin(e)}
+          className="flex flex-col gap-4"
+          noValidate
+          data-testid="password-login"
+        >
+          {phoneField}
           <Input
-            label={t('auth.phoneLabel')}
-            name="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
+            label={t('auth.passwordLabel')}
+            name="password"
+            type="password"
+            autoComplete="current-password"
             dir="ltr"
-            placeholder={t('auth.phonePlaceholder')}
-            value={phoneInput}
+            value={password}
             onChange={(e) => {
-              setPhoneInput(e.target.value);
+              setPassword(e.target.value);
             }}
             error={error}
             required
           />
           <Button type="submit" loading={busy}>
+            {t('auth.verify')}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              switchTo('phone');
+            }}
+          >
+            {t('auth.otpLogin')}
+          </Button>
+        </form>
+      ) : step === 'phone' ? (
+        <form onSubmit={(e) => void requestCode(e)} className="flex flex-col gap-4" noValidate>
+          {phoneField}
+          <Button type="submit" loading={busy}>
             {t('auth.sendCode')}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              switchTo('password');
+            }}
+            data-testid="staff-login"
+          >
+            {t('auth.staffLogin')}
           </Button>
         </form>
       ) : (

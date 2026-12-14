@@ -244,6 +244,8 @@ model User {
   name            String?
   platformRole    PlatformRole      @default(USER)
   totpSecretEnc   String?
+  // ADR 0049: staff (SUPPORT, SUPER_ADMIN) password, scrypt; set only from the operator CLI.
+  passwordHash    String?
   createdAt       DateTime          @default(now())
   credit          CreditAccount?
   members         ShopMember[]

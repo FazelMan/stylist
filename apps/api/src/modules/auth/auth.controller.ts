@@ -13,6 +13,7 @@ import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { ENV, type Env } from '../../config/env';
 import { AuthGuard, CurrentAuth } from './auth.guard';
 import { OtpService } from './otp.service';
+import { PasswordService } from './password.service';
 import { type IssuedRefresh, SessionService } from './session.service';
 import { type AccessClaims, TokenService } from './token.service';
 import { UsersService } from './users.service';
@@ -24,6 +25,7 @@ export class AuthController {
   constructor(
     @Inject(ENV) private readonly env: Env,
     @Inject(OtpService) private readonly otp: OtpService,
+    @Inject(PasswordService) private readonly passwords: PasswordService,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(TokenService) private readonly tokens: TokenService,
     @Inject(UsersService) private readonly users: UsersService,
@@ -48,6 +50,21 @@ export class AuthController {
   ): Promise<AccessTokenResponse> {
     await this.otp.verify(body.phone, body.code);
     const user = await this.users.findOrCreateByPhone(body.phone);
+    const refresh = await this.sessions.issue(user.id);
+    this.setRefreshCookie(res, refresh);
+    return { accessToken: await this.tokens.sign({ sub: user.id, role: user.platformRole }) };
+  }
+
+  /** ADR 0049: staff only (SUPPORT, SUPER_ADMIN); everyone else logs in with OTP. */
+  @Post('auth/password/login')
+  @HttpCode(200)
+  async passwordLogin(
+    @Body(new ZodBodyPipe(authEndpoints.passwordLogin.request))
+    body: z.output<typeof authEndpoints.passwordLogin.request>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AccessTokenResponse> {
+    const user = await this.passwords.login(body.phone, body.password, req.ip ?? 'unknown');
     const refresh = await this.sessions.issue(user.id);
     this.setRefreshCookie(res, refresh);
     return { accessToken: await this.tokens.sign({ sub: user.id, role: user.platformRole }) };
