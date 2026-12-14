@@ -6,10 +6,10 @@ import {
   adminRadarEndpoints,
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
-import { Skeleton, formatJalali, formatToman, toFaDigits } from '@stylist/ui';
+import { Button, Skeleton, formatJalali, formatToman, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Section } from '../../../../components/admin/CreditsNav';
 import { faN, useAdmin, useAdminData } from '../../../../lib/admin';
 
@@ -19,6 +19,9 @@ const day = (d: string) => formatJalali(new Date(`${d}T12:00:00Z`));
 const pct = (part: number, whole: number) =>
   whole > 0 ? `${toFaDigits(((part / whole) * 100).toFixed(1))}٪` : '—';
 const pos = (p: number | null) => (p === null ? '—' : toFaDigits(p.toFixed(1)));
+/** «۱۲ (۴۰٪)», or the count alone when there is nothing to divide by. */
+const share = (part: number, whole: number) =>
+  whole > 0 ? `${faN(part)} (${pct(part, whole)})` : faN(part);
 
 /** Change against the period before, or nothing when there was nothing to compare with. */
 function Change({ now, before }: { now: number; before: number }) {
@@ -157,11 +160,17 @@ function priceGap(shop: string, market: string | null): string {
   return label(diff < 0 ? 'priceCheaper' : 'pricePricier', { pct: toFaDigits(Math.abs(diff)) });
 }
 
-/** ADR 0053: what one radar shop got from the public search, for the brand report. */
+/**
+ * ADR 0053: what one radar shop got from the public search, for the brand report. ADR 0055: the
+ * same page prints (or saves as PDF from the print dialog) as the report sent to the brand: a
+ * cover with the owner's note, no console chrome, no controls.
+ */
 export default function RadarReportPage() {
   const { id } = useParams<{ id: string }>();
   const { call } = useAdmin();
   const [days, setDays] = useState<RadarReportPeriod>(30);
+  // The owner's note on the cover; null until edited (then the default follows the shop name).
+  const [note, setNote] = useState<string | null>(null);
   const fetcher = useCallback(
     () =>
       call(adminRadarEndpoints.report, undefined, {
@@ -171,6 +180,17 @@ export default function RadarReportPage() {
     [call, id, days],
   );
   const { data: r, error } = useAdminData(fetcher);
+  const shopName = r?.source.name ?? null;
+
+  // The saved PDF is named after the page title.
+  useEffect(() => {
+    if (!shopName) return undefined;
+    const before = document.title;
+    document.title = label('printTitle', { shop: shopName });
+    return () => {
+      document.title = before;
+    };
+  }, [shopName]);
 
   if (!r) {
     return error ? (
@@ -183,16 +203,68 @@ export default function RadarReportPage() {
   }
   const tot = r.totals;
   const c = r.catalog;
+  const noteText = note ?? label('noteDefault', { shop: r.source.name, days: toFaDigits(r.days) });
 
   return (
-    <div className="flex flex-col gap-4" data-testid="radar-report">
-      <Section title={label('title', { shop: r.source.name })}>
+    <div className="report-print flex flex-col gap-4" data-testid="radar-report">
+      {/* Printed only: the cover of the report sent to the brand. */}
+      <header className="hidden flex-col gap-2 border-b border-gray-200 pb-4 print:flex">
+        <p className="text-sm font-bold text-brand-700">{t('discovery.siteName')}</p>
+        <h1 className="text-2xl font-bold">{label('printHeading', { shop: r.source.name })}</h1>
+        <p className="text-sm text-gray-600">
+          <span dir="ltr">{r.source.domain}</span> ·{' '}
+          {label('period', { from: day(r.from), to: day(r.to) })}
+        </p>
+        {noteText.trim() ? (
+          <p
+            className="text-sm leading-7 whitespace-pre-line"
+            data-testid="radar-report-note-print"
+          >
+            {noteText}
+          </p>
+        ) : null}
+      </header>
+
+      <div className="print:hidden">
+        <Section title={label('send')} testId="radar-report-send">
+          <div className="flex flex-col gap-2">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">{label('noteLabel')}</span>
+              <textarea
+                value={noteText}
+                onChange={(e) => {
+                  setNote(e.target.value);
+                }}
+                rows={4}
+                maxLength={1500}
+                className="rounded-lg border border-gray-200 p-2 text-sm leading-6"
+                data-testid="radar-report-note"
+              />
+            </label>
+            <p className="text-xs text-gray-500">{label('sendHint')}</p>
+            <div>
+              <Button
+                onClick={() => {
+                  window.print();
+                }}
+                data-testid="radar-report-print"
+              >
+                {label('print')}
+              </Button>
+            </div>
+          </div>
+        </Section>
+      </div>
+
+      <h1 className="text-lg font-bold print:hidden">{label('title', { shop: r.source.name })}</h1>
+
+      <Section title={label('summary')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-gray-600 print:hidden">
             <span dir="ltr">{r.source.domain}</span> ·{' '}
             {label('period', { from: day(r.from), to: day(r.to) })}
           </p>
-          <nav className="flex gap-2" aria-label={label('periodLabel')}>
+          <nav className="flex gap-2 print:hidden" aria-label={label('periodLabel')}>
             {RADAR_REPORT_PERIODS.map((p) => (
               <button
                 key={p}
@@ -328,8 +400,8 @@ export default function RadarReportPage() {
       <Section title={label('catalog')} testId="radar-report-catalog">
         <ul className="grid grid-cols-2 gap-2 text-sm md:grid-cols-3">
           <li>{label('live', { n: faN(c.live) })}</li>
-          <li>{label('inSearch', { n: faN(c.inSearch), pct: pct(c.inSearch, c.live) })}</li>
-          <li>{label('withPhoto', { n: faN(c.withPhoto), pct: pct(c.withPhoto, c.live) })}</li>
+          <li>{label('inSearch', { n: share(c.inSearch, c.live) })}</li>
+          <li>{label('withPhoto', { n: share(c.withPhoto, c.live) })}</li>
           <li>{label('unpriced', { n: faN(c.live - c.priced) })}</li>
           <li>{label('inStock', { n: faN(c.inStock) })}</li>
           <li>{label('uncategorized', { n: faN(c.uncategorized) })}</li>
@@ -358,7 +430,7 @@ export default function RadarReportPage() {
         </p>
       </Section>
 
-      <Link href="/admin/radar" className="text-sm text-brand-700">
+      <Link href="/admin/radar" className="text-sm text-brand-700 print:hidden">
         {label('back')}
       </Link>
     </div>

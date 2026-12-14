@@ -5,3 +5,23 @@
 html {
   font-family: var(--font-sans);
 }
+
+/* ADR 0055: the brand report prints (or saves as PDF) on A4 without the console around it. */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 12mm;
+  }
+  body {
+    background: #fff;
+  }
+  .report-print section {
+    box-shadow: none;
+    border: 1px solid #e5e7eb;
+    break-inside: avoid;
+  }
+  .report-print svg {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

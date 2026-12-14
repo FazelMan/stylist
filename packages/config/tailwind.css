@@ -2,7 +2,14 @@
 @theme {
   --font-sans: var(--font-vazirmatn), system-ui, sans-serif;
   --color-brand-50: #f5f3ff;
+  /* Lighter and darker steps (ADR 0055): classes used them (charts, borders) while the theme had
+     none, so they drew nothing (a chart bar drew black). Same violet family. */
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #c4b5fd;
+  --color-brand-400: #a78bfa;
   --color-brand-500: #6d28d9;
   --color-brand-600: #5b21b6;
   --color-brand-700: #4c1d95;
+  --color-brand-800: #2e1065;
 }

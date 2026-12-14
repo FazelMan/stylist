@@ -22,7 +22,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div
             role="status"
             data-testid="demo-banner"
-            className="bg-amber-100 px-3 py-1.5 text-center text-xs text-amber-900"
+            className="bg-amber-100 px-3 py-1.5 text-center text-xs text-amber-900 print:hidden"
           >
             {t('common.demoBanner')}
           </div>

@@ -112,10 +112,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <AdminProvider me={me}>
       <div
-        className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 p-4 sm:p-6"
+        className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 p-4 sm:p-6 print:max-w-none print:p-0"
         data-testid="admin-shell"
       >
-        <header className="flex items-center justify-between gap-2">
+        {/* ADR 0055: a printed page (the brand report) carries no console chrome. */}
+        <header className="flex items-center justify-between gap-2 print:hidden">
           <div className="min-w-0">
             <p className="truncate text-lg font-bold">{t('admin.title')}</p>
             <p className="text-sm text-gray-500" data-testid="admin-role">
@@ -129,7 +130,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             </Button>
           </div>
         </header>
-        <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1" aria-label={t('admin.title')}>
+        <nav
+          className="-mx-1 flex gap-1 overflow-x-auto pb-1 print:hidden"
+          aria-label={t('admin.title')}
+        >
           {NAV.map((item) => (
             <Link
               key={item.href}
@@ -144,7 +148,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           ))}
         </nav>
         {me.role !== 'SUPER_ADMIN' ? (
-          <p className="rounded-lg bg-gray-100 p-2 text-sm text-gray-700" role="status">
+          <p
+            className="rounded-lg bg-gray-100 p-2 text-sm text-gray-700 print:hidden"
+            role="status"
+          >
             {t('admin.readOnly')}
           </p>
         ) : null}
