@@ -29,6 +29,8 @@
 // M4.4 shopping agent (ADR 0039), SUPER_ADMIN:
 //   pnpm --filter @stylist/api cli agent:metric --month 2027-01 --phone <...>
 //   pnpm --filter @stylist/api cli agent:enable --off --reason "…" --phone <...>
+// Stylist expert (ADR 0061), SUPER_ADMIN, audited; on only with WORKER_SCOPE=media_stylist:
+//   pnpm --filter @stylist/api cli stylist:expert --on --reason "…" --phone <...>
 // Feed from a file (M2.7 importer, ADR 0045 «Holiday»), SUPER_ADMIN, audited: makes the shop
 // (owner: the operator) when the slug is new, keeps its feed PAUSED (the site is never fetched),
 // writes the category map and runs the importer on the file:
@@ -64,6 +66,7 @@ import { TrendsService } from './modules/trends';
 import { MarketsService } from './modules/markets';
 import { TrainingService } from './modules/training';
 import { AgentService } from './modules/agent';
+import { StylistExpertService } from './modules/stylist';
 import { ClosetService } from './modules/closet';
 import { FeedsService } from './modules/integrations/feeds';
 import { ChannelsService, ShopsService } from './modules/shops';
@@ -89,6 +92,7 @@ const USAGE = `usage:
   cli closet:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
   cli agent:metric --month <YYYY-MM> --phone <SUPER_ADMIN phone>
   cli agent:enable --on|--off --reason <text> --phone <SUPER_ADMIN phone>
+  cli stylist:expert --on|--off --reason <text> --phone <SUPER_ADMIN phone>
   cli feeds:import-file --slug <slug> --name <name> --site <url> --file <feed.json|xml|csv> --categories <map.json> [--currency IRR|IRT] [--channel TYPE:value] [--publish] --reason <text> --phone <SUPER_ADMIN phone>
   cli features:set --flag <tryon|photoshoot|woo|storefrontReports|publicSearch> --on|--off --reason <text> --phone <SUPER_ADMIN phone>
 `;
@@ -329,6 +333,14 @@ async function main(argv: string[]): Promise<void> {
       } else {
         throw new Error(USAGE);
       }
+    } else if (command === 'stylist:expert') {
+      if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
+        throw new Error('only a SUPER_ADMIN may switch the stylist expert');
+      }
+      const reason = (values.reason ?? '').trim();
+      if (values.on === values.off || reason.length < 3) throw new Error(USAGE);
+      await app.get(StylistExpertService).setEnabled(values.on === true, user.id, reason);
+      process.stdout.write(`stylist expert is now ${values.on ? 'ON' : 'OFF'}\n`);
     } else if (command === 'ai:domestic-only' || command.startsWith('training:')) {
       if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
         throw new Error('only a SUPER_ADMIN may change the domestic AI settings');

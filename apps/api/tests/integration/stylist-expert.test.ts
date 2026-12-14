@@ -12,6 +12,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { SettingsService } from '../../src/infra/settings.service';
 import { SearchIndexer } from '../../src/modules/search';
+import { StylistExpertService } from '../../src/modules/stylist';
 import { type TestApp, startApp } from './app';
 
 let t: TestApp;
@@ -104,6 +105,19 @@ describe('ADR 0061 stylist expert', () => {
     const shop = await db.shop.findUnique({ where: { id: PLATFORM_SHOP_ID } });
     expect(shop?.status).toBe('DRAFT');
     await http().get(`/v1/public/shops/${shop?.slug ?? ''}`).expect(404);
+  });
+
+  it('the owner’s switch keeps the other values and is audited', async () => {
+    await expert(false, 5_000);
+    const admin = await t.login('+989385999001');
+    await t.app.get(StylistExpertService).setEnabled(true, admin.userId, 'روشن کردن متخصص');
+    const row = await db.setting.findUnique({ where: { key: 'stylist.expert' } });
+    expect(row?.value).toEqual({ enabled: true, waitMs: 5_000, cacheHours: 1 });
+    const audit = await db.auditLog.findFirst({
+      where: { targetId: 'stylist.expert', actorUserId: admin.userId },
+    });
+    expect(audit?.action).toBe('SETTINGS_CHANGED');
+    await expert(false);
   });
 
   it('off (the default): the rules answer and no job is queued', async () => {

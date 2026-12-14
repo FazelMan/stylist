@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
 import { SettingsService } from '../../infra/settings.service';
 import { DomainError } from '../../common/domain-error';
+import { AuditService } from '../audit';
 import { CategoriesService } from '../catalog';
 import { FeedbackService } from '../feedback';
 import { JobsDoneListener, JobsService } from '../jobs';
@@ -65,6 +66,7 @@ export class StylistExpertService {
     @Inject(REDIS) private readonly redis: RedisLike,
     @Inject(FeedbackService) private readonly feedback: FeedbackService,
     @Inject(StorefrontService) private readonly storefront: StorefrontService,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   /**
@@ -84,6 +86,24 @@ export class StylistExpertService {
       reasons: body.reasons,
       comment: body.comment ?? null,
       meta: { helpful: body.helpful, expert: jobId !== null },
+    });
+  }
+
+  /**
+   * The owner's switch (SUPER_ADMIN, CLI `stylist:expert`, audited): on only once the expert's
+   * routing is APPROVED and a media_stylist worker runs. Other config values are kept.
+   */
+  async setEnabled(on: boolean, actorUserId: string, reason: string): Promise<void> {
+    const before = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
+    const after = { ...before, enabled: on };
+    await this.settings.set(CONFIG_KEY, after);
+    await this.audit.record({
+      actorUserId,
+      shopId: null,
+      action: 'SETTINGS_CHANGED',
+      targetType: 'Setting',
+      targetId: CONFIG_KEY,
+      meta: { before, after, reason, via: 'cli' },
     });
   }
 
@@ -124,7 +144,9 @@ export class StylistExpertService {
   private async wait(jobId: string, ms: number): Promise<ExpertReading | null> {
     const deadline = Date.now() + ms;
     let wake: () => void = () => undefined;
-    const off = this.listener.subscribe(jobId, () => { wake(); });
+    const off = this.listener.subscribe(jobId, () => {
+      wake();
+    });
     try {
       while (Date.now() < deadline) {
         const row = await this.jobs.stylistParseAnswer(jobId);

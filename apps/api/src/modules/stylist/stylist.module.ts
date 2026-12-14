@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../audit';
 import { CatalogModule } from '../catalog';
 import { FeedbackModule } from '../feedback';
 import { JobsModule } from '../jobs';
@@ -13,6 +14,7 @@ import { StylistService } from './stylist.service';
 /** M3.1 (ADR 0029): multi-shop stylist over the public catalog (SCP-0013). */
 @Module({
   imports: [
+    AuditModule,
     CatalogModule,
     FeedbackModule,
     JobsModule,
