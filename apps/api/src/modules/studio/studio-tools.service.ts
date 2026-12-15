@@ -23,6 +23,7 @@ import {
   modelCreateJobInputSchema,
   FULL_COVER_HEADWEAR,
   type Headwear,
+  type PersonaDescription,
   effectiveHeadwear,
 } from '@stylist/contracts';
 import { z } from 'zod';
@@ -63,6 +64,45 @@ export interface Plan {
 }
 
 const isError = (i: StudioIssue) => i.severity === 'ERROR';
+
+/**
+ * Who an automatic model is (ADR 0063). Imported products often carry no gender (all 217 of
+ * Holiday's are UNISEX) while the title says it: «بلوز مردانه A050». A piece for both, or one
+ * that says nothing, is shown on a woman.
+ */
+export function autoGender(
+  product: Pick<ProductView, 'gender' | 'title'> | null,
+): 'FEMALE' | 'MALE' {
+  if (product === null) return 'FEMALE';
+  if (product.gender === 'MALE' || product.gender === 'FEMALE') return product.gender;
+  return product.title.includes('مردانه') && !product.title.includes('زنانه') ? 'MALE' : 'FEMALE';
+}
+
+/**
+ * The model a DRESS job gets when the shop chose none and has no brand persona (ADR 0063):
+ * an adult of the product's gender (autoGender), of average build, at the height
+ * the shop's own photos were taken on, hair covered when the headwear covers it.
+ */
+export function autoPersona(
+  gender: 'FEMALE' | 'MALE',
+  modelHeightCm: number | null,
+  headwear: Headwear | null,
+): PersonaDescription {
+  const fallback = gender === 'MALE' ? 180 : 168;
+  const height =
+    modelHeightCm !== null && modelHeightCm >= 150 && modelHeightCm <= 200
+      ? Math.round(modelHeightCm)
+      : fallback;
+  const covered = headwear !== null && FULL_COVER_HEADWEAR.includes(headwear);
+  return {
+    gender,
+    ageBand: '26_35',
+    heightCm: height,
+    bodyShape: 'AVERAGE',
+    skinTone: 'MEDIUM',
+    hair: covered ? 'COVERED' : gender === 'MALE' ? 'SHORT' : 'LONG_STRAIGHT',
+  };
+}
 const longSide = (r: { width: number; height: number }) => Math.max(r.width, r.height);
 const usable = (r: StudioMediaRow | undefined): r is StudioMediaRow =>
   r !== undefined && r.kind === 'ORIGINAL' && (r.status === 'APPROVED' || r.status === 'PUBLISHED');
@@ -414,7 +454,14 @@ export class StudioToolsService implements OnModuleInit {
         // No model chosen: the shop's «Persona برند» (M2.5, ADR 0024).
         const personaId = body.personaId ?? (await this.brandKits.brandPersonaId(tx, shopId));
         if (personaId === null) {
-          issue('BRAND_PERSONA_MISSING');
+          // No model at all: a fictional model fitted to the product, so a shop that gives only
+          // the garment still gets it worn (owner request 2026-12-15, ADR 0063).
+          issue('BRAND_PERSONA_MISSING', 'WARNING');
+          const gender = autoGender(product);
+          const head = await this.headwear(tx, shopId, body, gender);
+          persona = autoPersona(gender, product?.modelHeightCm ?? null, head);
+          personaGender = gender;
+          structured.modelHeightCm = persona.heightCm;
           break;
         }
         const p = await this.personas.forJob(tx, shopId, personaId, { libraryPhoto: true });

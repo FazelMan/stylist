@@ -192,6 +192,7 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
         spec,
         user_ref=job_key_hash(job.id),
         versions=prompt_versions,
+        find_face=deps.qc.find_face,
     )
 
     outcome = router.run(

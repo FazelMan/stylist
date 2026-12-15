@@ -1,7 +1,12 @@
 // M1.7 ب pure rules of StudioToolsService: when a reject gives credits back, and what a job tells
 // the studio about itself.
 import { describe, expect, it } from 'vitest';
-import { metaOf, refundable } from '../../src/modules/studio/studio-tools.service';
+import {
+  autoGender,
+  autoPersona,
+  metaOf,
+  refundable,
+} from '../../src/modules/studio/studio-tools.service';
 
 describe('reject refund rule', () => {
   const borderline = [{ verdict: 'PASS' }, { verdict: 'BORDERLINE' }];
@@ -48,5 +53,37 @@ describe('job meta', () => {
     expect(
       metaOf('STUDIO_MODEL_CREATE', { personaId: 'x1', description, text: null }),
     ).toMatchObject({ personaId: 'x1', productId: null, noReferenceAngle: false });
+  });
+});
+
+describe('automatic model (ADR 0063)', () => {
+  it("is an adult of the product's gender at the shop's model height", () => {
+    expect(autoPersona('FEMALE', 172, null)).toEqual({
+      gender: 'FEMALE',
+      ageBand: '26_35',
+      heightCm: 172,
+      bodyShape: 'AVERAGE',
+      skinTone: 'MEDIUM',
+      hair: 'LONG_STRAIGHT',
+    });
+    expect(autoPersona('MALE', null, null)).toMatchObject({ heightCm: 180, hair: 'SHORT' });
+  });
+  it('reads the gender from the title when the product carries none', () => {
+    const of = (title: string, gender: 'UNISEX' | 'MALE' | 'FEMALE' = 'UNISEX') =>
+      autoGender({ title, gender });
+    expect(of('بلوز مردانه A050')).toBe('MALE');
+    expect(of('مانتو زنانه A012')).toBe('FEMALE');
+    expect(of('هودی اسپرت A011')).toBe('FEMALE');
+    expect(of('تیشرت زنانه و مردانه')).toBe('FEMALE');
+    expect(of('بلوز زنانه', 'MALE')).toBe('MALE'); // the merchant's own value wins
+    expect(autoGender(null)).toBe('FEMALE');
+  });
+  it('covers the hair under a headscarf, not under a cap', () => {
+    expect(autoPersona('FEMALE', null, 'SCARF').hair).toBe('COVERED');
+    expect(autoPersona('FEMALE', null, 'CAP').hair).toBe('LONG_STRAIGHT');
+  });
+  it('keeps the height inside the description bounds', () => {
+    expect(autoPersona('FEMALE', 140, null).heightCm).toBe(168);
+    expect(autoPersona('FEMALE', 175.4, null).heightCm).toBe(175);
   });
 });

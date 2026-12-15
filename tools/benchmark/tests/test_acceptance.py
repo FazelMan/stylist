@@ -47,7 +47,7 @@ def test_full_run_over_20_samples(sample20: Path, tmp_path: Path) -> None:
 
     with (out / "results.csv").open(encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
-    assert len(rows) == 20 * len(ROUTES)
+    assert len(rows) == 20 * len({r.key for r in ROUTES})
     assert len({r["case_id"] for r in rows}) == 20
     assert not [r for r in rows if r["status"] in RUN_ERRORS]
     assert all(r["status"] == "OK" for r in rows)

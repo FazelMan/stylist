@@ -24,6 +24,8 @@ class OutputValid(_Strict):
 class ColorDeltaE(_Strict):
     pass_max: float
     borderline_max: float
+    # The only limit when no person reference is checked beside it (ADR 0063).
+    alone_max: float
 
 
 class Similarity(_Strict):

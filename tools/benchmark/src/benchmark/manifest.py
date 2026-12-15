@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ai_worker.ai.request import AiJobInput, Ref, Structured
+from ai_worker.ai.request import AiJobInput, Headwear, PersonaDescription, Ref, Structured
 from ai_worker.router.types import RefRole
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -37,6 +37,10 @@ class _Line(BaseModel):
     # Garment measurements (docs/02 form) and expected labels; kept for the report and P0.4.
     measurements: dict[str, Any] | None = None
     expected: dict[str, Any] | None = None
+    # ADR 0063: a model described in words (no persona image) and the head covering, as the
+    # studio sends them.
+    persona: PersonaDescription | None = None
+    headwear: Headwear | None = None
 
     @field_validator("refs")
     @classmethod
@@ -63,6 +67,8 @@ class Case:
     tags: list[str]
     measurements: dict[str, Any] | None
     expected: dict[str, Any] | None
+    persona: PersonaDescription | None = None
+    headwear: Headwear | None = None
 
     @property
     def has_person(self) -> bool:
@@ -75,6 +81,8 @@ class Case:
             refs=[Ref(media_id=str(i), role=r.role) for i, r in enumerate(self.refs)],
             structured=self.structured,
             details=self.details,
+            persona=self.persona,
+            headwear=self.headwear,
         )
 
 
@@ -120,6 +128,8 @@ def load_manifest(path: Path) -> list[Case]:
                 line.tags,
                 line.measurements,
                 line.expected,
+                line.persona,
+                line.headwear,
             )
         )
     if not cases:

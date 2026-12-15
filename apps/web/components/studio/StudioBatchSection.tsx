@@ -18,7 +18,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAiStatus } from '../../lib/ai-status';
 import { authedCall, messageOf } from '../../lib/api';
 import { HeadwearFields } from './HeadwearFields';
-import { PersonaPicker } from './PersonaPicker';
+import { AUTO_PERSONA, PersonaPicker } from './PersonaPicker';
 
 type BatchTool = (typeof STUDIO_BATCH_TOOLS)[number];
 const label = (key: string) => t(key as never);
@@ -59,7 +59,8 @@ export function StudioBatchSection({
   // One key per confirmation: a double click never makes (or reserves) the batch twice.
   const [key, setKey] = useState(() => crypto.randomUUID());
   const params = { shopId };
-  const persona = personaId || defaultPersonaId;
+  // «مدل خودکار» sends no model: each product gets one fitted to it (ADR 0063).
+  const persona = personaId === AUTO_PERSONA ? '' : personaId || defaultPersonaId;
 
   const changed = () => {
     setCheck(null);
@@ -190,7 +191,8 @@ export function StudioBatchSection({
           <div className="flex flex-col gap-2">
             <PersonaPicker
               label={t('studio.persona')}
-              value={persona}
+              value={persona || AUTO_PERSONA}
+              allowAuto
               personas={personas}
               onChange={(id) => {
                 setPersonaId(id);

@@ -6,9 +6,12 @@ in role order (APInex accepts several references only this way; a JSON list unde
 `images` is rejected with 400, phase 0 2026-12-06), plus an optional `mask` file. Base64 images out.
 Accepting several parts is not using them: in the phase 0 test grok-imagine-2 ignored the second
 reference (PROGRESS.md, Q153).
-APInex refuses n > 1 ("n must be 1", P0.3 2026-12-07): `route.candidates` images are asked one
-request at a time (seed + i when a seed is set). A later request that fails after an image already
-came back ends the loop with the images so far; QC then sees fewer candidates.
+APInex refuses n > 1 ("n must be 1", P0.3 2026-12-07): `route.candidates` images are separate
+requests (seed + i when a seed is set), sent at the same time (ADR 0063: one request takes 20 to
+60 s). Requests that fail are dropped while at least one image came back; QC then sees fewer
+candidates.
+APInex ignores `aspect_ratio` on many answers (square images, 2026-12-13); with the OpenAI `size`
+parameter 32 of 32 answers were portrait (2026-12-15, ADR 0063), so both are sent.
 The response has no usage field: the cost is reported as the number of images returned
 (unit "images", like "tokens" in OpenAIChatAdapter); the price per image comes from the provider's
 balance, read by the benchmark.
@@ -18,6 +21,8 @@ ignored the reference. The vendor named in the answer's C2PA data is added to `p
 (trace, rule 11), e.g. "grok-imagine-2 [c2pa:openai]"; QC still decides whether the image is
 used."""
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
@@ -30,6 +35,9 @@ from ai_worker.router.types import (
     GenerationResult,
     Route,
 )
+
+# The OpenAI images `size` of each aspect ratio; another ratio sends `aspect_ratio` alone.
+SIZES = {"1:1": "1024x1024", "2:3": "1024x1536", "3:2": "1536x1024"}
 
 
 class _Image(BaseModel):
@@ -49,19 +57,26 @@ class OpenAIImagesAdapter(HttpAdapter):
     def run(self, req: GenerationRequest, route: Route) -> GenerationResult:
         if req.output != "image":
             raise AdapterError(ErrorKind.PROVIDER_ERROR, "images endpoint returns images only")
+        started = time.monotonic()
         images: list[bytes] = []
-        elapsed = 0
         provider_model: str | None = None
-        for i in range(route.candidates):
-            try:
-                batch, ms, model = self._one(req, route, i)
-            except AdapterError:
-                if images:
-                    break
-                raise
-            images.extend(batch)
-            elapsed += ms
-            provider_model = provider_model or model
+        errors: list[AdapterError] = []
+        if route.candidates == 1:
+            answers = [self._try(req, route, 0)]
+        else:
+            with ThreadPoolExecutor(max_workers=route.candidates) as pool:
+                answers = list(
+                    pool.map(lambda i: self._try(req, route, i), range(route.candidates))
+                )
+        for answer in answers:
+            if isinstance(answer, AdapterError):
+                errors.append(answer)
+                continue
+            images.extend(answer[0])
+            provider_model = provider_model or answer[2]
+        if not images:
+            raise errors[0]
+        elapsed = round((time.monotonic() - started) * 1000)
         return GenerationResult(
             images=tuple(images),
             provider_ms=elapsed,
@@ -69,6 +84,14 @@ class OpenAIImagesAdapter(HttpAdapter):
             cost_unit="images",
             provider_model=_with_signer(provider_model or route.model, images),
         )
+
+    def _try(
+        self, req: GenerationRequest, route: Route, i: int
+    ) -> tuple[list[bytes], int, str | None] | AdapterError:
+        try:
+            return self._one(req, route, i)
+        except AdapterError as err:
+            return err
 
     def _one(
         self, req: GenerationRequest, route: Route, i: int
@@ -80,6 +103,8 @@ class OpenAIImagesAdapter(HttpAdapter):
             "aspect_ratio": req.aspect_ratio,
             "response_format": "b64_json",
         }
+        if size := SIZES.get(req.aspect_ratio):
+            body["size"] = size
         if req.user_ref:
             body["user"] = req.user_ref
         if req.seed is not None:

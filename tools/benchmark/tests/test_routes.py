@@ -10,7 +10,9 @@ CONFIG = load_router_config()
 
 def test_all_is_the_routing_yaml_list() -> None:
     routes = resolve_routes("all", "garment_on_model", CONFIG, research=False)
-    assert routes == list(CONFIG.routing.capabilities["garment_on_model"])
+    listed = list(CONFIG.routing.capabilities["garment_on_model"])
+    # The third round repeats the first route (ADR 0063): measured and paid for once.
+    assert listed[2] == listed[0] and routes == listed[:2]
 
 
 def test_explicit_route_takes_options_from_routing_yaml() -> None:

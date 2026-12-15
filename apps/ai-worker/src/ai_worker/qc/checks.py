@@ -31,6 +31,8 @@ class QcInput:
     mask: Image.Image | None = None
     structured: dict[str, Any] = field(default_factory=dict)
     mode: Mode = "studio"
+    # «لباس روی مدل» without a person reference: the colour check is strict (alone_max).
+    color_alone: bool = False
 
 
 @dataclass(frozen=True)
@@ -178,10 +180,15 @@ class ColorCheck(Check):
         de = color.ciede2000(
             color.typical_lab(ref_pixels), color.typical_lab(got_pixels.reshape(-1, 3))
         )
+        # Without a person reference no face check catches an answer that ignored the photo, so the
+        # garment colour alone decides, with no borderline (ADR 0063).
+        alone = qc_in.color_alone and where == "face band"
+        pass_max = cfg.alone_max if alone else cfg.pass_max
+        borderline_max = cfg.alone_max if alone else cfg.borderline_max
         verdict: Verdict = (
-            "PASS" if de <= cfg.pass_max else "BORDERLINE" if de <= cfg.borderline_max else "FAIL"
+            "PASS" if de <= pass_max else "BORDERLINE" if de <= borderline_max else "FAIL"
         )
-        threshold = f"pass <= {cfg.pass_max}, borderline <= {cfg.borderline_max}"
+        threshold = f"pass <= {pass_max}, borderline <= {borderline_max}"
         return QcResult(self.name, "hard", verdict, round(de, 3), threshold, detail=where)
 
     def _band(

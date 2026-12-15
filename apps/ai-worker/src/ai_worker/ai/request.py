@@ -11,6 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_worker.ai.collage import COLLAGE_VERSION, collage_preamble, compose
+from ai_worker.ai.garment_ref import GARMENT_CROP_VERSION, FaceFinder, without_head
 from ai_worker.ai.geometry import hem_plan, leg_opening_phrase, sleeve_plan
 from ai_worker.preprocess import PreparedImage, prepare_garment_image, prepare_person_image
 from ai_worker.prompts import Prompts
@@ -266,6 +267,7 @@ def qc_input(
         person=person if keeps_face else None,
         structured=structured.model_dump(by_alias=True),
         mode=mode,
+        color_alone=capability == "garment_on_model" and person is None,
     )
 
 
@@ -278,10 +280,26 @@ def build_request_for(
     user_ref: str | None,
     versions: dict[str, str] | None = None,
     seed: int | None = None,
+    find_face: FaceFinder | None = None,
 ) -> Callable[[Route], GenerationRequest]:
     """The request for each route (prompts are versioned per model family, docs/03 §3.1). The
-    prompt version of each route is written to `versions[route.key]`."""
-    images = tuple(RefImage(r.prepared.data, r.prepared.mime, r.role) for r in refs)
+    prompt version of each route is written to `versions[route.key]`. With `find_face`, the person
+    who wears the garment in the shop's photo is cut off above the chin (ai/garment_ref.py)."""
+    sent_refs: list[RefImage] = []
+    cropped = False
+    for r in refs:
+        cut = (
+            without_head(r.prepared.image, spec.structured.category, find_face)
+            if find_face and capability == "garment_on_model" and r.role == "GARMENT"
+            else None
+        )
+        cropped = cropped or cut is not None
+        sent_refs.append(
+            RefImage(cut, "image/jpeg", r.role)
+            if cut is not None
+            else RefImage(r.prepared.data, r.prepared.mime, r.role)
+        )
+    images = tuple(sent_refs)
     roles = [ROLE_WORDS[r.role] for r in refs]
     s = spec.structured
     plan = hem_plan(
@@ -324,6 +342,8 @@ def build_request_for(
             sent = (compose(images),)
             text = collage_preamble(len(images)) + text
             version = f"{version}+{COLLAGE_VERSION}"
+        if cropped:
+            version = f"{version}+{GARMENT_CROP_VERSION}"
         if versions is not None:
             versions[route.key] = version
         # Default aspect ratio 2:3: the «لباس روی مدل» output of the studio (phase file M1.7 ب).

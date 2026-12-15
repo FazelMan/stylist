@@ -28,11 +28,12 @@ import { Button, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { HeadwearFields } from '../../../components/studio/HeadwearFields';
-import { PersonaPicker } from '../../../components/studio/PersonaPicker';
+import { AUTO_PERSONA, PersonaPicker } from '../../../components/studio/PersonaPicker';
 import { StudioBatchSection } from '../../../components/studio/StudioBatchSection';
 import { StudioJobCard } from '../../../components/studio/StudioJobCard';
 import { AiUnavailableBanner, useAiStatus } from '../../../lib/ai-status';
 import { authedCall, messageOf } from '../../../lib/api';
+import { allProducts } from '../../../lib/seller-products';
 import { useShop } from '../../../lib/dashboard-context';
 
 const label = (key: string) => t(key as never);
@@ -112,12 +113,9 @@ export default function StudioPage() {
 
   useEffect(() => {
     let cancelled = false;
-    authedCall(catalogEndpoints.list, undefined, {
-      params: { shopId: shop.id },
-      query: { limit: '50', sort: 'updated' },
-    })
-      .then((r) => {
-        if (!cancelled) setProducts(r.items.filter((p) => p.status !== 'ARCHIVED'));
+    allProducts(shop.id)
+      .then((items) => {
+        if (!cancelled) setProducts(items);
       })
       .catch((err: unknown) => {
         toast.show(messageOf(err), 'error');
@@ -194,7 +192,9 @@ export default function StudioPage() {
 
   const readyPersonas = personas.filter((p) => p.status === 'READY');
   const brandReady = readyPersonas.find((p) => p.id === brandPersonaId);
-  const chosenPersona = personaId || brandReady?.id || readyPersonas[0]?.id || '';
+  // Nothing chosen: the shop's brand model, else «مدل خودکار» (no model is sent and the API builds
+  // one for the product, ADR 0063), never the first library model: it may be the other gender.
+  const chosenPersona = personaId === AUTO_PERSONA ? '' : personaId || brandReady?.id || '';
 
   const { hijabOnly, headwear } = head ?? kitHead;
   // The tools that show a person; a man's new model needs no headscarf.
@@ -562,8 +562,9 @@ export default function StudioPage() {
                   )}
                   <PersonaPicker
                     label={t('studio.persona')}
-                    value={chosenPersona}
+                    value={chosenPersona || AUTO_PERSONA}
                     personas={readyPersonas}
+                    allowAuto
                     onChange={(id) => {
                       setPersonaId(id);
                       changed();

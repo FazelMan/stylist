@@ -3,9 +3,13 @@
 `QualityControl.evaluate()` runs every applicable check on each candidate image, keeps the best
 one and applies the decision table of docs/03 §4."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from PIL import Image
+
+from ai_worker.qc.backends import Face
 from ai_worker.qc.checks import (
     Check,
     Mode,
@@ -82,10 +86,20 @@ class Evaluation:
 _RANK = {"PASS": 0, "BORDERLINE": 1, "FAIL": 2}
 
 
+def _delta_e(results: list[QcResult]) -> float:
+    return next(
+        (r.score for r in results if r.check == "color_delta_e" and r.score is not None), 0.0
+    )
+
+
 class QualityControl:
     def __init__(self, config: QcConfig, backends: dict[str, ScoreBackend] | None = None) -> None:
         self.config = config
         self.checks: list[Check] = build_checks(config, backends)
+        # The face detector, when its model files are present (ai/garment_ref.py uses it too).
+        self.find_face: Callable[[Image.Image], Face | None] | None = getattr(
+            (backends or {}).get("face_preservation"), "largest_face", None
+        )
 
     @property
     def version(self) -> str:
@@ -103,5 +117,8 @@ class QualityControl:
             return Evaluation(decide([fail], qc_in.mode), [fail], None)
         per_image = [self.run(qc_in, QcOutput.from_bytes(img)) for img in images]
         decisions = [decide(results, qc_in.mode) for results in per_image]
-        best = min(range(len(images)), key=lambda i: _RANK[decisions[i].verdict])
+        # The best verdict; between equal ones, the garment colour closest to the reference.
+        best = min(
+            range(len(images)), key=lambda i: (_RANK[decisions[i].verdict], _delta_e(per_image[i]))
+        )
         return Evaluation(decisions[best], per_image[best], best, per_image)

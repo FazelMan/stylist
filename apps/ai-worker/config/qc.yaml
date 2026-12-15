@@ -2,7 +2,7 @@
 #
 # status: PROVISIONAL (ADR 0014): the defaults of docs/03, not yet calibrated against human labels
 # (phase 0, P0.4). With NODE_ENV=production the worker refuses to start while this is PROVISIONAL.
-version: qc-2026-12-13.1  # .1 → face 0.44 and the colour band below the face (Holiday golden set)
+version: qc-2026-12-15.1  # .1 → color_delta_e.alone_max (ADR 0063)
 # 2026-12-13 (.1): 50 grok-imagine-2 outputs of the Holiday golden set, each reviewed by eye (one
 #   rater, not yet the two human raters of P0.4; PROGRESS.md "سنجش با محصولات Holiday"). 19 put the
 #   right garment on the same person, 31 did not (mostly APInex answering with another model that
@@ -12,6 +12,10 @@ version: qc-2026-12-13.1  # .1 → face 0.44 and the colour band below the face 
 #   face band (qc/color.py BANDS) gives <= 5.5 for 18 of 19 right garments; a printed garment
 #   (black and yellow shorts) measured 18.4, hence borderline_max 20. Together, on these 50: no
 #   wrong output passes, 17 of 19 right ones pass.
+# 2026-12-15 (.1): «لباس روی مدل» without a person reference has no face check, and a borderline
+#   colour there was an invented garment in 2 of 2 auto-model runs. In the golden run and the probes
+#   of ADR 0063 right garments measured <= 5.5 in the face band (one print 18.4), invented ones
+#   >= 9.8: alone_max 7, nothing borderline.
 status: PROVISIONAL
 checks:
   output_valid:        # hard: decodable image, short side at least min_short_side, width/height in range
@@ -21,6 +25,7 @@ checks:
   color_delta_e:       # hard: mean CIEDE2000 of the garment region, after exposure normalisation
     pass_max: 10
     borderline_max: 20
+    alone_max: 7
   garment_similarity:  # soft: cosine similarity of garment-crop embeddings
     pass_min: 0.75
     borderline_min: 0.65

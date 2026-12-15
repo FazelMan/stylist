@@ -109,7 +109,7 @@ export function StudioJobCard({
             </div>
           )}
           {job.output ? (
-            <span className="absolute start-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white">
+            <span className="absolute bottom-6 start-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white">
               {t('studio.aiLabel')}
             </span>
           ) : null}

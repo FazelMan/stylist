@@ -45,7 +45,11 @@ def resolve_routes(
     if configured is None:
         raise RouteError(f"unknown capability {capability}")
     if spec.strip() == "all":
-        return list(configured)
+        # A route listed twice (another round, ADR 0063) is measured and paid for once.
+        first: dict[str, Route] = {}
+        for route in configured:
+            first.setdefault(route.key, route)
+        return list(first.values())
     items = [s.strip() for s in spec.split(",") if s.strip()]
     if not items:
         raise RouteError("no route given")

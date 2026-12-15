@@ -1,19 +1,29 @@
-{# version: garment_on_model/default@4 #}
+{# version: garment_on_model/default@6 #}
 {# docs/03 §3 and §3.1: roles of the images, structured garment data, fixed negative sentence. #}
 {# @2: the dressing sentence names the images actually sent (a job may have no person image). #}
 {# @3 (M1.7 ب): a persona without an image is described in words; 2:3 full-length output. #}
 {# @4 (2026-12-08): «پوشش سر»: a full cover («فقط تصاویر با حجاب») or a partial one (headband, cap…). #}
+{# @5 (2026-12-15, ADR 0063): a professional catalogue photo. Only the garment is taken from the #}
+{# garment image (shop photos often show a real model), the rest of the outfit is plain and #}
+{# neutral, and the model fills a vertical 2:3 frame on a plain studio background. #}
+{# @6 (2026-12-15, ADR 0063): @5 stretched a hip-length manteau towards the longer tunic the #}
+{# persona wore: the hem, sleeves and neckline are fixed by the garment image. #}
 {% set described = person | default(none) %}
 {% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
 {% set person_img = roles.index("person") + 1 if "person" in roles else (roles.index("model") + 1 if "model" in roles else none) %}
 {% set garment = roles.index("garment") + 1 if "garment" in roles else none %}
 {% if person_img and garment %}Dress the person of Image {{ person_img }} in the garment of Image {{ garment }}.
-{% elif garment and described %}Show the garment of Image {{ garment }} worn by a fictional fashion model: {{ described }}. Full-length, standing, facing the camera, plain light grey studio background.
-{% elif garment %}Show the garment of Image {{ garment }} worn by a realistic model.
+{% elif garment and described %}Show the garment of Image {{ garment }} worn by a fictional fashion model: {{ described }}.
+{% elif garment %}Show the garment of Image {{ garment }} worn by a realistic fictional fashion model.
+{% endif %}
+{% if garment %}From Image {{ garment }} take only the garment itself: ignore any person, face, hair, pose, other clothing and background shown there.
 {% endif %}
 {{ category }}. Keep exact garment silhouette: {{ length_class or "same length" }}, {{ fit or "same fit" }}, {{ leg_shape or "same leg shape" }}.
 {% if length_cm and model_height_cm %}Garment total length {{ length_cm }} cm on a {{ model_height_cm }} cm model.{% endif %}
-Preserve color, fabric texture, logos, buttons, pockets and stitching exactly.
+{% if garment %}The hem, sleeves and neckline end at the same place on the body as in Image {{ garment }}{% if person_img %}: do not lengthen or shorten the garment to match the clothes the person of Image {{ person_img }} wears now, those are taken off{% endif %}.
+{% endif %}Preserve color, fabric texture, print, logos, buttons, pockets and stitching exactly.
 {% if details %}Important details: {{ details }}.{% endif %}
-{% if person_img %}Do not change the person's face, body shape or skin tone. {% endif %}{% if described and not person_img %}Natural proportions, realistic skin. Not a real person.{% else %}Keep the background unchanged.{% endif %}
+Where the garment does not cover the body, add only plain, simple pieces in a neutral colour that do not compete with it; nothing is worn over the garment.
+{% if person_img %}Do not change the person's face, body shape or skin tone. {% endif %}{% if described and not person_img %}Natural proportions, realistic skin. Not a real person.{% endif %}
 {% if headwear | default(none) %}{{ headwear }}{% endif %}
+Professional fashion catalogue photograph: vertical 2:3 portrait, full-length, the model fills the frame from head to shoes with a small margin, eye-level camera, standing naturally and facing the camera, soft even studio light, sharp focus on the fabric, plain light grey seamless studio background, no text, no watermark, no props.

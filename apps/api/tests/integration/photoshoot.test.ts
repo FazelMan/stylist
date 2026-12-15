@@ -738,7 +738,7 @@ describe('«Persona برند» (M2.5, ADR 0024)', () => {
         .expect(201)
     ).body as { id: string; personaId: string | null };
     expect(job.personaId).toBe(pack.personaId);
-    // A shop without a brand persona must choose a model.
+    // A shop without a brand persona gets a fictional model fitted to the product (ADR 0063).
     const q = await readyProduct(other);
     const check = (
       await http()
@@ -746,8 +746,9 @@ describe('«Persona برند» (M2.5, ADR 0024)', () => {
         .set(bearer(other.token))
         .send({ tool: 'DRESS', productId: q.id })
         .expect(200)
-    ).body as { issues: { code: string }[] };
-    expect(check.issues.map((i) => i.code)).toContain('BRAND_PERSONA_MISSING');
+    ).body as { issues: { code: string; severity: string }[] };
+    expect(check.issues).toContainEqual({ code: 'BRAND_PERSONA_MISSING', severity: 'WARNING' });
+    expect(check.issues.filter((i) => i.severity === 'ERROR')).toEqual([]);
 
     // Another shop cannot point its brand kit at this pack.
     const otherKit = (

@@ -239,6 +239,7 @@ def run_benchmark(
                     user_ref=job_key_hash(f"benchmark:{case.id}"),
                     versions=versions,
                     seed=seed,
+                    find_face=env.qc.find_face,
                 )
                 calls = 0
                 while True:

@@ -5,7 +5,6 @@ import {
   type ProductListItem,
   SHOT_TYPES,
   type ShotType,
-  catalogEndpoints,
   photoshootEndpoints as ep,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
@@ -14,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAiStatus } from '../../lib/ai-status';
 import { authedCall, messageOf } from '../../lib/api';
+import { allProducts } from '../../lib/seller-products';
 
 /** A new collection: products, shots and the locked pack; preflight, cost, run (docs/08 §1.3). */
 export function NewBatchSection({
@@ -55,12 +55,9 @@ export function NewBatchSection({
 
   useEffect(() => {
     let cancelled = false;
-    authedCall(catalogEndpoints.list, undefined, {
-      params: { shopId },
-      query: { limit: '50', sort: 'updated' },
-    })
-      .then((r) => {
-        if (!cancelled) setProducts(r.items.filter((p) => p.status !== 'ARCHIVED'));
+    allProducts(shopId)
+      .then((items) => {
+        if (!cancelled) setProducts(items);
       })
       .catch((err: unknown) => {
         toast.show(messageOf(err), 'error');

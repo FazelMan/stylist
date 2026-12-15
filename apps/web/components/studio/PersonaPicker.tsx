@@ -41,6 +41,9 @@ const meta = (p: PersonaView) =>
     p.heightCm ? ` · ${toFaDigits(String(p.heightCm))}` : ''
   }`;
 
+/** The picker's value for «مدل خودکار»: no model is sent and the API builds one (ADR 0063). */
+export const AUTO_PERSONA = 'AUTO';
+
 /**
  * Model picker of the studio (owner request 2026-12-08): the chosen model with its photo, and a
  * dialog with every ready model's photo, searchable by name or height.
@@ -51,13 +54,17 @@ export function PersonaPicker({
   value,
   onChange,
   testId,
+  allowAuto = false,
 }: {
   label: string;
   personas: readonly PersonaView[];
   value: string;
   onChange: (id: string) => void;
   testId?: string;
+  /** Offer «مدل خودکار»: a fictional model fitted to the product (DRESS). */
+  allowAuto?: boolean;
 }) {
+  const auto = allowAuto && value === AUTO_PERSONA;
   const labelId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -92,9 +99,12 @@ export function PersonaPicker({
         {chosen ? <Thumb p={chosen} className="w-12 shrink-0" /> : null}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium">
-            {chosen ? chosen.name : t('studio.personaNone')}
+            {chosen ? chosen.name : auto ? t('studio.personaAuto') : t('studio.personaNone')}
           </span>
           {chosen ? <span className="text-xs text-gray-600">{meta(chosen)}</span> : null}
+          {auto ? (
+            <span className="text-xs text-gray-600">{t('studio.personaAutoHint')}</span>
+          ) : null}
         </span>
         <span className="text-sm text-brand-700">{t('studio.personaChange')}</span>
       </button>
@@ -135,14 +145,28 @@ export function PersonaPicker({
             ))}
           </div>
           <p className="text-xs text-gray-600">{t('studio.personaPickHint')}</p>
+          {allowAuto ? (
+            <button
+              type="button"
+              aria-pressed={auto}
+              data-testid="persona-option-auto"
+              onClick={() => {
+                onChange(AUTO_PERSONA);
+                setOpen(false);
+              }}
+              className={cn(
+                'flex flex-col gap-1 rounded-lg border p-3 text-start text-sm hover:border-brand-500',
+                auto ? 'border-brand-600 ring-2 ring-brand-500' : 'border-gray-200',
+              )}
+            >
+              <span className="font-medium">{t('studio.personaAuto')}</span>
+              <span className="text-xs text-gray-600">{t('studio.personaAutoHint')}</span>
+            </button>
+          ) : null}
           {shown.length === 0 ? (
             <p className="text-sm text-gray-500">{t('common.noResults')}</p>
           ) : (
-            <ul
-              role="listbox"
-              aria-label={label}
-              className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-            >
+            <ul role="listbox" aria-label={label} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {shown.map((p) => (
                 <li key={p.id} role="option" aria-selected={p.id === value}>
                   <button

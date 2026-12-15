@@ -6,7 +6,7 @@
 #
 # Model ids marked [تأیید شود] in docs/03 are commented out until tools/models-sync and the
 # benchmark confirm them (T5, T6).
-version: routing-2026-12-15.2  # .2 → APInex removed nano-banana-2; image routes on grok-imagine-2
+version: routing-2026-12-15.3  # .3 → garment_on_model: 4 candidates a round, 3 rounds (ADR 0063)
 status: PROVISIONAL
 # ADR 0018: APInex is the only provider for now (owner, 2026-12-07); OpenRouter stays defined in
 # providers.yaml but no route uses it. Free models first, a paid one only where the free one is not
@@ -26,10 +26,15 @@ status: PROVISIONAL
 #   dressed the right person in the right garment in 4 of 6; seedream-5 in 1 of 6 and invented
 #   unrelated people, once a child and once a woman in underwear: never route seedream-5.
 #   free/grok-imagine-2 is the second route of each list (another upstream for the 502s).
+# 2026-12-15 (.3), ADR 0063: whatever the request shape, APInex used the reference collage in only
+#   11 of 32 answers (Holiday golden cases); the others invented a garment and a person. QC with the
+#   face model refused all 21 wrong ones. So the dress route asks 4 candidates at once and QC picks;
+#   when none is right the next route asks again, at most 3 rounds (12 images, 0.24 USD).
 capabilities:
   garment_on_model:      # STUDIO_DRESS
-    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, candidates: 4, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, candidates: 4, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, candidates: 4, timeout_s: 180}
   consumer_tryon:        # CONSUMER_TRYON; routes of providers with allows_personal_images=false are skipped
     - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, timeout_s: 180}
     - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, timeout_s: 180}

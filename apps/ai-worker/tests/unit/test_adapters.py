@@ -492,6 +492,7 @@ def test_openai_images_edit_is_multipart(client: httpx.Client) -> None:
     # APInex refuses n > 1: two candidates are two requests of one image each.
     assert calls == 2
     assert fields["n"] == "1" and fields["aspect_ratio"] == "2:3"
+    assert fields["size"] == "1024x1536"  # a native portrait answer (ADR 0063)
     assert fields["response_format"] == "b64_json" and fields["user"] == USER_REF
     # One `image` part per reference, in the fixed role order of docs/03 §3.1, then the mask.
     assert files == [
@@ -540,10 +541,10 @@ def test_openai_images_candidates_vary_the_seed(client: httpx.Client) -> None:
         )
         OpenAIImagesAdapter("apinex", APINEX, "ax-key", client).run(req, APINEX_IMAGES_ROUTE)
         seeds = [json.loads(c.request.content)["seed"] for c in mock.calls]
-    assert seeds == [40, 41]
+    assert sorted(seeds) == [40, 41]  # sent at the same time
 
 
-def test_openai_images_keeps_candidates_made_before_a_failure(client: httpx.Client) -> None:
+def test_openai_images_keeps_the_candidates_that_came_back(client: httpx.Client) -> None:
     req = GenerationRequest(prompt="p", user_ref=USER_REF)
     with respx.mock() as mock:
         mock.post("https://apinex.test/v1/images/generations").mock(
@@ -568,7 +569,7 @@ def test_openai_images_first_failure_is_raised(client: httpx.Client) -> None:
             OpenAIImagesAdapter("apinex", APINEX, "ax-key", client).run(req, APINEX_IMAGES_ROUTE)
         calls = mock.calls.call_count
     assert err.value.kind is ErrorKind.PROVIDER_5XX
-    assert calls == 1
+    assert calls == 2  # both candidates were asked, none came back
 
 
 def test_openai_images_rejects_text_output(client: httpx.Client) -> None:

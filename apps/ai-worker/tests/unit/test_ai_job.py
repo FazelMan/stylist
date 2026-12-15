@@ -157,8 +157,8 @@ def test_success_writes_output_trace_and_qc() -> None:
     with Image.open(io.BytesIO(storage.objects[key])) as out:
         assert out.size[0] * 3 == out.size[1] * 2 and out.size[0] >= 1024
     assert fin.qc["outputs"][0]["key"] == key and fin.qc["outputs"][0]["width"] == 1024
-    assert fin.qc["promptVersion"] == "garment_on_model/default@4+collage@1"
-    assert fin.qc["qcConfigVersion"] == "qc-2026-12-13.1"
+    assert fin.qc["promptVersion"] == "garment_on_model/default@6+collage@1"
+    assert fin.qc["qcConfigVersion"] == "qc-2026-12-15.1"
     (trace,) = fin.traces
     assert trace.attempt == 1 and trace.output_key == key and trace.final_verdict == "PASS"
     assert trace.adapter.startswith("fake:apinex/openai_images")
@@ -178,15 +178,13 @@ def test_fallback_records_one_trace_per_attempt() -> None:
             "apinex:free/grok-imagine-2": "refused",
         }
     )
-    # garment_on_model has two routes, the free one first.
+    # garment_on_model has three rounds (ADR 0063): the paid id, its free/ twin, the paid id again.
     outcome = handle_ai_job(job(), d)
-    assert len(fake.calls) == 2
+    assert len(fake.calls) == 3
     (fin,) = repo.finished
     assert outcome == fin.error_code and outcome in ("PROVIDER_TIMEOUT", "CONTENT_REFUSED")
     assert fin.status == "FAILED" and fin.output_keys == []
-    assert len(fin.traces) == 2
-    assert fin.traces[0].fallback_reason == "TIMEOUT"
-    assert fin.traces[1].fallback_reason is None
+    assert [t.fallback_reason for t in fin.traces] == ["TIMEOUT", "CONTENT_REFUSED", None]
     assert {t.final_verdict for t in fin.traces} == {"FAIL"}
 
 
