@@ -1,3 +1,4 @@
+import type { ExpertPurchase } from '../jobs';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   DEFAULT_PLAN,
@@ -79,12 +80,17 @@ function onlyItemRequired(template: OutfitTemplate, items: readonly string[]): O
   });
 }
 
+interface ColorOffer {
+  image: PublicImage | null;
+  sizes: string[];
+  choices: { variantId: string; size: string; priceRial: string }[];
+}
 interface Offer {
   hit: SearchHit;
   shopId: string;
   rank: number;
   /** Per color of a platform product: its photo (if the shop tagged one) and orderable sizes. */
-  colors?: Map<string, { image: PublicImage | null; sizes: string[] }>;
+  colors?: Map<string, ColorOffer>;
 }
 
 /** [پیکربندی] A piece over this many times the slot's median price loses `PRICEY_LOSS` quality. */
@@ -129,11 +135,13 @@ export class StylistService {
   async understand(
     body: StylistRequestBody,
     askExpert = true,
+    purchase?: ExpertPurchase,
   ): Promise<{ need: StylistNeed; expert: ExpertReading | null }> {
     const all = await this.categories.all();
     const parsed = parseStylistText(body.text, all);
     const rules = stylistNeedSchema.parse({ ...EMPTY_NEED, ...parsed });
-    const expert = askExpert && body.text.trim() ? await this.expert.read(body.text) : null;
+    const expert =
+      askExpert && body.text.trim() ? await this.expert.read(body.text, purchase) : null;
     const read = expert
       ? mergeExpertNeed(rules, expert.answer, new Set(all.map((c) => c.id)))
       : rules;
@@ -152,13 +160,13 @@ export class StylistService {
   async plan(
     body: StylistRequestBody,
     ip: string,
-    scope: { shopIds?: string[] } = {},
+    scope: { shopIds?: string[]; purchase?: ExpertPurchase } = {},
   ): Promise<StylistResponse> {
     const config = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
     await this.storefront.rateLimit(ip, 'stylist', config.perMinutePerIp, 60);
     // A child's clothes, read by the rules: no outfit, and no expert request spent on it.
     const child = childRequest(body.text);
-    const { need, expert } = await this.understand(body, !child);
+    const { need, expert } = await this.understand(body, !child, scope.purchase);
     const base = {
       need,
       outfits: [],
@@ -188,6 +196,7 @@ export class StylistService {
       lambda: config.lambda,
       perSlot: DEFAULT_PLAN.perSlot,
     };
+    const strictColor = /(?:^|\s)(?:فقط|حتما|صرفا|only)(?:\s|$)/u.test(normalizeFa(body.text));
     const offers = new Map<string, Offer>();
     const outfits: StylistOutfit[] = [];
     let anyTemplate = false;
@@ -213,6 +222,7 @@ export class StylistService {
           const cache = caches.get(gender) ?? new Map<string, Promise<StylistCandidate[]>>();
           caches.set(gender, cache);
           for (const template of templates) {
+            if (need.anchor && !template.some((x) => x.slot === need.anchor?.slot)) continue;
             // The slots of a template are retrieved in parallel; a later template reuses them.
             const slots: SlotCandidates[] = await Promise.all(
               template.map(async (spec) => {
@@ -225,11 +235,16 @@ export class StylistService {
                     opts,
                     config.retrieve,
                     offers,
+                    strictColor,
                     scope.shopIds,
                   );
                   cache.set(key, list);
                 }
-                return { slot: spec.slot, required: spec.required, candidates: await list };
+                return {
+                  slot: spec.slot,
+                  required: spec.required || need.anchor?.slot === spec.slot,
+                  candidates: await list,
+                };
               }),
             );
             anyCandidate ||= slots.some((sl) => sl.candidates.length > 0);
@@ -286,6 +301,7 @@ export class StylistService {
     opts: PlanOptions,
     limit: number,
     offers: Map<string, Offer>,
+    strictColor: boolean,
     shopIds?: string[],
   ): Promise<StylistCandidate[]> {
     const group = SLOT_SIZE_GROUP[spec.slot];
@@ -293,6 +309,7 @@ export class StylistService {
     const query = (text?: string) =>
       this.search.stylistCandidates({
         categories: spec.categories,
+        ...(need.anchor?.slot === spec.slot ? { productId: need.anchor.productId } : {}),
         gender: need.gender ?? 'UNISEX',
         size,
         maxRial: opts.budgetRial,
@@ -370,11 +387,19 @@ export class StylistService {
       for (const { hit, rank } of list) {
         const own = variants.filter((v) => v.productId === hit.productId && v.available);
         const photos = images.get(hit.productId) ?? [];
-        const colors = new Map<string, { image: PublicImage | null; sizes: string[] }>();
+        const colors = new Map<string, ColorOffer>();
         for (const color of new Set(own.map((v) => v.colorName))) {
+          const choices = own
+            .filter((v) => v.colorName === color)
+            .map((v) => ({
+              variantId: v.variantId,
+              size: v.size,
+              priceRial: v.priceRial.toString(),
+            }));
           colors.set(color, {
+            choices,
             image: photos.find((p) => p.colorName === color) ?? null,
-            sizes: [...new Set(own.filter((v) => v.colorName === color).map((v) => v.size))],
+            sizes: [...new Set(choices.map((v) => v.size))],
           });
         }
         offers.set(hit.productId, { hit, shopId: shop.id, rank, colors });
@@ -388,6 +413,12 @@ export class StylistService {
           if (!prev || v.priceRial < prev.priceRial) best.set(v.colorName, v);
         }
         for (const v of best.values()) {
+          if (
+            need.anchor?.slot === spec.slot &&
+            need.anchor.color &&
+            v.colorName !== need.anchor.color
+          )
+            continue;
           out.push({
             productId: v.productId,
             variantId: v.variantId,
@@ -417,7 +448,8 @@ export class StylistService {
     const named = spec.categories.length === 1 && need.items.includes(spec.categories[0] ?? '');
     if (named && liked.length > 0) {
       const inColor = out.filter((c) => liked.some((l) => normalizeFa(c.color).includes(l)));
-      if (inColor.length > 0) return inColor;
+      if (inColor.length > 0 || (strictColor && (pieceColor || need.items.length === 1)))
+        return inColor;
     }
     return out;
   }
@@ -506,7 +538,15 @@ export class StylistService {
     if (o.items.length > 1 && neutral) facts.push({ code: 'NEUTRAL_BASE', params: {} });
     else if (o.items.length > 1 && o.harmony >= 0.75)
       facts.push({ code: 'COLORS_MATCH', params: {} });
-    const sizes = Object.values(need.sizes).filter(Boolean);
+    const sizes = [
+      ...new Set(
+        o.items.flatMap(({ slot, candidate }) => {
+          const group = SLOT_SIZE_GROUP[slot];
+          const requested = group && need.sizes[group];
+          return requested && !isRadar(candidate.shopId) ? [requested] : [];
+        }),
+      ),
+    ];
     if (sizes.length > 0) facts.push({ code: 'YOUR_SIZE', params: { sizes: sizes.join('، ') } });
     if (need.owned.length > 0) {
       facts.push({ code: 'OWNED_SKIPPED', params: { slots: need.owned.join(',') } });
@@ -525,6 +565,7 @@ export class StylistService {
           color: i.candidate.color,
           size: i.candidate.size,
           sizes: offer?.colors?.get(i.candidate.color)?.sizes ?? [],
+          choices: offer?.colors?.get(i.candidate.color)?.choices ?? [],
           priceRial: i.candidate.priceRial.toString(),
           // The photo of the color offered when the shop tagged one, else the product's first.
           image: offer?.colors?.get(i.candidate.color)?.image ?? offer?.hit.image ?? null,

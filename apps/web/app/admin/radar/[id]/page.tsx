@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../components/DetailFailure';
 import {
   RADAR_REPORT_PERIODS,
   type RadarReport,
@@ -167,9 +168,7 @@ export default function RadarReportPage() {
 
   if (!r) {
     return error ? (
-      <p role="alert" className="text-sm text-red-700">
-        {error}
-      </p>
+      <DetailFailure message={error} back="/admin/radar" />
     ) : (
       <Skeleton className="h-40" />
     );

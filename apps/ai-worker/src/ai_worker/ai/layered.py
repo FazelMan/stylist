@@ -45,11 +45,14 @@ def handle_layered(job: Job, deps: Any, spec: AiJobInput, capability: str) -> st
     person = store.get(photo.storage_key) if photo else None
     if person is None:
         return _fail(job, deps, "JOB_INPUT_INVALID", {"input": {"missing": "PERSON"}})
-    garment_ids = [r.media_id for r in spec.refs if r.role == "GARMENT"]
-    rows = deps.repo.load_refs(job.shop_id, garment_ids)
+    # Only the API resolves garment ids from published products of participating shops.
+    # The shopper photo above always comes from the principal tenant.
     garments: list[bytes] = []
-    for media_id in garment_ids:
-        row = rows.get(media_id)
+    for ref in spec.refs:
+        if ref.role != "GARMENT":
+            continue
+        media_id = ref.media_id
+        row = deps.repo.load_refs(ref.garment_shop_id or job.shop_id, [media_id]).get(media_id)
         raw = deps.storage.get(row.storage_key) if row else None
         if raw is None:
             return _fail(job, deps, "JOB_INPUT_INVALID", {"input": {"missing": media_id}})

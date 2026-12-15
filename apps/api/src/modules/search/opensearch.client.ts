@@ -19,7 +19,7 @@ export class OpenSearchError extends Error {
 
 /**
  * Minimal OpenSearch HTTP client (ADR 0020 §3): Node's fetch, JSON in and out, every response
- * parsed with the caller's Zod schema. No SDK. OPENSEARCH_URL empty = search off.
+ * parsed with the caller's Zod schema. An isolated test without a search container must never use the local catalog.
  */
 @Injectable()
 export class OpenSearchClient {
@@ -28,7 +28,8 @@ export class OpenSearchClient {
   readonly prefix: string;
 
   constructor(@Inject(ENV) env: Env) {
-    this.base = env.OPENSEARCH_URL ? env.OPENSEARCH_URL.replace(/\/+$/, '') : null;
+    const url = env.OPENSEARCH_URL ?? (env.NODE_ENV === 'test' ? null : 'http://localhost:9200');
+    this.base = url ? url.replace(/\/+$/, '') : null;
     this.auth =
       env.OPENSEARCH_USER && env.OPENSEARCH_PASSWORD
         ? `Basic ${Buffer.from(`${env.OPENSEARCH_USER}:${env.OPENSEARCH_PASSWORD}`).toString('base64')}`

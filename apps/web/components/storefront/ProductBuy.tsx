@@ -1,5 +1,8 @@
 'use client';
 import {
+  closetEndpoints,
+  templatesFor,
+  slotForCategory,
   type ImageArm,
   type PublicChannel,
   type PublicProduct,
@@ -11,9 +14,13 @@ import {
   storefrontEndpoints,
   supportsPrefilledText,
 } from '@stylist/contracts';
-import { productImageAlt } from '@stylist/i18n';
+import Link from 'next/link';
+import { productImageAlt, t } from '@stylist/i18n';
 import { Button, Modal, cn, useToast } from '@stylist/ui';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useSignedIn } from '../../lib/buyer';
+import { authedCall } from '../../lib/api';
+import { toFaDigits } from '@stylist/ui';
 import { deviceId, sessionId, track } from '../../lib/analytics';
 import { searchRef } from '../../lib/search-ref';
 import { addToCart } from '../../lib/cart';
@@ -71,9 +78,11 @@ export function ProductBuy({
   channels,
   url,
   checkout = { enabled: false, onlinePayment: false },
+  sizeGuide,
   privacyUrl = null,
 }: {
   slug: string;
+  sizeGuide?: React.ReactNode;
   product: PublicProduct;
   channels: PublicChannel[];
   url: string;
@@ -246,7 +255,7 @@ export function ProductBuy({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="product-spread flex flex-col gap-5">
       <section aria-label={tl('storefront.gallery')} className="flex flex-col gap-2">
         <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-gray-100">
           {main ? (
@@ -314,106 +323,132 @@ export function ProductBuy({
         ) : null}
       </section>
 
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-bold" data-testid="product-title">
-          {product.title}
-        </h1>
-        <p className="text-lg font-bold" data-testid="product-price">
-          {price}
-        </p>
-      </div>
-
-      {product.colors.length > 0 ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium">{tl('storefront.chooseColor')}</legend>
-          <div className="flex flex-wrap gap-2">
-            {product.colors.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={c === color}
-                onClick={() => {
-                  setColor(c);
-                  setShown(0);
-                }}
-                className={cn(
-                  'min-h-11 rounded-lg border px-3 text-sm',
-                  c === color
-                    ? 'border-gray-900 bg-gray-900 text-white'
-                    : 'border-gray-300 bg-white',
-                )}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      ) : null}
-
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium">{tl('storefront.chooseSize')}</legend>
-        <div className="flex flex-wrap gap-2">
-          {product.sizes.map((s) => {
-            const ok = sizeAvailable(s);
-            return (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={s === size}
-                disabled={!ok}
-                onClick={() => {
-                  setSize(s);
-                }}
-                aria-label={ok ? digits(s) : `${digits(s)} (${tl('storefront.unavailable')})`}
-                className={cn(
-                  'min-h-11 min-w-11 rounded-lg border px-3 text-sm',
-                  s === size
-                    ? 'border-gray-900 bg-gray-900 text-white'
-                    : 'border-gray-300 bg-white',
-                  !ok && 'cursor-not-allowed text-gray-500 line-through',
-                )}
-              >
-                {digits(s)}
-              </button>
-            );
-          })}
+      <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <h1
+            className="text-2xl font-extrabold leading-relaxed wrap-anywhere"
+            data-testid="product-title"
+          >
+            {product.title}
+          </h1>
+          <p className="text-lg font-bold" data-testid="product-price">
+            {price}
+          </p>
         </div>
-        {adviceHidden || !iran ? null : (
-          <SizeAdvisor
-            shopSlug={slug}
-            product={product}
-            isAvailable={sizeAvailable}
-            onChoose={setSize}
-            onAdvice={setAdvice}
-          />
-        )}
-      </fieldset>
 
-      <section aria-label={tl('storefront.orderTitle')} className="flex flex-col gap-2">
-        {checkout.enabled ? (
-          <Button className="h-12" onClick={toCart} data-testid="add-to-cart">
-            {tl('orders.addToCart')}
-          </Button>
+        {product.colors.length > 0 ? (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-medium">{tl('storefront.chooseColor')}</legend>
+            <div className="flex flex-wrap gap-2">
+              {product.colors.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={c === color}
+                  onClick={() => {
+                    setColor(c);
+                    setShown(0);
+                  }}
+                  className={cn(
+                    'min-h-11 rounded-lg border px-3 text-sm',
+                    c === color
+                      ? 'border-gray-900 bg-gray-900 text-white'
+                      : 'border-gray-300 bg-white',
+                  )}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </fieldset>
         ) : null}
-        {iran ? <WishButton shopSlug={slug} productId={product.id} /> : null}
-        {channels.length === 0 ? (
-          <p className="text-sm text-gray-600">{tl('storefront.noChannels')}</p>
-        ) : (
-          orderButtons(false)
-        )}
-        <TryOn
-          slug={slug}
-          product={product}
-          color={color}
-          orderButtons={orderButtons(true)}
-          adviceHidden={adviceHidden}
-          privacyUrl={privacyUrl}
-        />
-        <Button variant="ghost" onClick={() => void share()} data-testid="share">
-          {tl('storefront.share')}
-        </Button>
-      </section>
 
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium">{tl('storefront.chooseSize')}</legend>
+          <div className="flex flex-wrap gap-2">
+            {product.sizes.map((s) => {
+              const ok = sizeAvailable(s);
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={s === size}
+                  disabled={!ok}
+                  onClick={() => {
+                    setSize(s);
+                  }}
+                  aria-label={ok ? digits(s) : `${digits(s)} (${tl('storefront.unavailable')})`}
+                  className={cn(
+                    'min-h-11 min-w-11 rounded-lg border px-3 text-sm',
+                    s === size
+                      ? 'border-gray-900 bg-gray-900 text-white'
+                      : 'border-gray-300 bg-white',
+                    !ok && 'cursor-not-allowed text-gray-500 line-through',
+                  )}
+                >
+                  {digits(s)}
+                </button>
+              );
+            })}
+          </div>
+          {adviceHidden || !iran ? null : (
+            <SizeAdvisor
+              shopSlug={slug}
+              product={product}
+              isAvailable={sizeAvailable}
+              onChoose={setSize}
+              onAdvice={setAdvice}
+            />
+          )}
+        </fieldset>
+
+        {sizeGuide}
+        <section aria-label={tl('storefront.orderTitle')} className="flex flex-col gap-2">
+          {checkout.enabled ? (
+            <Button className="h-12" onClick={toCart} data-testid="add-to-cart">
+              {tl('orders.addToCart')}
+            </Button>
+          ) : null}
+          {iran ? <WishButton shopSlug={slug} productId={product.id} /> : null}
+          {channels.length === 0 ? (
+            <p className="text-sm text-gray-600">{tl('storefront.noChannels')}</p>
+          ) : (
+            orderButtons(false)
+          )}
+          {iran &&
+            slotForCategory(product.categoryId) &&
+            !product.categoryId.startsWith('kids.') && (
+              <>
+                <ClosetCount product={product} />
+                <Button variant="secondary" asChild>
+                  <Link
+                    href={
+                      '/stylist?' +
+                      new URLSearchParams({
+                        shop: slug,
+                        piece: product.id,
+                        ...(color ? { color } : {}),
+                      }).toString()
+                    }
+                  >
+                    {t('fitting.complete')}
+                  </Link>
+                </Button>
+              </>
+            )}
+          <TryOn
+            slug={slug}
+            product={product}
+            color={color}
+            orderButtons={orderButtons(true)}
+            adviceHidden={adviceHidden}
+            privacyUrl={privacyUrl}
+          />
+          <Button variant="ghost" onClick={() => void share()} data-testid="share">
+            {tl('storefront.share')}
+          </Button>
+        </section>
+      </div>
       {iran ? <Outfits shopSlug={slug} productId={product.id} color={color} /> : null}
 
       <Modal
@@ -458,4 +493,39 @@ export function ProductBuy({
       </Modal>
     </div>
   );
+}
+
+/** Count possible category combinations only. Never invent matching sizes or wardrobe items. */
+function ClosetCount({ product }: { product: PublicProduct }) {
+  const signed = useSignedIn();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    if (signed)
+      void authedCall(closetEndpoints.list)
+        .then(({ items }) => {
+          const rest = items.filter((i) => i.productId !== product.id);
+          const n = templatesFor(product.categoryId).reduce(
+            (sum, template) =>
+              sum +
+              template.reduce(
+                (ways, slot) =>
+                  ways *
+                  rest.filter((item) =>
+                    slot.some((c) => item.categoryId === c || item.categoryId.startsWith(c + '.')),
+                  ).length,
+                1,
+              ),
+            0,
+          );
+          if (live) setCount(n);
+        })
+        .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [signed, product.id, product.categoryId]);
+  return signed && count > 0 ? (
+    <p className="text-sm text-brand-700">{t('fitting.closetCount', { n: toFaDigits(count) })}</p>
+  ) : null;
 }

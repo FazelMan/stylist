@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../../components/DetailFailure';
 import {
   type AdminAccountDetail,
   type AdminAccountUsage,
@@ -77,9 +78,7 @@ export default function AccountPage() {
       <div className="flex flex-col gap-4">
         <CreditsNav />
         {error ? (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
-          </p>
+          <DetailFailure message={error} back="/admin/credits/accounts" />
         ) : (
           <Skeleton className="h-40" />
         )}

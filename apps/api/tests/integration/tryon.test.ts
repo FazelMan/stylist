@@ -687,6 +687,59 @@ describe('M3.4 layered try-on (ADR 0032)', () => {
   const setMulti = (value: { mode: string; shopIds: string[]; goldenAcceptance: number | null }) =>
     t.app.get(SettingsService).set('tryon.multi', value);
 
+  it('buyer funds the layered look across participating tenants only', async () => {
+    const a = await newSeller('buyer-layer-main', 0),
+      b = await newSeller('buyer-layer-second', 0);
+    const shirt = await product(a, 'top.shirt'),
+      trousers = await product(b, 'bottom.trousers');
+    const { userId, token } = await t.login(nextPhone());
+    const credits = t.app.get(CreditsService);
+    await credits.adminGrant({
+      owner: { userId },
+      direction: 'GRANT',
+      amount: 10,
+      reasonCode: 'TEST',
+      reasonText: 'integration',
+      idempotencyKey: 'test-multi-' + userId,
+      actorUserId: userId,
+    });
+    const shop = shopper();
+    await shop.consent(a.slug);
+    const photo = await shop.photo(a.slug);
+    const call = (price: number) =>
+      shop.agent
+        .post('/v1/public/tryon/jobs')
+        .set(bearer(token))
+        .set('Idempotency-Key', 'buyer-test')
+        .send({
+          buyerMaxCredits: price,
+          shopSlug: a.slug,
+          productId: shirt,
+          photoId: photo.id,
+          extra: [{ productId: trousers, shopSlug: b.slug }],
+        });
+    try {
+      await setMulti({ mode: 'RESEARCH', shopIds: [a.shopId], goldenAcceptance: null });
+      await call(8).expect(409);
+      await setMulti({ mode: 'RESEARCH', shopIds: [a.shopId, b.shopId], goldenAcceptance: null });
+      await call(7).expect(400);
+      const result = (await call(8).expect(201)).body as TryonJobView;
+      expect((await call(8)).body).toMatchObject({ id: result.id });
+      const job = await db.job.findUniqueOrThrow({ where: { id: result.id } });
+      expect(job.input).toMatchObject({
+        refs: [
+          { role: 'PERSON' },
+          { role: 'GARMENT', garmentShopId: b.shopId },
+          { role: 'GARMENT' },
+        ],
+      });
+      expect((await shop.finished(result.id)).status).toBe('SUCCEEDED');
+      expect(await credits.find({ userId })).toMatchObject({ balance: 2, reserved: 0 });
+    } finally {
+      await setMulti({ mode: 'OFF', shopIds: [], goldenAcceptance: null });
+    }
+  }, 180000);
+
   it('off by default; for a research shop the pieces go on in layer order, each paid; a swap keeps the pieces under it', async () => {
     const s = await newSeller('tryon-layers');
     const trousers = await product(s, 'bottom.trousers');

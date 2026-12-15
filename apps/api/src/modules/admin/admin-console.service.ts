@@ -215,7 +215,12 @@ export class AdminConsoleService {
         return [k, parsed.success ? parsed.data : PRICING_DEFAULTS[k]] as const;
       }),
     );
-    return Object.fromEntries(entries) as Pricing;
+    const prices = Object.fromEntries(entries) as Pricing;
+    prices.costs = {
+      ...prices.costs,
+      STYLIST_PARSE: prices.costs.STYLIST_PARSE ?? (await this.jobs.expertCost()),
+    };
+    return prices;
   }
 
   /**

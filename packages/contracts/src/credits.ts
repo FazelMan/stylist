@@ -105,6 +105,7 @@ export const planSchema = z.object({
 });
 export type PlanView = z.infer<typeof planSchema>;
 export const plansResponse = z.object({
+  gateway: z.enum(['fake', 'none', 'zarinpal']).optional(),
   plans: z.array(planSchema),
   packages: z.array(creditPackageSchema),
 });

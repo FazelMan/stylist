@@ -67,10 +67,11 @@ export class TryonController {
   availability(
     @Param('shopSlug') slug: string,
     @Param('productId') productId: string,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Out<'availability'> {
     res.setHeader('Cache-Control', 'no-store');
-    return this.tryon.availability(slug, productId);
+    return this.tryon.availability(slug, productId, req.query.buyer === '1');
   }
 
   @Get('personas')
@@ -127,7 +128,7 @@ export class TryonController {
       throw new DomainError('TRYON_CONSENT_REQUIRED');
     }
     const userId = await this.userId(req);
-    return this.idempotency.run(`tryon.create:${id}`, key, body, () =>
+    return this.idempotency.run(`tryon.create:${id}:${userId ?? 'guest'}`, key, body, () =>
       this.tryon.create(id, userId, body, key),
     );
   }

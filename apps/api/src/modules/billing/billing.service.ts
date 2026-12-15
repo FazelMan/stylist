@@ -180,6 +180,8 @@ export class BillingService implements OnModuleInit {
     if ('packageId' in req) {
       const pkg = (await this.packages()).find((p) => p.id === req.packageId);
       if (!pkg) throw new DomainError('PACKAGE_NOT_FOUND');
+      if (this.gateway.name === 'zarinpal' && pkg.placeholder)
+        throw new DomainError('PACKAGE_NOT_FOUND');
       amountRial = BigInt(pkg.priceRial);
       credits = pkg.credits;
       packageId = pkg.id;
@@ -187,6 +189,11 @@ export class BillingService implements OnModuleInit {
       if (!('shopId' in owner)) throw new DomainError('PLAN_NOT_FOUND');
       const plan = await this.prisma.client.plan.findUnique({ where: { code: req.planCode } });
       if (!plan?.active || plan.priceRialMonthly <= 0n) throw new DomainError('PLAN_NOT_FOUND');
+      if (
+        this.gateway.name === 'zarinpal' &&
+        (plan.features as { placeholder?: boolean } | null)?.placeholder
+      )
+        throw new DomainError('PLAN_NOT_FOUND');
       amountRial = plan.priceRialMonthly;
       credits = plan.monthlyCredits;
       planCode = plan.code;
@@ -237,7 +244,7 @@ export class BillingService implements OnModuleInit {
     const payment =
       gateway === this.gateway.name && authority
         ? await this.prisma.client.payment.findUnique({
-            where: { authority },
+            where: { authority, gateway },
             select: { id: true },
           })
         : null;
@@ -245,63 +252,66 @@ export class BillingService implements OnModuleInit {
       this.logger.warn({ gateway }, 'payment callback for an unknown authority');
       return this.returnUrl('SHOP', 'unknown', 'failed');
     }
-    const result = await this.prisma.client.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<LockedPayment[]>`
+    const result = await this.prisma.client.$transaction(
+      async (tx) => {
+        const rows = await tx.$queryRaw<LockedPayment[]>`
         SELECT id, "accountId", status, "amountRial", credits, "planCode", "returnTo", authority
         FROM payments WHERE id = ${payment.id} FOR UPDATE`;
-      const p = rows[0];
-      if (!p) return null;
-      if (p.status !== 'PENDING') return { ...p, settledNow: false, previousPlan: null };
-      const fail = async (reason: string) => {
+        const p = rows[0];
+        if (!p) return null;
+        if (p.status !== 'PENDING') return { ...p, settledNow: false, previousPlan: null };
+        const fail = async (reason: string) => {
+          await tx.payment.update({
+            where: { id: p.id },
+            data: { status: 'FAILED', failureReason: reason },
+          });
+          return { ...p, status: 'FAILED' as const, settledNow: true, previousPlan: null, reason };
+        };
+        if (status !== 'OK' && gateway !== 'zarinpal') return fail('CANCELED_BY_USER');
+        const verified = await this.gateway.verify({
+          authority: p.authority ?? '',
+          amountRial: p.amountRial,
+        });
+        if (!verified.ok) return fail(verified.reason);
+        await this.credits.creditPayment(tx, {
+          accountId: p.accountId,
+          paymentId: p.id,
+          credits: p.credits,
+          source: p.planCode ? 'PLAN_MONTHLY' : 'PURCHASE',
+        });
+        let previousPlan: string | null = null;
+        if (p.planCode) {
+          // Upgrade: the previous subscription ends now, without pro-rating (Q123).
+          const now = new Date();
+          previousPlan =
+            (
+              await tx.subscription.findFirst({
+                where: { accountId: p.accountId, status: 'ACTIVE' },
+                select: { planCode: true },
+              })
+            )?.planCode ?? null;
+          await tx.subscription.updateMany({
+            where: { accountId: p.accountId, status: 'ACTIVE' },
+            data: { status: 'CANCELED', endsAt: now },
+          });
+          await tx.subscription.create({
+            data: {
+              accountId: p.accountId,
+              planCode: p.planCode,
+              startsAt: now,
+              endsAt: new Date(now.getTime() + PLAN_DAYS * 86_400_000),
+              status: 'ACTIVE',
+            },
+          });
+        }
         await tx.payment.update({
           where: { id: p.id },
-          data: { status: 'FAILED', failureReason: reason },
+          data: { status: 'PAID', refId: verified.refId, paidAt: new Date() },
         });
-        return { ...p, status: 'FAILED' as const, settledNow: true, previousPlan: null, reason };
-      };
-      if (status !== 'OK') return fail('CANCELED_BY_USER');
-      const verified = await this.gateway.verify({
-        authority: p.authority ?? '',
-        amountRial: p.amountRial,
-      });
-      if (!verified.ok) return fail(verified.reason);
-      await this.credits.creditPayment(tx, {
-        accountId: p.accountId,
-        paymentId: p.id,
-        credits: p.credits,
-        source: p.planCode ? 'PLAN_MONTHLY' : 'PURCHASE',
-      });
-      let previousPlan: string | null = null;
-      if (p.planCode) {
-        // Upgrade: the previous subscription ends now, without pro-rating (Q123).
-        const now = new Date();
-        previousPlan =
-          (
-            await tx.subscription.findFirst({
-              where: { accountId: p.accountId, status: 'ACTIVE' },
-              select: { planCode: true },
-            })
-          )?.planCode ?? null;
-        await tx.subscription.updateMany({
-          where: { accountId: p.accountId, status: 'ACTIVE' },
-          data: { status: 'CANCELED', endsAt: now },
-        });
-        await tx.subscription.create({
-          data: {
-            accountId: p.accountId,
-            planCode: p.planCode,
-            startsAt: now,
-            endsAt: new Date(now.getTime() + PLAN_DAYS * 86_400_000),
-            status: 'ACTIVE',
-          },
-        });
-      }
-      await tx.payment.update({
-        where: { id: p.id },
-        data: { status: 'PAID', refId: verified.refId, paidAt: new Date() },
-      });
-      return { ...p, status: 'PAID' as const, settledNow: true, previousPlan };
-    });
+        return { ...p, status: 'PAID' as const, settledNow: true, previousPlan };
+      },
+      { timeout: 15000 },
+    );
     if (!result) return this.returnUrl('SHOP', 'unknown', 'failed');
     if (result.settledNow) await this.trackSettled(result);
     return this.returnUrl(result.returnTo, result.id, result.status === 'PAID' ? 'paid' : 'failed');

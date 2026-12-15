@@ -22,10 +22,10 @@ export function ProductCard({
     <li>
       <Link
         href={`/s/${slug}/p/${product.id}`}
-        className="flex flex-col gap-2 rounded-xl bg-white p-2 shadow-sm"
+        className="flex flex-col gap-2"
         data-testid="storefront-product"
       >
-        <span className="relative block aspect-[3/4] overflow-hidden rounded-lg bg-gray-100">
+        <span className="relative block aspect-[3/4] overflow-hidden rounded-xl bg-gray-100">
           {img ? (
             // eslint-disable-next-line @next/next/no-img-element -- WebP srcset from public-media
             <img

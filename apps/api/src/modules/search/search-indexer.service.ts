@@ -252,12 +252,9 @@ export class SearchIndexer implements OnApplicationBootstrap, OnApplicationShutd
   async ensureIndex(): Promise<string> {
     const current = await this.currentIndex();
     if (current?.startsWith(`${this.os.alias}-v${String(INDEX_SCHEMA_VERSION)}-`)) return current;
-    if (current) return (await this.reindexAll()).index;
-    const name = await this.createIndex();
-    await this.os.request('POST', '/_aliases', ack, {
-      actions: [{ add: { index: name, alias: this.os.alias } }],
-    });
-    return name;
+    // A first deployment can already have a populated catalog with a drained outbox.
+    // Backfill it before publishing the alias, just as on a schema upgrade.
+    return (await this.reindexAll()).index;
   }
 
   private async createIndex(): Promise<string> {

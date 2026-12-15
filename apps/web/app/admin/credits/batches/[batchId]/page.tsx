@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../../components/DetailFailure';
 import { adminCreditEndpoints } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Input, Modal, Skeleton, formatJalali } from '@stylist/ui';
@@ -51,9 +52,7 @@ export default function BatchPage() {
       <div className="flex flex-col gap-4">
         <CreditsNav />
         {loadError ? (
-          <p role="alert" className="text-sm text-red-700">
-            {loadError}
-          </p>
+          <DetailFailure message={loadError} back="/admin/credits/batches" />
         ) : (
           <Skeleton className="h-40" />
         )}

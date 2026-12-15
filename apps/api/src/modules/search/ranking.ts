@@ -72,6 +72,7 @@ export interface SearchFilters {
   /** M3.1: adult products only (the stylist never dresses a child). */
   adultOnly?: boolean;
   /** M3.5: only these shops (a platform-API key that embeds its own catalog). */
+  productId?: string;
   shopIds?: string[];
   /** M3.7: one market (default IR): amounts of two currencies are never compared. */
   market?: string;
@@ -119,6 +120,7 @@ export function buildSearchBody(
   if (f.productIds) filter.push({ terms: { productId: f.productIds } });
   if (f.categories) filter.push({ terms: { categoryPath: f.categories } });
   if (f.adultOnly) filter.push({ term: { ageGroup: 'ADULT' } });
+  if (f.productId) filter.push({ term: { productId: f.productId } });
   if (f.shopIds) filter.push({ terms: { shopId: f.shopIds } });
   filter.push({ term: { market: f.market ?? 'IR' } });
   filter.push(kindFilter(f.external, opts.now));

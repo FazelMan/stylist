@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../components/DetailFailure';
 import { type CategoryView, type ProductView, catalogEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Modal, Skeleton, toFaDigits, useToast } from '@stylist/ui';
@@ -59,12 +60,16 @@ function HealthCard({ product }: { product: ProductView }) {
         <p className="text-sm text-green-700">{t('products.healthDone')}</p>
       ) : (
         <>
-          <h3 className="text-sm text-gray-500">{t('products.healthTodo')}</h3>
-          <ul className="list-disc ps-5 text-sm text-gray-700" data-testid="health-todo">
-            {todo.map((i) => (
-              <li key={i.item}>{t(`health.items.${i.item}`)}</li>
-            ))}
-          </ul>
+          <details className="product-todo">
+            <summary className="text-sm font-medium text-brand-700">
+              {t('products.healthTodo')} · {toFaDigits(todo.length)}
+            </summary>
+            <ul className="list-disc ps-5 text-sm text-gray-700" data-testid="health-todo">
+              {todo.map((i) => (
+                <li key={i.item}>{t(`health.items.${i.item}`)}</li>
+              ))}
+            </ul>
+          </details>
         </>
       )}
     </section>
@@ -74,6 +79,7 @@ function HealthCard({ product }: { product: ProductView }) {
 function ProductPage() {
   const shop = useShop();
   const toast = useToast();
+  const [failure, setFailure] = useState<string | null>(null);
   const router = useRouter();
   const search = useSearchParams();
   const { id } = useParams<{ id: string }>();
@@ -104,12 +110,12 @@ function ProductPage() {
         if (!cancelled) setProduct(p);
       })
       .catch((err: unknown) => {
-        toast.show(messageOf(err), 'error');
+        if (!cancelled) setFailure(messageOf(err));
       });
     return () => {
       cancelled = true;
     };
-  }, [fetchProduct, toast]);
+  }, [fetchProduct]);
 
   async function setStatus(status: ProductView['status']) {
     setBusy(true);
@@ -128,6 +134,7 @@ function ProductPage() {
     }
   }
 
+  if (failure) return <DetailFailure message={failure} back="/dashboard/products" />;
   if (!product || !categories) return <Skeleton className="h-60 w-full" />;
   const category: CategoryView | undefined = categories.find((c) => c.id === product.categoryId);
 
@@ -179,7 +186,7 @@ function ProductPage() {
       <nav
         role="tablist"
         aria-label={product.title}
-        className="-mx-1 flex gap-1 overflow-x-auto border-b border-gray-200 pb-1"
+        className="product-steps flex flex-wrap gap-1 border-b border-gray-200 pb-2"
       >
         {TABS.map((key) => (
           <button

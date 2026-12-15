@@ -116,6 +116,7 @@ export interface CreateAiJob {
   photoshootBatchId?: string | undefined;
   /** No charge (a free regeneration with a fidelity reason, docs/08 §4, Q184). */
   free?: boolean | undefined;
+  buyerMaxCredits?: number | undefined;
   /** M3.4: generation steps of the job (a layered try-on pays each piece it makes); default 1. */
   units?: number | undefined;
 }
@@ -256,6 +257,7 @@ function currentTraceparent(): string | null {
  * call `createAiJob` from their own endpoints (M1.7, M1.9; Decision Q86).
  */
 /** ADR 0061: a shopper waits for the stylist expert; its jobs are claimed before others. */
+export type ExpertPurchase = { userId: string; credits: number; key: string; jobId?: string };
 const STYLIST_PARSE_PRIORITY = 10;
 
 @Injectable()
@@ -292,6 +294,11 @@ export class JobsService {
   private async settleCredits(job: Pick<FinishedJob, 'id' | 'type' | 'status'>): Promise<void> {
     // M1.9 (Q5): a try-on result is charged only when the shopper first receives it
     // (`markDelivered`); an undelivered one is released by the sweep after TRYON_DELIVERY_MS.
+    if (job.type === 'STYLIST_PARSE') {
+      // A parse alone is not delivery. The planner settles after checking the outfits.
+      if (job.status !== 'SUCCEEDED' && isFinal(job.status)) await this.credits.release(job.id);
+      return;
+    }
     if (job.type === 'CONSUMER_TRYON' && job.status === 'SUCCEEDED') return;
     const delivered =
       job.status === 'SUCCEEDED' ||
@@ -329,8 +336,8 @@ export class JobsService {
       .job.findMany({
         where: {
           id: { in: open },
-          type: 'CONSUMER_TRYON',
-          status: 'SUCCEEDED',
+          type: { in: ['CONSUMER_TRYON', 'STYLIST_PARSE'] },
+          status: { in: ['SUCCEEDED', 'FAILED', 'CANCELED', 'NEEDS_REVIEW'] },
           deliveredAt: null,
           finishedAt: { lt: cutoff },
         },
@@ -377,12 +384,12 @@ export class JobsService {
     const byShop = await this.settings.get('credits.tryonPayer.byShop', payerByShopSchema, {}, tx);
     const policy: Payer =
       byShop[shopId] ?? (await this.settings.get('credits.tryonPayer', payerSchema, 'SHOP', tx));
-    if (policy === 'SHOP') return shopAccount();
+    if (policy === 'SHOP' && req.buyerMaxCredits === undefined) return shopAccount();
     const userAccount = () => {
       if (!req.userId) throw new DomainError('TRYON_LOGIN_REQUIRED');
       return this.credits.accountFor({ userId: req.userId }, tx);
     };
-    if (policy === 'USER') return userAccount();
+    if (policy === 'USER' || req.buyerMaxCredits !== undefined) return userAccount();
     const quota = await this.settings.get('credits.tryonShopDailyQuota', quotaSchema, 3, tx);
     const who = req.userId
       ? { createdByUserId: req.userId }
@@ -456,27 +463,57 @@ export class JobsService {
     return job.id;
   }
 
-  /**
-   * ADR 0061: queues the stylist expert's reading of a request, in the platform's own tenant
-   * (`PLATFORM_SHOP_ID`), claimed before other jobs (a shopper waits) and tried once. No credits:
-   * free text models only. Returns the job id.
-   */
-  async enqueueStylistParse(input: StylistParseInput): Promise<string> {
+  async enqueueStylistParse(input: StylistParseInput, purchase?: ExpertPurchase): Promise<string> {
     const data = stylistParseInputSchema.parse(input);
-    const job = await this.prisma.forShop(PLATFORM_SHOP_ID, (tx) =>
-      tx.job.create({
-        data: {
+    return this.prisma.forShop(PLATFORM_SHOP_ID, async (tx) => {
+      const id = randomUUID();
+      const costCredits = purchase?.credits ?? 0;
+      const result = await tx.job.createMany({
+        data: [
+          {
+            id,
+            shopId: PLATFORM_SHOP_ID,
+            type: 'STYLIST_PARSE',
+            input: data,
+            costCredits,
+            priority: STYLIST_PARSE_PRIORITY,
+            maxAttempts: 1,
+            createdByUserId: purchase?.userId ?? null,
+            idempotencyKey: purchase?.key ?? null,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      if (!result.count) throw new DomainError('IDEMPOTENCY_CONFLICT');
+      if (purchase)
+        await this.credits.reserve(
+          tx,
+          await this.credits.accountFor({ userId: purchase.userId }, tx),
+          costCredits,
+          id,
+        );
+      return id;
+    });
+  }
+  async settleExpert(id: string, delivered: boolean) {
+    if (!delivered) {
+      await this.credits.release(id);
+      return;
+    }
+    await this.prisma.forShop(PLATFORM_SHOP_ID, async (tx) => {
+      const updated = await tx.job.updateMany({
+        where: {
+          id,
           shopId: PLATFORM_SHOP_ID,
           type: 'STYLIST_PARSE',
-          input: data,
-          costCredits: 0,
-          priority: STYLIST_PARSE_PRIORITY,
-          maxAttempts: 1,
+          status: 'SUCCEEDED',
+          deliveredAt: null,
         },
-        select: { id: true },
-      }),
-    );
-    return job.id;
+        data: { deliveredAt: new Date() },
+      });
+      if (!updated.count) throw new DomainError('IDEMPOTENCY_CONFLICT');
+      await this.credits.capture(id, tx);
+    });
   }
 
   /**
@@ -607,6 +644,8 @@ export class JobsService {
     const costCredits = req.free
       ? 0
       : (await this.credits.costFor(tx, payerAccountId, base)) * units;
+    if (req.buyerMaxCredits !== undefined && costCredits > req.buyerMaxCredits)
+      throw new DomainError('VALIDATION_FAILED', { fields: ['buyerMaxCredits'] });
     const maxAttempts = await this.settings.get('jobs.maxAttempts', maxAttemptsSchema, 3, tx);
     const id = randomUUID();
     const tracer = trace.getTracer('stylist-api');
@@ -937,6 +976,15 @@ export class JobsService {
   // ---------- virtual photoshoot (M1.7 الف) ----------
 
   /** Cost of one job of `type` for the shop's wallet after its plan discount (preflight, Q27). */
+  async expertCost() {
+    const costs = await this.settings.get('credits.costs', costsSchema, {});
+    return costs.STYLIST_PARSE ?? this.env.STYLIST_AI_CREDITS;
+  }
+  async tryonUnit(tx: TenantTx) {
+    const costs = await this.settings.get('credits.costs', costsSchema, DEFAULT_COSTS, tx);
+    return costs.CONSUMER_TRYON ?? DEFAULT_COSTS.CONSUMER_TRYON;
+  }
+
   async shopCost(tx: TenantTx, shopId: string, type: AiJobType): Promise<number> {
     const costs = await this.settings.get('credits.costs', costsSchema, DEFAULT_COSTS, tx);
     const base = costs[type] ?? DEFAULT_COSTS[type];

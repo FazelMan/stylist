@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../components/DetailFailure';
 import { type OrderView, orderEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Skeleton, cn, toFaDigits, useToast } from '@stylist/ui';
@@ -31,6 +32,7 @@ export default function MyOrderPage() {
   const { id } = useParams<{ id: string }>();
   const ok = useRequireLogin(`/account/orders/${id}`);
   const toast = useToast();
+  const [failure, setFailure] = useState<string | null>(null);
   const [order, setOrder] = useState<OrderView | null>(null);
   const [stars, setStars] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -38,12 +40,18 @@ export default function MyOrderPage() {
 
   useEffect(() => {
     if (!ok) return;
+    let live = true;
     authedCall(orderEndpoints.get, undefined, { params: { orderId: id } })
-      .then(setOrder)
+      .then((value) => {
+        if (live) setOrder(value);
+      })
       .catch((err: unknown) => {
-        toast.show(messageOf(err), 'error');
+        if (live) setFailure(messageOf(err));
       });
-  }, [ok, id, toast]);
+    return () => {
+      live = false;
+    };
+  }, [ok, id]);
 
   async function act(fn: () => Promise<void>) {
     setBusy(true);
@@ -64,7 +72,9 @@ export default function MyOrderPage() {
       <Suspense fallback={null}>
         <PaymentBanner />
       </Suspense>
-      {order ? (
+      {failure ? (
+        <DetailFailure message={failure} back="/account/orders" />
+      ) : order ? (
         <OrderDetails order={order}>
           <div className="flex flex-wrap gap-2">
             {order.actions.pay ? (

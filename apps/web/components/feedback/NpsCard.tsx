@@ -11,7 +11,8 @@ const SCORES = Array.from({ length: 11 }, (_, i) => i);
  * Monthly seller NPS (M1.13 task 5, Q157): shown when the API says it is due for this member,
  * at most once per Jalali month; "later" hides it for 7 days.
  */
-export function NpsCard({ shopId }: { shopId: string }) {
+export function NpsCard({ shopId, compact = false }: { shopId: string; compact?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   const [due, setDue] = useState(false);
   const [score, setScore] = useState<number | null>(null);
   const [comment, setComment] = useState('');
@@ -43,6 +44,18 @@ export function NpsCard({ shopId }: { shopId: string }) {
     );
   }
   if (!due) return null;
+  if (compact && !expanded)
+    return (
+      <Button
+        variant="ghost"
+        data-testid="nps-expand"
+        onClick={() => {
+          setExpanded(true);
+        }}
+      >
+        {t('editorial.feedback')}
+      </Button>
+    );
 
   async function submit() {
     if (score === null) return;

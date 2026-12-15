@@ -3,7 +3,7 @@
 # in a low-weight systemd slice (deploy/shared-host/README.md), so under contention the neighbour
 # wins. Use together with the base file:
 #   docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.shared-host.yml \
-#     --env-file deploy/.env.prod --profile storage --profile search up -d
+#     --env-file deploy/.env.prod --profile storage up -d
 services:
   postgres:
     mem_limit: 768m

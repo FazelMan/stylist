@@ -183,14 +183,23 @@ export type StudioJobMeta = z.infer<typeof studioJobMetaSchema>;
 export const TRYON_LAYERS = ['BOTTOM', 'INNER', 'TOP', 'OUTER'] as const;
 export const tryonLayerSchema = z.enum(TRYON_LAYERS);
 export type TryonLayer = z.infer<typeof tryonLayerSchema>;
-export const TRYON_LAYER_RANK: Record<TryonLayer, number> = { BOTTOM: 0, INNER: 1, TOP: 2, OUTER: 3 };
+export const TRYON_LAYER_RANK: Record<TryonLayer, number> = {
+  BOTTOM: 0,
+  INNER: 1,
+  TOP: 2,
+  OUTER: 3,
+};
 /** At most this many pieces in one layered try-on. */
 export const TRYON_MAX_PIECES = 3;
 
 /** One step of a layered try-on: the garment (index among the GARMENT refs) put on in turn. */
 export const layeredStepSchema = z
   .object({
-    garment: z.number().int().min(0).max(TRYON_MAX_PIECES - 1),
+    garment: z
+      .number()
+      .int()
+      .min(0)
+      .max(TRYON_MAX_PIECES - 1),
     layer: tryonLayerSchema,
     structured: structuredInputSchema,
   })
@@ -204,7 +213,11 @@ export type LayeredStep = z.infer<typeof layeredStepSchema>;
 export const startFromSchema = z
   .object({
     jobId: z.string().min(1).max(64),
-    step: z.number().int().min(1).max(TRYON_MAX_PIECES - 1),
+    step: z
+      .number()
+      .int()
+      .min(1)
+      .max(TRYON_MAX_PIECES - 1),
     key: z.string().min(1).max(200),
   })
   .strict();
@@ -247,7 +260,13 @@ export type TryonJobMeta = z.infer<typeof tryonJobMetaSchema>;
 export const aiJobInputSchema = z
   .object({
     refs: z
-      .array(z.object({ mediaId: z.string().min(1).max(64), role: refRoleSchema }))
+      .array(
+        z.object({
+          mediaId: z.string().min(1).max(64),
+          role: refRoleSchema,
+          garmentShopId: z.string().min(1).max(64).optional(),
+        }),
+      )
       .min(1)
       .max(6),
     structured: structuredInputSchema,

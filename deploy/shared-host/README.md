@@ -27,7 +27,7 @@ systemctl daemon-reload && systemctl restart docker
 ```sh
 cd /srv/stylist
 docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.shared-host.yml \
-  --env-file deploy/.env.prod --profile storage --profile search up -d --build
+  --env-file deploy/.env.prod --profile storage up -d --build
 ```
 
 Then append `Caddyfile.snippet` (with the real domain) to the host Caddyfile, validate it with

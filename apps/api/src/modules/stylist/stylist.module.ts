@@ -1,3 +1,4 @@
+import { StyleRoomController } from './style-room.controller';
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit';
 import { CatalogModule } from '../catalog';
@@ -23,7 +24,7 @@ import { StylistService } from './stylist.service';
     ShopsModule,
     StorefrontModule,
   ],
-  controllers: [StylistController],
+  controllers: [StylistController, StyleRoomController],
   providers: [StylistService, StylistExpertService],
   exports: [StylistService],
 })

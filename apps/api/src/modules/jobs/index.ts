@@ -4,6 +4,7 @@ export {
   JobsService,
   TRAINING_JOB_TYPES,
   trainingEligibleJob,
+  type ExpertPurchase,
   type BatchJob,
   type CreateAiJob,
   type FinishedJob,

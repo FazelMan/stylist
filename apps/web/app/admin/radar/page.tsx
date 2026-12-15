@@ -202,7 +202,7 @@ export default function AdminRadarPage() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="admin-radar-page">
-      <Section title={label('title')}>
+      <Section>
         <p className="text-xs text-gray-500">{label('hint', { hours })}</p>
         {error ? (
           <p role="alert" className="text-sm text-red-700">

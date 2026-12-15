@@ -1,4 +1,5 @@
 'use client';
+import { ShoppingBag, Heart, DoorOpen, Shirt, Wallet, Store } from 'lucide-react';
 import { t } from '@stylist/i18n';
 import { Skeleton } from '@stylist/ui';
 import Link from 'next/link';
@@ -8,19 +9,19 @@ import { TryonHistorySection } from '../../components/account/TryonHistorySectio
 import { useRequireLogin } from '../../lib/require-login';
 
 const LINKS = [
-  { href: '/account/orders', label: 'orders.myOrders' },
-  { href: '/account/wishlist', label: 'buyer.wishlist' },
-  { href: '/account/closet', label: 'closet.title' },
-  { href: '/account/agent', label: 'agent.myPlans' },
-  { href: '/account/credits', label: 'credits.myTitle' },
-  { href: '/shops', label: 'directory.title' },
+  { icon: ShoppingBag, href: '/account/orders', label: 'orders.myOrders' },
+  { icon: Heart, href: '/account/wishlist', label: 'buyer.wishlist' },
+  { icon: DoorOpen, href: '/account/closet', label: 'closet.title' },
+  { icon: Shirt, href: '/account/agent', label: 'agent.myPlans' },
+  { icon: Wallet, href: '/account/credits', label: 'credits.myTitle' },
+  { icon: Store, href: '/shops', label: 'directory.title' },
 ] as const;
 
 /** The buyer account (M2.6, ADR 0025). */
 export default function AccountPage() {
   const ok = useRequireLogin('/account');
   return (
-    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 p-4 sm:p-6">
+    <main className="buyer-account mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 p-4 sm:p-6">
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold">{t('buyer.account')}</h1>
         {ok ? <NotificationBell /> : null}
@@ -29,15 +30,18 @@ export default function AccountPage() {
       {ok ? (
         <>
           <nav className="grid grid-cols-2 gap-2" aria-label={t('buyer.account')}>
-            {LINKS.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                className="flex min-h-12 items-center justify-center rounded-xl border border-gray-200 bg-white p-3 text-sm font-medium hover:bg-gray-50"
-              >
-                {t(l.label)}
-              </Link>
-            ))}
+            {LINKS.map(({ href, label, icon: Icon }) => {
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className="flex min-h-24 flex-col items-start justify-between gap-3 rounded-xl border border-gray-200 bg-white p-3 text-sm font-medium hover:bg-gray-50"
+                >
+                  <Icon size={21} strokeWidth={1.6} aria-hidden className="text-brand-600" />
+                  {t(label)}
+                </Link>
+              );
+            })}
           </nav>
           <TryonHistorySection />
           <SizeProfileSection />

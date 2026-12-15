@@ -225,8 +225,8 @@ export const featuresSchema = z
     photoshoot: z.boolean(),
     woo: z.boolean(),
     storefrontReports: z.boolean(),
-    /** Public search and discovery pages (M2.1); off in production until the phase 1 gate (ADR 0019). */
-    publicSearch: z.boolean().default(false),
+    /** Public search and discovery pages (M2.1); the console can disable them during maintenance. */
+    publicSearch: z.boolean().default(true),
   })
   .strict();
 export type Features = z.infer<typeof featuresSchema>;

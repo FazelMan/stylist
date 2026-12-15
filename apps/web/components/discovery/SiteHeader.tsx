@@ -1,15 +1,14 @@
 import { t } from '@stylist/i18n';
 import Link from 'next/link';
+import { Brand } from '../Brand';
 import { SearchBox } from './SearchBox';
 
 /** Header of the discovery pages: site name, search box and the sellers' link. */
 export function SiteHeader({ q = '' }: { q?: string }) {
   return (
-    <header className="flex flex-col gap-3 border-b border-gray-100 bg-white px-4 py-3">
+    <header className="edition-head flex flex-col gap-2 px-4 py-3">
       <div className="flex items-center justify-between gap-3">
-        <Link href="/" className="text-lg font-bold text-brand-700">
-          {t('discovery.siteName')}
-        </Link>
+        <Brand />
         <span className="flex items-center gap-4">
           <Link
             href="/stylist"

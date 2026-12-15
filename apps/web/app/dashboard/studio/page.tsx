@@ -304,7 +304,7 @@ export default function StudioPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="studio-workspace flex min-w-0 flex-col gap-6">
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-bold">{t('studio.title')}</h1>

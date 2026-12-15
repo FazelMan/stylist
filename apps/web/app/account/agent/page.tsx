@@ -30,6 +30,9 @@ export default function AgentPlansPage() {
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
+      <Link href="/account" className="text-sm underline">
+        {t('buyer.account')}
+      </Link>
       <h1 className="text-xl font-bold">{t('agent.myPlans')}</h1>
       {error ? (
         <p role="alert" className="text-sm text-red-700">
@@ -38,7 +41,10 @@ export default function AgentPlansPage() {
       ) : !plans ? (
         <Skeleton className="h-24" />
       ) : plans.length === 0 ? (
-        <p className="text-sm text-gray-600">{t('agent.empty')}</p>
+        <div className="account-empty">
+          <p>{t('agent.empty')}</p>
+          <Link href="/stylist">{t('editorial.try')}</Link>
+        </div>
       ) : (
         <ul className="flex flex-col gap-2">
           {plans.map((p) => (

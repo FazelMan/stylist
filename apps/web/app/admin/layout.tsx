@@ -7,7 +7,20 @@ import {
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Skeleton } from '@stylist/ui';
-import Link from 'next/link';
+import {
+  Wallet,
+  Store,
+  Users,
+  Flag,
+  ListChecks,
+  ChartPie,
+  ScanEye,
+  Gauge,
+  Search,
+  Radar,
+  Settings,
+} from 'lucide-react';
+import { WorkspaceNav } from '../../components/WorkspaceNav';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { NotificationBell } from '../../components/NotificationBell';
@@ -18,17 +31,27 @@ import { AdminStatusContext } from '../../lib/admin-status';
 
 const LOGIN = '/admin/login';
 const NAV = [
-  { href: '/admin/credits', label: 'admin.navCredits' },
-  { href: '/admin/shops', label: 'admin.navShops' },
-  { href: '/admin/users', label: 'admin.navUsers' },
-  { href: '/admin/jobs', label: 'admin.navJobs' },
-  { href: '/admin/costs', label: 'admin.navCosts' },
-  { href: '/admin/review', label: 'admin.navReview' },
-  { href: '/admin/quality', label: 'admin.navQuality' },
-  { href: '/admin/reports', label: 'admin.navReports' },
-  { href: '/admin/search', label: 'admin.navSearch' },
-  { href: '/admin/radar', label: 'admin.navRadar' },
-  { href: '/admin/settings', label: 'admin.navSettings' },
+  {
+    href: '/admin/credits',
+    label: 'admin.navCredits',
+    icon: Wallet,
+    group: 'editorial.operations',
+  },
+  { href: '/admin/shops', label: 'admin.navShops', icon: Store, group: 'editorial.operations' },
+  { href: '/admin/users', label: 'admin.navUsers', icon: Users, group: 'editorial.operations' },
+  { href: '/admin/reports', label: 'admin.navReports', icon: Flag, group: 'editorial.operations' },
+  { href: '/admin/jobs', label: 'admin.navJobs', icon: ListChecks, group: 'editorial.monitor' },
+  { href: '/admin/costs', label: 'admin.navCosts', icon: ChartPie, group: 'editorial.monitor' },
+  { href: '/admin/review', label: 'admin.navReview', icon: ScanEye, group: 'editorial.monitor' },
+  { href: '/admin/quality', label: 'admin.navQuality', icon: Gauge, group: 'editorial.monitor' },
+  { href: '/admin/search', label: 'admin.navSearch', icon: Search, group: 'editorial.market' },
+  { href: '/admin/radar', label: 'admin.navRadar', icon: Radar, group: 'editorial.market' },
+  {
+    href: '/admin/settings',
+    label: 'admin.navSettings',
+    icon: Settings,
+    group: 'editorial.market',
+  },
 ] as const;
 
 type State =
@@ -104,7 +127,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   if (state.kind === 'preSession') {
     return (
       <AdminStatusContext.Provider value={{ status: state.status, reload: load }}>
-        <div className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-4 sm:p-6">{children}</div>
+        <div className="console-login mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-4 sm:p-6">
+          {children}
+        </div>
       </AdminStatusContext.Provider>
     );
   }
@@ -112,7 +137,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <AdminProvider me={me}>
       <div
-        className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 p-4 sm:p-6 print:max-w-none print:p-0"
+        data-area={pathname.split('/')[2]}
+        className="workspace console-shell mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 p-4 sm:p-6 print:max-w-none print:p-0"
         data-testid="admin-shell"
       >
         {/* ADR 0055: a printed page (the brand report) carries no console chrome. */}
@@ -130,23 +156,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             </Button>
           </div>
         </header>
-        <nav
-          className="-mx-1 flex gap-1 overflow-x-auto pb-1 print:hidden"
-          aria-label={t('admin.title')}
-        >
-          {NAV.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={
-                pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'page' : undefined
-              }
-              className="shrink-0 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:bg-brand-50 aria-[current=page]:font-medium aria-[current=page]:text-brand-700"
-            >
-              {t(item.label)}
-            </Link>
-          ))}
-        </nav>
+        <WorkspaceNav items={NAV} admin />
         {me.role !== 'SUPER_ADMIN' ? (
           <p
             className="rounded-lg bg-gray-100 p-2 text-sm text-gray-700 print:hidden"
@@ -155,7 +165,17 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             {t('admin.readOnly')}
           </p>
         ) : null}
-        <main className="flex flex-col gap-4">{children}</main>
+        <main className="flex flex-col gap-4">
+          {!pathname.startsWith('/admin/radar/') && (
+            <h1 className="console-title print:hidden">
+              {t(
+                NAV.find((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
+                  ?.label ?? 'admin.title',
+              )}
+            </h1>
+          )}
+          {children}
+        </main>
       </div>
     </AdminProvider>
   );

@@ -27,7 +27,10 @@ export function OrderStatusBadge({ status }: { status: OrderView['status'] }) {
 /** One order (M2.6): lines, totals, recipient and the reader's actions (buyer or seller). */
 export function OrderDetails({ order, children }: { order: OrderView; children?: ReactNode }) {
   return (
-    <article className="flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm" data-testid="order">
+    <article
+      className="order-paper flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm"
+      data-testid="order"
+    >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-bold">{t('orders.orderTitle', { code: order.code })}</h1>
         <OrderStatusBadge status={order.status} />
@@ -46,7 +49,11 @@ export function OrderDetails({ order, children }: { order: OrderView; children?:
         <h2 className="font-medium">{t('orders.items')}</h2>
         <ul className="flex flex-col gap-1 text-sm">
           {order.items.map((i) => (
-            <li key={i.variantId} className="flex justify-between gap-2" data-testid="order-item">
+            <li
+              key={i.variantId}
+              className="flex flex-wrap justify-between gap-2"
+              data-testid="order-item"
+            >
               <span>
                 {i.title} · {i.colorName} · {toFaDigits(i.size)} × {toFaDigits(i.quantity)}
               </span>

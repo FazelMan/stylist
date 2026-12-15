@@ -16,17 +16,21 @@ const ITEMS = [
 export function CreditsNav() {
   const pathname = usePathname();
   return (
-    <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1 text-sm" aria-label={t('admin.navCredits')}>
+    <nav
+      className="credit-sections flex flex-wrap gap-2 text-sm"
+      aria-label={t('admin.navCredits')}
+    >
       {ITEMS.map((i) => (
         <Link
           key={i.href}
           href={i.href}
           aria-current={
-            pathname === i.href || (i.href !== '/admin/credits' && pathname.startsWith(`${i.href}/`))
+            pathname === i.href ||
+            (i.href !== '/admin/credits' && pathname.startsWith(`${i.href}/`))
               ? 'page'
               : undefined
           }
-          className="shrink-0 rounded-full border border-gray-200 px-3 py-1 text-gray-700 hover:bg-gray-50 aria-[current=page]:border-brand-600 aria-[current=page]:text-brand-700"
+          className="inline-flex min-h-11 items-center rounded-full border border-gray-200 px-3 py-1 text-gray-700 hover:bg-gray-50 aria-[current=page]:border-brand-600 aria-[current=page]:text-brand-700"
         >
           {t(i.label)}
         </Link>
@@ -35,10 +39,21 @@ export function CreditsNav() {
   );
 }
 
-export function Section({ title, children, testId }: { title: string; children: React.ReactNode; testId?: string }) {
+export function Section({
+  title,
+  children,
+  testId,
+}: {
+  title?: string;
+  children: React.ReactNode;
+  testId?: string;
+}) {
   return (
-    <section className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm" data-testid={testId}>
-      <h2 className="font-bold">{title}</h2>
+    <section
+      className="console-section flex min-w-0 flex-col gap-4 rounded-xl bg-white p-4 shadow-sm"
+      data-testid={testId}
+    >
+      {title && <h2 className="font-bold">{title}</h2>}
       {children}
     </section>
   );

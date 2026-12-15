@@ -49,7 +49,7 @@ export default function ShopsPage() {
   }
 
   return (
-    <Section title={t('admin.shops.title')}>
+    <Section>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
         <Input
           label={t('admin.shops.search')}

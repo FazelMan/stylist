@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   PLATFORM_SHOP_ID,
+  type StylistResponse,
   type StylistExpertAnswer,
   type StylistFeedbackBody,
   normalizeFa,
@@ -16,6 +17,8 @@ import { DomainError } from '../../common/domain-error';
 import { AuditService } from '../audit';
 import { CategoriesService } from '../catalog';
 import { FeedbackService } from '../feedback';
+
+import type { ExpertPurchase } from '../jobs';
 import { JobsDoneListener, JobsService } from '../jobs';
 import { StorefrontService } from '../storefront';
 
@@ -107,9 +110,30 @@ export class StylistExpertService {
     });
   }
 
-  async read(text: string): Promise<ExpertReading | null> {
+  async quote() {
+    const { enabled } = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
+    return { enabled, credits: await this.jobs.expertCost() };
+  }
+
+  async paid(purchase: ExpertPurchase, run: () => Promise<StylistResponse>) {
+    const quote = await this.quote();
+    if (!quote.enabled || quote.credits !== purchase.credits)
+      throw new DomainError('VALIDATION_FAILED', { fields: ['credits'] });
+    try {
+      const result = await run();
+      const delivered =
+        !!purchase.jobId && result.expert?.jobId === purchase.jobId && result.outfits.length > 0;
+      if (purchase.jobId) await this.jobs.settleExpert(purchase.jobId, delivered);
+      return { result, charged: delivered ? purchase.credits : 0 };
+    } catch (err) {
+      if (purchase.jobId) await this.jobs.settleExpert(purchase.jobId, false);
+      throw err;
+    }
+  }
+
+  async read(text: string, purchase?: ExpertPurchase): Promise<ExpertReading | null> {
     const config = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
-    if (!config.enabled) return null;
+    if (!config.enabled || (!purchase && (await this.jobs.expertCost()) > 0)) return null;
     const clean = scrubStylistText(text);
     if (!clean) return null;
     const key = `stylist:expert:v2:${createHash('sha256').update(normalizeFa(clean)).digest('hex')}`;
@@ -121,7 +145,8 @@ export class StylistExpertService {
         // Leaf categories only («top» alone is no piece).
         .filter((c) => c.id.includes('.') && slotForCategory(c.id) !== null)
         .map((c) => ({ id: c.id, name: c.nameFa }));
-      const jobId = await this.jobs.enqueueStylistParse({ text: clean, categories });
+      const jobId = await this.jobs.enqueueStylistParse({ text: clean, categories }, purchase);
+      if (purchase) purchase.jobId = jobId;
       const reading = await this.wait(jobId, config.waitMs);
       if (reading) {
         await this.remember(key, reading, config.cacheHours);
@@ -134,6 +159,7 @@ export class StylistExpertService {
         .catch(() => undefined);
       return null;
     } catch (err) {
+      if (err instanceof DomainError) throw err;
       // Never a broken page: the rules answer alone (no text in the log).
       this.logger.warn({ err: err instanceof Error ? err.message : String(err) }, 'expert failed');
       return null;

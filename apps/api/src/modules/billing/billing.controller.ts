@@ -174,7 +174,7 @@ export class BillingController {
   @Get('v1/plans')
   async plans(): Promise<ResponseOf<typeof creditEndpoints.plans>> {
     const [plans, packages] = await Promise.all([this.billing.plans(), this.billing.packages()]);
-    return { plans, packages };
+    return { plans, packages, gateway: this.env.PAYMENT_GATEWAY };
   }
 
   /** Buying for a shop: OWNER only (Q122). */

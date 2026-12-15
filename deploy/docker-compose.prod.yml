@@ -53,18 +53,16 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
 
-  # Public search (M2.1, ADR 0020). Off until the phase 1 gate (ADR 0019): start it with
-  # `--profile search` and set OPENSEARCH_URL=http://opensearch:9200 in .env.prod. Internal network
+  # Public search is part of the default stack. Internal network
   # only; the security plugin is on (basic auth, user admin) and HTTP stays plain inside the network.
   # The index is rebuilt from Postgres, so it has no backup.
   opensearch:
     logging: *logging
     image: opensearchproject/opensearch:3.10.0@sha256:02d6d6e40c820ae08233b60540aa5d3d9364d64e2dc724e38d6c8c794879b2a0
-    profiles: [search]
     restart: unless-stopped
     environment:
       discovery.type: single-node
-      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_PASSWORD:-} # required with the profile (strong)
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_PASSWORD:?}
       plugins.security.ssl.http.enabled: 'false'
       OPENSEARCH_JAVA_OPTS: -Xms${OPENSEARCH_HEAP:-1g} -Xmx${OPENSEARCH_HEAP:-1g}
     ulimits:
@@ -169,12 +167,15 @@ services:
     env_file: [.env.prod]
     environment:
       <<: *app-env
+      OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
+      OPENSEARCH_USER: ${OPENSEARCH_USER:-admin}
       API_PORT: '4000'
       API_METRICS_PORT: '9464'
       API_METRICS_HOST: 0.0.0.0
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+      opensearch: { condition: service_healthy }
       createbuckets: { condition: service_completed_successfully, required: false }
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:4000/v1/health >/dev/null || exit 1']

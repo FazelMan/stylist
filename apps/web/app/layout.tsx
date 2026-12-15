@@ -2,6 +2,7 @@ import { t } from '@stylist/i18n';
 import { ToastProvider } from '@stylist/ui';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { MobileNav } from '../components/MobileNav';
 import { PwaRegister } from '../components/PwaRegister';
 import { vazirmatn } from './fonts';
 import './globals.css';
@@ -10,13 +11,14 @@ export const metadata: Metadata = { title: t('common.appName') };
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#111827',
+  viewportFit: 'cover',
+  themeColor: '#faf9f6',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="fa" dir="rtl" className={vazirmatn.variable}>
-      <body className="min-h-dvh bg-gray-50 text-gray-900 antialiased">
+      <body className="min-h-dvh bg-background text-gray-900 antialiased">
         {/* ADR 0042: a demo build (NEXT_PUBLIC_DEMO_MODE at build time) says so on every page. */}
         {process.env.NEXT_PUBLIC_DEMO_MODE === 'true' ? (
           <div
@@ -28,6 +30,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           </div>
         ) : null}
         <ToastProvider>{children}</ToastProvider>
+        <MobileNav />
         <PwaRegister />
       </body>
     </html>

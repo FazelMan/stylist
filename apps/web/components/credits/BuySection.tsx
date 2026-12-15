@@ -12,6 +12,7 @@ import { authedCall, messageOf } from '../../lib/api';
 import type { WalletOwner } from '../../lib/credits';
 
 interface Plans {
+  gateway?: 'fake' | 'none' | 'zarinpal' | undefined;
   plans: PlanView[];
   packages: CreditPackage[];
 }
@@ -79,6 +80,12 @@ export function BuySection({
 
   return (
     <div className="flex flex-col gap-4">
+      {plans.gateway === 'fake' && (
+        <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">
+          {t('fitting.demoPay')}
+        </p>
+      )}
+      {plans.gateway === 'none' && <p role="status">{t('fitting.offPay')}</p>}
       {!canBuy ? <p className="text-sm text-gray-600">{t('credits.ownerOnly')}</p> : null}
       {error ? (
         <p role="alert" className="text-sm text-red-700">
@@ -103,7 +110,12 @@ export function BuySection({
               ) : null}
               <Button
                 className="w-full"
-                disabled={!canBuy || busy !== null}
+                disabled={
+                  !canBuy ||
+                  busy !== null ||
+                  plans.gateway === 'none' ||
+                  (plans.gateway === 'zarinpal' && p.placeholder === true)
+                }
                 loading={busy === `package:${p.id}`}
                 onClick={() => void start({ packageId: p.id }, `package:${p.id}`)}
                 aria-label={`${t('credits.buyPackage')} ${t('credits.packageCredits', { n: toFaDigits(p.credits) })}`}
@@ -149,7 +161,12 @@ export function BuySection({
                   ) : null}
                   <Button
                     variant="secondary"
-                    disabled={!canBuy || busy !== null}
+                    disabled={
+                      !canBuy ||
+                      busy !== null ||
+                      plans.gateway === 'none' ||
+                      (plans.gateway === 'zarinpal' && p.placeholder)
+                    }
                     loading={busy === `plan:${p.code}`}
                     onClick={() => void start({ planCode: p.code }, `plan:${p.code}`)}
                     aria-label={`${t('credits.upgrade')} ${p.nameFa}`}

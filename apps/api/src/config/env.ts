@@ -70,7 +70,9 @@ export const envSchema = z
     /** M1.6: public origin of the web app (payment return pages; Next proxies /v1 there). */
     PUBLIC_SITE_URL: z.url().default('http://localhost:3000'),
     /** M1.6: payment gateway (Q117). `fake` is for development and tests only. */
-    PAYMENT_GATEWAY: z.enum(['fake', 'none']).default('fake'),
+    PAYMENT_GATEWAY: z.enum(['fake', 'none', 'zarinpal']).default('fake'),
+    ZARINPAL_MERCHANT_ID: z.string().trim().optional(),
+    STYLIST_AI_CREDITS: z.coerce.number().int().min(0).max(10000).default(1),
     /**
      * M2.6 (ADR 0025, T16): online payment of storefront orders through a licensed payment
      * facilitator. Off by default; `fake` is for development and tests only.
@@ -128,7 +130,7 @@ export const envSchema = z
      * M1.12 «AI در دسترس نیست»: with at least this many AI jobs failed by the provider (timeout,
      * network, 5xx) and none delivered in the window, new AI jobs are refused before any credit.
      */
-    /** Public search (M2.1, ADR 0020). Empty = search off (no OpenSearch needed). */
+    /** Public search (M2.1, ADR 0020). Defaults to the local node outside isolated tests. */
     OPENSEARCH_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
     OPENSEARCH_USER: z.string().optional(),
     OPENSEARCH_PASSWORD: z.string().optional(),
@@ -242,6 +244,20 @@ export const envSchema = z
         path: ['S3_ACCESS_KEY'],
         message: 'S3_ACCESS_KEY and S3_SECRET_KEY are required when STORAGE_DRIVER=s3',
       });
+    }
+    if (env.PAYMENT_GATEWAY === 'zarinpal') {
+      if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(env.ZARINPAL_MERCHANT_ID ?? ''))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ZARINPAL_MERCHANT_ID'],
+          message: 'Merchant ID required',
+        });
+      if (!env.PUBLIC_SITE_URL.startsWith('https://'))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PUBLIC_SITE_URL'],
+          message: 'HTTPS required for Zarinpal',
+        });
     }
     if (env.NODE_ENV === 'production' && !env.DEMO_MODE && env.PAYMENT_GATEWAY === 'fake') {
       ctx.addIssue({

@@ -8,7 +8,7 @@ import {
   type ResponseOf,
   adminCreditEndpoints,
 } from '@stylist/contracts';
-import { type MessageKey, t } from '@stylist/i18n';
+import { fa, type MessageKey, t } from '@stylist/i18n';
 import { Button, Input, Modal, toFaDigits } from '@stylist/ui';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -207,6 +207,10 @@ export function tehranDay(day: string, end = false): string {
 }
 
 /** Persian label of a job status (console job pages). */
+export function jobTypeLabel(type: string): string {
+  const labels: Record<string, string> = fa.credits.jobTypes;
+  return Object.hasOwn(labels, type) ? (labels[type] ?? type) : type;
+}
 export const jobStatusLabel = (s: string): string => t(`admin.jobs.status${s}` as MessageKey);
 
 /** Persian label of a feedback reason code; other codes (QC verdicts, fallbacks) stay as they are. */

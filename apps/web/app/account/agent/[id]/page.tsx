@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../components/DetailFailure';
 import { type AgentGroup, type AgentPlanView, ApiError, agentEndpoints } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Input, Skeleton, formatToman, toFaDigits, useToast } from '@stylist/ui';
@@ -68,9 +69,9 @@ export default function AgentPlanPage() {
 
   if (error) {
     return (
-      <p role="alert" className="p-4 text-sm text-red-700">
-        {error}
-      </p>
+      <main className="p-4">
+        <DetailFailure message={error} back="/account/agent" />
+      </main>
     );
   }
   if (!plan) return <Skeleton className="m-4 h-40" />;
@@ -78,6 +79,9 @@ export default function AgentPlanPage() {
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-4 p-4" data-testid="agent-plan">
+      <Link href="/account/agent" className="text-sm underline">
+        {t('agent.myPlans')}
+      </Link>
       <h1 className="text-xl font-bold">{label('title')}</h1>
       <p className="text-sm text-gray-600">{label('intro')}</p>
       {plan.expired ? (

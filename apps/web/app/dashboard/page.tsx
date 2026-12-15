@@ -1,4 +1,6 @@
 'use client';
+import { Button } from '@stylist/ui';
+import { Plus, ArrowUpLeft } from 'lucide-react';
 import { t } from '@stylist/i18n';
 import Link from 'next/link';
 import { NpsCard } from '../../components/feedback/NpsCard';
@@ -7,13 +9,34 @@ import { useDashboard } from '../../lib/dashboard-context';
 export default function DashboardPage() {
   const { shop } = useDashboard();
   if (!shop) return null;
+  const readOnly = shop.role === 'VIEWER';
   return (
-    <div className="flex flex-col gap-4">
-      <NpsCard shopId={shop.id} />
-      <section
-        className="flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm"
-        data-testid="shop-card"
-      >
+    <div className="flex flex-col gap-4" data-testid="shop-card">
+      <div className="seller-cover">
+        <p>{t('editorial.manage')}</p>
+        <h1>{shop.name}</h1>
+        {readOnly && <p className="mb-4 text-sm">{t('editorial.viewOnly')}</p>}
+        {!readOnly && shop.status === 'DRAFT' && (
+          <p className="mb-4 leading-7">{t('editorial.setup')}</p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link href={readOnly ? '/dashboard/products' : '/dashboard/products/new'}>
+              {!readOnly && <Plus size={17} aria-hidden />}
+              {t(readOnly ? 'editorial.readProducts' : 'editorial.add')}
+            </Link>
+          </Button>
+          {shop.status === 'ACTIVE' && (
+            <Button asChild variant="secondary">
+              <Link href={`/s/${shop.slug}`}>
+                {t('editorial.open')}
+                <ArrowUpLeft aria-hidden size={16} />
+              </Link>
+            </Button>
+          )}
+        </div>
+      </div>
+      <section className="flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
         <div className="flex items-center gap-4">
           <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200">
             {shop.logoUrl ? (
@@ -34,13 +57,12 @@ export default function DashboardPage() {
             )}
           </div>
           <div className="min-w-0">
-            <p className="text-sm text-gray-500">{t('dashboard.yourShop')}</p>
-            <h1 className="truncate text-xl font-bold">{shop.name}</h1>
+            <h2 className="truncate text-xl font-bold">{t('editorial.ready')}</h2>
           </div>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-gray-500">{t('dashboard.storefrontAddress')}</dt>
-          <dd dir="ltr" className="text-end font-mono">
+          <dd dir="ltr" className="text-end font-mono wrap-anywhere">
             /s/{shop.slug}
           </dd>
           <dt className="text-gray-500">{t('dashboard.status')}</dt>
@@ -57,6 +79,7 @@ export default function DashboardPage() {
           </Link>
         </div>
       </section>
+      <NpsCard shopId={shop.id} compact={shop.status !== 'ACTIVE'} />
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Skeleton, formatJalali, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
+import { ImagePlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, authedCall, messageOf } from '../../../lib/api';
 import { loadOffline, saveOffline } from '../../../lib/offline';
@@ -203,17 +204,22 @@ export default function ClosetPage() {
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span>{t('closet.addPhoto')}</span>
-          <input
-            type="file"
-            accept={VISUAL_PHOTO_CONTENT_TYPES.join(',')}
-            disabled={photo.kind === 'busy'}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void fromPhoto(f);
-              e.target.value = '';
-            }}
-            data-testid="closet-photo"
-          />
+          <span className="photo-upload flex min-h-14 items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-gray-50 px-3 text-brand-700">
+            <ImagePlus size={20} aria-hidden />
+            {t('editorial.selectPhoto')}
+            <input
+              className="sr-only"
+              type="file"
+              accept={VISUAL_PHOTO_CONTENT_TYPES.join(',')}
+              disabled={photo.kind === 'busy'}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void fromPhoto(f);
+                e.target.value = '';
+              }}
+              data-testid="closet-photo"
+            />
+          </span>
           <span className="text-xs text-gray-600">{t('closet.photoNote')}</span>
         </label>
         {photo.kind === 'busy' ? (

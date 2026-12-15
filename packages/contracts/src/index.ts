@@ -47,3 +47,4 @@ export * from './trends';
 export * from './markets';
 export * from './lexicon';
 export * from './radar';
+export * from './style-room';

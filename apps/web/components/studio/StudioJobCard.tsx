@@ -1,4 +1,5 @@
 'use client';
+import Image from 'next/image';
 import {
   FEEDBACK_REASONS,
   type FeedbackReason,
@@ -83,22 +84,28 @@ export function StudioJobCard({
       <div className="grid grid-cols-2 gap-2">
         <figure className="flex flex-col gap-1">
           {job.referenceUrl ? (
-            <img
+            <Image
+              unoptimized
+              width={400}
+              height={600}
               src={job.referenceUrl}
               alt=""
-              className="aspect-[2/3] w-full rounded bg-gray-50 object-contain"
+              className="aspect-[2/3] w-full rounded-xl bg-gray-50 object-contain"
             />
           ) : (
-            <div className="aspect-[2/3] w-full rounded bg-gray-50" />
+            <div className="aspect-[2/3] w-full rounded-xl bg-gray-50" />
           )}
           <figcaption className="text-xs text-gray-600">{t('studio.reference')}</figcaption>
         </figure>
         <figure className="relative flex flex-col gap-1">
           {job.output ? (
-            <img
+            <Image
+              unoptimized
+              width={400}
+              height={600}
               src={job.output.url}
               alt=""
-              className="aspect-[2/3] w-full rounded bg-gray-50 object-contain"
+              className="aspect-[2/3] w-full rounded-xl bg-gray-50 object-contain"
               data-testid="studio-output"
             />
           ) : (

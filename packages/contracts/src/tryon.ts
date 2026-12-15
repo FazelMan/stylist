@@ -92,11 +92,13 @@ export const createTryonJobBody = z
      * M3.4 (ADR 0032): other pieces of the same shop worn with it (a layered try-on, research
      * until proven). Only on the shopper's own photo.
      */
+    buyerMaxCredits: z.number().int().nonnegative().optional(),
     extra: z
       .array(
         z
           .object({
             productId: id,
+            shopSlug: slug.optional(),
             colorName: z.string().trim().min(1).max(40).nullable().default(null),
             size: z.string().trim().min(1).max(12).nullable().default(null),
           })
@@ -198,6 +200,7 @@ export const tryonAvailabilitySchema = z.object({
    */
   aiDown: z.boolean().default(false),
   /** M3.4: layered try-on is offered for this shop (research list, or public after the gate). */
+  buyerUnitCredits: z.number().int().nonnegative().optional(),
   multi: z.boolean().default(false),
 });
 export type TryonAvailability = z.infer<typeof tryonAvailabilitySchema>;
@@ -257,6 +260,13 @@ export const tryonEndpoints = {
     request: noBody,
     response: emptyResponse,
     auth: false,
+  }),
+  buyerCreate: defineEndpoint({
+    method: 'POST',
+    path: `${pub}/jobs`,
+    request: createTryonJobBody,
+    response: tryonJobViewSchema,
+    auth: true,
   }),
   create: defineEndpoint({
     method: 'POST',

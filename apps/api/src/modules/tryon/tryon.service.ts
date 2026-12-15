@@ -112,7 +112,7 @@ export class TryonService {
     tx: TenantTx,
     shop: ShopRow,
     product: ProductView,
-    opts: { skipAi?: boolean } = {},
+    opts: { skipAi?: boolean; buyer?: boolean } = {},
   ): Promise<'TRYON_NOT_ALLOWED' | 'TRYON_UNAVAILABLE' | null> {
     const category = await this.categories.get(product.categoryId).catch(() => null);
     if (!category?.consumerTryOnAllowed || isKidsProduct(product)) return 'TRYON_NOT_ALLOWED';
@@ -122,13 +122,14 @@ export class TryonService {
     if ((await this.jobs.tryonsSince(tx, shop.id, jalaliMonthStart())) >= shop.tryOnMonthlyCap) {
       return 'TRYON_UNAVAILABLE';
     }
+    if (opts.buyer) return null;
     const wallet = await this.credits.get(await this.credits.accountFor({ shopId: shop.id }, tx));
     const cost = await this.jobs.shopCost(tx, shop.id, 'CONSUMER_TRYON');
     if (wallet.frozen || wallet.balance - wallet.reserved < cost) return 'TRYON_UNAVAILABLE';
     return null;
   }
 
-  async availability(slug: string, productId: string): Promise<TryonAvailability> {
+  async availability(slug: string, productId: string, buyer = false): Promise<TryonAvailability> {
     const shop = await this.shops.findBySlug(slug.toLowerCase());
     if (!shop || shop.status !== 'ACTIVE')
       return { available: false, count: null, aiDown: false, multi: false };
@@ -137,13 +138,19 @@ export class TryonService {
       if (!product || product.status !== 'ACTIVE') {
         return { available: false, count: null, aiDown: false, multi: false };
       }
-      const offered = (await this.blocker(tx, shop, product, { skipAi: true })) === null;
+      const offered = (await this.blocker(tx, shop, product, { skipAi: true, buyer })) === null;
       const aiDown = offered && !(await this.jobs.aiStatus()).available;
       const available = offered && !aiDown;
       const count = shop.tryOnShowCount
         ? await this.jobs.tryonsOfProduct(tx, shop.id, product.id)
         : null;
-      return { available, count, aiDown, multi: available && (await this.multiOffered(shop.id)) };
+      return {
+        available,
+        count,
+        aiDown,
+        ...(buyer ? { buyerUnitCredits: await this.jobs.tryonUnit(tx) } : {}),
+        multi: available && (await this.multiOffered(shop.id)),
+      };
     });
   }
 
@@ -329,6 +336,10 @@ export class TryonService {
     idempotencyKey: string | undefined,
   ): Promise<TryonJobView> {
     const shop = await this.activeShop(body.shopSlug);
+    const buyer = body.buyerMaxCredits !== undefined;
+    if (buyer && !userId) throw new DomainError('TRYON_LOGIN_REQUIRED');
+    if (buyer && !idempotencyKey)
+      throw new DomainError('VALIDATION_FAILED', { fields: ['Idempotency-Key'] });
     const perSession = await this.settings.get('tryon.dailyPerSession', limitSchema, 10);
     const perProduct = await this.settings.get('tryon.dailyPerProduct', limitSchema, 3);
     // One create per session at a time (a Redis lock: waiting holds no database connection): the
@@ -340,16 +351,47 @@ export class TryonService {
       if ((await this.jobs.tryonsToday(sessionId, body.productId)) >= perProduct) {
         throw new DomainError('TRYON_RATE_LIMITED');
       }
+      // Resolve through the supplying tenant before taking the principal tenant's connection.
+      // The client never chooses media or tenant ids. Personal photos stay in their own session.
+      const foreign = new Map<string, { product: ProductView; mediaId: string; shopId: string }>();
+      for (const x of body.extra) {
+        if (!x.shopSlug || x.shopSlug === body.shopSlug) continue;
+        if (!buyer) throw new DomainError('TRYON_NOT_ALLOWED');
+        const source = await this.activeShop(x.shopSlug);
+        if (!(await this.multiOffered(source.id))) throw new DomainError('TRYON_MULTI_UNAVAILABLE');
+        await this.prisma.forShop(source.id, async (scoped) => {
+          const item = await this.products.view(scoped, source.id, x.productId).catch(() => null);
+          if (!item) throw new DomainError('PRODUCT_NOT_FOUND');
+          const denied = await this.blocker(scoped, source, item, { buyer: true });
+          if (denied) throw new DomainError(denied);
+          const image = await this.garmentImage(
+            scoped,
+            source.id,
+            item,
+            colorOf(item, x.colorName),
+          );
+          if (!image) throw new DomainError('TRYON_UNAVAILABLE');
+          foreign.set(x.productId, { product: item, mediaId: image.id, shopId: source.id });
+        });
+      }
       return this.prisma.forShop(shop.id, async (tx) => {
         const product = await this.products.view(tx, shop.id, body.productId).catch(() => null);
         if (!product || product.status !== 'ACTIVE') throw new DomainError('PRODUCT_NOT_FOUND');
-        const blocked = await this.blocker(tx, shop, product);
+        const blocked = await this.blocker(tx, shop, product, { buyer });
         if (blocked) throw new DomainError(blocked);
-        const { input, units } = await this.jobInput(tx, shop.id, sessionId, product, body);
+        const { input, units } = await this.jobInput(
+          tx,
+          shop.id,
+          sessionId,
+          product,
+          body,
+          foreign,
+        );
         const created = await this.jobs.createAiJob(tx, shop.id, {
           type: 'CONSUMER_TRYON',
           input,
           units,
+          buyerMaxCredits: body.buyerMaxCredits,
           userId,
           shopperSessionId: sessionId,
           idempotencyKey: idempotencyKey ? `tryon:${sessionId}:${idempotencyKey}` : undefined,
@@ -382,6 +424,7 @@ export class TryonService {
     sessionId: string,
     product: ProductView,
     body: CreateTryonJobBody,
+    foreign: Map<string, { product: ProductView; mediaId: string; shopId: string }>,
   ): Promise<{ input: AiJobInput; units: number }> {
     const colorName = colorOf(product, body.colorName);
     const refs: AiJobInput['refs'] = [];
@@ -407,7 +450,9 @@ export class TryonService {
     // checked before anything else about the pieces.
     const extras: ProductView[] = [];
     for (const extra of body.extra) {
-      const other = await this.products.view(tx, shopId, extra.productId).catch(() => null);
+      const other =
+        foreign.get(extra.productId)?.product ??
+        (await this.products.view(tx, shopId, extra.productId).catch(() => null));
       if (!other || other.status !== 'ACTIVE') throw new DomainError('PRODUCT_NOT_FOUND');
       const category = await this.categories.get(other.categoryId).catch(() => null);
       if (!category?.consumerTryOnAllowed || isKidsProduct(other)) {
@@ -469,7 +514,10 @@ export class TryonService {
       }
       const extra = body.extra[i];
       const color = colorOf(other, extra?.colorName ?? null);
-      const img = await this.garmentImage(tx, shopId, other, color);
+      const remote = foreign.get(other.id);
+      const img = remote
+        ? { id: remote.mediaId }
+        : await this.garmentImage(tx, shopId, other, color);
       if (!img) throw new DomainError('TRYON_UNAVAILABLE');
       add(other, color, img.id, await this.piece(other, extra?.size ?? null, shopperHeight));
     }
@@ -478,7 +526,14 @@ export class TryonService {
       // One piece per layer: two tops (or a dress and a shirt) are not layered on each other.
       if (pieces[i - 1]?.layer === pieces[i]?.layer) throw new DomainError('TRYON_MULTI_INVALID');
     }
-    for (const p of pieces) refs.push({ mediaId: p.mediaId, role: 'GARMENT' });
+    for (const p of pieces) {
+      const supply = foreign.get(p.productId);
+      refs.push({
+        mediaId: p.mediaId,
+        role: 'GARMENT',
+        ...(supply ? { garmentShopId: supply.shopId } : {}),
+      });
+    }
     const layers: LayeredStep[] = pieces.map((p, i) => ({
       garment: i,
       layer: p.layer,

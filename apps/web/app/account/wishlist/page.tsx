@@ -42,7 +42,10 @@ export default function WishlistPage() {
       {items === null ? (
         <Skeleton className="h-40 w-full" />
       ) : items.length === 0 ? (
-        <p className="text-sm text-gray-700">{t('buyer.wishlistEmpty')}</p>
+        <div className="account-empty">
+          <p>{t('buyer.wishlistEmpty')}</p>
+          <Link href="/search">{t('editorial.explore')}</Link>
+        </div>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="wishlist">
           {items.map((i) => (

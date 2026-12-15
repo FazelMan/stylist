@@ -1,4 +1,18 @@
-import { Body, Controller, HttpCode, Inject, Post, Req } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { AuthGuard, CurrentAuth, type AccessClaims } from '../auth';
+import { DomainError } from '../../common/domain-error';
+import { IdempotencyService } from '../../infra/idempotency.service';
+import {
+  Get,
+  Headers,
+  UseGuards,
+  Body,
+  Controller,
+  HttpCode,
+  Inject,
+  Post,
+  Req,
+} from '@nestjs/common';
 import { type StylistResponse, stylistEndpoints, stylistExpertEndpoints } from '@stylist/contracts';
 import type { Request } from 'express';
 import type { z } from 'zod';
@@ -10,10 +24,43 @@ import { StylistService } from './stylist.service';
 @Controller('v1/public/stylist')
 export class StylistController {
   constructor(
+    @Inject(IdempotencyService) private readonly idem: IdempotencyService,
     @Inject(StylistService) private readonly stylist: StylistService,
     @Inject(StylistExpertService) private readonly expert: StylistExpertService,
   ) {}
 
+  @Get('quote')
+  quote() {
+    return this.expert.quote();
+  }
+
+  @UseGuards(AuthGuard)
+  @Post('expert')
+  @HttpCode(200)
+  purchase(
+    @CurrentAuth() auth: AccessClaims,
+    @Headers('idempotency-key') key: string | undefined,
+    @Body(new ZodBodyPipe(stylistEndpoints.expert.request))
+    body: z.output<typeof stylistEndpoints.expert.request>,
+    @Req() req: Request,
+  ) {
+    if (!key) throw new DomainError('VALIDATION_FAILED', { fields: ['Idempotency-Key'] });
+    return this.idem.run('stylist:' + auth.sub, key, body, () => {
+      const { credits, ...request } = body;
+      const purchase = {
+        credits,
+        userId: auth.sub,
+        key:
+          'expert:' +
+          createHash('sha256')
+            .update(auth.sub + ':' + key)
+            .digest('hex'),
+      };
+      return this.expert.paid(purchase, () =>
+        this.stylist.plan(request, req.ip ?? 'unknown', { purchase }),
+      );
+    });
+  }
   @Post()
   @HttpCode(200)
   plan(

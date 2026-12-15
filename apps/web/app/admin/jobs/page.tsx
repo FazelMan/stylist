@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Section } from '../../../components/admin/CreditsNav';
 import { messageOf } from '../../../lib/api';
-import { faN, jobStatusLabel, useAdmin } from '../../../lib/admin';
+import { faN, jobStatusLabel, jobTypeLabel, useAdmin } from '../../../lib/admin';
 
 const POLL_MS = 5_000;
 const STATUSES = ['QUEUED', 'RUNNING', 'NEEDS_REVIEW', 'SUCCEEDED', 'FAILED', 'CANCELED'] as const;
@@ -60,7 +60,7 @@ export default function JobsPage() {
 
   const any = { value: '', label: t('admin.credits.any') };
   return (
-    <Section title={t('admin.jobs.title')} testId="jobs-page">
+    <Section testId="jobs-page">
       <p className="text-xs text-gray-500">{t('admin.jobs.live')}</p>
       <div className="flex flex-wrap items-end gap-2">
         <Select
@@ -108,8 +108,8 @@ export default function JobsPage() {
               className="flex justify-between gap-2 py-2 hover:bg-gray-50"
             >
               <span className="min-w-0">
-                <span className="block truncate font-medium" dir="ltr">
-                  {j.type}
+                <span className="block truncate font-medium" dir="auto">
+                  {jobTypeLabel(j.type)}
                 </span>
                 <span className="block truncate text-xs text-gray-500" dir="auto">
                   {j.shopName}

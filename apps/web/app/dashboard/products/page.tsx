@@ -1,4 +1,5 @@
 'use client';
+import { LayoutGrid, List, ImageOff } from 'lucide-react';
 import {
   PRODUCT_SORTS,
   type ProductListItem,
@@ -26,6 +27,7 @@ const STATUS_CLASS: Record<ProductStatus, string> = {
 /** Product list (task 6): search, status and category filters, sorting, cursor pages. */
 export default function ProductsPage() {
   const shop = useShop();
+  const [gallery, setGallery] = useState(false);
   const toast = useToast();
   const categories = useCategories();
   const [q, setQ] = useState('');
@@ -99,6 +101,30 @@ export default function ProductsPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">{t('products.title')}</h1>
+        <div className="catalog-switch flex rounded-xl border border-gray-200 bg-white">
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-pressed={!gallery}
+            aria-label={t('editorial.listMode')}
+            onClick={() => {
+              setGallery(false);
+            }}
+          >
+            <List size={18} />
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-pressed={gallery}
+            aria-label={t('editorial.gridMode')}
+            onClick={() => {
+              setGallery(true);
+            }}
+          >
+            <LayoutGrid size={18} />
+          </Button>
+        </div>
         {canEdit ? (
           <div className="flex gap-2">
             <Link
@@ -162,7 +188,14 @@ export default function ProductsPage() {
       ) : items.length === 0 ? (
         <EmptyState title={filtered ? t('products.emptyFiltered') : t('products.empty')} />
       ) : (
-        <ul className="flex flex-col gap-2" data-testid="product-list">
+        <ul
+          className={
+            gallery
+              ? 'collection-grid grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4'
+              : 'collection-list flex flex-col gap-2'
+          }
+          data-testid="product-list"
+        >
           {items.map((p) => (
             <li key={p.id}>
               <Link
@@ -170,12 +203,23 @@ export default function ProductsPage() {
                 className="flex items-center gap-3 rounded-xl bg-white p-3 shadow-sm hover:bg-gray-50"
                 data-testid="product-row"
               >
-                <div className="size-16 shrink-0 overflow-hidden rounded-lg bg-gray-100">
+                <div className="collection-thumb flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
                   {p.thumbUrl ? (
                     // Signed URL of our own storage (docs/04 §3).
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.thumbUrl} alt="" className="size-full object-cover" />
-                  ) : null}
+                    <img
+                      loading="lazy"
+                      src={p.thumbUrl}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <ImageOff
+                      size={20}
+                      aria-label={t('editorial.noPhoto')}
+                      className="text-gray-500"
+                    />
+                  )}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p className="truncate font-medium">{p.title}</p>

@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../components/DetailFailure';
 import { adminOpsEndpoints, qualityEndpoints } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Input, Modal, Skeleton, formatJalali, toFaDigits } from '@stylist/ui';
@@ -10,6 +11,7 @@ import { messageOf } from '../../../../lib/api';
 import {
   faN,
   jobStatusLabel,
+  jobTypeLabel,
   newIdempotencyKey,
   reasonLabel,
   useAdmin,
@@ -35,9 +37,7 @@ export default function JobPage() {
 
   if (!job) {
     return loadError ? (
-      <p role="alert" className="text-sm text-red-700">
-        {loadError}
-      </p>
+      <DetailFailure message={loadError} back="/admin/jobs" />
     ) : (
       <Skeleton className="h-40" />
     );
@@ -82,7 +82,10 @@ export default function JobPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Section title={job.type} testId="job-detail">
+      <Section title={jobTypeLabel(job.type)} testId="job-detail">
+        <code className="text-xs text-gray-500" dir="ltr">
+          {job.type}
+        </code>
         <dl className="grid grid-cols-2 gap-2 text-sm">
           <dt className="text-gray-500">{t('admin.jobs.status')}</dt>
           <dd data-testid="job-detail-status">{jobStatusLabel(job.status)}</dd>

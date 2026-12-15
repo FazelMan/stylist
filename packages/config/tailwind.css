@@ -1,15 +1,26 @@
-/* Shared Tailwind v4 theme (RTL, Vazirmatn). Import after `@import "tailwindcss";` */
+/* Shared editorial palette. Keep the full scale for charts, focus and selected controls. */
 @theme {
   --font-sans: var(--font-vazirmatn), system-ui, sans-serif;
-  --color-brand-50: #f5f3ff;
-  /* Lighter and darker steps (ADR 0055): classes used them (charts, borders) while the theme had
-     none, so they drew nothing (a chart bar drew black). Same violet family. */
-  --color-brand-100: #ede9fe;
-  --color-brand-200: #ddd6fe;
-  --color-brand-300: #c4b5fd;
-  --color-brand-400: #a78bfa;
-  --color-brand-500: #6d28d9;
-  --color-brand-600: #5b21b6;
-  --color-brand-700: #4c1d95;
-  --color-brand-800: #2e1065;
+  --color-background: #faf9f6;
+  --color-brand-50: #faf1f3;
+  --color-brand-100: #f3e1e6;
+  --color-brand-200: #e7c4ce;
+  --color-brand-300: #d59dac;
+  --color-brand-400: #b67186;
+  --color-brand-500: #873d55;
+  --color-brand-600: #542334;
+  --color-brand-700: #421827;
+  --color-brand-800: #2b101a;
+  --color-gray-50: #faf9f6;
+  --color-gray-100: #f2efeb;
+  --color-gray-200: #e8e4de;
+  --color-gray-300: #d0c9c3;
+  --color-gray-400: #988e88;
+  --color-gray-500: #746861;
+  --color-gray-600: #5e554f;
+  --color-gray-700: #483f3a;
+  --color-gray-800: #332b28;
+  --color-gray-900: #231e1c;
+  --radius-xl: 0.875rem;
+  --shadow-sm: 0 0 0 1px #36201410, 0 4px 14px #36201404;
 }

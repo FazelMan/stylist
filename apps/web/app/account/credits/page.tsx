@@ -2,6 +2,7 @@
 import { authEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Skeleton } from '@stylist/ui';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { NotificationBell } from '../../../components/NotificationBell';
@@ -38,6 +39,9 @@ export default function AccountCreditsPage() {
         <h1 className="text-xl font-bold">{t('credits.myTitle')}</h1>
         {signedIn ? <NotificationBell /> : null}
       </header>
+      <Link className="inline-flex min-h-11 items-center text-sm text-brand-700" href="/stylist">
+        {t('fitting.back')} ←
+      </Link>
       <Suspense fallback={null}>
         <PaymentResult />
       </Suspense>

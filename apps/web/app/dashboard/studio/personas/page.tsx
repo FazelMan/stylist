@@ -1,4 +1,5 @@
 'use client';
+import Image from 'next/image';
 import { type PersonaView, SHOP_PERSONA_LIMIT, studioEndpoints as ep } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
@@ -109,14 +110,22 @@ export default function PersonasPage() {
         <Skeleton className="h-40" />
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="persona-list">
-          {list.map((p) => (
+          {list.map((p, index) => (
             <li
               key={p.id}
               className="flex flex-col gap-1 rounded-lg border border-gray-200 p-2 text-sm"
               data-testid="persona"
             >
               {p.imageUrl ? (
-                <img src={p.imageUrl} alt="" className="aspect-[2/3] w-full rounded object-cover" />
+                <Image
+                  loading={index < 4 ? 'eager' : 'lazy'}
+                  unoptimized
+                  width={400}
+                  height={600}
+                  src={p.imageUrl}
+                  alt=""
+                  className="aspect-[2/3] w-full rounded-xl object-cover"
+                />
               ) : (
                 <div className="flex aspect-[2/3] w-full items-center justify-center rounded bg-gray-50 p-2 text-center text-xs text-gray-500">
                   {p.public
@@ -176,23 +185,27 @@ export default function PersonasPage() {
           </div>
           <label className="flex flex-col gap-1 text-sm">
             {t('studio.personaPhoto')}
-            <input
+            <span className="file-control">
+            <span dir="auto">{photo?.name ?? t('editorial.selectPhoto')}</span>
+            <input className="sr-only"
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={(e) => {
                 setPhoto(e.target.files?.[0] ?? null);
               }}
-            />
+            /></span>
           </label>
           <label className="flex flex-col gap-1 text-sm">
             {t('studio.personaConsent')}
-            <input
+            <span className="file-control">
+            <span dir="auto">{consent?.name ?? t('editorial.selectPhoto')}</span>
+            <input className="sr-only"
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={(e) => {
                 setConsent(e.target.files?.[0] ?? null);
               }}
-            />
+            /></span>
           </label>
           <Input
             label={t('studio.personaConsentUntil')}

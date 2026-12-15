@@ -127,7 +127,7 @@ export default function ShopSettingsPage() {
       </section>
       <TryOnSettings shop={shop} canEdit={canEdit} onChange={shop.setShop} />
       <CheckoutSettings shop={shop} canEdit={canEdit} onChange={shop.setShop} />
-      <DomainSettings shop={shop} canEdit={canEdit} />
+      {shop.role !== 'VIEWER' && <DomainSettings shop={shop} canEdit={canEdit} />}
     </div>
   );
 }

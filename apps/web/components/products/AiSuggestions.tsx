@@ -129,28 +129,28 @@ export function AiSuggestions({
 
   return (
     <section
-      className="flex flex-col gap-3 rounded-xl border border-violet-200 bg-violet-50 p-4"
+      className="flex flex-col gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4"
       data-testid="ai-suggestions"
       aria-live="polite"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-violet-900">{t('suggestions.title')}</h2>
-        <span className="text-xs text-violet-800">
+        <h2 className="text-sm font-semibold text-brand-800">{t('suggestions.title')}</h2>
+        <span className="text-xs text-brand-700">
           {t('suggestions.usage', {
             used: toFaDigits(data.usage.used),
             cap: toFaDigits(data.usage.cap),
           })}
         </span>
       </div>
-      <p className="text-xs text-violet-900">{t('suggestions.intro')}</p>
+      <p className="text-xs text-brand-800">{t('suggestions.intro')}</p>
       {data.status === 'RUNNING' ? (
-        <p className="text-sm text-violet-900" data-testid="ai-analyzing">
+        <p className="text-sm text-brand-800" data-testid="ai-analyzing">
           {t('suggestions.analyzing')}
         </p>
       ) : null}
       {data.status === 'QUEUED' ? (
         // An automatic job waits out its debounce (task 1); a click runs it now.
-        <p className="text-sm text-violet-900" data-testid="ai-scheduled">
+        <p className="text-sm text-brand-800" data-testid="ai-scheduled">
           {t('suggestions.scheduled')}
         </p>
       ) : null}

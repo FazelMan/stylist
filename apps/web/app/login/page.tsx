@@ -5,6 +5,7 @@ import { Button, Input, formatPhoneFa, toFaDigits } from '@stylist/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type SubmitEvent, Suspense, useState } from 'react';
 import { api, messageOf, setAccessToken } from '../../lib/api';
+import { Brand } from '../../components/Brand';
 import { LegalLinks } from '../../components/LegalLinks';
 
 /** `?next=` after login: a path on this site only (no open redirect); the panel by default. */
@@ -177,7 +178,8 @@ function LoginPage() {
   );
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-6">
+    <main className="auth-page mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-6">
+      <Brand />
       <h1 className="text-2xl font-bold">
         {mode === 'set' ? t('auth.setPasswordTitle') : t('auth.loginTitle')}
       </h1>

@@ -49,7 +49,7 @@ export default function UsersPage() {
   }
 
   return (
-    <Section title={t('admin.users.title')}>
+    <Section>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
         <Input
           label={t('admin.users.search')}

@@ -41,7 +41,8 @@ export function CreditBadge({ wallet, href }: { wallet: CreditSummary | null; hr
         <span role="status">{t('credits.frozen')}</span>
       ) : low ? (
         <span role="status" data-testid="credit-low">
-          {t('credits.lowBalance')}
+          <span className="sm:hidden">{t('editorial.balanceHint')}</span>
+          <span className="hidden sm:inline">{t('credits.lowBalance')}</span>
         </span>
       ) : null}
     </Link>

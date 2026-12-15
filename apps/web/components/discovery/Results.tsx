@@ -1,5 +1,5 @@
 import type { SearchResponse } from '@stylist/contracts';
-import { type MessageKey, t } from '@stylist/i18n';
+import { fa, type MessageKey, t } from '@stylist/i18n';
 import { formatToman, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
 import { searchHref } from '../../lib/discovery';
@@ -24,7 +24,7 @@ function Chip({
     <Link
       href={href}
       aria-current={active ? 'true' : undefined}
-      className={`shrink-0 rounded-full border px-3 py-1 text-xs ${
+      className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3 py-1 text-sm ${
         active
           ? 'border-brand-600 bg-brand-50 text-brand-700'
           : 'border-gray-200 bg-white text-gray-700'
@@ -48,10 +48,14 @@ export function Results({
   fixedCategory?: string;
 }) {
   const p = res.parsed;
+  const categoryName = p.category
+    ? (res.facets.categories.find((c) => c.value === p.category)?.nameFa ??
+      (fa.editorial.categories as Record<string, string>)[p.category.replaceAll('.', '_')])
+    : null;
   const understood = [
-    p.category
+    categoryName
       ? label('chipCategory', {
-          value: res.facets.categories.find((c) => c.value === p.category)?.nameFa ?? p.category,
+          value: categoryName,
         })
       : null,
     p.gender ? label(`gender${p.gender}`) : null,
@@ -168,6 +172,9 @@ export function Results({
       {res.items.length === 0 ? (
         <p className="px-4 py-10 text-center text-gray-600" data-testid="search-empty">
           {label('empty')}
+          <Link className="mt-4 block font-semibold text-brand-700" href="/stylist">
+            {t('editorial.try')}
+          </Link>
         </p>
       ) : (
         <ul className="grid grid-cols-2 gap-3 px-4 md:grid-cols-4" data-testid="search-grid">

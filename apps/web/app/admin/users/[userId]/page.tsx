@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../components/DetailFailure';
 import { adminDirectoryEndpoints } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Skeleton, formatJalali, formatPhoneFa } from '@stylist/ui';
@@ -23,9 +24,7 @@ export default function UserPage() {
 
   if (!user) {
     return loadError ? (
-      <p role="alert" className="text-sm text-red-700">
-        {loadError}
-      </p>
+      <DetailFailure message={loadError} back="/admin/users" />
     ) : (
       <Skeleton className="h-40" />
     );

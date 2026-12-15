@@ -107,6 +107,7 @@ test('the monthly NPS card: an answer hides it for the month, "later" hides it t
   browser,
 }) => {
   await sellerDashboard(page);
+  await page.getByTestId('nps-expand').click();
   const card = page.getByTestId('nps-card');
   await expect(card).toBeVisible();
   await expectNoHorizontalScroll(page);
@@ -122,6 +123,7 @@ test('the monthly NPS card: an answer hides it for the month, "later" hides it t
   try {
     const p2 = await other.newPage();
     await sellerDashboard(p2);
+    await p2.getByTestId('nps-expand').click();
     await expect(p2.getByTestId('nps-card')).toBeVisible();
     await p2.getByTestId('nps-later').click();
     await expect(p2.getByTestId('nps-card')).toHaveCount(0);

@@ -108,6 +108,13 @@ const NOT_SHOP_SCOPED = new Set([
   'POST /v1/public/search/click',
   // M3.1 (ADR 0029): the public stylist; reads public catalog data only, no shop context.
   'POST /v1/public/stylist',
+  // Public catalog, city weather and bearer-link polls. Writes and AI purchases use the buyer JWT.
+  'GET /v1/public/stylist/quote',
+  'POST /v1/public/stylist/expert',
+  'GET /v1/public/stylist/weather/:city',
+  'POST /v1/public/stylist/polls',
+  'GET /v1/public/stylist/polls/:id',
+  'POST /v1/public/stylist/polls/:id',
   'POST /v1/public/stylist/feedback',
   'GET /v1/public/clusters/:id',
   // M2.2 visual search (ADR 0021): no login; a platform table without shop or person, and k-NN

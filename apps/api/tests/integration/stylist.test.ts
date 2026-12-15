@@ -6,6 +6,8 @@ import { DEFAULT_PLAN, type ProductView, type StylistResponse } from '@stylist/c
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { SettingsService } from '../../src/infra/settings.service';
+import { CreditsService } from '../../src/modules/credits';
 import { SearchIndexer } from '../../src/modules/search';
 import { type TestApp, startApp } from './app';
 
@@ -205,8 +207,24 @@ describe('M3.1 multi-shop stylist', () => {
         const top = o.items.find((i) => i.slot === 'TOP');
         expect(top?.productId).toBe(P.shirtA);
         expect(top?.color).toBe('سفید');
+        expect(top?.choices?.map((choice) => choice.size).sort()).toEqual(['L', 'M']);
+        expect(top?.choices).toContainEqual({
+          variantId: top?.variantId,
+          size: 'L',
+          priceRial: top?.priceRial,
+        });
       }
     }
+  });
+
+  it('does not silently replace an explicitly required color when it is unavailable', async () => {
+    const red = await ask({ text: 'پیراهن مردانه فقط قرمز میخوام' });
+    expect(red.need.colors).toContain('قرمز');
+    expect(red.outfits).toHaveLength(0);
+    const white = await ask({ text: 'پیراهن مردانه فقط سفید میخوام' });
+    expect(white.outfits.length).toBeGreaterThan(0);
+    for (const o of white.outfits)
+      expect(o.items.find((i) => i.slot === 'TOP')?.color).toBe('سفید');
   });
 
   it('answers within the budget, in the size, from stock, with facts', async () => {
@@ -301,4 +319,113 @@ describe('M3.1 multi-shop stylist', () => {
     }
     expect(r.outfits.some((o) => o.shopCount >= 2)).toBe(true);
   });
+});
+
+it('buyer AI: explicit price, no double charge, no charge for cache, failure or no outfits', async () => {
+  const { token, userId } = await t.login('+989380090017');
+  const settings = t.app.get(SettingsService);
+  const credits = t.app.get(CreditsService);
+  const owner = { userId };
+  const text = 'ست مردانه برای اداره';
+  const send = (key: string, price = 1, word = text) =>
+    http()
+      .post('/v1/public/stylist/expert')
+      .set(bearer(token))
+      .set('Idempotency-Key', key)
+      .send({ text: word, credits: price });
+  const run = async (key: string, word: string, fail = false, child = false) => {
+    const pending = send(key, 1, word).then((r) => r);
+    await expect
+      .poll(async () =>
+        db.job.findFirst({
+          where: { createdByUserId: userId, type: 'STYLIST_PARSE', status: 'QUEUED' },
+        }),
+      )
+      .toBeTruthy();
+    expect((await credits.find(owner))?.reserved).toBe(1);
+    await db.job.updateMany({
+      where: { createdByUserId: userId, type: 'STYLIST_PARSE', status: 'QUEUED' },
+      data: {
+        finishedAt: new Date(),
+        status: fail ? 'FAILED' : 'SUCCEEDED',
+        qc: {
+          stylist: {
+            gender: 'MALE',
+            forChild: child,
+            occasion: 'OFFICE',
+            pieces: [],
+            colors: [],
+            avoidColors: [],
+            modest: false,
+            owned: [],
+            vibe: 'کلاسیک',
+          },
+        },
+      },
+    });
+    return pending;
+  };
+  await settings.set('stylist.expert', { enabled: true, waitMs: 4500, cacheHours: 1 });
+  try {
+    await http().post('/v1/public/stylist/expert').send({ text, credits: 1 }).expect(401);
+    await send('changed', 2).expect(400);
+    const low = await send('low');
+    expect(low.body).toMatchObject({ error: { code: 'CREDITS_INSUFFICIENT' } });
+    await credits.adminGrant({
+      owner,
+      direction: 'GRANT',
+      amount: 5,
+      reasonCode: 'TEST',
+      reasonText: 'integration',
+      idempotencyKey: 'buyer-expert-' + userId,
+      actorUserId: userId,
+    });
+    const first = await run('one', text);
+    expect(first.body).toMatchObject({ charged: 1 });
+    expect((await send('one')).body).toEqual(first.body);
+    expect((await send('cached')).body).toMatchObject({ charged: 0 });
+    expect((await run('failed', 'برای دفتر لباس مردانه', true)).body).toMatchObject({ charged: 0 });
+    expect((await run('empty', 'برای مهمانی فردا', false, true)).body).toMatchObject({
+      charged: 0,
+    });
+    expect(await credits.find(owner)).toMatchObject({ balance: 4, reserved: 0 });
+  } finally {
+    await settings.set('stylist.expert', { enabled: false, waitMs: 7000, cacheHours: 24 });
+  }
+});
+it('anchors a chosen piece and colour within the original stock and size checks', async () => {
+  const r = await ask({
+    text: 'ست مردانه برای اداره',
+    need: { anchor: { slot: 'TOP', productId: P.shirtA, color: 'سفید' }, sizes: { TOP: 'L' } },
+  });
+  expect(r.outfits.length).toBeGreaterThan(0);
+  for (const o of r.outfits)
+    expect(o.items.find((x) => x.slot === 'TOP')).toMatchObject({
+      productId: P.shirtA,
+      color: 'سفید',
+      size: 'L',
+    });
+});
+it('link voting contains only public references and each buyer has one changeable vote', async () => {
+  const { token } = await t.login('+989380090018');
+  const url = '/v1/public/stylist/polls';
+  const body = {
+    looks: [[{ slug: 'styl-a', productId: P.shirtA }], [{ slug: 'styl-b', productId: P.shirtB }]],
+  };
+  await http().post(url).send(body).expect(401);
+  await http()
+    .post(url)
+    .set(bearer(token))
+    .send({ ...body, photo: 'no' })
+    .expect(400);
+  const { id } = (await http().post(url).set(bearer(token)).send(body).expect(201)).body as {
+    id: string;
+  };
+  const poll = url + '/' + id;
+  const choose = (index: number) => http().post(poll).set(bearer(token)).send({ index });
+  await choose(2).expect(400);
+  await choose(1).expect(201);
+  await choose(1).expect(201);
+  expect((await http().get(poll)).body).toEqual({ ...body, votes: [0, 1] });
+  expect((await choose(0)).body).toEqual({ ...body, votes: [1, 0] });
 });

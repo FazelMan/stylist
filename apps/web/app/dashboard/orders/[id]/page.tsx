@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../components/DetailFailure';
 import { type OrderView, orderEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Skeleton, useToast } from '@stylist/ui';
@@ -14,17 +15,25 @@ export default function SellerOrderPage() {
   const { id } = useParams<{ id: string }>();
   const shop = useShop();
   const toast = useToast();
+  const [failure, setFailure] = useState<string | null>(null);
   const [order, setOrder] = useState<OrderView | null>(null);
   const [busy, setBusy] = useState(false);
   const params = { shopId: shop.id, orderId: id };
 
   useEffect(() => {
+    if (shop.role === 'VIEWER') return;
+    let live = true;
     authedCall(orderEndpoints.shopGet, undefined, { params: { shopId: shop.id, orderId: id } })
-      .then(setOrder)
+      .then((value) => {
+        if (live) setOrder(value);
+      })
       .catch((err: unknown) => {
-        toast.show(messageOf(err), 'error');
+        if (live) setFailure(messageOf(err));
       });
-  }, [shop.id, id, toast]);
+    return () => {
+      live = false;
+    };
+  }, [shop.id, shop.role, id]);
 
   async function move(status: OrderView['status']) {
     setBusy(true);
@@ -43,7 +52,11 @@ export default function SellerOrderPage() {
       <Link href="/dashboard/orders" className="text-sm underline">
         {t('orders.seller.back')}
       </Link>
-      {order ? (
+      {shop.role === 'VIEWER' ? (
+        <p role="status">{t('common.readOnly')}</p>
+      ) : failure ? (
+        <DetailFailure message={failure} back="/dashboard/orders" />
+      ) : order ? (
         <OrderDetails order={order}>
           {order.actions.next.length > 0 ? (
             <div className="flex flex-wrap gap-2">

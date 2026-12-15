@@ -124,7 +124,7 @@ export class SearchService {
 
   private async assertOn(): Promise<void> {
     if (!(await this.features.get()).publicSearch) throw new DomainError('SEARCH_DISABLED');
-    // Not configured (OPENSEARCH_URL empty) counts as off; an outage is SEARCH_UNAVAILABLE.
+    // Isolated tests can omit the engine. A configured engine outage is SEARCH_UNAVAILABLE.
     if (!this.os.enabled) throw new DomainError('SEARCH_DISABLED');
   }
 
@@ -273,6 +273,7 @@ export class SearchService {
    * (relevance × freshness × shop score × data health; no paid field). Not logged.
    */
   async stylistCandidates(input: {
+    productId?: string;
     categories: readonly string[];
     gender: Gender;
     size: string | null;
@@ -292,6 +293,7 @@ export class SearchService {
         text: input.text ? normalizeFa(input.text) : '',
         category: null,
         categories: [...input.categories],
+        ...(input.productId ? { productId: input.productId } : {}),
         adultOnly: true,
         ...(input.shopIds ? { shopIds: input.shopIds } : {}),
         external: input.external === true && !input.shopIds,

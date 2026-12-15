@@ -2,7 +2,7 @@
 import { type Pricing, adminCreditEndpoints } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Input, Select } from '@stylist/ui';
-import { type SubmitEvent, useCallback, useState } from 'react';
+import { Fragment, type SubmitEvent, useCallback, useState } from 'react';
 import { CreditsNav, Section } from '../../../../components/admin/CreditsNav';
 import { messageOf } from '../../../../lib/api';
 import { toLatinDigits, useAdmin, useAdminData } from '../../../../lib/admin';
@@ -36,6 +36,20 @@ export default function PricingPage() {
   );
 }
 
+const fa = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 0 });
+const estimates = {
+  rate: '300000',
+  images: '270',
+  imagePrice: '20',
+  textPrice: '40',
+  reserve: '10',
+};
+const plans = [
+  [10, 89000],
+  [30, 239000],
+  [80, 599000],
+] as const;
+
 function PricingForm({ initial }: { initial: Pricing }) {
   const { call, canChange } = useAdmin();
   const [costs, setCosts] = useState(
@@ -61,6 +75,29 @@ function PricingForm({ initial }: { initial: Pricing }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const [scenario, setScenario] = useState(estimates);
+  const { rate, images, imagePrice, textPrice, reserve } = scenario;
+  const image = (int(rate) * int(images) * int(imagePrice)) / 100000;
+  const text = (int(rate) * int(textPrice)) / 100000;
+  const retained = 1 - int(reserve) / 100;
+  const valid =
+    Object.values(scenario).every((x) => Number.isSafeInteger(int(x))) &&
+    image > 0 &&
+    text > 0 &&
+    int(reserve) < 65;
+  const layerCredits = int(costs.CONSUMER_TRYON ?? '0');
+  const analysisCredits = int(costs.STYLIST_PARSE ?? '0');
+  const floor = Math.ceil(
+    Math.max(
+      layerCredits ? image / layerCredits : 0,
+      analysisCredits ? text / analysisCredits : 0,
+    ) /
+      (retained - 0.35),
+  );
+  function margin(unit: number, credits: number, cost: number) {
+    return credits ? fa(100 * (retained - cost / (credits * unit))) + '٪' : t('admin.credits.zero');
+  }
 
   async function save(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -120,11 +157,13 @@ function PricingForm({ initial }: { initial: Pricing }) {
     <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4" data-testid="pricing-form">
       <Section title={t('admin.credits.costs')}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {Object.entries(costs).map(([type, v]) =>
-            num(t(`credits.jobTypes.${type}` as MessageKey), v, (x) => {
-              setCosts((c) => ({ ...c, [type]: x }));
-            }),
-          )}
+          {Object.entries(costs).map(([type, v]) => (
+            <Fragment key={type}>
+              {num(t(`credits.jobTypes.${type}` as MessageKey), v, (x) => {
+                setCosts((c) => ({ ...c, [type]: x }));
+              })}
+            </Fragment>
+          ))}
           {num(t('admin.credits.cacheHitCost'), fields.cacheHitCost, (x) => {
             setFields((f) => ({ ...f, cacheHitCost: x }));
           })}
@@ -220,18 +259,95 @@ function PricingForm({ initial }: { initial: Pricing }) {
           />
         </div>
       </Section>
+      <Section title={t('admin.credits.estimate')}>
+        <p className="text-sm leading-7">{t('admin.credits.scenario')}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(Object.keys(scenario) as Array<keyof typeof estimates>).map((k) => (
+            <Input
+              key={k}
+              label={t(`admin.credits.${k}`)}
+              dir="ltr"
+              inputMode="numeric"
+              value={scenario[k]}
+              onChange={(e) => setScenario({ ...scenario, [k]: e.target.value })}
+            />
+          ))}
+        </div>
+        <p className="text-xs leading-6">{t('admin.credits.basis')}</p>
+        {valid ? (
+          <div className="rounded-xl bg-stone-100 p-3 text-sm leading-7">
+            <p>{t('admin.credits.cost', { image: fa(image), text: fa(text) })}</p>
+            {floor > 0 && <strong>{t('admin.credits.floor', { n: fa(floor) })}</strong>}
+          </div>
+        ) : (
+          <p role="alert">{t('admin.credits.invalid')}</p>
+        )}
+        {canChange && (
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setPackages(
+                  plans.map(([n, price]) => ({
+                    id: 'buyer-' + n,
+                    credits: String(n),
+                    priceRial: String(price * 10),
+                    toman: String(price),
+                    placeholder: true,
+                  })),
+                );
+                setSaved(false);
+              }}
+            >
+              {t('admin.credits.preset')}
+            </Button>
+            <p className="text-xs leading-6">{t('admin.credits.draft')}</p>
+          </>
+        )}
+      </Section>
       <Section title={t('admin.credits.packages')}>
         <ul className="flex flex-col gap-2">
-          {packages.map((p, i) => (
-            <li key={p.id} className="grid grid-cols-2 gap-2">
-              {num(`${t('admin.credits.packageCredits')} (${p.id})`, p.credits, (x) => {
-                setPackages((rows) => rows.map((r, j) => (j === i ? { ...r, credits: x } : r)));
-              })}
-              {num(t('admin.credits.packagePrice'), p.toman, (x) => {
-                setPackages((rows) => rows.map((r, j) => (j === i ? { ...r, toman: x } : r)));
-              })}
-            </li>
-          ))}
+          {packages.map((p, i) => {
+            const unit = int(p.toman) / int(p.credits);
+            return (
+              <li key={p.id} className="grid grid-cols-2 gap-2">
+                {num(`${t('admin.credits.packageCredits')} (${p.id})`, p.credits, (x) => {
+                  setPackages((rows) => rows.map((r, j) => (j === i ? { ...r, credits: x } : r)));
+                })}
+                {num(t('admin.credits.packagePrice'), p.toman, (x) => {
+                  setPackages((rows) => rows.map((r, j) => (j === i ? { ...r, toman: x } : r)));
+                })}
+                {valid && Number.isFinite(unit) && unit > 0 && (
+                  <div
+                    className={`col-span-full text-sm leading-7 ${unit < floor ? 'text-red-800' : 'text-stone-700'}`}
+                  >
+                    <strong>{t('admin.credits.unit', { n: fa(unit) })}</strong>
+                    <p>
+                      {t('admin.credits.profit', {
+                        image: margin(unit, layerCredits, image),
+                        text: margin(unit, analysisCredits, text),
+                      })}
+                    </p>
+                  </div>
+                )}
+                <label className="col-span-full flex min-h-11 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={!p.placeholder}
+                    disabled={!canChange}
+                    onChange={(e) => {
+                      const placeholder = !e.target.checked;
+                      setPackages((rows) =>
+                        rows.map((r, j) => (j === i ? { ...r, placeholder } : r)),
+                      );
+                    }}
+                  />
+                  {t('fitting.confirmed')}
+                </label>
+              </li>
+            );
+          })}
         </ul>
       </Section>
       <p className="text-xs text-gray-500">{t('admin.credits.pricingNote')}</p>

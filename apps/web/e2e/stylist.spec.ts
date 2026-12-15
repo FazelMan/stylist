@@ -55,7 +55,10 @@ test('the stylist needs only the text and answers with outfits from several shop
   await expect(page.getByTestId('stylist-question')).toHaveCount(0);
   // What was understood is shown on its own line, not pressed in the form (48dfeae, ADR 0046).
   await expect(page.getByTestId('stylist-understood')).toContainText('اداری');
-  await expect(page.getByTestId('stylist-occasion-OFFICE')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('stylist-occasion-OFFICE')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   await expect(page.getByTestId('stylist-total').first()).toContainText('تومان');
   await expect(page.getByTestId('stylist-total').first()).not.toContainText(/[0-9]/);
   await expectNoHorizontalScroll(page);
@@ -94,4 +97,23 @@ test('the stylist and the search box give ideas; a sample fills the field', asyn
   await expect(text).toHaveValue(sampleText);
   // A sample only fills the field; nothing is asked yet.
   await expect(page.getByTestId('stylist-outfit')).toHaveCount(0);
+});
+
+test('clearing a budget removes the previous limit from the next request', async ({ page }) => {
+  await page.goto('/stylist');
+  await page.getByTestId('stylist-text').fill('ست مردانه برای اداره');
+  await page.locator('.look-settings summary').click();
+  const budget = page.getByTestId('stylist-budget');
+  for (const amount of ['۹۰۰۰۰۰۰', '']) {
+    await budget.fill(amount);
+    const response = page.waitForResponse(
+      (r) => r.url().endsWith('/v1/public/stylist') && r.request().method() === 'POST',
+    );
+    await page.getByTestId('stylist-submit').click();
+    const res = await response;
+    expect(res.ok()).toBe(true);
+    const need = (res.request().postDataJSON() as { need: { budgetRial?: string } }).need;
+    if (amount) expect(need.budgetRial).toBe('90000000');
+    else expect(need).not.toHaveProperty('budgetRial');
+  }
 });

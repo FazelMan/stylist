@@ -18,11 +18,12 @@ export function Input({ label, error, hint, className, id, ...rest }: InputProps
         {label}
       </label>
       <input
+        data-slot="input"
         id={inputId}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         className={cn(
-          'h-11 rounded-lg border px-3 text-base outline-none focus:ring-2 focus:ring-brand-500',
+          'h-12 w-full min-w-0 rounded-xl border bg-white px-3 text-base outline-none transition-colors focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:opacity-60',
           error ? 'border-red-500' : 'border-gray-300',
           className,
         )}

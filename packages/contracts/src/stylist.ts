@@ -87,6 +87,13 @@ export const stylistNeedSchema = z
       .refine((r) => Object.keys(r).length <= 3)
       .default({}),
     /** ADR 0061: a color asked for one named piece only («هودی مشکی و شلوار طوسی»). */
+    anchor: z
+      .object({
+        slot: z.enum(STYLIST_SLOTS),
+        productId: z.string().min(1).max(64),
+        color: z.string().max(40).optional(),
+      })
+      .optional(),
     pieceColors: z
       .record(z.string().trim().min(1).max(60), z.string().trim().min(1).max(30))
       .refine((r) => Object.keys(r).length <= 3)
@@ -760,6 +767,10 @@ export const stylistItemSchema = z.object({
    * Empty for a radar piece (sizes only on the brand's site).
    */
   sizes: z.array(z.string()).default([]),
+  /** In-stock variants of the offered color only. Radar products have no verified pairs. */
+  choices: z
+    .array(z.object({ variantId: z.string(), size: z.string(), priceRial: rial }))
+    .optional(),
   priceRial: rial,
   image: publicImageSchema.nullable(),
   /**
@@ -823,7 +834,22 @@ export const stylistResponseSchema = z.object({
 });
 export type StylistResponse = z.infer<typeof stylistResponseSchema>;
 
+export const expertPurchase = stylistRequestBody.extend({ credits: z.number().int().positive() });
 export const stylistEndpoints = {
+  quote: defineEndpoint({
+    method: 'GET',
+    path: '/v1/public/stylist/quote',
+    request: z.undefined(),
+    response: z.object({ enabled: z.boolean(), credits: z.number().int().nonnegative() }),
+    auth: false,
+  }),
+  expert: defineEndpoint({
+    method: 'POST',
+    path: '/v1/public/stylist/expert',
+    request: expertPurchase,
+    response: z.object({ result: stylistResponseSchema, charged: z.number().int().nonnegative() }),
+    auth: true,
+  }),
   plan: defineEndpoint({
     method: 'POST',
     path: '/v1/public/stylist',

@@ -7,6 +7,7 @@ import {
   type VisualResults,
   visualEndpoints,
 } from '@stylist/contracts';
+import Link from 'next/link';
 import { t } from '@stylist/i18n';
 import { toFaDigits } from '@stylist/ui';
 import { useEffect, useRef, useState } from 'react';
@@ -245,7 +246,22 @@ export function VisualSearch() {
               aria-busy={loading}
             >
               {results.items.map((hit, i) => (
-                <HitCard key={hit.productId} hit={hit} position={i + 1} logId={null} />
+                <li className="flex min-w-0 flex-col gap-2" key={hit.productId}>
+                  <ul>
+                    <HitCard hit={hit} position={i + 1} logId={null} />
+                  </ul>
+                  {hit.kind === 'PRODUCT' && (
+                    <Link
+                      className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700"
+                      href={
+                        '/stylist?' +
+                        new URLSearchParams({ shop: hit.shopSlug, piece: hit.productId }).toString()
+                      }
+                    >
+                      {t('fitting.complete')}
+                    </Link>
+                  )}
+                </li>
               ))}
             </ul>
           ) : null}

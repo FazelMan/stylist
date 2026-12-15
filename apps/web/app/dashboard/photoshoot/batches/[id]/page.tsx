@@ -1,4 +1,5 @@
 'use client';
+import { DetailFailure } from '../../../../../components/DetailFailure';
 import {
   type BatchView,
   FEEDBACK_REASONS,
@@ -61,6 +62,7 @@ export default function BatchReviewPage() {
   const shop = useShop();
   const ai = useAiStatus();
   const toast = useToast();
+  const [failure, setFailure] = useState<string | null>(null);
   const { id } = useParams<{ id: string }>();
   const readOnly = shop.role === 'VIEWER';
   const [batch, setBatch] = useState<BatchView | null>(null);
@@ -91,12 +93,12 @@ export default function BatchReviewPage() {
         if (!cancelled) setBatch(b);
       })
       .catch((err: unknown) => {
-        toast.show(messageOf(err), 'error');
+        if (!cancelled) setFailure(messageOf(err));
       });
     return () => {
       cancelled = true;
     };
-  }, [fetchBatch, toast]);
+  }, [fetchBatch]);
 
   const running = batch?.rows.some((r) => r.shots.some((s) => RUNNING.has(s.status))) ?? false;
   useEffect(() => {
@@ -118,6 +120,7 @@ export default function BatchReviewPage() {
     }
   }
 
+  if (failure) return <DetailFailure message={failure} back="/dashboard/photoshoot/batches" />;
   if (!batch) return <Skeleton className="h-60 w-full" />;
   const shopId = shop.id;
 

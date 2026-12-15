@@ -237,3 +237,32 @@ describe('scheduled jobs (decisions Q115, Q118, Q119)', () => {
     ).toBe(1);
   });
 });
+it('a buyer package credits their own account once across payment and callback retries', async () => {
+  const { token } = await t.login('+989380090014');
+  const buy = () =>
+    http()
+      .post('/v1/me/payments')
+      .set(bearer(token))
+      .set('Idempotency-Key', 'buyer-payment')
+      .send({ packageId: 'p50' });
+  const opened = await buy().expect(201);
+  expect((await buy()).body).toEqual(opened.body);
+  const authority =
+    new URL((opened.body as { redirectUrl: string }).redirectUrl).pathname.split('/').pop() ?? '';
+  const done = await http()
+    .post('/v1/payments/fake/' + authority + '/complete')
+    .send({ result: 'OK' })
+    .expect(200);
+  const cb = new URL((done.body as { callbackUrl: string }).callbackUrl);
+  await Promise.all(
+    [1, 2].map(() =>
+      http()
+        .get(cb.pathname + cb.search)
+        .expect(302),
+    ),
+  );
+  expect((await http().get('/v1/me/credits').set(bearer(token))).body).toMatchObject({
+    balance: 50,
+    reserved: 0,
+  });
+});

@@ -15,6 +15,7 @@ import { SearchIndexer } from '../../src/modules/search';
 import { StylistExpertService } from '../../src/modules/stylist';
 import { type TestApp, startApp } from './app';
 
+let oldPrices: Record<string, number> = {};
 let t: TestApp;
 let db: PrismaClient;
 const http = () => request(t.app.getHttpServer());
@@ -77,10 +78,14 @@ const ask = async (text: string): Promise<StylistResponse> =>
 
 beforeAll(async () => {
   t = await startApp({
+    STYLIST_AI_CREDITS: '0',
     OPENSEARCH_URL: inject('opensearchUrl'),
     OPENSEARCH_INDEX_PREFIX: 'itest-stylist-expert',
   });
   db = createPrismaClient(inject('databaseUrl'));
+  const settings = t.app.get(SettingsService);
+  oldPrices = ((await settings.raw('credits.costs')) as Record<string, number> | undefined) ?? {};
+  await settings.set('credits.costs', { ...oldPrices, STYLIST_PARSE: 0 });
   await t.app.get(SearchIndexer).ensureIndex();
   const config = { shippingRial: '600000', lambda: 0.15, retrieve: 30, perMinutePerIp: 120 };
   await db.setting.upsert({
@@ -96,6 +101,7 @@ afterEach(() => {
 
 afterAll(async () => {
   await expert(false);
+  await t.app.get(SettingsService).set('credits.costs', oldPrices);
   await db.$disconnect();
   await t.app.close();
 });
@@ -104,7 +110,9 @@ describe('ADR 0061 stylist expert', () => {
   it('the platform tenant exists, is never public and holds the expert jobs', async () => {
     const shop = await db.shop.findUnique({ where: { id: PLATFORM_SHOP_ID } });
     expect(shop?.status).toBe('DRAFT');
-    await http().get(`/v1/public/shops/${shop?.slug ?? ''}`).expect(404);
+    await http()
+      .get(`/v1/public/shops/${shop?.slug ?? ''}`)
+      .expect(404);
   });
 
   it('the owner’s switch keeps the other values and is audited', async () => {

@@ -34,6 +34,7 @@ class Ref(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     media_id: str = Field(alias="mediaId", min_length=1, max_length=64)
     role: RefRole
+    garment_shop_id: str | None = Field(default=None, alias="garmentShopId", min_length=1, max_length=64)
 
 
 class Structured(BaseModel):

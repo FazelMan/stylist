@@ -2,7 +2,25 @@
 import { type Me, type ShopView, authEndpoints, shopEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Skeleton, formatPhoneFa } from '@stylist/ui';
-import Link from 'next/link';
+import {
+  PanelsTopLeft,
+  Package,
+  ShoppingBag,
+  RotateCcw,
+  Camera,
+  Images,
+  ChartNoAxesCombined,
+  TrendingUp,
+  Boxes,
+  Wallet,
+  Plug,
+  ShoppingCart,
+  Store,
+  MessagesSquare,
+  Users,
+  CircleHelp,
+} from 'lucide-react';
+import { WorkspaceNav } from '../../components/WorkspaceNav';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { NotificationBell } from '../../components/NotificationBell';
@@ -14,22 +32,92 @@ import { DashboardContext, type DashboardContextValue } from '../../lib/dashboar
 const ONBOARDING = '/dashboard/onboarding';
 
 const NAV = [
-  { href: '/dashboard', label: 'dashboard.title' },
-  { href: '/dashboard/products', label: 'dashboard.products' },
-  { href: '/dashboard/orders', label: 'orders.seller.title' },
-  { href: '/dashboard/insights', label: 'dashboard.insights' },
-  { href: '/dashboard/trends', label: 'dashboard.trends' },
-  { href: '/dashboard/returns', label: 'dashboard.returns' },
-  { href: '/dashboard/supply', label: 'dashboard.supply' },
-  { href: '/dashboard/studio', label: 'dashboard.studio' },
-  { href: '/dashboard/photoshoot', label: 'dashboard.photoshoot' },
-  { href: '/dashboard/credits', label: 'dashboard.credits' },
-  { href: '/dashboard/integrations', label: 'dashboard.integrationsV2' },
-  { href: '/dashboard/integrations/woocommerce', label: 'dashboard.integrations' },
-  { href: '/dashboard/settings/shop', label: 'dashboard.settingsShop' },
-  { href: '/dashboard/settings/channels', label: 'dashboard.settingsChannels' },
-  { href: '/dashboard/settings/members', label: 'dashboard.settingsMembers' },
-  { href: '/dashboard/help', label: 'dashboard.help' },
+  { href: '/dashboard', label: 'dashboard.title', icon: PanelsTopLeft, group: 'editorial.sales' },
+  {
+    href: '/dashboard/products',
+    label: 'dashboard.products',
+    icon: Package,
+    group: 'editorial.sales',
+  },
+  {
+    href: '/dashboard/orders',
+    label: 'orders.seller.title',
+    icon: ShoppingBag,
+    group: 'editorial.sales',
+  },
+  {
+    href: '/dashboard/returns',
+    label: 'dashboard.returns',
+    icon: RotateCcw,
+    group: 'editorial.sales',
+  },
+  {
+    href: '/dashboard/studio',
+    label: 'dashboard.studio',
+    icon: Camera,
+    group: 'editorial.photography',
+  },
+  {
+    href: '/dashboard/photoshoot',
+    label: 'dashboard.photoshoot',
+    icon: Images,
+    group: 'editorial.photography',
+  },
+  {
+    href: '/dashboard/insights',
+    label: 'dashboard.insights',
+    icon: ChartNoAxesCombined,
+    group: 'editorial.growth',
+  },
+  {
+    href: '/dashboard/trends',
+    label: 'dashboard.trends',
+    icon: TrendingUp,
+    group: 'editorial.growth',
+  },
+  { href: '/dashboard/supply', label: 'dashboard.supply', icon: Boxes, group: 'editorial.growth' },
+  {
+    href: '/dashboard/credits',
+    label: 'dashboard.credits',
+    icon: Wallet,
+    group: 'editorial.business',
+  },
+  {
+    href: '/dashboard/integrations',
+    label: 'dashboard.integrationsV2',
+    icon: Plug,
+    group: 'editorial.business',
+  },
+  {
+    href: '/dashboard/integrations/woocommerce',
+    label: 'dashboard.integrations',
+    icon: ShoppingCart,
+    group: 'editorial.business',
+  },
+  {
+    href: '/dashboard/settings/shop',
+    label: 'dashboard.settingsShop',
+    icon: Store,
+    group: 'editorial.business',
+  },
+  {
+    href: '/dashboard/settings/channels',
+    label: 'dashboard.settingsChannels',
+    icon: MessagesSquare,
+    group: 'editorial.business',
+  },
+  {
+    href: '/dashboard/settings/members',
+    label: 'dashboard.settingsMembers',
+    icon: Users,
+    group: 'editorial.business',
+  },
+  {
+    href: '/dashboard/help',
+    label: 'dashboard.help',
+    icon: CircleHelp,
+    group: 'editorial.business',
+  },
 ] as const;
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
@@ -101,7 +189,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const showNav = value?.shop && pathname !== ONBOARDING;
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 p-4 sm:p-6">
+    <div
+      data-area={pathname.split('/')[2] ?? 'today'}
+      className="workspace seller-shell mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 p-4 sm:p-6"
+    >
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-bold">{value?.shop?.name ?? t('common.appName')}</p>
@@ -123,25 +214,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
         ) : null}
       </header>
-      {showNav ? (
-        <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1" aria-label={t('dashboard.settings')}>
-          {NAV.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={
-                pathname === item.href ||
-                (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`))
-                  ? 'page'
-                  : undefined
-              }
-              className="shrink-0 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:bg-brand-50 aria-[current=page]:font-medium aria-[current=page]:text-brand-700"
-            >
-              {t(item.label)}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
+      {showNav && <WorkspaceNav items={NAV} />}
       <main className="flex flex-col gap-4">
         {value && !needsOnboarding ? (
           <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>

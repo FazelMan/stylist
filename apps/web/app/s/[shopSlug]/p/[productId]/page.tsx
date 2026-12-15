@@ -96,13 +96,22 @@ export default async function ProductPage({ params }: Props) {
             props={{ productId: product.id }}
           />
         )}
-        <main className="flex flex-col gap-6 px-4 md:grid md:grid-cols-2 md:items-start md:gap-8">
-          <div className="flex flex-col gap-2">
+        <main className="flex flex-col gap-6 px-4 md:gap-8">
+          <div className="flex flex-col gap-3">
             <Link href={`/s/${shop.slug}`} className="text-sm text-gray-700 underline">
               {tl('storefront.backToShop')}
             </Link>
             <CurrencySwitch />
             <ProductBuy
+              sizeGuide={
+                <TrackInView
+                  name="storefront.size_table_opened"
+                  shopSlug={shop.slug}
+                  props={{ productId: product.id }}
+                >
+                  <SizeTable product={product} locale={shop.locale} />
+                </TrackInView>
+              }
               slug={shop.slug}
               product={product}
               channels={shop.channels}
@@ -112,13 +121,6 @@ export default async function ProductPage({ params }: Props) {
             />
           </div>
           <div className="flex flex-col gap-6">
-            <TrackInView
-              name="storefront.size_table_opened"
-              shopSlug={shop.slug}
-              props={{ productId: product.id }}
-            >
-              <SizeTable product={product} locale={shop.locale} />
-            </TrackInView>
             <ProductFacts product={product} locale={shop.locale} />
             <ReportLink shopSlug={shop.slug} productId={product.id} />
           </div>

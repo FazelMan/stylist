@@ -18,9 +18,10 @@ import {
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Modal, Select, cn, toFaDigits } from '@stylist/ui';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, messageOf } from '../../lib/api';
+import { api, authedCall, messageOf } from '../../lib/api';
 import { track } from '../../lib/analytics';
 import { LegalLinks } from '../LegalLinks';
+import { PreviewToggle, useClearPreviews } from '../discovery/CompareFits';
 import { loadProfile } from './SizeAdvisor';
 
 type Step =
@@ -97,6 +98,7 @@ export function TryOn({
   product,
   color,
   orderButtons,
+  look,
   embedded = false,
   adviceHidden = false,
   privacyUrl = null,
@@ -108,11 +110,19 @@ export function TryOn({
   orderButtons: ReactNode;
   /** The WooCommerce widget (iframe): the sheet is the whole page, open at once. */
   embedded?: boolean;
+  look?: {
+    size: string;
+    height: string;
+    max: number;
+    extra: { productId: string; shopSlug: string; colorName: string; size: string }[];
+  };
   /** M3.3 (ADR 0031): the control group of the size-advice test sees no size advice here either. */
   adviceHidden?: boolean;
   /** M3.5 (ADR 0033): a White Label shop links its own privacy page in the consent. */
   privacyUrl?: string | null;
 }) {
+  const clearPreviews = useClearPreviews();
+  const posting = useRef(false);
   const [available, setAvailable] = useState(false);
   const [count, setCount] = useState<number | null>(null);
   const [aiDown, setAiDown] = useState(false);
@@ -126,8 +136,10 @@ export function TryOn({
   const [error, setError] = useState<string | null>(null);
   // M3.2 (ADR 0030): the height and size of this try-on. The height is typed here (prefilled from
   // the profile on this device) and sent with this one job only.
-  const [height, setHeight] = useState('');
-  const [size, setSize] = useState<string>(product.modelWearsSize ?? product.sizes[0] ?? '');
+  const [height, setHeight] = useState(look?.height ?? '');
+  const [size, setSize] = useState<string>(
+    look?.size ?? product.modelWearsSize ?? product.sizes[0] ?? '',
+  );
   const alive = useRef(true);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -178,11 +190,12 @@ export function TryOn({
   );
 
   /** Session and step to show; also the first thing the embedded widget does. */
+  const isLook = !!look;
   const begin = useCallback(async () => {
     // Prefill the height from the profile on this device (never sent unless a try-on is made).
     const h = loadProfile().heightCm;
     if (h !== undefined) setHeight((prev) => prev || toFaDigits(String(h)));
-    const running = remembered(slug, product.id);
+    const running = isLook ? null : remembered(slug, product.id);
     if (running) {
       void follow(running);
       return;
@@ -193,7 +206,7 @@ export function TryOn({
     } catch (err) {
       setError(messageOf(err));
     }
-  }, [slug, product.id, follow]);
+  }, [slug, product.id, follow, isLook]);
 
   function start() {
     // M4.5: a try-on open is a demand signal of the product (counts only).
@@ -222,11 +235,14 @@ export function TryOn({
   }
 
   async function create(body: { photoId: string | null; personaId: string | null }) {
+    if (posting.current) return;
+    posting.current = true;
     setError(null);
     try {
       const heightCm = body.photoId !== null ? heightOf(height) : null;
-      const job = await api.call(
-        ep.create,
+      const submit = look ? authedCall : api.call.bind(api);
+      const job = await submit(
+        look ? ep.buyerCreate : ep.create,
         {
           shopSlug: slug,
           productId: product.id,
@@ -234,7 +250,8 @@ export function TryOn({
           ...body,
           heightCm,
           size: size || null,
-          extra: body.photoId !== null ? extra : [],
+          extra: body.photoId !== null ? (look?.extra ?? extra) : [],
+          ...(look ? { buyerMaxCredits: look.max } : {}),
           // A layered retry keeps the pieces it shares with the last one (only the rest is made).
           startFromJobId: body.photoId !== null && extra.length > 0 ? lastLayered : null,
         },
@@ -248,6 +265,8 @@ export function TryOn({
       // Under the USER payer policies the shopper pays from their own wallet (docs/07 §3, Q129).
       const login = err instanceof ApiError && err.code === 'TRYON_LOGIN_REQUIRED';
       setStep({ kind: 'failed', job: null, message: messageOf(err), login });
+    } finally {
+      posting.current = false;
     }
   }
 
@@ -296,6 +315,7 @@ export function TryOn({
       remember(slug, product.id, null);
       setPhotoId(null);
       setStep({ kind: 'upload', photos: [] });
+      clearPreviews?.();
       setError(t('tryon.deleted'));
     } catch (err) {
       setError(messageOf(err));
@@ -370,15 +390,17 @@ export function TryOn({
               </ul>
             </div>
           ) : null}
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setStep({ kind: 'lookalike' });
-            }}
-            data-testid="tryon-lookalike"
-          >
-            {t('tryon.lookalike')}
-          </Button>
+          {!look?.extra.length && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setStep({ kind: 'lookalike' });
+              }}
+              data-testid="tryon-lookalike"
+            >
+              {t('tryon.lookalike')}
+            </Button>
+          )}
         </div>
       ) : null}
       {step.kind === 'lookalike' ? (
@@ -458,7 +480,7 @@ export function TryOn({
           orderButtons={orderButtons}
           adviceHidden={adviceHidden}
           layers={
-            multi && photoId !== null ? (
+            !look && multi && photoId !== null ? (
               <Layers
                 slug={slug}
                 productId={product.id}
@@ -833,6 +855,7 @@ function Result({
         ))}
       </ul>
       <div className="flex flex-col gap-2" aria-label={t('tryon.order')}>
+        <PreviewToggle job={job} />
         {orderButtons}
       </div>
       <div className="flex flex-wrap gap-2">

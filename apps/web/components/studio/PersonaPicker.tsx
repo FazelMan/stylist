@@ -1,4 +1,5 @@
 'use client';
+import Image from 'next/image';
 import type { PersonaView } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Modal, cn, normalizeSearch, toFaDigits } from '@stylist/ui';
@@ -6,11 +7,14 @@ import { useId, useMemo, useState } from 'react';
 
 function Thumb({ p, className }: { p: PersonaView; className?: string }) {
   return p.imageUrl ? (
-    <img
+    <Image
+      unoptimized
+      width={400}
+      height={600}
       src={p.imageUrl}
       alt=""
       loading="lazy"
-      className={cn('aspect-[2/3] rounded object-cover', className)}
+      className={cn('aspect-[2/3] rounded-lg object-cover', className)}
     />
   ) : (
     <div

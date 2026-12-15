@@ -36,16 +36,16 @@ function signed(entry: LedgerEntry): string {
 export function WalletView({ owner, wallet }: { owner: WalletOwner; wallet: CreditSummary }) {
   return (
     <div className="flex flex-col gap-4">
-      <section className="grid grid-cols-3 gap-2 rounded-xl bg-white p-4 shadow-sm">
+      <section className="wallet-overview grid grid-cols-3 gap-2 rounded-xl bg-white p-4 shadow-sm">
         <Stat label={t('credits.available')} value={wallet.available} testId="wallet-available" />
         <Stat label={t('credits.balance')} value={wallet.balance} testId="wallet-balance" />
         <Stat label={t('credits.reserved')} value={wallet.reserved} testId="wallet-reserved" />
         {wallet.frozen ? (
-          <p role="status" className="col-span-3 text-sm text-amber-800">
+          <p role="status" className="col-span-full text-sm text-amber-800">
             {t('credits.frozen')}
           </p>
         ) : wallet.available < wallet.lowBalanceAt ? (
-          <p role="status" className="col-span-3 text-sm text-amber-800">
+          <p role="status" className="col-span-full text-sm text-amber-800">
             {t('credits.lowBalance')}
           </p>
         ) : null}

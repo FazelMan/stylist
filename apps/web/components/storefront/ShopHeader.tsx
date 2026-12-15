@@ -9,7 +9,7 @@ export function ShopHeader({ shop, compact = false }: { shop: PublicShop; compac
   const initial = shop.name.trim().charAt(0);
   const tl = tlFor(shop.locale);
   return (
-    <header className="flex flex-col gap-3 bg-white px-4 pt-4 pb-3 shadow-sm">
+    <header className="shop-masthead flex flex-col gap-3 border-b border-gray-200 px-4 py-4">
       <div className="flex items-center justify-between gap-3">
         <Link href={`/s/${shop.slug}`} className="flex min-w-0 items-center gap-3">
           {shop.logoUrl ? (
@@ -55,7 +55,7 @@ export function ShopHeader({ shop, compact = false }: { shop: PublicShop; compac
               key={`${c.type}:${c.value}`}
               href={c.link}
               rel="noopener"
-              className="rounded-full border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50"
+              className="inline-flex min-h-11 items-center rounded-full border border-gray-300 px-4 py-2 text-sm text-gray-800 hover:bg-gray-50"
             >
               {tl(`channels.types.${c.type}`)}
             </a>

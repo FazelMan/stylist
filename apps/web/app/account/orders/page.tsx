@@ -43,7 +43,10 @@ export default function MyOrdersPage() {
       {items === null ? (
         <Skeleton className="h-32 w-full" />
       ) : items.length === 0 ? (
-        <p className="text-sm text-gray-700">{t('orders.noOrders')}</p>
+        <div className="account-empty">
+          <p>{t('orders.noOrders')}</p>
+          <Link href="/search">{t('editorial.explore')}</Link>
+        </div>
       ) : (
         <ul className="flex flex-col gap-2" data-testid="my-orders">
           {items.map((o) => (
