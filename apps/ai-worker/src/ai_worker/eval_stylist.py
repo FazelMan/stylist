@@ -1,11 +1,14 @@
 """EvalRun of the stylist expert (ADR 0061, CLAUDE.md rule 12):
-`uv run python -m ai_worker.eval_stylist [--cases PATH] [--out DIR]`.
+`uv run python -m ai_worker.eval_stylist [--cases PATH] [--out DIR] [--only-model MODEL]`.
 
 Runs the same STYLIST_PARSE handler as the worker over the eval set
 (eval/stylist_parse/cases.yaml), scores every answer against what a human stylist reads, and
 writes eval/runs/stylist_parse-<routing>-<prompt>.json. Exit 0 when the gate passes. Fake by
 default (FAKE_PROVIDER=1, no network, never an approval); a real run needs FAKE_PROVIDER=0 and
-APINEX_API_KEY in the environment (local Vault, ADR 0016). Free text models only: no cost."""
+APINEX_API_KEY in the environment (local Vault, ADR 0016). The free routes cost nothing;
+`--only-model` runs one route of the list alone (a paid route, which answers only once the free
+requests of the day are used up) and writes stylist_parse-<routing>-<model>.json; it costs money:
+check /v1/balance before and after, and only with the owner's yes."""
 
 import argparse
 import json
@@ -26,7 +29,7 @@ from ai_worker.ai.stylist_parse import handle_stylist_parse
 from ai_worker.prompts import Prompts
 from ai_worker.qc import QualityControl, load_qc_config
 from ai_worker.queue import Job
-from ai_worker.router import FakeAdapter, Router, build_router, load_router_config
+from ai_worker.router import FakeAdapter, Router, RouterConfig, build_router, load_router_config
 
 EVAL_DIR = Path(__file__).resolve().parents[2] / "eval"
 ROUTING = "routing.stylist.yaml"
@@ -124,7 +127,18 @@ def _rate(results: list[dict[str, Any]], key: str) -> float | None:
     return round(sum(1 for v in vals if v) / len(vals), 3) if vals else None
 
 
-def run_eval(cases_path: Path, router: Router, fake: bool) -> dict[str, Any]:
+def only_route(config: RouterConfig, model: str) -> RouterConfig:
+    """The routing with that one route of stylist_parse (an EvalRun of one route, rule 12)."""
+    routes = [r for r in config.routing.capabilities["stylist_parse"] if r.model == model]
+    if not routes:
+        raise SystemExit(f"{model} is not a stylist_parse route of {config.version}")
+    routing = config.routing.model_copy(update={"capabilities": {"stylist_parse": tuple(routes)}})
+    return config.model_copy(update={"routing": routing})
+
+
+def run_eval(
+    cases_path: Path, router: Router, fake: bool, only_model: str | None = None
+) -> dict[str, Any]:
     spec = yaml.safe_load(cases_path.read_text(encoding="utf-8"))
     categories = json.loads((cases_path.parent / "categories.json").read_text(encoding="utf-8"))
     deps = AiDeps(
@@ -207,13 +221,14 @@ def run_eval(cases_path: Path, router: Router, fake: bool) -> dict[str, Any]:
         "capability": "stylist_parse",
         "evalSet": spec["version"],
         "routingVersion": config.version,
+        "onlyModel": only_model,
         "promptVersions": sorted(prompt_versions),
         "fake": fake,
         "startedAt": started.isoformat(),
         "finishedAt": datetime.now(UTC).isoformat(),
         "cases": len(results),
         "models": models,
-        # Per unit as the provider reports it (free text models: tokens, no money).
+        # Per unit as the provider reports it (tokens; money only from /v1/balance).
         "costs": {u: str(v) for u, v in sorted(costs.items())},
         "metrics": metrics,
         "gate": {"thresholds": GATE, "passed": not failures, "failures": failures},
@@ -225,19 +240,24 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ai_worker.eval_stylist")
     parser.add_argument("--cases", type=Path, default=EVAL_DIR / "stylist_parse" / "cases.yaml")
     parser.add_argument("--out", type=Path, default=EVAL_DIR / "runs")
+    parser.add_argument("--only-model", default=None)
     args = parser.parse_args(argv)
     fake = os.environ.get("FAKE_PROVIDER", "1") != "0"
     keys = {"APINEX_API_KEY": os.environ.get("APINEX_API_KEY", "")}
+    config = load_router_config(routing_file=ROUTING)
+    if args.only_model:
+        config = only_route(config, args.only_model)
     with httpx.Client() as http:
         router = build_router(
-            load_router_config(routing_file=ROUTING),
+            config,
             fake=fake,
             api_keys=keys,
             client=http,
             fake_adapter=FakeAdapter() if fake else None,
         )
-        report = run_eval(args.cases, router, fake)
-    name = f"stylist_parse-{report['routingVersion'].split('+')[0]}.json"
+        report = run_eval(args.cases, router, fake, args.only_model)
+    suffix = f"-{args.only_model.replace('/', '_')}" if args.only_model else ""
+    name = f"stylist_parse-{report['routingVersion'].split('+')[0]}{suffix}.json"
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / name).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     m = report["metrics"]

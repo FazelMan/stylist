@@ -423,3 +423,76 @@ def test_fake_prompt_rule_wins_over_the_route() -> None:
         fake.run(bad, route)
     assert err.value.kind is ErrorKind.CONTENT_REFUSED
     assert fake.run(GenerationRequest(prompt="Dress the person.", output="text"), route).text
+
+
+# Owner, 1405/09/24: «هرموقع مدل رایگان تموم میشه سوییچ کن به مدل پولی».
+FREE1 = {"provider": "apinex", "protocol": "openai_chat", "model": "free/one"}
+FREE2 = {"provider": "apinex", "protocol": "openai_chat", "model": "free/two"}
+PAID = {"provider": "apinex", "protocol": "openai_chat", "model": "paid-one"}
+
+
+def _free_router(tmp: Path, script: dict[str, str], quota, clock):  # type: ignore[no-untyped-def]
+    from ai_worker.router.router import Router, resolver
+
+    routing = {**ROUTING, "capabilities": {"text": [FREE1, FREE2, PAID]}}
+    config = load_router_config(write_config(tmp, routing))
+    fake = FakeAdapter(script)
+    resolve = resolver({("apinex", "openai_chat"): fake})
+    return Router(config, resolve, clock=clock, free_quota=quota), fake
+
+
+def test_free_quota_used_up_goes_to_the_paid_route_until_midnight(tmp_path: Path) -> None:
+    from ai_worker.router import FreeQuota
+
+    quota = FreeQuota()
+    now = [datetime(2026, 12, 14, 22, 50, tzinfo=UTC)]
+    script = {"apinex:free/one": "free_quota", "apinex:free/two": "free_quota"}
+    router, fake = _free_router(tmp_path, script, quota, lambda: now[0])
+    text = GenerationRequest(prompt="p", output="text")
+    out = router.run("text", text, personal_images=False, job_key="j1")
+    # One free request learns it; the other free route is not tried and uses no attempt.
+    assert out.succeeded and fake.calls == ["apinex:free/one", "apinex:paid-one"]
+    assert [(r.model, why) for r, why in out.skipped] == [("free/two", "FREE_QUOTA_EXHAUSTED")]
+    assert out.attempts[0].fallback_reason == "RATE_LIMITED"
+    # A later job of the same process goes straight to the paid route.
+    router2, fake2 = _free_router(tmp_path, script, quota, lambda: now[0])
+    out2 = router2.run("text", text, personal_images=False, job_key="j2")
+    assert out2.succeeded and fake2.calls == ["apinex:paid-one"]
+    assert {why for _, why in out2.skipped} == {"FREE_QUOTA_EXHAUSTED"}
+    # After 00:00 UTC the free routes are tried again.
+    now[0] = datetime(2026, 12, 15, 0, 1, tzinfo=UTC)
+    router3, fake3 = _free_router(tmp_path, {}, quota, lambda: now[0])
+    out3 = router3.run("text", text, personal_images=False, job_key="j3")
+    assert out3.succeeded and fake3.calls == ["apinex:free/one"] and out3.skipped == []
+
+
+def test_an_ordinary_429_on_a_free_route_skips_nothing(tmp_path: Path) -> None:
+    from ai_worker.router import FreeQuota
+
+    quota = FreeQuota()
+    clock = lambda: datetime(2026, 12, 14, 12, 0, tzinfo=UTC)  # noqa: E731
+    router, fake = _free_router(tmp_path, {"apinex:free/one": "rate_limited"}, quota, clock)
+    out = router.run(
+        "text", GenerationRequest(prompt="p", output="text"), personal_images=False, job_key="j"
+    )
+    assert out.succeeded and fake.calls == ["apinex:free/one", "apinex:free/two"]
+    assert not quota.exhausted("apinex", clock())
+
+
+def test_adapter_reads_the_daily_free_limit_429() -> None:
+    import httpx
+
+    from ai_worker.router.adapters.openai_chat import OpenAIChatAdapter
+
+    body = (
+        '{"error":{"message":"Daily free-model request limit reached (1000 of 1000 requests). '
+        'It resets at 00:00 UTC.","type":"rate_limit_error"}}'
+    )
+    transport = httpx.MockTransport(lambda req: httpx.Response(429, text=body))
+    config = load_router_config()
+    client = httpx.Client(transport=transport)
+    adapter = OpenAIChatAdapter("apinex", config.providers["apinex"], "k", client)
+    route = Route(provider="apinex", protocol="openai_chat", model="free/one", timeout_s=5)
+    with pytest.raises(AdapterError) as err:
+        adapter.run(GenerationRequest(prompt="p", output="text"), route)
+    assert err.value.kind is ErrorKind.RATE_LIMITED and err.value.detail == "FREE_QUOTA_EXHAUSTED"

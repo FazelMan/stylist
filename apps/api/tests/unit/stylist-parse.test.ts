@@ -1,6 +1,6 @@
 // M3.1 (ADR 0029): rule-based understanding of a Persian stylist request.
 import { describe, expect, it } from 'vitest';
-import { parseStylistText } from '../../src/modules/stylist/parse';
+import { childRequest, parseStylistText } from '../../src/modules/stylist/parse';
 
 const categories = [
   { id: 'outer.manteau', nameFa: 'مانتو' },
@@ -75,5 +75,34 @@ describe('parseStylistText', () => {
     const p = parseStylistText('هودی دارم، یه جاگر مردانه میخوام', categories);
     expect(p.items).toEqual(['bottom.trousers']);
     expect(p.owned).toContain('TOP');
+  });
+
+  // Owner, 1405/09/24: a child's clothes got women's outfits while the expert was out of its daily
+  // free requests; the rules alone must say FOR_CHILD.
+  it('a request for a child, and what is not one', () => {
+    for (const t of [
+      'برای پسر ۵ ساله‌ام لباس میخوام',
+      'یه کاپشن برای دخترم که هفت سالشه',
+      'لباس کودک برای مهمونی',
+      'ست نوزادی',
+      'یه تیشرت بچگونه',
+      'برای پسربچه‌ام یه شلوار',
+      'برای بچه‌م یه هودی میخوام',
+      'برای یه بچه ۱۰ ساله',
+    ]) {
+      expect(childRequest(t), t).toBe(true);
+    }
+    for (const t of [
+      'یه استایل جاگر و یه هودی خفن پسرونه میخوام',
+      'با بچه‌ها میریم کافه، یه ست راحت میخوام',
+      'برای بچه‌های دانشگاه یه ست دورهمی',
+      'برای پسرم که ۲۰ سالشه یه کت',
+      'مانتو برای خانم ۴۰ ساله',
+      'برای دخترم یه مانتو مجلسی',
+      'یه ساعت با ضمانت یه ساله',
+      '',
+    ]) {
+      expect(childRequest(t), t).toBe(false);
+    }
   });
 });

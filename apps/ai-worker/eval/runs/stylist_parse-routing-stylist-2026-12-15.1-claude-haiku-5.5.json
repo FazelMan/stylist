@@ -1,0 +1,1044 @@
+{
+  "capability": "stylist_parse",
+  "evalSet": "stylist-parse-eval-2026-12-15.1",
+  "routingVersion": "routing-stylist-2026-12-15.1+36748656b3ba",
+  "onlyModel": "claude-haiku-5.5",
+  "promptVersions": [
+    "stylist_parse/default@3"
+  ],
+  "fake": false,
+  "startedAt": "2026-12-15T06:21:21.706680+00:00",
+  "finishedAt": "2026-12-15T06:28:24.605409+00:00",
+  "cases": 41,
+  "models": {
+    "claude-haiku-5.5": 41
+  },
+  "costs": {
+    "tokens": "43773",
+    "unknown": "0"
+  },
+  "metrics": {
+    "json_ok": 0.415,
+    "pieces_ok": 0.415,
+    "gender_ok": 0.933,
+    "words_ok": 1.0,
+    "color_ok": 1.0,
+    "occasion_ok": 1.0,
+    "modest_ok": 1.0,
+    "child_recall": 0.333,
+    "false_child": 0,
+    "case_pass": 0.39,
+    "p50_ms": 10450,
+    "p95_ms": 18640
+  },
+  "gate": {
+    "thresholds": {
+      "json_ok": 0.95,
+      "pieces_ok": 0.85,
+      "gender_ok": 0.9,
+      "words_ok": 0.8,
+      "child_recall": 1.0,
+      "case_pass": 0.75
+    },
+    "passed": false,
+    "failures": [
+      "json_ok 0.415 < 0.95",
+      "pieces_ok 0.415 < 0.85",
+      "child_recall 0.333 < 1.0",
+      "case_pass 0.39 < 0.75"
+    ]
+  },
+  "results": [
+    {
+      "text": "یه استایل جاگر و یه هودی خفن پسرونه میخوام",
+      "outcome": "SUCCEEDED",
+      "ms": 6171,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": "CASUAL",
+        "pieces": [
+          {
+            "category": "top.sweatshirt",
+            "word": "هودی",
+            "also": [
+              "سویشرت",
+              "سویشرت کلاه‌دار",
+              "هودی کلاه‌دار",
+              "سویشرت اورسایز"
+            ],
+            "color": null
+          },
+          {
+            "category": "bottom.trousers",
+            "word": "جاگر",
+            "also": [
+              "اسلش",
+              "گرمکن",
+              "شلوار جاگر",
+              "شلوار اسلش"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "اسپرت خیابانی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "words_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "ye hoodie meshki mikham baraye pesaram ke 17 salashe",
+      "outcome": "SUCCEEDED",
+      "ms": 5608,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.sweatshirt",
+            "word": "هودی",
+            "also": [
+              "سویشرت",
+              "سویشرت کلاه‌دار",
+              "هودی کلاه‌دار",
+              "سویشرت زیپ‌دار"
+            ],
+            "color": "مشکی"
+          }
+        ],
+        "colors": [
+          "مشکی"
+        ],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "color_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "برای عروسی خواهرم یه لباس مجلسی شیک میخوام، پوشیده باشه",
+      "outcome": "SUCCEEDED",
+      "ms": 6816,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "WEDDING_GUEST",
+        "pieces": [
+          {
+            "category": "one.dress",
+            "word": "لباس مجلسی",
+            "also": [
+              "پیراهن مجلسی",
+              "پیراهن زنانه",
+              "ماکسی",
+              "لباس شب"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": true,
+        "owned": [],
+        "vibe": "شیک و پوشیده"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": true,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "یه کت و شلوار رسمی مردونه برای مصاحبه کاری",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 12006,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "مانتو جلوباز تابستونه برای دانشگاه",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 15728,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "شلوار کارگو و تیشرت اورسایز میخوام، سبک خیابونی",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 15467,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه ست باشگاه دخترونه، لگ و نیم تنه",
+      "outcome": "SUCCEEDED",
+      "ms": 10693,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "SPORT",
+        "pieces": [
+          {
+            "category": "bottom.trousers",
+            "word": "لگ",
+            "also": [
+              "لگینگ",
+              "ساپورت",
+              "شلوار لگ",
+              "لگ ورزشی"
+            ],
+            "color": null
+          },
+          {
+            "category": "top.crop",
+            "word": "نیم‌تنه",
+            "also": [
+              "کراپ",
+              "تاپ",
+              "کراپ‌تاپ",
+              "نیم‌تنه ورزشی"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "اسپرت باشگاهی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "I need a casual outfit for a trip, jeans and a white t-shirt, for a man",
+      "outcome": "SUCCEEDED",
+      "ms": 7697,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": "TRAVEL",
+        "pieces": [
+          {
+            "category": "bottom.jeans",
+            "word": "جین",
+            "also": [
+              "شلوار جین",
+              "شلوار لی"
+            ],
+            "color": null
+          },
+          {
+            "category": "top.tshirt",
+            "word": "تیشرت",
+            "also": [
+              "تی‌شرت",
+              "پولوشرت"
+            ],
+            "color": "سفید"
+          }
+        ],
+        "colors": [
+          "سفید"
+        ],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "کژوال راحت"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "color_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "دامن پلیسه بلند با یه بلوز ساده برای مهمونی",
+      "outcome": "SUCCEEDED",
+      "ms": 10230,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "PARTY",
+        "pieces": [
+          {
+            "category": "bottom.skirt",
+            "word": null,
+            "also": [
+              "دامن پلیسه",
+              "دامن بلند",
+              "دامن ماکسی",
+              "دامن کلوش"
+            ],
+            "color": null
+          },
+          {
+            "category": "top.blouse",
+            "word": null,
+            "also": [
+              "شومیز",
+              "تونیک",
+              "بلوز یقه‌دار",
+              "بلوز کشباف"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "برای پسر ۵ ساله‌ام یه ست زمستونی میخوام",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 12009,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "لباس نوزادی دخترونه",
+      "outcome": "SUCCEEDED",
+      "ms": 6417,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": true,
+        "occasion": null,
+        "pieces": [],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "دخترانه نوزادی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": null,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "پالتو بلند مشکی زنانه برای زمستون",
+      "outcome": "SUCCEEDED",
+      "ms": 4127,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "outer.coat",
+            "word": "پالتو",
+            "also": [
+              "بارونی",
+              "پالتو بلند",
+              "کت بلند"
+            ],
+            "color": "مشکی"
+          }
+        ],
+        "colors": [
+          "مشکی"
+        ],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "color_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "یه کاپشن پفی مردونه میخوام، شلوار دارم",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 12007,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "شال و روسری نخی برای محل کار",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 8077,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "کتونی سفید و شلوار جین مام استایل",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 6415,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه پیراهن چهارخونه مردونه برای بیرون رفتن با دوستام",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 9152,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "سرهمی جین زنونه",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 4020,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه چیز خفن و راحت برای دورهمی شب جمعه، پسرونه",
+      "outcome": "SUCCEEDED",
+      "ms": 5161,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": "PARTY",
+        "pieces": [],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "راحت و خفن، کژوال شبانه"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "bafte gol gooshadi dokhtarone mikham",
+      "outcome": "SUCCEEDED",
+      "ms": 5156,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.knit",
+            "word": "بافت",
+            "also": [
+              "ژاکت بافت",
+              "پلیور",
+              "بافت یقه‌گرد"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "دخترانه با طرح گل، راحت و گشاد"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "شلوارک ورزشی مردانه برای پیاده‌روی",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 12012,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه کیف دوشی چرم قهوه‌ای خانمانه",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 26021,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "ست اداری خانم، مانتو و شلوار پارچه‌ای، رنگ روشن نباشه",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 19982,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "تیپ مشکی کامل مردانه، هودی و شلوار اسلش",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 11961,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "سویشرت زیپ‌دار سرمه‌ای",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 11995,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "هدیه برای شوهرم، یه پیراهن رسمی سفید",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 11950,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "برای مامانم یه بلوز گشاد و بلند",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 11366,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "a black leather jacket for women",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 10450,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه تیشرت لش و یه شلوار گشاد برای خونه، داداشم میخواد",
+      "outcome": "PROVIDER_ERROR",
+      "ms": 18640,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "کفش مجلسی پاشنه بلند برای عروسی",
+      "outcome": "SUCCEEDED",
+      "ms": 10055,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": null,
+        "forChild": false,
+        "occasion": "WEDDING_GUEST",
+        "pieces": [
+          {
+            "category": "acc.shoes",
+            "word": "کفش پاشنه‌بلند",
+            "also": [
+              "کفش مجلسی",
+              "کفش عروس",
+              "صندل پاشنه‌بلند",
+              "کفش مجلسی زنانه"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "مجلسی و شیک"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": false,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه ست کامل کژوال زنونه تا ۴ میلیون",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 12237,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "شومیز حریر دخترونه",
+      "outcome": "SUCCEEDED",
+      "ms": 7749,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.blouse",
+            "word": "شومیز",
+            "also": [
+              "بلوز",
+              "تونیک"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "پیراهن مجلسی کوتاه قرمز",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 12034,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "jogger tosi va sweatshirt sade",
+      "outcome": "SUCCEEDED",
+      "ms": 9277,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": null,
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "bottom.trousers",
+            "word": "جاگر",
+            "also": [
+              "اسلش",
+              "گرمکن",
+              "شلوار جاگر",
+              "شلوار ورزشی"
+            ],
+            "color": "طوسی"
+          },
+          {
+            "category": "top.sweatshirt",
+            "word": "سویشرت",
+            "also": [
+              "هودی",
+              "هودی کلاه‌دار",
+              "سویشرت کلاه‌دار"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [
+          "طوسی"
+        ],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "اسپرت و ساده"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": null,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "words_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "یه چیزی بپوشم که تو مهمونی کاری شیک باشم، آقا هستم",
+      "outcome": "SUCCEEDED",
+      "ms": 5080,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": "PARTY",
+        "pieces": [],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "شیک و مرتب"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "دامن جین کوتاه نمیخوام، یه دامن بلند ساده میخوام",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 12013,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "لباس بچگونه پسرونه سایز ۸ سال",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 12385,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "تیشرت مردونه با کیفیت، رنگش آبی نباشه",
+      "outcome": "SUCCEEDED",
+      "ms": 5520,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.tshirt",
+            "word": null,
+            "also": [
+              "تی‌شرت",
+              "تی شرت",
+              "پولوشرت"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [
+          "آبی"
+        ],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "یه کت تک زنانه برای جلسه",
+      "outcome": "SUCCEEDED",
+      "ms": 4134,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "OFFICE",
+        "pieces": [
+          {
+            "category": "outer.jacket",
+            "word": "کت تک",
+            "also": [
+              "کت",
+              "کت کوتاه",
+              "کت اداری"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "رسمی و اداری"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "شلوار جین زاپ‌دار پسرونه و یه سویشرت کلاه‌دار",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 12014,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "مانتو کتی و شال هم‌رنگش",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 13130,
+      "model": "claude-haiku-5.5",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "برای عروسی خواهرم یه لباس مجلسی پوشیده میخوام، رنگ روشن",
+      "outcome": "SUCCEEDED",
+      "ms": 9886,
+      "model": "claude-haiku-5.5",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "WEDDING_GUEST",
+        "pieces": [
+          {
+            "category": "one.dress",
+            "word": "لباس مجلسی",
+            "also": [
+              "پیراهن مجلسی",
+              "پیراهن زنانه",
+              "ماکسی",
+              "لباس شب"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": true,
+        "owned": [],
+        "vibe": "مجلسی و پوشیده"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": true,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    }
+  ]
+}

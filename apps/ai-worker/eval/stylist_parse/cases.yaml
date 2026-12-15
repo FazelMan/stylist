@@ -3,7 +3,8 @@
 # person's text. Expected values are what a human stylist reads; `gender: null` and a missing
 # `occasion` mean «not checked». `pieces` is the exact set of categories; `words` the shopper's
 # own word for a piece where it matters (the search looks for it). Owner's sentence is case 1.
-version: stylist-parse-eval-2026-12-14.1
+# 2026-12-15.1: the last case, seen live on 1405/09/24 («رنگ روشن» read as a broken color word).
+version: stylist-parse-eval-2026-12-15.1
 cases:
   - text: "یه استایل جاگر و یه هودی خفن پسرونه میخوام"
     gender: MALE
@@ -149,3 +150,8 @@ cases:
   - text: "مانتو کتی و شال هم‌رنگش"
     gender: FEMALE
     pieces: [outer.manteau, acc.scarf]
+  - text: "برای عروسی خواهرم یه لباس مجلسی پوشیده میخوام، رنگ روشن"
+    gender: FEMALE
+    occasion: WEDDING_GUEST
+    pieces: [one.dress]
+    modest: true

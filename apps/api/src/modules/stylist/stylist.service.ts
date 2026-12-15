@@ -33,7 +33,7 @@ import { RadarService } from '../radar';
 import { SearchService } from '../search';
 import { ShopsService } from '../shops';
 import { StorefrontService } from '../storefront';
-import { parseStylistText } from './parse';
+import { childRequest, parseStylistText } from './parse';
 import { preferredSize } from './sizes';
 import { type ExpertReading, StylistExpertService } from './stylist-expert.service';
 
@@ -128,11 +128,12 @@ export class StylistService {
    */
   async understand(
     body: StylistRequestBody,
+    askExpert = true,
   ): Promise<{ need: StylistNeed; expert: ExpertReading | null }> {
     const all = await this.categories.all();
     const parsed = parseStylistText(body.text, all);
     const rules = stylistNeedSchema.parse({ ...EMPTY_NEED, ...parsed });
-    const expert = body.text.trim() ? await this.expert.read(body.text) : null;
+    const expert = askExpert && body.text.trim() ? await this.expert.read(body.text) : null;
     const read = expert
       ? mergeExpertNeed(rules, expert.answer, new Set(all.map((c) => c.id)))
       : rules;
@@ -155,7 +156,9 @@ export class StylistService {
   ): Promise<StylistResponse> {
     const config = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
     await this.storefront.rateLimit(ip, 'stylist', config.perMinutePerIp, 60);
-    const { need, expert } = await this.understand(body);
+    // A child's clothes, read by the rules: no outfit, and no expert request spent on it.
+    const child = childRequest(body.text);
+    const { need, expert } = await this.understand(body, !child);
     const base = {
       need,
       outfits: [],
@@ -174,7 +177,7 @@ export class StylistService {
     // from the text or the form; what is still missing gets a default instead of a question.
     if (!body.text.trim()) return { ...base, question: 'TEXT', empty: null };
     // ADR 0061: the stylist dresses adults only (CLAUDE.md: no try-on or styling of children).
-    if (expert?.answer.forChild) return { ...base, question: null, empty: 'FOR_CHILD' };
+    if (child || expert?.answer.forChild) return { ...base, question: null, empty: 'FOR_CHILD' };
     const occasion = need.occasion ?? DEFAULT_OCCASION;
     // Gender unknown: women's outfits first, then men's.
     const genders = need.gender ? [need.gender] : (['FEMALE', 'MALE'] as const);

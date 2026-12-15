@@ -30,6 +30,14 @@ class AdapterError(Exception):
         self.retry_after = retry_after
 
 
+# A free model's route (APInex `free/…`): no money, but a daily request limit per account.
+FREE_MODEL_PREFIX = "free/"
+# The 429 body of APInex when that limit is reached (seen 1405/09/24), and the error detail the
+# Router reads to skip every free route of the provider until the limit resets.
+FREE_QUOTA_MARK = "Daily free-model request limit reached"
+FREE_QUOTA_EXHAUSTED = "FREE_QUOTA_EXHAUSTED"
+
+
 class Route(BaseModel):
     """One entry of routing.yaml: provider + protocol + model, with per-route options."""
 

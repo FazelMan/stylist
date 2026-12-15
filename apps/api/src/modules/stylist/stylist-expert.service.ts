@@ -112,7 +112,7 @@ export class StylistExpertService {
     if (!config.enabled) return null;
     const clean = scrubStylistText(text);
     if (!clean) return null;
-    const key = `stylist:expert:v1:${createHash('sha256').update(normalizeFa(clean)).digest('hex')}`;
+    const key = `stylist:expert:v2:${createHash('sha256').update(normalizeFa(clean)).digest('hex')}`;
     try {
       const hit = await this.redis.get(key);
       const cached = hit ? cachedSchema.safeParse(JSON.parse(hit)) : null;

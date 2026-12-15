@@ -1,0 +1,1349 @@
+{
+  "capability": "stylist_parse",
+  "evalSet": "stylist-parse-eval-2026-12-15.1",
+  "routingVersion": "routing-stylist-2026-12-15.1+b95ab9ce972a",
+  "onlyModel": "gemini-3.8-flash",
+  "promptVersions": [
+    "stylist_parse/default@3"
+  ],
+  "fake": false,
+  "startedAt": "2026-12-15T06:37:38.358335+00:00",
+  "finishedAt": "2026-12-15T06:46:29.488264+00:00",
+  "cases": 41,
+  "models": {
+    "gemini-3.8-flash": 41
+  },
+  "costs": {
+    "tokens": "81361",
+    "unknown": "0"
+  },
+  "metrics": {
+    "json_ok": 0.756,
+    "pieces_ok": 0.756,
+    "gender_ok": 0.889,
+    "words_ok": 1.0,
+    "color_ok": 1.0,
+    "occasion_ok": 1.0,
+    "modest_ok": 1.0,
+    "child_recall": 1.0,
+    "false_child": 0,
+    "case_pass": 0.683,
+    "p50_ms": 8225,
+    "p95_ms": 25015
+  },
+  "gate": {
+    "thresholds": {
+      "json_ok": 0.95,
+      "pieces_ok": 0.85,
+      "gender_ok": 0.9,
+      "words_ok": 0.8,
+      "child_recall": 1.0,
+      "case_pass": 0.75
+    },
+    "passed": false,
+    "failures": [
+      "json_ok 0.756 < 0.95",
+      "pieces_ok 0.756 < 0.85",
+      "gender_ok 0.889 < 0.9",
+      "case_pass 0.683 < 0.75"
+    ]
+  },
+  "results": [
+    {
+      "text": "یه استایل جاگر و یه هودی خفن پسرونه میخوام",
+      "outcome": "SUCCEEDED",
+      "ms": 7621,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "bottom.trousers",
+            "word": "جاگر",
+            "also": [
+              "اسلش",
+              "گرمکن"
+            ],
+            "color": null
+          },
+          {
+            "category": "top.sweatshirt",
+            "word": "هودی",
+            "also": [
+              "سویشرت کلاه‌دار"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "خفن و اسپرت"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "words_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "ye hoodie meshki mikham baraye pesaram ke 17 salashe",
+      "outcome": "SUCCEEDED",
+      "ms": 7887,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.sweatshirt",
+            "word": "هودی",
+            "also": [
+              "سویشرت کلاه‌دار"
+            ],
+            "color": "مشکی"
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "color_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "برای عروسی خواهرم یه لباس مجلسی شیک میخوام، پوشیده باشه",
+      "outcome": "SUCCEEDED",
+      "ms": 6560,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "WEDDING_GUEST",
+        "pieces": [
+          {
+            "category": "one.dress",
+            "word": "لباس مجلسی",
+            "also": [],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": true,
+        "owned": [],
+        "vibe": "شیک و رسمی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": true,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "یه کت و شلوار رسمی مردونه برای مصاحبه کاری",
+      "outcome": "SUCCEEDED",
+      "ms": 23698,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": "OFFICE",
+        "pieces": [
+          {
+            "category": "outer.jacket",
+            "word": null,
+            "also": [],
+            "color": null
+          },
+          {
+            "category": "bottom.trousers",
+            "word": null,
+            "also": [],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "رسمی و ساده"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "مانتو جلوباز تابستونه برای دانشگاه",
+      "outcome": "SUCCEEDED",
+      "ms": 8819,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "UNIVERSITY",
+        "pieces": [
+          {
+            "category": "outer.manteau",
+            "word": null,
+            "also": [
+              "رویه",
+              "کیمونو"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "دانشگاهی تابستانی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "شلوار کارگو و تیشرت اورسایز میخوام، سبک خیابونی",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25009,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه ست باشگاه دخترونه، لگ و نیم تنه",
+      "outcome": "SUCCEEDED",
+      "ms": 6951,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "SPORT",
+        "pieces": [
+          {
+            "category": "bottom.trousers",
+            "word": "لگ",
+            "also": [],
+            "color": null
+          },
+          {
+            "category": "top.crop",
+            "word": "نیم‌تنه",
+            "also": [],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "اسپرت باشگاهی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "I need a casual outfit for a trip, jeans and a white t-shirt, for a man",
+      "outcome": "SUCCEEDED",
+      "ms": 6303,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": "TRAVEL",
+        "pieces": [
+          {
+            "category": "bottom.jeans",
+            "word": "شلوار جین",
+            "also": [],
+            "color": null
+          },
+          {
+            "category": "top.tshirt",
+            "word": "تیشرت",
+            "also": [],
+            "color": "سفید"
+          }
+        ],
+        "colors": [
+          "سفید"
+        ],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "کژوال سفری"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "color_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "دامن پلیسه بلند با یه بلوز ساده برای مهمونی",
+      "outcome": "SUCCEEDED",
+      "ms": 9596,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "PARTY",
+        "pieces": [
+          {
+            "category": "bottom.skirt",
+            "word": "دامن",
+            "also": [],
+            "color": null
+          },
+          {
+            "category": "top.blouse",
+            "word": "بلوز",
+            "also": [],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "ساده و مهمونی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "برای پسر ۵ ساله‌ام یه ست زمستونی میخوام",
+      "outcome": "SUCCEEDED",
+      "ms": 4220,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": true,
+        "occasion": null,
+        "pieces": [],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": null,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "لباس نوزادی دخترونه",
+      "outcome": "SUCCEEDED",
+      "ms": 6739,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": true,
+        "occasion": null,
+        "pieces": [],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": null,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "پالتو بلند مشکی زنانه برای زمستون",
+      "outcome": "SUCCEEDED",
+      "ms": 6048,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "outer.coat",
+            "word": "پالتو",
+            "also": [
+              "بارونی"
+            ],
+            "color": "مشکی"
+          }
+        ],
+        "colors": [
+          "مشکی"
+        ],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "color_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "یه کاپشن پفی مردونه میخوام، شلوار دارم",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25019,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "شال و روسری نخی برای محل کار",
+      "outcome": "SUCCEEDED",
+      "ms": 8949,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": null,
+        "forChild": false,
+        "occasion": "OFFICE",
+        "pieces": [
+          {
+            "category": "acc.scarf",
+            "word": null,
+            "also": [],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": false,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "کتونی سفید و شلوار جین مام استایل",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25011,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه پیراهن چهارخونه مردونه برای بیرون رفتن با دوستام",
+      "outcome": "SUCCEEDED",
+      "ms": 7420,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": "CASUAL",
+        "pieces": [
+          {
+            "category": "top.shirt",
+            "word": "پیراهن",
+            "also": [],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "کژوال و دوستانه"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "سرهمی جین زنونه",
+      "outcome": "SUCCEEDED",
+      "ms": 3528,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "one.jumpsuit",
+            "word": "سرهمی",
+            "also": [
+              "اورال"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "یه چیز خفن و راحت برای دورهمی شب جمعه، پسرونه",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25010,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "bafte gol gooshadi dokhtarone mikham",
+      "outcome": "SUCCEEDED",
+      "ms": 16332,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.knit",
+            "word": "بافت",
+            "also": [
+              "ژاکت بافت",
+              "پلیور"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "شلوارک ورزشی مردانه برای پیاده‌روی",
+      "outcome": "SUCCEEDED",
+      "ms": 7505,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": "SPORT",
+        "pieces": [
+          {
+            "category": "bottom.shorts",
+            "word": "شلوارک",
+            "also": [
+              "شورت ورزشی"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "یه کیف دوشی چرم قهوه‌ای خانمانه",
+      "outcome": "SUCCEEDED",
+      "ms": 6114,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "acc.bag",
+            "word": "کیف دوشی",
+            "also": [
+              "کیف رودوشی",
+              "کیف کراس‌بادی"
+            ],
+            "color": "قهوه‌ای"
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "color_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "ست اداری خانم، مانتو و شلوار پارچه‌ای، رنگ روشن نباشه",
+      "outcome": "SUCCEEDED",
+      "ms": 7463,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "OFFICE",
+        "pieces": [
+          {
+            "category": "outer.manteau",
+            "word": "مانتو",
+            "also": [],
+            "color": null
+          },
+          {
+            "category": "bottom.trousers",
+            "word": "شلوار پارچه‌ای",
+            "also": [
+              "شلوار"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "اداری رسمی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "تیپ مشکی کامل مردانه، هودی و شلوار اسلش",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25006,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "سویشرت زیپ‌دار سرمه‌ای",
+      "outcome": "SUCCEEDED",
+      "ms": 7174,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": null,
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.sweatshirt",
+            "word": "سویشرت",
+            "also": [
+              "هودی"
+            ],
+            "color": "سرمه‌ای"
+          }
+        ],
+        "colors": [
+          "سرمه‌ای"
+        ],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": null,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "color_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "هدیه برای شوهرم، یه پیراهن رسمی سفید",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25009,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "برای مامانم یه بلوز گشاد و بلند",
+      "outcome": "SUCCEEDED",
+      "ms": 17772,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.blouse",
+            "word": null,
+            "also": [
+              "شومیز",
+              "تونیک"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": true,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": true,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "a black leather jacket for women",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25015,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه تیشرت لش و یه شلوار گشاد برای خونه، داداشم میخواد",
+      "outcome": "SUCCEEDED",
+      "ms": 7919,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.tshirt",
+            "word": null,
+            "also": [
+              "تی‌شرت",
+              "پولوشرت"
+            ],
+            "color": null
+          },
+          {
+            "category": "bottom.trousers",
+            "word": null,
+            "also": [
+              "جاگر",
+              "اسلش",
+              "گرمکن",
+              "کارگو"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "راحت خانگی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "کفش مجلسی پاشنه بلند برای عروسی",
+      "outcome": "SUCCEEDED",
+      "ms": 7333,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": null,
+        "forChild": false,
+        "occasion": "WEDDING_GUEST",
+        "pieces": [
+          {
+            "category": "acc.shoes",
+            "word": null,
+            "also": [
+              "کفش پاشنه‌بلند",
+              "کفش مجلسی"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "مجلسی و شیک"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": false,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه ست کامل کژوال زنونه تا ۴ میلیون",
+      "outcome": "SUCCEEDED",
+      "ms": 5347,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "CASUAL",
+        "pieces": [],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "کژوال شیک"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "شومیز حریر دخترونه",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25011,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "پیراهن مجلسی کوتاه قرمز",
+      "outcome": "SUCCEEDED",
+      "ms": 21208,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "PARTY",
+        "pieces": [
+          {
+            "category": "one.dress",
+            "word": "پیراهن",
+            "also": [
+              "لباس مجلسی",
+              "پیراهن زنانه"
+            ],
+            "color": "قرمز"
+          }
+        ],
+        "colors": [
+          "قرمز"
+        ],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "color_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "jogger tosi va sweatshirt sade",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25013,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "یه چیزی بپوشم که تو مهمونی کاری شیک باشم، آقا هستم",
+      "outcome": "SUCCEEDED",
+      "ms": 10977,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": "PARTY",
+        "pieces": [],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "شیک و رسمی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "دامن جین کوتاه نمیخوام، یه دامن بلند ساده میخوام",
+      "outcome": "SUCCEEDED",
+      "ms": 7208,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "bottom.skirt",
+            "word": null,
+            "also": [],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "ساده"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "لباس بچگونه پسرونه سایز ۸ سال",
+      "outcome": "SUCCEEDED",
+      "ms": 6184,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": true,
+        "occasion": null,
+        "pieces": [],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": null,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "تیشرت مردونه با کیفیت، رنگش آبی نباشه",
+      "outcome": "SUCCEEDED",
+      "ms": 15434,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "top.tshirt",
+            "word": "تیشرت",
+            "also": [],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [
+          "آبی"
+        ],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": true,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "یه کت تک زنانه برای جلسه",
+      "outcome": "SUCCEEDED",
+      "ms": 4354,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "FEMALE",
+        "forChild": false,
+        "occasion": "OFFICE",
+        "pieces": [
+          {
+            "category": "outer.jacket",
+            "word": "کت تک",
+            "also": [
+              "کت"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "رسمی و ساده"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": true,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "شلوار جین زاپ‌دار پسرونه و یه سویشرت کلاه‌دار",
+      "outcome": "SUCCEEDED",
+      "ms": 10100,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": "MALE",
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "bottom.jeans",
+            "word": null,
+            "also": [
+              "جین",
+              "دنیم"
+            ],
+            "color": null
+          },
+          {
+            "category": "top.sweatshirt",
+            "word": null,
+            "also": [
+              "هودی",
+              "سویشرت کلاه‌دار"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": "کژوال خیابانی"
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": true,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": true
+      }
+    },
+    {
+      "text": "مانتو کتی و شال هم‌رنگش",
+      "outcome": "SUCCEEDED",
+      "ms": 8225,
+      "model": "gemini-3.8-flash",
+      "answer": {
+        "gender": null,
+        "forChild": false,
+        "occasion": null,
+        "pieces": [
+          {
+            "category": "outer.manteau",
+            "word": "مانتو",
+            "also": [
+              "رویه"
+            ],
+            "color": null
+          },
+          {
+            "category": "acc.scarf",
+            "word": "شال",
+            "also": [
+              "روسری"
+            ],
+            "color": null
+          }
+        ],
+        "colors": [],
+        "avoidColors": [],
+        "modest": false,
+        "owned": [],
+        "vibe": null
+      },
+      "checks": {
+        "json_ok": true,
+        "pieces_ok": true,
+        "gender_ok": false,
+        "child_ok": true,
+        "occasion_ok": null,
+        "modest_ok": null,
+        "owned_ok": null,
+        "avoid_ok": null,
+        "case_pass": false
+      }
+    },
+    {
+      "text": "برای عروسی خواهرم یه لباس مجلسی پوشیده میخوام، رنگ روشن",
+      "outcome": "PROVIDER_TIMEOUT",
+      "ms": 25016,
+      "model": "gemini-3.8-flash",
+      "answer": null,
+      "checks": {
+        "json_ok": false,
+        "pieces_ok": false,
+        "case_pass": false
+      }
+    }
+  ]
+}

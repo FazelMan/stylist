@@ -161,11 +161,26 @@ describe('ADR 0061 stylist expert', () => {
   it('a request for a child is not dressed (adults only)', async () => {
     await expert(true);
     startWorker();
-    const text = 'برای پسر ۵ ساله‌ام یه ست میخوام';
+    // A wording the rules do not read as a child; the expert does.
+    const text = 'یه ست برای دختر کوچولوم میخوام';
     worker.answers.set(text, answer({ forChild: true, pieces: [] }));
     const res = await ask(text);
     expect(res.empty).toBe('FOR_CHILD');
     expect(res.outfits).toHaveLength(0);
+  });
+
+  // Owner, 1405/09/24: the expert out of its daily free requests, a child's clothes got women's
+  // outfits. The rules say FOR_CHILD alone, and no expert request is spent on it.
+  it('a request for a child is not dressed even without the expert', async () => {
+    await expert(false);
+    expect((await ask('برای پسر ۵ ساله‌ام لباس میخوام')).empty).toBe('FOR_CHILD');
+    await expert(true);
+    startWorker();
+    const jobs = await db.job.count({ where: { type: 'STYLIST_PARSE' } });
+    const res = await ask('یه تیشرت بچگونه میخوام');
+    expect(res.empty).toBe('FOR_CHILD');
+    expect(res.outfits).toHaveLength(0);
+    expect(await db.job.count({ where: { type: 'STYLIST_PARSE' } })).toBe(jobs);
   });
 
   it('a failed or late expert never breaks the page; a late job is dropped from the queue', async () => {

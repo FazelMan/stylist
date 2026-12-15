@@ -1,7 +1,8 @@
 """FakeAdapter (docs/03 §1.3): no network. Used whenever FAKE_PROVIDER=1 (tests, development).
 
 Behaviour per route comes from a script (Decision Q93): a mapping "provider:model" (or "*") to
-one of ok, timeout, 5xx, rate_limited, refused, malformed, slow:<ms>. Default: ok. A key
+one of ok, timeout, 5xx, rate_limited, free_quota (the provider's daily free requests used up),
+refused, malformed, slow:<ms>. Default: ok. A key
 "prompt:<text>" applies to any request whose prompt contains <text> and wins over the route keys:
 the offline gate tests use it to stand for a deliberately bad prompt (M1.13, Q159). The output
 image is deterministic: the garment reference centred on a 1024x1536 canvas (per seed)."""
@@ -20,6 +21,7 @@ import yaml
 from PIL import Image
 
 from ai_worker.router.types import (
+    FREE_QUOTA_EXHAUSTED,
     AdapterError,
     ErrorKind,
     GenerationRequest,
@@ -31,7 +33,16 @@ CANVAS = (1024, 1536)
 _BACKGROUND = (200, 200, 200)
 # Free text of a fake JSON answer: Persian, as the enrichment suggestions are (M1.8, Q173).
 FAKE_TEXT = "نمونه آزمایشی"
-BEHAVIOURS = ("ok", "timeout", "5xx", "rate_limited", "refused", "malformed", "provenance")
+BEHAVIOURS = (
+    "ok",
+    "timeout",
+    "5xx",
+    "rate_limited",
+    "free_quota",
+    "refused",
+    "malformed",
+    "provenance",
+)
 # What "provenance" puts in its JPEG, like a provider that signs its outputs (rule 8 tests).
 FAKE_XMP = b"http://ns.adobe.com/xap/1.0/\x00<x:xmpmeta>fake-provider</x:xmpmeta>"
 FAKE_JUMBF = b"JP\x00\x01\x00\x00\x00\x01\x00\x00\x00\x18jumbfake-c2pa-manifest!"
@@ -163,6 +174,8 @@ class FakeAdapter:
             raise AdapterError(ErrorKind.PROVIDER_5XX, "fake 503")
         elif behaviour == "rate_limited":
             raise AdapterError(ErrorKind.RATE_LIMITED, "fake 429", retry_after=60)
+        elif behaviour == "free_quota":
+            raise AdapterError(ErrorKind.RATE_LIMITED, FREE_QUOTA_EXHAUSTED)
         elif behaviour == "refused":
             raise AdapterError(ErrorKind.CONTENT_REFUSED, "fake refusal")
         elif behaviour == "malformed":

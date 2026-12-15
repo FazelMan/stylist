@@ -7,14 +7,17 @@ condition 3). The worker and tools/benchmark both use it:
 """
 
 import hashlib
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 
 from ai_worker.router.config import RouterConfig, now_utc
 from ai_worker.router.types import (
+    FREE_MODEL_PREFIX,
+    FREE_QUOTA_EXHAUSTED,
     AdapterError,
     ErrorKind,
     GenerationRequest,
@@ -44,6 +47,43 @@ Evaluate = Callable[[GenerationResult, Route], Evaluation]
 SKIP_PERSONAL_IMAGES = "PERSONAL_IMAGES_BLOCKED"
 SKIP_NO_ADAPTER = "MODEL_NOT_LICENSED"
 SKIP_PROVIDER_DISABLED = "PROVIDER_DISABLED"
+SKIP_FREE_QUOTA = FREE_QUOTA_EXHAUSTED
+
+
+def next_utc_midnight(now: datetime) -> datetime:
+    return (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+class FreeQuota:
+    """Providers whose free-model requests of the day are used up (owner, 1405/09/24: «هرموقع مدل
+    رایگان تموم میشه سوییچ کن به مدل پولی»). A Router is built per job, so this lives as long as
+    the worker process: once one free route answers FREE_QUOTA_EXHAUSTED, every free route of that
+    provider is skipped (no request, no wait) until 00:00 UTC, and the paid routes after them in
+    the list answer. A fresh process tries a free route once more and learns it again."""
+
+    def __init__(self) -> None:
+        self._until: dict[str, datetime] = {}
+        self._lock = threading.Lock()
+
+    def exhaust(self, provider: str, now: datetime) -> None:
+        with self._lock:
+            self._until[provider] = next_utc_midnight(now)
+
+    def exhausted(self, provider: str, now: datetime) -> bool:
+        with self._lock:
+            until = self._until.get(provider)
+            if until is not None and now >= until:
+                del self._until[provider]
+                return False
+            return until is not None
+
+
+# The worker process's one record (tests pass their own).
+FREE_QUOTA = FreeQuota()
+
+
+def is_free(route: Route) -> bool:
+    return route.model.startswith(FREE_MODEL_PREFIX)
 
 
 @dataclass
@@ -110,11 +150,13 @@ class Router:
         *,
         clock: Callable[[], datetime] = now_utc,
         sleep: Callable[[float], None] = time.sleep,
+        free_quota: FreeQuota | None = None,
     ) -> None:
         self.config = config
         self._resolve = resolve
         self._clock = clock
         self._sleep = sleep
+        self._free_quota = free_quota if free_quota is not None else FREE_QUOTA
 
     @property
     def version(self) -> str:
@@ -152,6 +194,8 @@ class Router:
                 return SKIP_PERSONAL_IMAGES
         if self._resolve(route) is None:
             return SKIP_NO_ADAPTER
+        if is_free(route) and self._free_quota.exhausted(route.provider, self._clock()):
+            return SKIP_FREE_QUOTA
         return None
 
     def _attempt(
@@ -214,6 +258,14 @@ class Router:
             if attempt.error is None or attempt.error not in policy.on:
                 break
             attempt.fallback_reason = attempt.error.value
+            if attempt.error_detail == FREE_QUOTA_EXHAUSTED and is_free(route):
+                # The provider's free requests of the day are used up: its other free routes
+                # would fail the same way, so they are skipped and do not use up attempts.
+                self._free_quota.exhaust(route.provider, self._clock())
+                for other in [r for r in queue if is_free(r) and r.provider == route.provider]:
+                    queue.remove(other)
+                    outcome.skipped.append((other, SKIP_FREE_QUOTA))
+                continue
             wait = attempt.retry_after
             if (
                 attempt.error is ErrorKind.RATE_LIMITED

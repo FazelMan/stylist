@@ -12,6 +12,8 @@ from pydantic import BaseModel, ValidationError
 
 from ai_worker.router.config import ProviderConfig
 from ai_worker.router.types import (
+    FREE_QUOTA_EXHAUSTED,
+    FREE_QUOTA_MARK,
     AdapterError,
     ErrorKind,
     GenerationRequest,
@@ -80,6 +82,10 @@ class HttpAdapter:
             raise AdapterError(ErrorKind.PROVIDER_5XX, type(err).__name__) from err
         elapsed = round((time.monotonic() - started) * 1000)
         if resp.status_code == 429:
+            # APInex (owner, 1405/09/24): the account's free-model requests of the day are used up;
+            # every free/ route fails the same way until 00:00 UTC, a paid route still answers.
+            if FREE_QUOTA_MARK in resp.text:
+                raise AdapterError(ErrorKind.RATE_LIMITED, FREE_QUOTA_EXHAUSTED)
             raise AdapterError(
                 ErrorKind.RATE_LIMITED, "429", retry_after=_retry_after(resp.headers)
             )

@@ -25,6 +25,7 @@ from ai_worker.router.fake import FakeAdapter
 from ai_worker.router.router import (
     Adapter,
     Attempt,
+    FreeQuota,
     Router,
     RouterOutcome,
     job_key_hash,
@@ -46,6 +47,7 @@ __all__ = [
     "ConfigError",
     "ErrorKind",
     "FakeAdapter",
+    "FreeQuota",
     "GenerationRequest",
     "GenerationResult",
     "LocalOnnxAdapter",

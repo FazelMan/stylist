@@ -81,11 +81,75 @@ class StylistParseInput(BaseModel):
 
 # Color names shops do not use, to the ones they do (search matches color names).
 _COLOR_SAME = {"سیاه": "مشکی", "سورمه‌ای": "سرمه‌ای", "سورمه ای": "سرمه‌ای", "سرمه ای": "سرمه‌ای"}
+# [پیکربندی] What a color word must hold (1405/09/24: «رنگ روشن» came back as «رنوشidar» and the
+# color filter left no outfit). «روشن» or «تیره» alone is no color; «سبز روشن» is.
+_COLOR_STEMS = (
+    "مشکی",
+    "سیاه",
+    "سفید",
+    "طوسی",
+    "خاکستری",
+    "مدادی",
+    "کرم",
+    "بژ",
+    "نخودی",
+    "شیری",
+    "استخوانی",
+    "سرمه",
+    "سورمه",
+    "قرمز",
+    "زرشکی",
+    "آبی",
+    "سبز",
+    "زرد",
+    "صورتی",
+    "بنفش",
+    "قهوه",
+    "نارنجی",
+    "یشمی",
+    "طلایی",
+    "نقره",
+    "گلبهی",
+    "یاسی",
+    "لیمویی",
+    "کالباسی",
+    "فیروزه",
+    "آجری",
+    "خردلی",
+    "مسی",
+    "بادمجانی",
+    "شکلاتی",
+    "عسلی",
+    "کاراملی",
+    "زیتونی",
+    "سدری",
+    "لجنی",
+    "فیلی",
+    "نفتی",
+    "گردویی",
+    "دودی",
+    "موشی",
+    "هلویی",
+    "بلوطی",
+    "سرخابی",
+    "ارغوانی",
+    "کبود",
+    "تریاکی",
+    "شتری",
+    "نباتی",
+    "گلی",
+    "جین",
+    "لی",
+)
 
 
 def _color(value: Any) -> str | None:
     w = _word(value)
-    return _COLOR_SAME.get(w, w) if w else None
+    # A whole word of the list («سرمه‌ای» → «سرمه», «سبز روشن» → «سبز»), not a piece of one
+    # («خیلی» holds «لی»).
+    if not w or not any(t in _COLOR_STEMS for t in w.replace("\u200c", " ").split()):
+        return None
+    return _COLOR_SAME.get(w, w)
 
 
 def _word(value: Any) -> str | None:
@@ -95,7 +159,19 @@ def _word(value: Any) -> str | None:
     w = " ".join(value.split())
     if not w or len(w) > _WORD or not any("؀" <= ch <= "ۿ" for ch in w):
         return None
+    # Half Persian, half Latin («رنوشidar») is a broken word, not a shopper's.
+    if any("a" <= ch.lower() <= "z" for ch in w):
+        return None
     return w
+
+
+def _colors(value: Any) -> list[str]:
+    out: list[str] = []
+    for v in value if isinstance(value, list) else []:
+        c = _color(v)
+        if c and c not in out:
+            out.append(c)
+    return out[:5]
 
 
 def _words(value: Any, limit: int) -> list[str]:
@@ -136,8 +212,8 @@ def clean(answer: Any, categories: set[str]) -> dict[str, Any] | None:
         "forChild": answer.get("for_child") is True,
         "occasion": occasion if occasion in OCCASIONS else None,
         "pieces": pieces[:3],
-        "colors": [_COLOR_SAME.get(c, c) for c in _words(answer.get("colors"), 5)],
-        "avoidColors": [_COLOR_SAME.get(c, c) for c in _words(answer.get("avoid_colors"), 5)],
+        "colors": _colors(answer.get("colors")),
+        "avoidColors": _colors(answer.get("avoid_colors")),
         "modest": answer.get("modest") is True,
         "owned": [s for s in SLOTS if isinstance(owned, list) and s in owned],
         "vibe": vibe_text if 0 < len(vibe_text) <= 40 and _word(vibe_text[:30]) else None,

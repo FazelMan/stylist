@@ -138,6 +138,20 @@ def test_unknown_categories_latin_words_and_duplicates_are_dropped() -> None:
     assert clean("not json", IDS) is None
 
 
+# 1405/09/24, live: «رنگ روشن» came back as «رنوشidar»; the color filter left no outfit.
+def test_only_real_color_words_are_kept() -> None:
+    raw = answer(
+        pieces=[{"category": "one.dress", "word": "لباس مجلسی", "color": "رنوشidar"}],
+        colors=["رنوشidar", "روشن", "سبز روشن", "سرمه‌ای", "خیلی شیک", "سیاه"],
+        avoid_colors=["تیره", "قرمز"],
+    )
+    st = clean(raw, IDS | {"one.dress"})
+    assert st is not None
+    assert st["pieces"][0]["color"] is None
+    assert st["colors"] == ["سبز روشن", "سرمه‌ای", "مشکی"]
+    assert st["avoidColors"] == ["قرمز"]
+
+
 def test_broken_answer_falls_back_to_the_next_free_route() -> None:
     first = "apinex:free/gemini-3.8-flash"
     adapter = Scripted({first: {"gender": 7, "pieces": "x"}, "*": answer()})
@@ -156,19 +170,33 @@ def test_invalid_input_fails_without_a_call() -> None:
     assert adapter.requests == []
 
 
-def test_stylist_routing_holds_only_its_capability_and_free_models() -> None:
+def test_stylist_routing_holds_only_its_capability_free_models_first() -> None:
     cfg = load_router_config(routing_file=ROUTING)
     assert set(cfg.routing.capabilities) == {"stylist_parse"}
-    assert all(r.model.startswith("free/") for r in cfg.routing.capabilities["stylist_parse"])
+    routes = cfg.routing.capabilities["stylist_parse"]
+    free = [r.model.startswith("free/") for r in routes]
+    # Free routes first; a paid one only after them (owner, 1405/09/24: paid once free is used up).
+    assert free[0] and free == sorted(free, reverse=True)
     assert_stylist_ready("development", cfg, {})
-    # Approved by its EvalRun (rule 12), whose committed report names this routing version.
+    # Approved by its EvalRuns (rule 12): one for the free routes in order, one per paid route
+    # alone (`--only-model`), each a committed report naming this routing version.
     assert cfg.routing.status == "APPROVED"
-    run = REPO_ROOT / f"apps/ai-worker/eval/runs/stylist_parse-{cfg.routing.version}.json"
-    report = json.loads(run.read_text(encoding="utf-8"))
-    assert report["fake"] is False and report["gate"]["passed"] is True
-    assert report["routingVersion"].split("+")[0] == cfg.routing.version
+    runs = REPO_ROOT / "apps/ai-worker/eval/runs"
+    names = [f"stylist_parse-{cfg.routing.version}.json"] + [
+        f"stylist_parse-{cfg.routing.version}-{r.model.replace('/', '_')}.json"
+        for r in routes
+        if not r.model.startswith("free/")
+    ]
     prompt = (REPO_ROOT / "apps/ai-worker/config/prompts/stylist_parse/default.j2").read_text()
-    assert all(v in prompt for v in report["promptVersions"])
+    for name in names:
+        report = json.loads((runs / name).read_text(encoding="utf-8"))
+        assert report["fake"] is False and report["gate"]["passed"] is True, name
+        assert report["routingVersion"].split("+")[0] == cfg.routing.version
+        assert all(v in prompt for v in report["promptVersions"])
+    paid = [r.model for r in routes if not r.model.startswith("free/")]
+    for model in paid:
+        report = json.loads((runs / names[1 + paid.index(model)]).read_text(encoding="utf-8"))
+        assert report["onlyModel"] == model and set(report["models"]) == {model}
     assert_stylist_ready("production", cfg, {"APINEX_API_KEY": "k"})
     with pytest.raises(ConfigError):
         assert_stylist_ready("production", cfg, {})
