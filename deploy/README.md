@@ -34,3 +34,8 @@ One server, Docker Compose. Not run by CI; the owner deploys.
 
 Images: `deploy/node.Dockerfile` (targets `api` and `web`) and `deploy/worker.Dockerfile`. Base
 images are pinned by digest; update them only by PR (supply-chain rule, docs/06 §11).
+The node image installs dependencies from the `package.json` files and the lockfile alone (a code
+change reuses that layer), then builds each target in its own stage: building `api` (or
+`migrate`) never builds the web app. Turbo's cache lives in a BuildKit cache mount
+(`turbo-node`, entries older than 7 days dropped), so unchanged packages are restored. Both need
+BuildKit (`COPY --parents`, cache mounts), which `docker compose build` uses by default.
