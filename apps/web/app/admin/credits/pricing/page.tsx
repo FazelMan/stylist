@@ -269,7 +269,9 @@ function PricingForm({ initial }: { initial: Pricing }) {
               dir="ltr"
               inputMode="numeric"
               value={scenario[k]}
-              onChange={(e) => setScenario({ ...scenario, [k]: e.target.value })}
+              onChange={(e) => {
+                setScenario({ ...scenario, [k]: e.target.value });
+              }}
             />
           ))}
         </div>
@@ -290,7 +292,7 @@ function PricingForm({ initial }: { initial: Pricing }) {
               onClick={() => {
                 setPackages(
                   plans.map(([n, price]) => ({
-                    id: 'buyer-' + n,
+                    id: `buyer-${String(n)}`,
                     credits: String(n),
                     priceRial: String(price * 10),
                     toman: String(price),
