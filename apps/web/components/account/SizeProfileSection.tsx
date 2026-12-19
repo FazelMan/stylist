@@ -1,5 +1,6 @@
 'use client';
 import { buyerEndpoints } from '@stylist/contracts';
+import Link from 'next/link';
 import { t } from '@stylist/i18n';
 import { Button, formatJalali, useToast } from '@stylist/ui';
 import { useEffect, useState } from 'react';
@@ -8,12 +9,16 @@ import { authedCall, messageOf } from '../../lib/api';
 /** The size profile on the account (M2.6): shown only when the buyer chose to save it; deletable. */
 export function SizeProfileSection() {
   const toast = useToast();
+  const [fitting, setFitting] = useState(false);
+  const [height, setHeight] = useState<number>();
   const [consentAt, setConsentAt] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     authedCall(buyerEndpoints.sizeProfile)
       .then((r) => {
+        setFitting(r.privateFitting === true);
+        setHeight(r.profile?.heightCm);
         setConsentAt(r.profile ? r.consentAt : null);
       })
       .catch(() => {
@@ -41,6 +46,17 @@ export function SizeProfileSection() {
       data-testid="size-profile-section"
     >
       <h2 className="text-lg font-semibold">{t('buyer.sizeProfile')}</h2>
+      {fitting && (
+        <Link
+          href="/admin/private-beta"
+          className="rounded-2xl bg-[#f6f1eb] px-4 py-3 text-sm text-[#542536]"
+        >
+          اتاق پروی خصوصی · عکس من و استایل‌های ذخیره‌شده ←
+        </Link>
+      )}
+      {consentAt && height && (
+        <p className="text-sm">قد · {height.toLocaleString('fa-IR')} سانتی‌متر</p>
+      )}
       {consentAt ? (
         <>
           <p className="text-sm">

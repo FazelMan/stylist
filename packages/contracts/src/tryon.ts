@@ -28,6 +28,9 @@ export const PHOTO_REJECT_REASONS = [
   'MANY_PEOPLE',
   'NOT_FULL_BODY',
   'NOT_FACING',
+  'FACE_SMALL',
+  'FACE_BLUR',
+  'FACE_LIGHT',
   'MINOR',
   'CHECK_FAILED',
 ] as const;
@@ -332,7 +335,7 @@ export const TRYON_MULTI_MIN_ACCEPTANCE = 0.7;
 /** At least this many judged results of the current version (MIN_ITEMS in layered_benchmark). */
 export const TRYON_MULTI_MIN_ITEMS = 50;
 /** LAYERED_VERSION of the worker (a parity test keeps them equal; rule 12). */
-export const TRYON_LAYERED_VERSION = 'layered-2026-12-08.1';
+export const TRYON_LAYERED_VERSION = 'layered-2026-12-16.1';
 export const tryonMultiConfigSchema = z
   .object({
     mode: z.enum(['OFF', 'RESEARCH', 'PUBLIC']),

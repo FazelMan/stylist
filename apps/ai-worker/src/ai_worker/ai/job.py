@@ -19,6 +19,7 @@ from ai_worker.ai.request import (
     prepare_refs,
     qc_input,
 )
+from ai_worker.ai.tryon_retry import TryonRetry
 from ai_worker.log import log
 from ai_worker.output import normalise
 from ai_worker.preprocess import InputQualityLow
@@ -184,6 +185,17 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
     mode: Literal["studio", "tryon"] = "tryon" if job.type in PERSONAL_IMAGE_TYPES else "studio"
     structured = spec.structured.model_dump(by_alias=True)
     qc_in = qc_input(prepared, spec.structured, mode, capability)
+    if personal and not deps.fake:
+        problem = deps.qc.tryon_problem(qc_in.person)
+        if problem:
+            return _fail(
+                job,
+                deps,
+                {"QC_UNAVAILABLE": "QC_FAILED", "CONTENT_BLOCKED": "CONTENT_BLOCKED"}.get(
+                    problem, "INPUT_QUALITY_LOW"
+                ),
+                {"input": {"reason": problem}},
+            )
     prompt_versions: dict[str, str] = {}
     request_for = build_request_for(
         capability,
@@ -195,12 +207,23 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
         find_face=deps.qc.find_face,
     )
 
+    retry = (
+        TryonRetry(
+            request_for,
+            lambda result, route: deps.qc.evaluate(qc_in, result.images),
+            prompt_versions,
+        )
+        if capability == "consumer_tryon"
+        else None
+    )
     outcome = router.run(
         capability,
-        request_for,
+        retry.request if retry else request_for,
         personal_images=job.type in PERSONAL_IMAGE_TYPES,
         job_key=job.id,
-        evaluate=lambda result, route: deps.qc.evaluate(qc_in, result.images),
+        evaluate=retry.evaluate
+        if retry
+        else lambda result, route: deps.qc.evaluate(qc_in, result.images),
     )
     for attempt in outcome.attempts:
         metrics.adapter_call(attempt, deps.fake)

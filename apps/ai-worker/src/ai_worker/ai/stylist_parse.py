@@ -3,8 +3,8 @@ returns what they want as JSON, through the Model Router (`stylist_parse`, routi
 
 The job input is the scrubbed text and the category list (stylistParseInputSchema): the worker
 reads no catalog table. The cleaned answer goes to `job.qc.stylist`; the API merges it with its
-rules (numbers stay the rules'). Each attempt is traced (rule 11). The job is the platform's
-(PLATFORM_SHOP_ID) and costs nothing: free text models only."""
+rules (numbers stay the rules'). Each attempt is traced (rule 11). The platform owns the job.
+The API settles the buyer's reservation only when it delivers a recommendation."""
 
 import hashlib
 from typing import Any, Literal

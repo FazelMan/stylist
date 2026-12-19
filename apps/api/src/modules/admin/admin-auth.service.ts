@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import type { AdminEnroll, AdminMe } from '@stylist/contracts';
+import type { AdminAuthStatus, AdminEnroll, AdminMe } from '@stylist/contracts';
 import { DomainError } from '../../common/domain-error';
 import { ENV, type Env } from '../../config/env';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
 import { AuditService } from '../audit';
-import { UsersService } from '../auth';
+import { UsersService, betaDeviceKey, fittingDigest, BETA_DEVICE_SECONDS } from '../auth';
 import { base32, decryptSecret, encryptSecret, newTotpSecret, totp, verifyTotp } from './totp';
 
 export type PlatformRoleName = 'USER' | 'SUPPORT' | 'SUPER_ADMIN';
@@ -24,6 +24,7 @@ function clientAudit(client: AdminClientMeta) {
 }
 
 /** A first-login TOTP secret waits this long for its confirming code (Q139). */
+export { BETA_DEVICE_SECONDS };
 const PENDING_ENROLL_SECONDS = 600;
 
 /**
@@ -84,12 +85,13 @@ export class AdminAuthService {
       meta: { role },
     });
     // A demoted admin loses a running step-up at once.
-    if (role !== 'SUPER_ADMIN') await this.redis.del(this.stepUpKey(userId));
+    if (role !== 'SUPER_ADMIN') await this.redis.del(this.stepUpKey(userId), betaDeviceKey(userId));
   }
 
   /** New TOTP secret (replaces any previous one). The raw secret is returned once. */
   async enroll(userId: string, label: string): Promise<{ secret: Buffer; uri: string }> {
     const encKey = this.encKey();
+    await this.redis.del(betaDeviceKey(userId));
     const secret = newTotpSecret();
     await this.users.setTotpSecretEnc(userId, encryptSecret(secret, encKey));
     await this.audit.record({
@@ -132,9 +134,32 @@ export class AdminAuthService {
   }
 
   /** Before the console session: role and whether TOTP is set up. */
-  async status(userId: string): Promise<{ role: PlatformRoleName; enrolled: boolean }> {
+  private isBetaOwner(userId: string): boolean {
+    return (
+      !!this.env.PRIVATE_BETA_OWNER_SHA256 &&
+      createHash('sha256').update(userId).digest('hex') === this.env.PRIVATE_BETA_OWNER_SHA256
+    );
+  }
+
+  /** Absolute lifetime, never refreshed by polling. Only the most recently trusted device. */
+  async betaUntil(token: string | undefined, userId: string): Promise<string | undefined> {
+    if (!token || !this.isBetaOwner(userId)) return;
+    const key = betaDeviceKey(userId);
+    const digest = token.startsWith('fit.') ? fittingDigest(token) : this.sessionKey(token);
+    if ((await this.redis.get(key)) !== digest) return;
+    const ttl = await this.redis.ttl(key);
+    if (ttl > 0 && ttl <= BETA_DEVICE_SECONDS)
+      return new Date(Date.now() + ttl * 1000).toISOString();
+  }
+
+  async status(userId: string, token?: string): Promise<AdminAuthStatus> {
     const role = (await this.role(userId)) ?? 'USER';
-    return { role, enrolled: (await this.users.totpSecretEnc(userId)) !== null };
+    const enrolled = (await this.users.totpSecretEnc(userId)) !== null;
+    if (role !== 'SUPER_ADMIN' || !enrolled || !this.isBetaOwner(userId)) return { role, enrolled };
+    const until = await this.betaUntil(token, userId);
+    if (!until) return { role, enrolled, canRememberBeta: true };
+    const { name } = await this.users.getById(userId);
+    return { role, enrolled, canRememberBeta: true, betaDevice: { userId, name, until } };
   }
 
   /**
@@ -146,10 +171,13 @@ export class AdminAuthService {
     userId: string,
     code: string,
     client: AdminClientMeta,
+    rememberBeta = false,
   ): Promise<{ token: string; me: AdminMe }> {
     const role = await this.role(userId);
     if (role !== 'SUPPORT' && role !== 'SUPER_ADMIN') throw new DomainError('PLATFORM_FORBIDDEN');
     const stored = await this.users.totpSecretEnc(userId);
+    if (rememberBeta && (!stored || role !== 'SUPER_ADMIN' || !this.isBetaOwner(userId)))
+      throw new DomainError('PLATFORM_FORBIDDEN');
     if (stored) {
       await this.checkCode(userId, decryptSecret(stored, this.encKey()), code);
     } else {
@@ -168,6 +196,13 @@ export class AdminAuthService {
       });
     }
     const token = randomBytes(32).toString('base64url');
+    if (rememberBeta)
+      await this.redis.set(
+        betaDeviceKey(userId),
+        this.sessionKey(token),
+        'EX',
+        BETA_DEVICE_SECONDS,
+      );
     await this.redis.set(this.sessionKey(token), userId, 'EX', this.env.ADMIN_SESSION_IDLE_SECONDS);
     if (role === 'SUPER_ADMIN') {
       await this.redis.set(this.stepUpKey(userId), '1', 'EX', this.env.ADMIN_STEP_UP_TTL_SECONDS);
@@ -178,7 +213,7 @@ export class AdminAuthService {
       action: 'ADMIN_LOGIN',
       targetType: 'User',
       targetId: userId,
-      meta: { role, ...clientAudit(client) },
+      meta: { role, ...(rememberBeta ? { rememberBeta: true } : {}), ...clientAudit(client) },
     });
     return { token, me: await this.me(userId) };
   }
@@ -198,6 +233,7 @@ export class AdminAuthService {
 
   async logout(token: string | undefined, userId: string, client: AdminClientMeta): Promise<void> {
     if (token) await this.redis.del(this.sessionKey(token));
+    if (this.isBetaOwner(userId)) await this.redis.del(betaDeviceKey(userId));
     await this.redis.del(this.stepUpKey(userId));
     await this.audit.record({
       actorUserId: userId,

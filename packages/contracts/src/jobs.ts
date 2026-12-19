@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, noBody } from './endpoint';
-import { garmentKindSchema } from './catalog';
+import { ATTRIBUTE_ENUMS, garmentKindSchema } from './catalog';
 
 // ---------- job types and statuses (docs/02, Job) ----------
 
@@ -68,6 +68,17 @@ const REF_ORDER: Record<RefRole, number> = { PERSON: 0, PERSONA: 0, GARMENT: 1, 
 
 export const structuredInputSchema = z.object({
   category: z.string().trim().min(1).max(60),
+  // Per-layer catalog facts, never free-form instructions from the shopper.
+  garmentDetails: z
+    .object({
+      neckline: z.enum(ATTRIBUTE_ENUMS.neckline).optional(),
+      sleeve_type: z.enum(ATTRIBUTE_ENUMS.sleeve_type).optional(),
+      pattern: z.enum(ATTRIBUTE_ENUMS.pattern).optional(),
+      pockets: z.enum(ATTRIBUTE_ENUMS.pockets).optional(),
+      closure: z.enum(ATTRIBUTE_ENUMS.closure).optional(),
+    })
+    .strict()
+    .optional(),
   lengthClass: z.string().trim().max(40).nullable().default(null),
   fit: z.string().trim().max(40).nullable().default(null),
   legShape: z.string().trim().max(40).nullable().default(null),

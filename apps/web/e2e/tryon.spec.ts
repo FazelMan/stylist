@@ -47,6 +47,8 @@ test('shopper try-on on the storefront: consent, photo, result, survey, delete',
   // Step 2–3: the guide, then the photo goes straight to the private bucket and is checked free.
   await expect(sheet.getByTestId('tryon-upload')).toContainText('رو به دوربین');
   await sheet.getByTestId('tryon-file').setInputFiles(PERSON);
+  await expect(sheet.getByTestId('tryon-preview')).toBeVisible();
+  await sheet.getByTestId('tryon-confirm-photo').click();
 
   // Step 4–5: processing with an ETA, then the result.
   const result = sheet.getByTestId('tryon-result');

@@ -13,11 +13,13 @@ not generated again and stay pixel for pixel as they were (item 1).
 Every intermediate image is the shopper's: it goes only to the shopper bucket under
 `tryon/{job.id}/`, so deleting the photo or its expiry removes it with the result (rule 7)."""
 
+from dataclasses import replace
 from itertools import pairwise
 from typing import Any, Literal
 
 from ai_worker import metrics
 from ai_worker.ai.request import AiJobInput, build_request_for, prepare_refs, qc_input
+from ai_worker.ai.tryon_retry import TryonRetry
 from ai_worker.log import log
 from ai_worker.output import normalise
 from ai_worker.preprocess import InputQualityLow
@@ -26,7 +28,7 @@ from ai_worker.queue import Job
 from ai_worker.router import Attempt, RouterOutcome, job_key_hash
 from ai_worker.router.types import RefRole
 
-LAYERED_VERSION = "layered-2026-12-08.1"
+LAYERED_VERSION = "layered-2026-12-16.1"
 # TRYON_LAYER_RANK in @stylist/contracts: a lower rank is worn under a higher one.
 LAYER_RANK = {"BOTTOM": 0, "INNER": 1, "TOP": 2, "OUTER": 3}
 _STATUS_RANK = {"SUCCEEDED": 0, "NEEDS_REVIEW": 1}
@@ -45,6 +47,21 @@ def handle_layered(job: Job, deps: Any, spec: AiJobInput, capability: str) -> st
     person = store.get(photo.storage_key) if photo else None
     if person is None:
         return _fail(job, deps, "JOB_INPUT_INVALID", {"input": {"missing": "PERSON"}})
+    try:
+        original = prepare_refs([("PERSON", person)], deps.qc.config.input)[0].prepared.image
+    except InputQualityLow as low:
+        return _fail(job, deps, low.code, {"input": {"reason": low.reason}})
+    if not deps.fake:
+        problem = deps.qc.tryon_problem(original)
+        if problem:
+            return _fail(
+                job,
+                deps,
+                {"QC_UNAVAILABLE": "QC_FAILED", "CONTENT_BLOCKED": "CONTENT_BLOCKED"}.get(
+                    problem, "INPUT_QUALITY_LOW"
+                ),
+                {"input": {"reason": problem}},
+            )
     # Only the API resolves garment ids from published products of participating shops.
     # The shopper photo above always comes from the principal tenant.
     garments: list[bytes] = []
@@ -172,11 +189,21 @@ def handle_layered(job: Job, deps: Any, spec: AiJobInput, capability: str) -> st
             )
         except InputQualityLow as low:
             return finish("FAILED", low.code, {"input": {"reason": low.reason, "step": step}}, [])
+        if not deps.fake and step == start and start > 0:
+            locked_qc = qc_input(prepared, layer.structured, "tryon", capability)
+            identity = deps.qc.evaluate(
+                replace(locked_qc, person=original, garment=None, structured={}), (current,)
+            )
+            if identity.hard_fail:
+                return finish(
+                    "FAILED", "QC_FAILED", {"failedStep": step, "checks": identity.as_json()}, []
+                )
         hashes.extend(r.sha256 for r in prepared)
         step_spec = spec.model_copy(
             update={"structured": layer.structured, "layers": None, "start_from": None}
         )
-        qc_in = qc_input(prepared, layer.structured, "tryon", capability)
+        # Compare every step with the original shopper, preventing cumulative identity drift.
+        qc_in = replace(qc_input(prepared, layer.structured, "tryon", capability), person=original)
         versions: dict[str, str] = {}
         request_for = build_request_for(
             capability,
@@ -185,13 +212,17 @@ def handle_layered(job: Job, deps: Any, spec: AiJobInput, capability: str) -> st
             step_spec,
             user_ref=job_key_hash(job.id),
             versions=versions,
+            find_face=deps.qc.find_face,
+        )
+        retry = TryonRetry(
+            request_for, lambda result, route, q=qc_in: deps.qc.evaluate(q, result.images), versions
         )
         outcome = router.run(
             capability,
-            request_for,
+            retry.request,
             personal_images=True,
             job_key=f"{job.id}:{step}",
-            evaluate=lambda result, route, q=qc_in: deps.qc.evaluate(q, result.images),
+            evaluate=retry.evaluate,
         )
         prompt_versions.update({f"{step}:{k}": v for k, v in versions.items()})
         final_outcome = outcome
@@ -223,7 +254,9 @@ def handle_layered(job: Job, deps: Any, spec: AiJobInput, capability: str) -> st
         except InputQualityLow as low:
             return finish("FAILED", low.code, {"input": {"reason": low.reason, "piece": i}}, [])
         q = qc_input(prepared_final, layer.structured, "tryon", capability)
-        ev = deps.qc.evaluate(q, (current,))
+        # Per-step context was checked against that step's input. Other layers
+        # deliberately changed the original outfit, so do not compare it here.
+        ev = deps.qc.evaluate(replace(q, scene=None), (current,))
         checks.extend({**r, "piece": i} for r in ev.as_json())
         if ev.decision.hard_fail or ev.decision.status is None:
             return finish("FAILED", "QC_FAILED", {"failedPiece": i, "checks": checks}, [])

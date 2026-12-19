@@ -7,3 +7,4 @@ export { PasswordService } from './password.service';
 export { SMS_PROVIDER, type SmsProvider } from './sms/sms-provider';
 export { FakeSmsProvider } from './sms/fake-sms.provider';
 export type { AdminUserRow } from './users.service';
+export { betaDeviceKey, fittingDigest, BETA_DEVICE_SECONDS } from './session.service';

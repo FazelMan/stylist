@@ -61,6 +61,7 @@
     "altMaterial": "kumaş",
     "altImage": "görsel",
     "aiBadge": "Yapay zekâ ile oluşturuldu",
+    "colorPhotoNotice": "«{selected}» için ayrı bir fotoğraf yok. Fotoğraftaki renk «{shown}».",
     "chooseColor": "Renk",
     "chooseSize": "Beden",
     "unavailable": "Stokta yok",

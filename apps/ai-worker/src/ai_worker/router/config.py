@@ -158,6 +158,21 @@ def load_router_config(
         if provider.enabled and not provider.base_url.strip():
             raise ConfigError("CONFIG_INVALID", f"{name} is enabled but has no base_url")
     for cap, routes in config.routing.capabilities.items():
+        if cap == "consumer_tryon":
+            seen = set()
+            for item in routes:
+                if item.provider != "apinex":
+                    continue
+                model = item.model.removeprefix("free/").strip().lower()
+                if (
+                    not model
+                    or model in seen
+                    or item.candidates != 1
+                    or item.protocol != "openai_images"
+                    or not item.compose_refs
+                ):
+                    raise ConfigError("CONFIG_INVALID", "invalid or duplicate APINEX try-on route")
+                seen.add(model)
         for route in routes:
             if route.provider == "local":
                 continue

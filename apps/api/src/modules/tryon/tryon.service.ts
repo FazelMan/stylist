@@ -18,6 +18,7 @@ import {
   type tryonUploadResponse,
   type LayeredStep,
   type StartFrom,
+  ATTRIBUTE_ENUMS,
   TRYON_LAYER_RANK,
   aiJobInputSchema,
   hemPlan,
@@ -574,6 +575,13 @@ export class TryonService {
     const size = wanted !== null && sizes.has(wanted) ? wanted : product.modelWearsSize;
     const measured = (key: string) =>
       product.measurements.find((m) => m.key === key && (size === null || m.size === size));
+    const details = Object.fromEntries(
+      (['neckline', 'sleeve_type', 'pattern', 'pockets', 'closure'] as const).flatMap((key) => {
+        const value = merchantValue(product, key);
+        const allowed: readonly string[] = ATTRIBUTE_ENUMS[key];
+        return value && allowed.includes(value) && value !== 'OTHER' ? [[key, value]] : [];
+      }),
+    );
     const length = measured('length');
     const inseam = measured('inseam');
     const category = await this.categories.find(product.categoryId);
@@ -583,6 +591,7 @@ export class TryonService {
       lengthSource: length?.source ?? inseam?.source ?? null,
       structured: {
         category: product.categoryId,
+        ...(Object.keys(details).length ? { garmentDetails: details } : {}),
         lengthClass: merchantValue(product, 'length_class'),
         fit: merchantValue(product, 'fit'),
         legShape: merchantValue(product, 'leg_shape'),

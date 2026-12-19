@@ -12,13 +12,14 @@ import {
   VISUAL_PHOTO_MAX_BYTES,
   type VisualGarment,
   closetEndpoints,
+  buyerEndpoints,
   visualEndpoints,
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
 import { Button, Skeleton, formatJalali, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { ImagePlus } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, authedCall, messageOf } from '../../../lib/api';
 import { loadOffline, saveOffline } from '../../../lib/offline';
 import { useRequireLogin } from '../../../lib/require-login';
@@ -37,6 +38,19 @@ const sleep = (ms: number) =>
  */
 export default function ClosetPage() {
   const ok = useRequireLogin('/account/closet');
+  const [fitting, setFitting] = useState(false);
+  useEffect(() => {
+    if (!ok) return;
+    let live = true;
+    void authedCall(buyerEndpoints.sizeProfile)
+      .then((data) => {
+        if (live) setFitting(data.privateFitting === true);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [ok]);
   const toast = useToast();
   const [closet, setCloset] = useState<ClosetResponse | null>(null);
   const [url, setUrl] = useState('');
@@ -48,11 +62,19 @@ export default function ClosetPage() {
   const [days, setDays] = useState(3);
   const [climate, setClimate] = useState<Climate>('MILD');
   const [plan, setPlan] = useState<CapsuleResponse | null>(null);
+  const tripVersion = useRef(0);
+  const [planning, setPlanning] = useState(false);
+  const invalidateTrip = useCallback(() => {
+    tripVersion.current += 1;
+    setPlanning(false);
+    setPlan(null);
+  }, []);
   const [offlineAt, setOfflineAt] = useState<number | null>(null);
 
   const reload = useCallback(() => {
     authedCall(closetEndpoints.list)
       .then((c) => {
+        invalidateTrip();
         setCloset(c);
         setOfflineAt(null);
         saveOffline('closet', c);
@@ -65,7 +87,7 @@ export default function ClosetPage() {
           setOfflineAt(saved.at);
         } else toast.show(messageOf(err), 'error');
       });
-  }, [toast]);
+  }, [toast, invalidateTrip]);
 
   useEffect(() => {
     if (ok) reload();
@@ -144,18 +166,34 @@ export default function ClosetPage() {
   async function remove(item: ClosetItem) {
     try {
       await authedCall(closetEndpoints.remove, undefined, { params: { itemId: item.id } });
-      setCloset(closet && { ...closet, items: closet.items.filter((i) => i.id !== item.id) });
-      setPlan(null);
+      invalidateTrip();
+      const items = closet?.items.filter((i) => i.id !== item.id) ?? [];
+      const updated = {
+        items,
+        ownedSlots: [...new Set(items.flatMap((i) => (i.slot ? [i.slot] : [])))],
+      };
+      setCloset(updated);
+      saveOffline('closet', updated);
     } catch (err) {
       toast.show(messageOf(err), 'error');
     }
   }
 
   async function planTrip() {
+    if (planning) return;
+    const version = ++tripVersion.current;
+    setPlanning(true);
     try {
-      setPlan(await authedCall(closetEndpoints.capsule, { days, climate, occasion: 'TRAVEL' }));
+      const result = await authedCall(closetEndpoints.capsule, {
+        days,
+        climate,
+        occasion: 'TRAVEL',
+      });
+      if (version === tripVersion.current) setPlan(result);
     } catch (err) {
-      toast.show(messageOf(err), 'error');
+      if (version === tripVersion.current) toast.show(messageOf(err), 'error');
+    } finally {
+      if (version === tripVersion.current) setPlanning(false);
     }
   }
 
@@ -170,6 +208,14 @@ export default function ClosetPage() {
         {t('buyer.account')}
       </Link>
       <h1 className="text-xl font-bold">{t('closet.title')}</h1>
+      {ok && fitting && (
+        <Link
+          href="/admin/private-beta"
+          className="rounded-2xl bg-[#f6f1eb] px-4 py-3 text-sm text-[#542536]"
+        >
+          پرو با عکس من · استایل‌های ذخیره‌شده ←
+        </Link>
+      )}
       <p className="text-sm text-gray-700">{t('closet.intro')}</p>
       {offlineAt !== null ? (
         <p
@@ -323,6 +369,7 @@ export default function ClosetPage() {
             <select
               value={days}
               onChange={(e) => {
+                invalidateTrip();
                 setDays(Number(e.target.value));
               }}
               className="h-10 rounded-lg border border-gray-300 px-2"
@@ -340,6 +387,7 @@ export default function ClosetPage() {
             <select
               value={climate}
               onChange={(e) => {
+                invalidateTrip();
                 setClimate(e.target.value as Climate);
               }}
               className="h-10 rounded-lg border border-gray-300 px-2"
@@ -352,7 +400,7 @@ export default function ClosetPage() {
               ))}
             </select>
           </label>
-          <Button onClick={() => void planTrip()} data-testid="closet-plan">
+          <Button loading={planning} onClick={() => void planTrip()} data-testid="closet-plan">
             {t('closet.plan')}
           </Button>
         </div>

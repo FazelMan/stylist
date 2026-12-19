@@ -82,7 +82,7 @@ def test_consumer_tryon_prompt_places_the_hem() -> None:
             "hem_phrase": plan.phrase,
         },
     )
-    assert version == "consumer_tryon/default@2"
+    assert version == "consumer_tryon/default@3"
     assert "Garment total length 105 cm on a 170 cm person." in text
     assert "The hem must fall just below the knee of the person" in text
     assert "Do not change the person's face, body shape or skin tone." in text

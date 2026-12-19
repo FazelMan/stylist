@@ -64,6 +64,15 @@ class FreeQuota:
     def __init__(self) -> None:
         self._until: dict[str, datetime] = {}
         self._lock = threading.Lock()
+        self._resume: dict[str, datetime] = {}
+
+    def pause(self, provider: str, now: datetime, seconds: float) -> None:
+        with self._lock:
+            self._resume[provider] = now + timedelta(seconds=min(60, max(1, seconds)))
+
+    def paused(self, provider: str, now: datetime) -> bool:
+        with self._lock:
+            return self._resume.get(provider, now) > now
 
     def exhaust(self, provider: str, now: datetime) -> None:
         with self._lock:
@@ -83,7 +92,8 @@ FREE_QUOTA = FreeQuota()
 
 
 def is_free(route: Route) -> bool:
-    return route.model.startswith(FREE_MODEL_PREFIX)
+    # Both APInex image aliases bill per output, even the one prefixed free/.
+    return route.protocol != "openai_images" and route.model.startswith(FREE_MODEL_PREFIX)
 
 
 @dataclass
@@ -194,6 +204,8 @@ class Router:
                 return SKIP_PERSONAL_IMAGES
         if self._resolve(route) is None:
             return SKIP_NO_ADAPTER
+        if self._free_quota.paused(route.provider, self._clock()):
+            return "ACCOUNT_LIMIT"
         if is_free(route) and self._free_quota.exhausted(route.provider, self._clock()):
             return SKIP_FREE_QUOTA
         return None
@@ -249,12 +261,52 @@ class Router:
 
         queue = list(usable)
         retried_rate_limit: set[str] = set()
-        while queue and len(outcome.attempts) < policy.max_total_attempts:
+        # Each try-on layer gets one primary and at most one different fallback.
+        tryon = capability == "consumer_tryon"
+        limit = min(2, policy.max_total_attempts) if tryon else policy.max_total_attempts
+        while queue and len(outcome.attempts) < limit:
             route = queue.pop(0)
+            # A minute limit, malformed JSON, or outage never authorises a paid text call.
+            # Check here, after the preceding free attempt may have set the quota flag.
+            if (
+                route.provider == "apinex"
+                and route.protocol == "openai_chat"
+                and not is_free(route)
+                and any(is_free(r) and r.provider == route.provider for r in routes)
+                and not self._free_quota.exhausted(route.provider, self._clock())
+            ):
+                outcome.skipped.append((route, "FREE_QUOTA_NOT_EXHAUSTED"))
+                continue
             attempt = self._attempt(len(outcome.attempts) + 1, route, req, evaluate)
             outcome.attempts.append(attempt)
             if attempt.ok:
                 break
+            if tryon and (
+                attempt.error is ErrorKind.CONTENT_REFUSED
+                or getattr(attempt.evaluation, "content_blocked", False)
+            ):
+                # A safety refusal is terminal, even if a different provider is available.
+                break
+            if tryon and route.provider == "apinex":
+                # Once the body has left us a lost response may still be billable.
+                if attempt.error_detail in (
+                    "ReadTimeout",
+                    "WriteTimeout",
+                    "ReadError",
+                    "WriteError",
+                    "RemoteProtocolError",
+                ):
+                    break
+                # A retired model rejected the edit before generation. Only switch
+                # to another configured APINEX image model within the attempt cap.
+                if (
+                    attempt.error is ErrorKind.PROVIDER_ERROR
+                    and attempt.error_detail == "MODEL_UNAVAILABLE"
+                    and ErrorKind.PROVIDER_5XX in policy.on
+                ):
+                    queue = [r for r in queue if r.provider == "apinex"]
+                    attempt.fallback_reason = attempt.error.value
+                    continue
             if attempt.error is None or attempt.error not in policy.on:
                 break
             attempt.fallback_reason = attempt.error.value
@@ -266,9 +318,17 @@ class Router:
                     queue.remove(other)
                     outcome.skipped.append((other, SKIP_FREE_QUOTA))
                 continue
+            if attempt.error_detail == "ACCOUNT_LIMIT":
+                # All models share this minute budget. Don't spend attempts on aliases.
+                self._free_quota.pause(route.provider, self._clock(), attempt.retry_after or 5)
+                for other in [r for r in queue if r.provider == route.provider]:
+                    queue.remove(other)
+                    outcome.skipped.append((other, "ACCOUNT_LIMIT"))
+                continue
             wait = attempt.retry_after
             if (
-                attempt.error is ErrorKind.RATE_LIMITED
+                not tryon
+                and attempt.error is ErrorKind.RATE_LIMITED
                 and wait is not None
                 and wait <= policy.rate_limit_max_wait_s
                 and route.key not in retried_rate_limit

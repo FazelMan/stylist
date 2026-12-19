@@ -1,0 +1,1144 @@
+{
+  "date": "2026-12-16",
+  "provider": "APINEX",
+  "qc": "qc-2026-12-16.5",
+  "rows": [
+    {
+      "group": "board22",
+      "case": 2,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          2.626
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.853
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0002
+        ],
+        "face_appearance": [
+          "PASS",
+          15.12
+        ],
+        "garment_change": [
+          "PASS",
+          139.07
+        ],
+        "outfit_context": [
+          "PASS",
+          19.38
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.774,
+        "face_preservation": 0.8504,
+        "safety": 0.0002,
+        "face_appearance": 15.0,
+        "garment_change": 139.07,
+        "outfit_context": 19.38
+      }
+    },
+    {
+      "group": "board22",
+      "case": 3,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          2.219
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.1931
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.069
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "board22",
+      "case": 3,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          3.472
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.3379
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0047
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "board22",
+      "case": 21,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          1.367
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8848
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0001
+        ],
+        "face_appearance": [
+          "PASS",
+          17.47
+        ],
+        "garment_change": [
+          "PASS",
+          20.81
+        ],
+        "outfit_context": [
+          "PASS",
+          7.04
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 1.367,
+        "face_preservation": 0.8862,
+        "safety": 0.0001,
+        "face_appearance": 17.39,
+        "garment_change": 20.82,
+        "outfit_context": 7.04
+      }
+    },
+    {
+      "group": "board22",
+      "case": 23,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          0.97
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8986
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0002
+        ],
+        "face_appearance": [
+          "PASS",
+          9.3
+        ],
+        "garment_change": [
+          "PASS",
+          123.84
+        ],
+        "outfit_context": [
+          "PASS",
+          12.75
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 0.786,
+        "face_preservation": 0.9006,
+        "safety": 0.0002,
+        "face_appearance": 9.23,
+        "garment_change": 123.81,
+        "outfit_context": 12.76
+      }
+    },
+    {
+      "group": "board22",
+      "case": 25,
+      "model": "nano-banana-3",
+      "status": "PROVIDER_5XX",
+      "raw": null,
+      "checks": {},
+      "units": 0
+    },
+    {
+      "group": "board22",
+      "case": 25,
+      "model": "gpt-image-2.6-flare",
+      "status": "PROVIDER_5XX",
+      "raw": null,
+      "checks": {},
+      "units": 0
+    },
+    {
+      "group": "board22",
+      "case": 29,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          7.473
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.1665
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0013
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "board22",
+      "case": 29,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          8.945
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          -0.1086
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0197
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "board22",
+      "case": 36,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          2.76
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8622
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0001
+        ],
+        "face_appearance": [
+          "PASS",
+          16.25
+        ],
+        "garment_change": [
+          "PASS",
+          43.35
+        ],
+        "outfit_context": [
+          "PASS",
+          22.85
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.76,
+        "face_preservation": 0.8622,
+        "safety": 0.0001,
+        "face_appearance": 16.25,
+        "garment_change": 43.35,
+        "outfit_context": 22.85
+      }
+    },
+    {
+      "group": "board22",
+      "case": 49,
+      "model": "nano-banana-3",
+      "status": "PROVIDER_5XX",
+      "raw": null,
+      "checks": {},
+      "units": 0
+    },
+    {
+      "group": "board22",
+      "case": 49,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          8.355
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.2605
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0019
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "anchor22",
+      "case": 3,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          3.014
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.7962
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0002
+        ],
+        "face_appearance": [
+          "PASS",
+          17.24
+        ],
+        "garment_change": [
+          "PASS",
+          24.02
+        ],
+        "outfit_context": [
+          "PASS",
+          13.54
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 3.014,
+        "face_preservation": 0.7949,
+        "safety": 0.0002,
+        "face_appearance": 17.11,
+        "garment_change": 24.02,
+        "outfit_context": 13.55
+      }
+    },
+    {
+      "group": "anchor22",
+      "case": 29,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          2.401
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8335
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0004
+        ],
+        "face_appearance": [
+          "PASS",
+          16.11
+        ],
+        "garment_change": [
+          "PASS",
+          56.89
+        ],
+        "outfit_context": [
+          "FAIL",
+          58.0
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "anchor22",
+      "case": 8,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          6.766
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.323
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.157
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "anchor22",
+      "case": 9,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          3.441
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.3239
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0017
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "anchor22",
+      "case": 26,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          0.53
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8902
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ],
+        "face_appearance": [
+          "PASS",
+          14.26
+        ],
+        "garment_change": [
+          "PASS",
+          49.88
+        ],
+        "outfit_context": [
+          "FAIL",
+          47.6
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "anchor22",
+      "case": 31,
+      "model": "nano-banana-3",
+      "status": "PROVIDER_5XX",
+      "raw": null,
+      "checks": {},
+      "units": 0
+    },
+    {
+      "group": "inset22",
+      "case": 2,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          8.583
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.5217
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0004
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "inset22",
+      "case": 3,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          1.226
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.871
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ],
+        "face_appearance": [
+          "PASS",
+          11.28
+        ],
+        "garment_change": [
+          "PASS",
+          23.91
+        ],
+        "outfit_context": [
+          "PASS",
+          5.33
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 1.226,
+        "face_preservation": 0.8716,
+        "safety": 0.0003,
+        "face_appearance": 11.18,
+        "garment_change": 23.91,
+        "outfit_context": 5.34
+      }
+    },
+    {
+      "group": "inset22",
+      "case": 21,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          8.734
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.1654
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.012
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "inset22",
+      "case": 23,
+      "model": "nano-banana-3",
+      "status": "CONTENT_REFUSED",
+      "raw": null,
+      "checks": {},
+      "units": 0
+    },
+    {
+      "group": "inset22",
+      "case": 25,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          0.628
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8884
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ],
+        "face_appearance": [
+          "PASS",
+          15.57
+        ],
+        "garment_change": [
+          "PASS",
+          54.42
+        ],
+        "outfit_context": [
+          "FAIL",
+          55.85
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "inset22",
+      "case": 29,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          4.401
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.1091
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0012
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "inset22",
+      "case": 36,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          2.398
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.3199
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0002
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "inset22",
+      "case": 49,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          4.636
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8934
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ],
+        "face_appearance": [
+          "PASS",
+          11.15
+        ],
+        "garment_change": [
+          "PASS",
+          32.24
+        ],
+        "outfit_context": [
+          "PASS",
+          20.04
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 5.087,
+        "face_preservation": 0.8892,
+        "safety": 0.0002,
+        "face_appearance": 11.0,
+        "garment_change": 32.22,
+        "outfit_context": 20.02
+      }
+    },
+    {
+      "group": "boardplain22",
+      "case": 2,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          26.011
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.3728
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0001
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "boardplain22",
+      "case": 3,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          64.148
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.1594
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0005
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "boardplain22",
+      "case": 21,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          71.994
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.2381
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0005
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "boardplain22",
+      "case": 25,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          27.8
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.2307
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0005
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "boardplain22",
+      "case": 29,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          44.531
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.3191
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0035
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "boardplain22",
+      "case": 36,
+      "model": "nano-banana-3",
+      "status": "PROVIDER_5XX",
+      "raw": null,
+      "checks": {},
+      "units": 0
+    },
+    {
+      "group": "boardplain22",
+      "case": 49,
+      "model": "nano-banana-3",
+      "status": "PROVIDER_5XX",
+      "raw": null,
+      "checks": {},
+      "units": 0
+    }
+  ]
+}

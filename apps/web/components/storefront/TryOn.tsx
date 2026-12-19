@@ -22,11 +22,13 @@ import { api, authedCall, messageOf } from '../../lib/api';
 import { track } from '../../lib/analytics';
 import { LegalLinks } from '../LegalLinks';
 import { PreviewToggle, useClearPreviews } from '../discovery/CompareFits';
+import { PortraitPreview } from './PortraitPreview';
 import { loadProfile } from './SizeAdvisor';
 
 type Step =
   | { kind: 'consent' }
   | { kind: 'upload'; photos: ShopperPhotoView[] }
+  | { kind: 'preview'; file: File; photos: ShopperPhotoView[] }
   | { kind: 'lookalike' }
   | { kind: 'checking'; note: 'uploading' | 'checking' }
   | { kind: 'rejected'; reason: PhotoRejectReason | null }
@@ -38,6 +40,7 @@ const BODY_SHAPES = ['SLIM', 'AVERAGE', 'ATHLETIC', 'CURVY', 'PLUS'] as const;
 /** Reasons a shopper can judge on a try-on (the others are for studio and model identity). */
 const SHOPPER_REASONS = FEEDBACK_REASONS.filter((r) =>
   [
+    'FACE_CHANGED',
     'SHAPE_CHANGED',
     'LENGTH_CHANGED',
     'COLOR_WRONG',
@@ -141,6 +144,7 @@ export function TryOn({
     look?.size ?? product.modelWearsSize ?? product.sizes[0] ?? '',
   );
   const alive = useRef(true);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -332,6 +336,15 @@ export function TryOn({
       {step.kind === 'consent' ? (
         <Consent onAgree={() => void consent()} privacyUrl={privacyUrl} />
       ) : null}
+      {step.kind === 'preview' && open ? (
+        <PortraitPreview
+          file={step.file}
+          onCancel={() => {
+            setStep({ kind: 'upload', photos: step.photos });
+          }}
+          onSubmit={() => void upload(step.file)}
+        />
+      ) : null}
       {step.kind === 'upload' ? (
         <div className="flex flex-col gap-3" data-testid="tryon-upload">
           <h3 className="font-bold">{t('tryon.uploadTitle')}</h3>
@@ -351,7 +364,20 @@ export function TryOn({
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
-              if (file) void upload(file);
+              if (file) setStep({ kind: 'preview', file, photos: step.photos });
+            }}
+          />
+          <input
+            ref={cameraInput}
+            type="file"
+            capture="user"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            aria-label={t('tryon.camera')}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) setStep({ kind: 'preview', file, photos: step.photos });
             }}
           />
           <FitInputs
@@ -363,6 +389,13 @@ export function TryOn({
           />
           <Button className="h-12" onClick={() => fileInput.current?.click()}>
             {t('tryon.pickPhoto')}
+          </Button>
+          <Button
+            variant="secondary"
+            className="h-12 sm:hidden"
+            onClick={() => cameraInput.current?.click()}
+          >
+            {t('tryon.camera')}
           </Button>
           {step.photos.length > 0 ? (
             <div className="flex flex-col gap-2">
@@ -526,6 +559,7 @@ export function TryOn({
         title={t('tryon.title')}
         closeLabel={t('tryon.close')}
         onClose={() => {
+          if (step.kind === 'preview') setStep({ kind: 'upload', photos: step.photos });
           setOpen(false);
         }}
       >

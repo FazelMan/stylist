@@ -370,3 +370,59 @@ export const reportEndpoints = {
     auth: false,
   }),
 };
+
+export const apinexChange = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('add'),
+      key: z
+        .string()
+        .trim()
+        .regex(/^[!-~]{16,512}$/),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.enum(['pause', 'resume', 'remove']),
+      id: z.string().regex(/^[a-f0-9]{24}$/),
+    })
+    .strict(),
+]);
+export type ApinexChange = z.infer<typeof apinexChange>;
+const apinexDashboard = z.object({
+  updated: z.number(),
+  floor: z.number(),
+  selected: z.string().nullable(),
+  accounts: z.array(
+    z.object({
+      id: z.string(),
+      primary: z.boolean(),
+      suffix: z.string(),
+      paused: z.boolean(),
+      status: z.enum(['ready', 'low', 'invalid', 'offline']),
+      balance: z.number().nullable(),
+      reserved: z.number().nullable(),
+      spent: z.number().nullable(),
+      available: z.number().nullable(),
+    }),
+  ),
+});
+export type ApinexDashboard = z.infer<typeof apinexDashboard>;
+export const apinexEndpoints = {
+  dashboard: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/apinex',
+    request: noBody,
+    response: apinexDashboard,
+    auth: true,
+  }),
+  change: defineEndpoint({
+    method: 'POST',
+    path: '/v1/admin/apinex',
+    request: apinexChange,
+    response: z.object({
+      result: z.enum(['ok', 'duplicate', 'invalid', 'offline', 'limit', 'missing']),
+    }),
+    auth: true,
+  }),
+};

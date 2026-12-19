@@ -39,15 +39,26 @@ export default function PricingPage() {
 const fa = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 0 });
 const estimates = {
   rate: '300000',
-  images: '270',
-  imagePrice: '20',
-  textPrice: '40',
+  images: '1200',
+  imagePrice: '30',
+  textPrice: '70',
   reserve: '10',
 };
+// Budget for chargeable images across retries, including fidelity regenerations.
+const studioImages: Record<string, number> = {
+  STUDIO_DRESS: 12,
+  STUDIO_MODEL_CREATE: 2,
+  STUDIO_PRODUCT_SHOT: 2,
+  STUDIO_GARMENT_EXTRACT: 2,
+  STUDIO_RESTYLE: 2,
+  STUDIO_RACK: 2,
+  PHOTOSHOOT_SHOT: 21,
+  IDENTITY_PACK_CREATE: 12,
+};
 const plans = [
-  [10, 89000],
-  [30, 239000],
-  [80, 599000],
+  [20, 169000],
+  [60, 469000],
+  [160, 1199000],
 ] as const;
 
 function PricingForm({ initial }: { initial: Pricing }) {
@@ -261,6 +272,31 @@ function PricingForm({ initial }: { initial: Pricing }) {
       </Section>
       <Section title={t('admin.credits.estimate')}>
         <p className="text-sm leading-7">{t('admin.credits.scenario')}</p>
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ['Nano Banana 3', '30'],
+              ['GPT Flare', '50'],
+            ] as const
+          ).map(([name, value]) => (
+            <button
+              type="button"
+              className="rounded-full border px-4 py-3 text-sm aria-pressed:bg-[#542536] aria-pressed:text-white"
+              aria-pressed={imagePrice === value}
+              key={name}
+              onClick={() => {
+                setScenario((old) => ({ ...old, imagePrice: value }));
+              }}
+            >
+              {name} · {fa(Number(value) / 10)} سنت
+            </button>
+          ))}
+        </div>
+        <p className="text-xs leading-6">
+          برآورد APINEX برای هر تصویر است. انتخاب مدل فقط محاسبات این صفحه را تغییر می‌دهد. برای
+          محاسبهٔ هزینهٔ واقعی، تعداد تصاویر صورتحساب را بر تعداد لایه‌های تحویل‌شده تقسیم و در صد ضرب
+          کنید.
+        </p>
         <div className="grid gap-3 sm:grid-cols-2">
           {(Object.keys(scenario) as Array<keyof typeof estimates>).map((k) => (
             <Input
@@ -325,6 +361,58 @@ function PricingForm({ initial }: { initial: Pricing }) {
                     className={`col-span-full text-sm leading-7 ${unit < floor ? 'text-red-800' : 'text-stone-700'}`}
                   >
                     <strong>{t('admin.credits.unit', { n: fa(unit) })}</strong>
+                    {layerCredits > 0 && (
+                      <p>
+                        {t('admin.credits.layerPrice', {
+                          n: fa(unit * layerCredits),
+                          count: fa(Math.floor(int(p.credits) / layerCredits)),
+                        })}
+                      </p>
+                    )}
+                    <div className="space-y-2 border-y py-3">
+                      <p className="font-bold">سود برآوردی پس از کسر ذخیره و هزینهٔ مدل</p>
+                      {(
+                        [
+                          ['پیشنهاد استایل', analysisCredits, text],
+                          ['پروی یک لباس', layerCredits, image],
+                          ['پروی دوتکه', layerCredits * 2, image * 2],
+                        ] as const
+                      ).map(([title, count, cost]) => {
+                        const profit = unit * count * retained - cost;
+                        return (
+                          <div key={title} className="flex justify-between gap-2">
+                            <span>{title}</span>
+                            <bdi className={profit < 0 ? 'text-red-800' : 'text-emerald-800'}>
+                              {fa(profit)} تومان
+                            </bdi>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <details className="my-1 border-y border-stone-200 py-2">
+                      <summary className="cursor-pointer font-medium">
+                        {t('admin.credits.studioEstimate')}
+                      </summary>
+                      <ul>
+                        {Object.entries(studioImages).map(([job, count]) => {
+                          const expense = (count * int(rate) * int(imagePrice)) / 1000;
+                          const charge = int(costs[job] ?? '0');
+                          return (
+                            <li key={job} className="flex items-center justify-between gap-2 py-1">
+                              <span>{t(`credits.jobTypes.${job}` as MessageKey)}</span>
+                              <bdi
+                                className={
+                                  expense > unit * charge * (retained - 0.35) ? 'text-red-800' : ''
+                                }
+                              >
+                                {margin(unit, charge, expense)}
+                              </bdi>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <p className="text-xs leading-6">{t('admin.credits.studioBudget')}</p>
+                    </details>
                     <p>
                       {t('admin.credits.profit', {
                         image: margin(unit, layerCredits, image),

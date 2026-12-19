@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import {
   type AdminAuthStatus,
   type AdminMe,
@@ -86,6 +87,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       return { kind: 'notFound' };
     }
     if (onLogin) return { kind: 'preSession', status };
+    if (pathname === '/admin/private-beta' && status.betaDevice && status.role === 'SUPER_ADMIN') {
+      const { userId, name, until } = status.betaDevice;
+      return {
+        kind: 'ready',
+        me: { userId, name, role: status.role, stepUpUntil: null, betaUntil: until },
+      };
+    }
     try {
       return { kind: 'ready', me: await authedCall(adminAuthEndpoints.me) };
     } catch (err) {
@@ -150,6 +158,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {me.role === 'SUPER_ADMIN' && (
+              <Link className="text-sm font-bold text-brand-700 py-3" href="/admin/apinex">
+                APINEX
+              </Link>
+            )}
             <NotificationBell />
             <Button variant="secondary" onClick={() => void logout()}>
               {t('admin.logout')}
@@ -157,6 +170,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
         <WorkspaceNav items={NAV} admin />
+        {me.role === 'SUPER_ADMIN' && (
+          <Link
+            className="self-start rounded-full border px-4 py-2 text-sm text-brand-700 print:hidden"
+            href="/admin/glossary"
+          >
+            واژه‌نامهٔ مدیریت
+          </Link>
+        )}
         {me.role !== 'SUPER_ADMIN' ? (
           <p
             className="rounded-lg bg-gray-100 p-2 text-sm text-gray-700 print:hidden"
@@ -166,14 +187,16 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           </p>
         ) : null}
         <main className="flex flex-col gap-4">
-          {!pathname.startsWith('/admin/radar/') && (
-            <h1 className="console-title print:hidden">
-              {t(
-                NAV.find((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
-                  ?.label ?? 'admin.title',
-              )}
-            </h1>
-          )}
+          {pathname !== '/admin/apinex' &&
+            pathname !== '/admin/glossary' &&
+            !pathname.startsWith('/admin/radar/') && (
+              <h1 className="console-title print:hidden">
+                {t(
+                  NAV.find((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
+                    ?.label ?? 'admin.title',
+                )}
+              </h1>
+            )}
           {children}
         </main>
       </div>

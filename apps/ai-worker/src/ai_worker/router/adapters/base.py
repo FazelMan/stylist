@@ -3,6 +3,7 @@ intermediary SDK, every response validated with Pydantic, errors classified into
 
 import base64
 import binascii
+import os
 import time
 from collections.abc import Mapping
 from typing import Any, Protocol
@@ -10,6 +11,7 @@ from typing import Any, Protocol
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from ai_worker.apinex_pool import PoolUnavailableError, select_key
 from ai_worker.router.config import ProviderConfig
 from ai_worker.router.types import (
     FREE_QUOTA_EXHAUSTED,
@@ -62,6 +64,25 @@ class HttpAdapter:
         """POSTs JSON, or multipart form fields + files when `files` is given; returns (parsed
         JSON body, elapsed ms) or raises AdapterError."""
         url = self.provider.base_url.rstrip("/") + path
+        if (
+            self.provider_name == "apinex"
+            and os.getenv("APINEX_SOCKET")
+            and not os.getenv("APINEX_PIN_JOB")
+        ):
+            if self.provider.base_url.rstrip("/") != "https://api.apinex.bond/v1":
+                raise AdapterError(ErrorKind.PROVIDER_ERROR, "invalid origin")
+            # Image aliases marked free/ are billable too.
+            cents = 0 if route.model.startswith("free/") else 1
+            if path.startswith("/images/"):
+                cents = 5 * route.candidates
+            try:
+                token = select_key(cents)
+            except PoolUnavailableError:
+                raise AdapterError(ErrorKind.PROVIDER_ERROR, "pool unavailable") from None
+            if "x-api-key" in headers:
+                headers = {**headers, "x-api-key": token}
+            else:
+                headers = {**headers, "Authorization": f"Bearer {token}"}
         started = time.monotonic()
         try:
             if files is None:
@@ -86,9 +107,23 @@ class HttpAdapter:
             # every free/ route fails the same way until 00:00 UTC, a paid route still answers.
             if FREE_QUOTA_MARK in resp.text:
                 raise AdapterError(ErrorKind.RATE_LIMITED, FREE_QUOTA_EXHAUSTED)
+            if (
+                self.provider_name == "apinex"
+                and "requests per minute for this account" in resp.text
+            ):
+                raise AdapterError(
+                    ErrorKind.RATE_LIMITED, "ACCOUNT_LIMIT", retry_after=_retry_after(resp.headers)
+                )
             raise AdapterError(
                 ErrorKind.RATE_LIMITED, "429", retry_after=_retry_after(resp.headers)
             )
+        if resp.status_code >= 500 and self.provider_name == "apinex":
+            # A JSON policy response is terminal even behind an upstream gateway.
+            try:
+                if _is_refusal(resp.json()):
+                    raise AdapterError(ErrorKind.CONTENT_REFUSED, str(resp.status_code))
+            except ValueError:
+                pass
         if resp.status_code >= 500:
             raise AdapterError(ErrorKind.PROVIDER_5XX, str(resp.status_code))
         try:
@@ -100,6 +135,15 @@ class HttpAdapter:
         if resp.status_code >= 400:
             if _is_refusal(data):
                 raise AdapterError(ErrorKind.CONTENT_REFUSED, str(resp.status_code))
+            error = data.get("error") if isinstance(data, dict) else None
+            if (
+                self.provider_name == "apinex"
+                and path == "/images/edits"
+                and resp.status_code in (400, 404)
+                and isinstance(error, dict)
+                and error.get("code") in ("model_not_found", "model_unavailable")
+            ):
+                raise AdapterError(ErrorKind.PROVIDER_ERROR, "MODEL_UNAVAILABLE")
             raise AdapterError(ErrorKind.PROVIDER_ERROR, str(resp.status_code))
         return data, elapsed
 
@@ -144,5 +188,5 @@ def _is_refusal(data: Any) -> bool:
     err = data.get("error")
     if isinstance(err, dict):
         code = str(err.get("code") or err.get("type") or "").lower()
-        return code in REFUSAL_CODES
+        return code in REFUSAL_CODES or str(err.get("type")).lower() in REFUSAL_CODES
     return False

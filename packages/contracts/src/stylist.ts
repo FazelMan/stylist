@@ -1,3 +1,5 @@
+import { styleVision, exampleImage } from './style-vision';
+export * from './style-vision';
 import { z } from 'zod';
 import { genderSchema } from './catalog';
 import { defineEndpoint } from './endpoint';
@@ -50,6 +52,13 @@ const size = z.string().trim().min(1).max(12);
 export const stylistNeedSchema = z
   .object({
     budgetRial: rial.nullable(),
+    taste: z
+      .object({
+        prefer: z.array(z.string().trim().min(2).max(30)).max(12),
+        avoid: z.array(z.string().trim().min(2).max(30)).max(12),
+      })
+      .strict()
+      .optional(),
     occasion: z.enum(STYLIST_OCCASIONS).nullable(),
     gender: genderSchema.exclude(['UNISEX']).nullable(),
     sizes: z
@@ -307,7 +316,8 @@ export function templatesForNeed(need: StylistNeed): OutfitTemplate[] {
   if (!need.occasion || !need.gender) return [];
   const items = need.items.flatMap((c) => {
     const slot = slotForCategory(c);
-    return slot ? [{ slot, category: c }] : [];
+    // A named piece already in the closet is outfit context, never a required purchase.
+    return slot && !need.owned.includes(slot) ? [{ slot, category: c }] : [];
   });
   return STYLIST_GRAPH[need.occasion][need.gender]
     .map((t) => {
@@ -856,5 +866,54 @@ export const stylistEndpoints = {
     request: stylistRequestBody,
     response: stylistResponseSchema,
     auth: false,
+  }),
+};
+
+const terms = z.array(z.string().trim().min(1).max(30)).max(8);
+export const styleMemory = z
+  .object({
+    note: z.string().max(350),
+    tags: terms,
+    likes: terms,
+    avoids: terms,
+    examples: z
+      .array(
+        z
+          .object({
+            image: exampleImage,
+            vision: styleVision.optional(),
+            caption: z.string().max(90),
+            palette: terms,
+          })
+          .strict(),
+      )
+      .max(3),
+    learning: z.boolean(),
+    votes: z
+      .array(
+        z.object({ id: z.string().max(240), positive: z.boolean(), colors: terms, terms }).strict(),
+      )
+      .max(16),
+  })
+  .strict();
+export type StyleMemory = z.infer<typeof styleMemory>;
+export const memoryWrite = z
+  .object({ revision: z.uuid().nullable(), profile: styleMemory.nullable() })
+  .strict();
+const memoryResponse = memoryWrite.extend({ conflict: z.boolean().optional() });
+export const memoryEndpoints = {
+  read: defineEndpoint({
+    method: 'GET',
+    path: '/v1/me/style-memory',
+    auth: true,
+    request: z.undefined(),
+    response: memoryResponse,
+  }),
+  save: defineEndpoint({
+    method: 'PUT',
+    path: '/v1/me/style-memory',
+    auth: true,
+    request: memoryWrite,
+    response: memoryResponse,
   }),
 };

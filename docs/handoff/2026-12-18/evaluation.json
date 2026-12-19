@@ -1,0 +1,373 @@
+{
+  "unit": "USD cents",
+  "approved": 350,
+  "local_guard": 340,
+  "reserved_including_prior": 320,
+  "prior_reserved": 113,
+  "cohorts": {
+    "v14": {
+      "counts": {
+        "pass": 6,
+        "review_unavailable": 2,
+        "photo": 1,
+        "quality": 1,
+        "reserve": 2
+      },
+      "rows": [
+        {
+          "case": "4",
+          "category": "top.shirt",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.6791,
+              "color": 3.997,
+              "status": "pass",
+              "seconds": 32.7
+            }
+          ]
+        },
+        {
+          "case": "50",
+          "category": "bottom.trousers",
+          "reserved": 9,
+          "result": "review_unavailable",
+          "attempts": []
+        },
+        {
+          "case": "6",
+          "category": "top.shirt",
+          "reserved": 9,
+          "result": "photo",
+          "attempts": []
+        },
+        {
+          "case": "76",
+          "category": "bottom.trousers",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.7114,
+              "color": 3.178,
+              "status": "pass",
+              "seconds": 23.0
+            }
+          ]
+        },
+        {
+          "case": "48",
+          "category": "bottom.trousers",
+          "reserved": 9,
+          "result": "review_unavailable",
+          "attempts": []
+        },
+        {
+          "case": "24",
+          "category": "top.tshirt",
+          "reserved": 9,
+          "result": "quality",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.1622,
+              "color": 41.652,
+              "status": "quality",
+              "seconds": 28.6
+            },
+            {
+              "model": "gpt-image-2.6-flare",
+              "cents": 5,
+              "face": 0.1098,
+              "color": 32.093,
+              "status": "quality",
+              "seconds": 39.4
+            }
+          ]
+        },
+        {
+          "case": "42",
+          "category": "top.tshirt",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.1338,
+              "color": 2.967,
+              "status": "quality",
+              "seconds": 45.0
+            },
+            {
+              "model": "gpt-image-2.6-flare",
+              "cents": 5,
+              "face": 0.7511,
+              "color": 1.896,
+              "status": "pass",
+              "seconds": 25.4
+            }
+          ]
+        },
+        {
+          "case": "58",
+          "category": "bottom.trousers",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.7023,
+              "color": 1.31,
+              "status": "pass",
+              "seconds": 35.3
+            }
+          ]
+        },
+        {
+          "case": "22",
+          "category": "top.tshirt",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.0491,
+              "color": 12.218,
+              "status": "quality",
+              "seconds": 30.9
+            },
+            {
+              "model": "gpt-image-2.6-flare",
+              "cents": 5,
+              "face": 0.6894,
+              "color": 3.58,
+              "status": "pass",
+              "seconds": 26.6
+            }
+          ]
+        },
+        {
+          "case": "u21",
+          "category": "top.tshirt",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.2093,
+              "color": 37.261,
+              "status": "quality",
+              "seconds": 39.0
+            },
+            {
+              "model": "gpt-image-2.6-flare",
+              "cents": 5,
+              "face": 0.9158,
+              "color": 4.612,
+              "status": "pass",
+              "seconds": 61.1
+            }
+          ]
+        },
+        {
+          "case": "74",
+          "category": "bottom.trousers",
+          "reserved": 9,
+          "result": "reserve",
+          "attempts": []
+        },
+        {
+          "case": "28",
+          "category": "top.tshirt",
+          "reserved": 9,
+          "result": "reserve",
+          "attempts": []
+        }
+      ]
+    },
+    "v15": {
+      "counts": {
+        "review_unavailable": 3,
+        "pass": 4,
+        "quality": 3,
+        "photo": 1
+      },
+      "rows": [
+        {
+          "case": "0",
+          "category": "top.shirt",
+          "reserved": 9,
+          "result": "review_unavailable",
+          "attempts": []
+        },
+        {
+          "case": "52",
+          "category": "bottom.trousers",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.7734,
+              "color": 2.341,
+              "status": "pass",
+              "seconds": 29.5
+            }
+          ]
+        },
+        {
+          "case": "56",
+          "category": "bottom.trousers",
+          "reserved": 9,
+          "result": "quality",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.6893,
+              "color": 5.875,
+              "status": "quality",
+              "seconds": 33.0
+            },
+            {
+              "model": "gpt-image-2.6-flare",
+              "cents": 5,
+              "face": 0.2522,
+              "color": 3.667,
+              "status": "quality",
+              "seconds": 33.2
+            }
+          ]
+        },
+        {
+          "case": "21",
+          "category": "top.tshirt",
+          "reserved": 9,
+          "result": "photo",
+          "attempts": []
+        },
+        {
+          "case": "96",
+          "category": "bottom.trousers",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.6973,
+              "color": 2.796,
+              "status": "pass",
+              "seconds": 28.3
+            }
+          ]
+        },
+        {
+          "case": "26",
+          "category": "top.tshirt",
+          "reserved": 9,
+          "result": "review_unavailable",
+          "attempts": []
+        },
+        {
+          "case": "7",
+          "category": "top.shirt",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.7783,
+              "color": 4.264,
+              "status": "pass",
+              "seconds": 30.9
+            }
+          ]
+        },
+        {
+          "case": "3",
+          "category": "top.shirt",
+          "reserved": 9,
+          "result": "quality",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.6154,
+              "color": 1.192,
+              "status": "quality",
+              "seconds": 37.4
+            },
+            {
+              "model": "gpt-image-2.6-flare",
+              "cents": 5,
+              "face": 0.4437,
+              "color": 1.868,
+              "status": "quality",
+              "seconds": 29.0
+            }
+          ]
+        },
+        {
+          "case": "45",
+          "category": "top.tshirt",
+          "reserved": 9,
+          "result": "review_unavailable",
+          "attempts": []
+        },
+        {
+          "case": "60",
+          "category": "bottom.trousers",
+          "reserved": 9,
+          "result": "pass",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.7938,
+              "color": 5.712,
+              "status": "pass",
+              "seconds": 27.8
+            }
+          ]
+        },
+        {
+          "case": "30",
+          "category": "top.tshirt",
+          "reserved": 9,
+          "result": "quality",
+          "attempts": [
+            {
+              "model": "nano-banana-3",
+              "cents": 3,
+              "face": 0.3821,
+              "color": 7.484,
+              "status": "quality",
+              "seconds": 25.5
+            },
+            {
+              "model": "gpt-image-2.6-flare",
+              "cents": 5,
+              "face": 0.364,
+              "color": 5.289,
+              "status": "quality",
+              "seconds": 31.9
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

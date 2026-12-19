@@ -549,6 +549,8 @@ export class JobsService {
    * (timeout, network, 5xx). After a quiet window new jobs are tried again.
    */
   async aiStatus(now: Date = new Date()): Promise<AiStatus> {
+    // The media and stylist workers cannot claim a single image-generation job.
+    if (this.env.WORKER_SCOPE !== 'all') return { available: false, reason: 'DISABLED' };
     if (this.aiStatusMemo && now.getTime() - this.aiStatusMemo.at < 15_000) {
       return this.aiStatusMemo.value;
     }

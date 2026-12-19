@@ -1,0 +1,13 @@
+version: routing-stylist-2026-12-16.1
+status: PROVISIONAL
+capabilities:
+  stylist_parse:
+    - {provider: apinex, protocol: openai_chat, model: free/gemini-3.8-flash, response_format: json_object, timeout_s: 12}
+    - {provider: apinex, protocol: openai_chat, model: free/qwen-3.8-max, response_format: json_object, timeout_s: 12}
+    - {provider: apinex, protocol: openai_chat, model: free/claude-sonnet-4.6, response_format: json_object, timeout_s: 15}
+    - {provider: apinex, protocol: openai_chat, model: gemini-3.8-flash, response_format: json_object, timeout_s: 22}
+fallback_policy:
+  "on": [TIMEOUT, PROVIDER_5XX, RATE_LIMITED, CONTENT_REFUSED, QC_HARD_FAIL, MALFORMED_OUTPUT]
+  max_total_attempts: 4
+  rate_limit_max_wait_s: 2
+experiments: {}

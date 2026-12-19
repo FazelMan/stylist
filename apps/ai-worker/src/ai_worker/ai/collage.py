@@ -51,3 +51,38 @@ def compose(images: Sequence[RefImage]) -> RefImage:
     out = io.BytesIO()
     canvas.save(out, format="JPEG", quality=92)
     return RefImage(out.getvalue(), "image/jpeg", images[0].role, tuple(boxes))
+
+
+TRYON_LAYOUT_VERSION = "tryon_layout@1"
+TRYON_PREAMBLE = (
+    "Edit only the large LEFT photograph. The smaller RIGHT swatch is product reference only. "
+    "Return exactly the LEFT frame, including the original margins above the head and below "
+    "the feet. Image 1 = left, Image 2 = right. Lock all pixels outside the garment, including "
+    "face, hair, head covering, shoes, other clothing, hands, pose and background. Keep the "
+    "placement and scale of every visible print. Do not copy accessories, shoes or the wearer "
+    "from the swatch. "
+)
+
+
+def tryon_board(person: RefImage, garment: RefImage) -> RefImage:
+    """Preserve the shopper's resolution independently of the size of the product shot."""
+    if person.role != "PERSON" or garment.role != "GARMENT":
+        raise ValueError("expected PERSON then GARMENT")
+    first = Image.open(io.BytesIO(person.data)).convert("RGB")
+    second = Image.open(io.BytesIO(garment.data)).convert("RGB")
+    first.thumbnail((1200, 1536), Image.Resampling.LANCZOS)
+    second.thumbnail(
+        (round(first.width * 0.74), round(first.height * 0.73)), Image.Resampling.LANCZOS
+    )
+    x = first.width + GAP
+    board = Image.new("RGB", (x + second.width, first.height), "white")
+    board.paste(first, (0, 0))
+    board.paste(second, (x, (first.height - second.height) // 2))
+    out = io.BytesIO()
+    board.save(out, "JPEG", quality=96)
+    return RefImage(
+        out.getvalue(),
+        "image/jpeg",
+        "PERSON",
+        (("PERSON", 0, first.width), ("GARMENT", x, board.width)),
+    )

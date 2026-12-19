@@ -12,6 +12,7 @@ import {
 } from '@stylist/contracts';
 import { z } from 'zod';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
+import { ENV, type Env } from '../../config/env';
 import { SettingsService } from '../../infra/settings.service';
 import { DomainError } from '../../common/domain-error';
 import { AuditService } from '../audit';
@@ -52,7 +53,7 @@ export interface ExpertReading {
 }
 
 /**
- * The stylist expert (ADR 0061): what a shopper wrote, read by a free text model through the
+ * The stylist expert (ADR 0061): what a shopper wrote, read by an APInex text model through the
  * Model Router (rule 1: the API never calls a provider; it queues a STYLIST_PARSE job in the
  * platform's tenant and waits for it). The same text (normalized) is answered from Redis. Any
  * failure, slowness or the switch off gives null: the rules answer alone, never an error.
@@ -62,6 +63,7 @@ export class StylistExpertService {
   private readonly logger = new Logger('StylistExpert');
 
   constructor(
+    @Inject(ENV) private readonly env: Env,
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(JobsDoneListener) private readonly listener: JobsDoneListener,
@@ -97,7 +99,7 @@ export class StylistExpertService {
    * routing is APPROVED and a media_stylist worker runs. Other config values are kept.
    */
   async setEnabled(on: boolean, actorUserId: string, reason: string): Promise<void> {
-    const before = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
+    const before = await this.config();
     const after = { ...before, enabled: on };
     await this.settings.set(CONFIG_KEY, after);
     await this.audit.record({
@@ -110,9 +112,20 @@ export class StylistExpertService {
     });
   }
 
+  private config() {
+    // An explicit switch in the database always takes precedence over local defaults.
+    return this.settings.get(CONFIG_KEY, configSchema, {
+      ...CONFIG_DEFAULT,
+      enabled: this.env.NODE_ENV === 'development' && this.env.STYLIST_LOCAL_EXPERT,
+    });
+  }
+
   async quote() {
-    const { enabled } = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
-    return { enabled, credits: await this.jobs.expertCost() };
+    const { enabled } = await this.config();
+    return {
+      enabled: enabled && this.env.WORKER_SCOPE !== 'media',
+      credits: await this.jobs.expertCost(),
+    };
   }
 
   async paid(purchase: ExpertPurchase, run: () => Promise<StylistResponse>) {
@@ -132,8 +145,13 @@ export class StylistExpertService {
   }
 
   async read(text: string, purchase?: ExpertPurchase): Promise<ExpertReading | null> {
-    const config = await this.settings.get(CONFIG_KEY, configSchema, CONFIG_DEFAULT);
-    if (!config.enabled || (!purchase && (await this.jobs.expertCost()) > 0)) return null;
+    const config = await this.config();
+    if (
+      this.env.WORKER_SCOPE === 'media' ||
+      !config.enabled ||
+      (!purchase && (await this.jobs.expertCost()) > 0)
+    )
+      return null;
     const clean = scrubStylistText(text);
     if (!clean) return null;
     const key = `stylist:expert:v2:${createHash('sha256').update(normalizeFa(clean)).digest('hex')}`;
@@ -147,7 +165,11 @@ export class StylistExpertService {
         .map((c) => ({ id: c.id, name: c.nameFa }));
       const jobId = await this.jobs.enqueueStylistParse({ text: clean, categories }, purchase);
       if (purchase) purchase.jobId = jobId;
-      const reading = await this.wait(jobId, config.waitMs);
+      const wait =
+        this.env.APINEX_PAID_FALLBACK && !this.env.DEMO_MODE
+          ? Math.max(25_000, config.waitMs)
+          : config.waitMs;
+      const reading = await this.wait(jobId, wait);
       if (reading) {
         await this.remember(key, reading, config.cacheHours);
         return reading;

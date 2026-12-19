@@ -18,12 +18,18 @@ export const ADMIN_SESSION_COOKIE = 'stylist_admin';
 export const ADMIN_SESSION_COOKIE_PATH = '/v1/admin';
 
 export const totpCodeSchema = z.string().regex(/^\d{6}$/);
-export const adminLoginBody = z.object({ code: totpCodeSchema }).strict();
+export const adminLoginBody = z
+  .object({ code: totpCodeSchema, rememberBeta: z.boolean().optional() })
+  .strict();
 
 /** Before the console session: may this user log in, and has TOTP been set up. */
 export const adminAuthStatusSchema = z.object({
   role: platformRoleSchema,
   enrolled: z.boolean(),
+  canRememberBeta: z.literal(true).optional(),
+  betaDevice: z
+    .object({ userId: z.string(), name: z.string().nullable(), until: z.string() })
+    .optional(),
 });
 export type AdminAuthStatus = z.infer<typeof adminAuthStatusSchema>;
 
@@ -41,6 +47,7 @@ export const adminMeSchema = z.object({
   role: platformRoleSchema,
   /** End of the current step-up window, or null (changes need one; SUPER_ADMIN only). */
   stepUpUntil: z.string().nullable(),
+  betaUntil: z.string().optional(),
 });
 export type AdminMe = z.infer<typeof adminMeSchema>;
 
@@ -340,8 +347,14 @@ export const SLA_TIERS = ['NONE', 'STANDARD', 'PREMIUM'] as const;
 export const adminWhiteLabelBody = z
   .object({
     whiteLabel: z.boolean(),
-    termsUrl: z.url({ protocol: /^https$/ }).max(500).nullable(),
-    privacyUrl: z.url({ protocol: /^https$/ }).max(500).nullable(),
+    termsUrl: z
+      .url({ protocol: /^https$/ })
+      .max(500)
+      .nullable(),
+    privacyUrl: z
+      .url({ protocol: /^https$/ })
+      .max(500)
+      .nullable(),
     slaTier: z.enum(SLA_TIERS),
     reason: z.string().trim().min(3).max(500),
   })

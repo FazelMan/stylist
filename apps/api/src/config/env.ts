@@ -72,6 +72,9 @@ export const envSchema = z
     /** M1.6: payment gateway (Q117). `fake` is for development and tests only. */
     PAYMENT_GATEWAY: z.enum(['fake', 'none', 'zarinpal']).default('fake'),
     ZARINPAL_MERCHANT_ID: z.string().trim().optional(),
+    WORKER_SCOPE: z.enum(['all', 'media', 'media_stylist']).default('all'),
+    STYLIST_LOCAL_EXPERT: bool.default(false),
+    APINEX_PAID_FALLBACK: bool.default(false),
     STYLIST_AI_CREDITS: z.coerce.number().int().min(0).max(10000).default(1),
     /**
      * M2.6 (ADR 0025, T16): online payment of storefront orders through a licensed payment
@@ -91,6 +94,7 @@ export const envSchema = z
     /** M1.11: the console session ends after this much inactivity (docs/07 §6: 30 minutes). */
     ADMIN_SESSION_IDLE_SECONDS: z.coerce.number().int().min(60).max(7200).default(1800),
     /** M1.11: comma-separated client IPs allowed on /v1/admin/*; empty = no IP check. */
+    PRIVATE_BETA_OWNER_SHA256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     ADMIN_IP_ALLOWLIST: z
       .string()
       .default('')

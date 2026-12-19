@@ -19,6 +19,7 @@ export default function AdminLoginPage() {
   const router = useRouter();
   const { status } = useAdminStatus();
   const [enroll, setEnroll] = useState<AdminEnroll | null>(null);
+  const [rememberBeta, setRememberBeta] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,7 +42,10 @@ export default function AdminLoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await authedCall(adminAuthEndpoints.login, { code: toLatinDigits(code.trim()) });
+      await authedCall(adminAuthEndpoints.login, {
+        code: toLatinDigits(code.trim()),
+        ...(status.canRememberBeta && rememberBeta ? { rememberBeta: true } : {}),
+      });
       router.replace(nextPath());
     } catch (err) {
       setError(messageOf(err));
@@ -113,6 +117,23 @@ export default function AdminLoginPage() {
             error={error ?? undefined}
             data-testid="totp-code"
           />
+          {status.canRememberBeta && (
+            <label className="flex items-start gap-3 rounded-2xl border border-[#542536]/15 bg-[#faf7f3] p-4 text-sm leading-6">
+              <input
+                type="checkbox"
+                className="mt-1 size-5 shrink-0 accent-[#542536]"
+                checked={rememberBeta}
+                onChange={(e) => {
+                  setRememberBeta(e.target.checked);
+                }}
+              />
+              <span>
+                <strong className="block">اتاق پرو را ۳۰ روز در این مرورگر باز نگه دار</strong>
+                فقط در دستگاه شخصی فعال کن. با خروج از حساب یا کنسول، این دسترسی لغو می‌شود. برای
+                حذف عکس و تغییرات مدیریتی همچنان تأیید لازم است.
+              </span>
+            </label>
+          )}
           <Button type="submit" loading={busy}>
             {t('admin.login.submit')}
           </Button>

@@ -47,6 +47,7 @@ export class BillingService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
+    this.credits.useSimulatedCredits(this.gateway.name === 'fake');
     this.credits.provideDiscount((tx, accountId, at) => this.discountOf(tx, accountId, at));
   }
 
@@ -73,7 +74,7 @@ export class BillingService implements OnModuleInit {
     const db = tx ?? this.prisma.client;
     const subs = await db.subscription.findMany({
       where: { accountId, status: 'ACTIVE', startsAt: { lte: at }, endsAt: { gt: at } },
-      select: { planCode: true, endsAt: true },
+      select: { planCode: true, startsAt: true, endsAt: true },
     });
     if (subs.length === 0) return null;
     const plans = await db.plan.findMany({
@@ -82,6 +83,21 @@ export class BillingService implements OnModuleInit {
     });
     let best: { code: string; nameFa: string; discountPct: number; endsAt: string } | null = null;
     for (const s of subs) {
+      // Subscriptions predate payment links. Match the payment that started this term.
+      if (
+        this.gateway.name !== 'fake' &&
+        (await db.payment.findFirst({
+          where: {
+            accountId,
+            planCode: s.planCode,
+            gateway: 'fake',
+            status: 'PAID',
+            paidAt: { gte: s.startsAt, lte: new Date(s.startsAt.getTime() + 15000) },
+          },
+          select: { id: true },
+        }))
+      )
+        continue;
       const plan = plans.find((p) => p.code === s.planCode);
       if (plan && (!best || plan.discountPct > best.discountPct)) {
         best = { ...plan, endsAt: s.endsAt.toISOString() };

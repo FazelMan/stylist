@@ -10,8 +10,20 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai_worker.ai.collage import COLLAGE_VERSION, collage_preamble, compose
-from ai_worker.ai.garment_ref import GARMENT_CROP_VERSION, FaceFinder, without_head
+from ai_worker.ai.collage import (
+    COLLAGE_VERSION,
+    TRYON_LAYOUT_VERSION,
+    TRYON_PREAMBLE,
+    collage_preamble,
+    compose,
+    tryon_board,
+)
+from ai_worker.ai.garment_ref import (
+    GARMENT_CROP_VERSION,
+    FaceFinder,
+    catalog_description,
+    without_head,
+)
 from ai_worker.ai.geometry import hem_plan, leg_opening_phrase, sleeve_plan
 from ai_worker.preprocess import PreparedImage, prepare_garment_image, prepare_person_image
 from ai_worker.prompts import Prompts
@@ -42,6 +54,7 @@ class Ref(BaseModel):
 class Structured(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     category: str
+    garment_details: dict[str, str] | None = Field(default=None, alias="garmentDetails")
     length_class: str | None = Field(default=None, alias="lengthClass")
     fit: str | None = None
     leg_shape: str | None = Field(default=None, alias="legShape")
@@ -268,6 +281,7 @@ def qc_input(
     return QcInput(
         garment=garment,
         person=person if keeps_face else None,
+        scene=person if mode == "tryon" else None,
         structured=structured.model_dump(by_alias=True),
         mode=mode,
         color_alone=capability == "garment_on_model" and person is None,
@@ -293,7 +307,9 @@ def build_request_for(
     for r in refs:
         cut = (
             without_head(r.prepared.image, spec.structured.category, find_face)
-            if find_face and capability == "garment_on_model" and r.role == "GARMENT"
+            if find_face
+            and capability in {"garment_on_model", "consumer_tryon"}
+            and r.role == "GARMENT"
             else None
         )
         cropped = cropped or cut is not None
@@ -330,6 +346,7 @@ def build_request_for(
                 "sleeve_phrase": sleeve.phrase if sleeve else None,
                 "leg_phrase": leg,
                 "details": spec.details,
+                "catalog": catalog_description(s.garment_details),
                 "person": describe_person(spec.persona) if spec.persona else None,
                 "background": describe_background(spec.background),
                 # M2.5 (ADR 0024)
@@ -341,7 +358,15 @@ def build_request_for(
             },
         )
         sent = images
-        if route.compose_refs and len(images) > 1:
+        if (
+            capability == "consumer_tryon"
+            and route.compose_refs
+            and tuple(im.role for im in images) == ("PERSON", "GARMENT")
+        ):
+            sent = (tryon_board(images[0], images[1]),)
+            text = TRYON_PREAMBLE + text
+            version = f"{version}+{TRYON_LAYOUT_VERSION}"
+        elif route.compose_refs and len(images) > 1:
             sent = (compose(images),)
             text = collage_preamble(len(images)) + text
             version = f"{version}+{COLLAGE_VERSION}"

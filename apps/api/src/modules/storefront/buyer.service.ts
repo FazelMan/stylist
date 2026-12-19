@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import {
   type SizeProfile,
   type WishlistItem,
   type sizeProfileResponse,
   sizeProfileSchema,
+  styleMemory,
+  type memoryWrite,
   marketAllows,
 } from '@stylist/contracts';
 import { Prisma } from '@stylist/db';
@@ -116,6 +119,33 @@ export class BuyerService {
   }
 
   // ---------- size profile (explicit consent) ----------
+
+  async readMemory(userId: string) {
+    const row = await this.prisma.client.buyerStyleProfile.findUnique({ where: { userId } });
+    return {
+      revision: row?.revision ?? null,
+      profile: row ? styleMemory.parse(row.profile) : null,
+    };
+  }
+
+  async saveMemory(userId: string, input: z.output<typeof memoryWrite>) {
+    const table = this.prisma.client.buyerStyleProfile;
+    const revision = randomUUID();
+    const profile = input.profile;
+    if (!profile) {
+      if (input.revision) {
+        const deleted = await table.deleteMany({ where: { userId, revision: input.revision } });
+        if (deleted.count) return { revision: null, profile: null };
+      }
+    } else {
+      const data = { revision, profile: profile as Prisma.InputJsonValue };
+      const result = input.revision
+        ? await table.updateMany({ where: { userId, revision: input.revision }, data })
+        : await table.createMany({ data: [{ userId, ...data }], skipDuplicates: true });
+      if (result.count) return { revision, profile };
+    }
+    return { ...(await this.readMemory(userId)), conflict: true };
+  }
 
   async sizeProfile(userId: string): Promise<z.output<typeof sizeProfileResponse>> {
     const row = await this.prisma.client.buyerSizeProfile.findUnique({ where: { userId } });

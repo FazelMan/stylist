@@ -21,7 +21,12 @@ const OPENROUTER = {
   protocol: 'openrouter_images',
   model: 'google/gemini-3.1-flash-image',
 };
-const APINEX = { provider: 'apinex', protocol: 'openai_chat', model: 'test/apinex-image' };
+const APINEX = {
+  provider: 'apinex',
+  protocol: 'openai_images',
+  compose_refs: true,
+  model: 'test/apinex-image',
+};
 
 let api: TestApi;
 let db: PrismaClient;
@@ -172,7 +177,7 @@ describe('allows_personal_images kill switch (acceptance 4)', () => {
   it('a shopper photo job never calls OpenRouter, not even as a fallback', async () => {
     const { job, traces, calls } = await run('CONSUMER_TRYON', 'tryon');
     expect(calls.map((c) => c.provider)).toEqual(['apinex']);
-    expect(traces.map((t) => t.adapter)).toEqual(['fake:apinex/openai_chat']);
+    expect(traces.map((t) => t.adapter)).toEqual(['fake:apinex/openai_images']);
     expect(traces.some((t) => t.adapter.includes('openrouter'))).toBe(false);
     expect(job).toMatchObject({ status: 'FAILED', errorCode: 'PROVIDER_TIMEOUT', outputKeys: [] });
     expect(JSON.stringify(job.qc)).toContain('PERSONAL_IMAGES_BLOCKED');

@@ -1,0 +1,165 @@
+{
+  "date": "2026-12-16",
+  "provider": "APINEX",
+  "qc": "qc-2026-12-16.6",
+  "rows": [
+    {
+      "group": "nonce24",
+      "case": 25,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          34.042
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.3155
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0988
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "nonce24",
+      "case": 36,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          12.624
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.2208
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0007
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "nonce24",
+      "case": 9,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          2.997
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8938
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0002
+        ],
+        "face_appearance": [
+          "PASS",
+          5.26
+        ],
+        "garment_change": [
+          "PASS",
+          54.84
+        ],
+        "outfit_context": [
+          "PASS",
+          6.87
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.997,
+        "face_preservation": 0.8962,
+        "safety": 0.0002,
+        "face_appearance": 4.94,
+        "garment_change": 54.83,
+        "outfit_context": 6.85
+      }
+    },
+    {
+      "group": "nonce24",
+      "case": 31,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          26.042
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          -0.0287
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ]
+      },
+      "units": 1
+    }
+  ]
+}

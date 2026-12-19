@@ -1,3 +1,4 @@
+import { publishPricing } from './commercial';
 import path from 'node:path';
 import { config } from 'dotenv';
 import { createPrismaClient } from '../src/index';
@@ -17,12 +18,25 @@ async function main(): Promise<void> {
   if (!url) throw new Error('DATABASE_URL is not set');
   const prisma = createPrismaClient(url);
   try {
+    if (process.argv.includes('--publish-pricing')) {
+      if (
+        process.env.DEMO_MODE === 'true' ||
+        process.env.DEMO_MODE === '1' ||
+        process.env.PAYMENT_GATEWAY === 'fake'
+      )
+        throw new Error('Cannot publish live prices in a demo');
+      const changed = await publishPricing(prisma);
+      process.stdout.write(
+        changed ? 'Commercial prices published.\n' : 'Prices already installed.\n',
+      );
+      return;
+    }
     for (const c of CATEGORY_SEED) {
       await prisma.category.upsert({ where: { id: c.id }, create: c, update: c });
     }
     for (const p of PLAN_SEED) {
       const data = { ...p, features: p.features as object };
-      await prisma.plan.upsert({ where: { code: p.code }, create: data, update: data });
+      await prisma.plan.upsert({ where: { code: p.code }, create: data, update: {} });
     }
     for (const [key, value] of Object.entries(SETTING_SEED)) {
       // Never overwrite an existing setting: SUPER_ADMIN may have changed it.

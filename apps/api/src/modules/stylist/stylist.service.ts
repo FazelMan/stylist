@@ -335,9 +335,16 @@ export class StylistService {
     const liked = (pieceColor ? [pieceColor] : need.colors).map(normalizeFa);
     const avoided = need.avoidColors.map(normalizeFa);
     const out: StylistCandidate[] = [];
+    const preferred = need.taste?.prefer.map(normalizeFa) ?? [];
+    const discouraged = need.taste?.avoid.map(normalizeFa) ?? [];
     const score = (color: string, rank: number) => {
+      const title =
+        normalizeFa(hits[rank]?.title ?? '') +
+        (pieceColor || liked.length || avoided.length ? '' : ' ' + normalizeFa(color));
       const name = normalizeFa(color);
       let quality = 1 - (0.6 * rank) / Math.max(1, hits.length);
+      if (preferred.some((word) => word && title.includes(word))) quality += 0.18;
+      if (discouraged.some((word) => word && title.includes(word))) quality -= 0.22;
       if (liked.some((c) => name.includes(c))) quality += 0.25;
       if (avoided.some((c) => name.includes(c))) quality -= 0.6;
       return Math.max(0, Math.min(1, quality));

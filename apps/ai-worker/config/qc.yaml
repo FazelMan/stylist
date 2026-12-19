@@ -2,7 +2,7 @@
 #
 # status: PROVISIONAL (ADR 0014): the defaults of docs/03, not yet calibrated against human labels
 # (phase 0, P0.4). With NODE_ENV=production the worker refuses to start while this is PROVISIONAL.
-version: qc-2026-12-15.1  # .1 → color_delta_e.alone_max (ADR 0063)
+version: qc-2026-12-16.6  # Reject unchanged try-on layers.
 # 2026-12-13 (.1): 50 grok-imagine-2 outputs of the Holiday golden set, each reviewed by eye (one
 #   rater, not yet the two human raters of P0.4; PROGRESS.md "سنجش با محصولات Holiday"). 19 put the
 #   right garment on the same person, 31 did not (mostly APInex answering with another model that
@@ -36,6 +36,10 @@ checks:
     hard_for: [WIDE, FLARED, BAGGY, STRAIGHT]
   face_preservation:   # hard; try-on and persona only. [تأیید شود] T9: 0.6 → 0.44 (2026-12-13, above)
     pass_min: 0.44
+    appearance_max: 30
+    context_max: 45
+    garment_change_min: 2
+    tryon_min: 0.66  # provisional, 276 cross-persona controls. See ADR 0065.
   logo_text:           # soft: OCR text of the input must appear in the output
     min_ratio: 1.0
   safety:              # hard: NSFW score above max_score = CONTENT_BLOCKED

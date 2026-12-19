@@ -158,7 +158,7 @@ def test_success_writes_output_trace_and_qc() -> None:
         assert out.size[0] * 3 == out.size[1] * 2 and out.size[0] >= 1024
     assert fin.qc["outputs"][0]["key"] == key and fin.qc["outputs"][0]["width"] == 1024
     assert fin.qc["promptVersion"] == "garment_on_model/default@6+collage@1"
-    assert fin.qc["qcConfigVersion"] == "qc-2026-12-15.1"
+    assert fin.qc["qcConfigVersion"] == "qc-2026-12-16.6"
     (trace,) = fin.traces
     assert trace.attempt == 1 and trace.output_key == key and trace.final_verdict == "PASS"
     assert trace.adapter.startswith("fake:apinex/openai_images")
@@ -189,7 +189,7 @@ def test_fallback_records_one_trace_per_attempt() -> None:
 
 
 def test_fallback_to_second_route_succeeds() -> None:
-    d, _fake, repo, _ = deps({"*": "ok", "apinex:grok-imagine-2": "timeout"})
+    d, _fake, repo, _ = deps({"*": "ok", "apinex:nano-banana-3": "timeout"})
     j = job(
         "CONSUMER_TRYON",
         [{"mediaId": "p1", "role": "PERSON"}, {"mediaId": "g1", "role": "GARMENT"}],
@@ -198,7 +198,7 @@ def test_fallback_to_second_route_succeeds() -> None:
     (fin,) = repo.finished
     assert [t.fallback_reason for t in fin.traces] == ["TIMEOUT", None]
     assert fin.traces[1].output_key is not None and fin.traces[0].output_key is None
-    assert fin.provider_model == "free/grok-imagine-2"
+    assert fin.provider_model == "gpt-image-2.6-flare"
 
 
 @pytest.mark.parametrize(

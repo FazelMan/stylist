@@ -1,5 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
 import {
+  ADMIN_SESSION_COOKIE,
+  ADMIN_SESSION_COOKIE_PATH,
   REFRESH_COOKIE,
   REFRESH_COOKIE_PATH,
   authEndpoints,
@@ -14,7 +17,14 @@ import { ENV, type Env } from '../../config/env';
 import { AuthGuard, CurrentAuth } from './auth.guard';
 import { OtpService } from './otp.service';
 import { PasswordService } from './password.service';
-import { type IssuedRefresh, SessionService } from './session.service';
+import { REDIS, type RedisLike } from '../../infra/redis.service';
+import {
+  betaDeviceKey,
+  fittingDigest,
+  BETA_DEVICE_SECONDS,
+  type IssuedRefresh,
+  SessionService,
+} from './session.service';
 import { type AccessClaims, TokenService } from './token.service';
 import { UsersService } from './users.service';
 
@@ -28,6 +38,7 @@ export class AuthController {
     @Inject(PasswordService) private readonly passwords: PasswordService,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(TokenService) private readonly tokens: TokenService,
+    @Inject(REDIS) private readonly redis: RedisLike,
     @Inject(UsersService) private readonly users: UsersService,
   ) {}
 
@@ -66,6 +77,28 @@ export class AuthController {
   ): Promise<AccessTokenResponse> {
     const user = await this.passwords.login(body.phone, body.password, req.ip ?? 'unknown');
     const refresh = await this.sessions.issue(user.id);
+    // This bearer is limited to the owner's fitting room. It never has a console
+    // session record, and cannot authorize account management or financial actions.
+    if (
+      user.platformRole === 'SUPER_ADMIN' &&
+      this.env.PRIVATE_BETA_OWNER_SHA256 &&
+      betaDeviceKey(user.id) === 'beta-device:' + this.env.PRIVATE_BETA_OWNER_SHA256
+    ) {
+      const fitting = 'fit.' + randomBytes(32).toString('base64url');
+      await this.redis.set(
+        betaDeviceKey(user.id),
+        fittingDigest(fitting),
+        'EX',
+        BETA_DEVICE_SECONDS,
+      );
+      res.cookie(ADMIN_SESSION_COOKIE, fitting, {
+        httpOnly: true,
+        secure: this.env.COOKIE_SECURE,
+        sameSite: 'strict',
+        path: ADMIN_SESSION_COOKIE_PATH,
+        maxAge: BETA_DEVICE_SECONDS * 1000,
+      });
+    }
     this.setRefreshCookie(res, refresh);
     return { accessToken: await this.tokens.sign({ sub: user.id, role: user.platformRole }) };
   }
@@ -87,6 +120,7 @@ export class AuthController {
     const user = await this.users.findOrCreateByPhone(body.phone);
     await this.passwords.set(user.id, body.password);
     await this.sessions.revokeAll(user.id);
+    await this.forgetBeta(user.id, res);
     const refresh = await this.sessions.issue(user.id);
     this.setRefreshCookie(res, refresh);
     return { accessToken: await this.tokens.sign({ sub: user.id, role: user.platformRole }) };
@@ -115,8 +149,24 @@ export class AuthController {
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     const token = this.readRefreshCookie(req);
-    if (token) await this.sessions.revoke(token);
+    const userId = token ? await this.sessions.revoke(token) : undefined;
+    await this.forgetBeta(userId, res);
     res.clearCookie(REFRESH_COOKIE, this.cookieOptions());
+  }
+
+  private async forgetBeta(userId: string | undefined, res: Response) {
+    res.clearCookie(ADMIN_SESSION_COOKIE, {
+      httpOnly: true,
+      secure: this.env.COOKIE_SECURE,
+      sameSite: 'strict',
+      path: ADMIN_SESSION_COOKIE_PATH,
+    });
+    if (
+      userId &&
+      this.env.PRIVATE_BETA_OWNER_SHA256 &&
+      betaDeviceKey(userId) === 'beta-device:' + this.env.PRIVATE_BETA_OWNER_SHA256
+    )
+      await this.redis.del(betaDeviceKey(userId));
   }
 
   @Get('me')

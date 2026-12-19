@@ -43,6 +43,7 @@ export const saveSizeProfileBody = z.object({
   profile: sizeProfileSchema,
 });
 export const sizeProfileResponse = z.object({
+  privateFitting: z.literal(true).optional(),
   profile: sizeProfileSchema.nullable(),
   consentAt: z.string().nullable(),
 });

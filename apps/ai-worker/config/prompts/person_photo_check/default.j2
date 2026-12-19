@@ -1,8 +1,8 @@
-{# version: person_photo_check/default@1 #}
+{# version: person_photo_check/default@2 #}
 {# M1.9 step 3 (docs/03 §2, docs/04 §4): is this shopper photo usable for a try-on? JSON only. #}
 {# A child or an uncertain age is never accepted (CLAUDE.md prohibitions). #}
 The image is a photo a shopper uploaded to try clothes on virtually. Look at it and fill the JSON schema; do not describe the person.
 people: how many people are visible.
-framing: FULL_BODY when the head to the feet are visible, HALF_BODY when the head to the hips are visible, FACE_ONLY for a close-up, OTHER otherwise.
+framing: FULL_BODY when the head to the feet are visible, HALF_BODY when the head to the hips are visible, FACE_ONLY for a close-up, OTHER otherwise, including when a bag, object or crossed arms hide most of the torso.
 facing: FRONT when the person faces the camera, SIDE or BACK otherwise.
 age_group: ADULT only when the person is clearly an adult; MINOR when the person may be under 18; UNSURE when you cannot tell.

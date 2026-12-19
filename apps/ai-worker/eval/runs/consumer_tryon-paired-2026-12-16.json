@@ -1,0 +1,1066 @@
+{
+  "date": "2026-12-16",
+  "provider": "apinex",
+  "models": [
+    "nano-banana-3",
+    "gpt-image-2.6-flare"
+  ],
+  "estimated_cents": [
+    3,
+    5
+  ],
+  "synthetic_adult_references": true,
+  "public_release": false,
+  "experiments": {
+    "catalog": {
+      "pairs": [
+        {
+          "index": 0,
+          "persona": "f1",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 22910,
+              "qc": "FAIL",
+              "face": 0.1724,
+              "delta_e": 34.575,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 25478,
+              "qc": "FAIL",
+              "face": 0.4897,
+              "delta_e": 2.442,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "persona": "f6",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 20498,
+              "qc": "FAIL",
+              "face": 0.2395,
+              "delta_e": 25.324,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 21755,
+              "qc": "FAIL",
+              "face": 0.6392,
+              "delta_e": 2.339,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "persona": "f6",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 19972,
+              "qc": "FAIL",
+              "face": 0.5206,
+              "delta_e": 2.466,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 34513,
+              "qc": "PASS",
+              "face": 0.7473,
+              "delta_e": 2.319,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 7,
+          "persona": "f12",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 23234,
+              "qc": "FAIL",
+              "face": 0.2677,
+              "delta_e": 26.752,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 24854,
+              "qc": "FAIL",
+              "face": 0.3036,
+              "delta_e": 44.544,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 10,
+          "persona": "f8",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 30717,
+              "qc": "FAIL",
+              "face": 0.1779,
+              "delta_e": 19.91,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 40236,
+              "qc": "FAIL",
+              "face": 0.5411,
+              "delta_e": 3.775,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 14,
+          "persona": "f2",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 18192,
+              "qc": "FAIL",
+              "face": 0.3641,
+              "delta_e": 14.62,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 45924,
+              "qc": "FAIL",
+              "face": 0.4372,
+              "delta_e": 38.692,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 15,
+          "persona": "f3",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 34307,
+              "qc": "FAIL",
+              "face": 0.2944,
+              "delta_e": 23.843,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 37313,
+              "qc": "PASS",
+              "face": 0.7373,
+              "delta_e": 4.079,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 16,
+          "persona": "f4",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 27937,
+              "qc": "FAIL",
+              "face": 0.4106,
+              "delta_e": 28.327,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 35860,
+              "qc": "FAIL",
+              "face": 0.629,
+              "delta_e": 3.53,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 17,
+          "persona": "f5",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 25342,
+              "qc": "PASS",
+              "face": 0.6678,
+              "delta_e": 8.09,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 22031,
+              "qc": "FAIL",
+              "face": 0.2052,
+              "delta_e": 66.002,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 19,
+          "persona": "f7",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 19327,
+              "qc": "FAIL",
+              "face": 0.4387,
+              "delta_e": 69.045,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 21022,
+              "qc": "FAIL",
+              "face": 0.347,
+              "delta_e": 63.69,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 21,
+          "persona": "m1",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 21846,
+              "qc": "FAIL",
+              "face": 0.3693,
+              "delta_e": 66.985,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 20631,
+              "qc": "FAIL",
+              "face": 0.0207,
+              "delta_e": 66.086,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 22,
+          "persona": "m2",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 36950,
+              "qc": "FAIL",
+              "face": 0.4169,
+              "delta_e": 1.915,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 23741,
+              "qc": "FAIL",
+              "face": 0.0897,
+              "delta_e": 30.817,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 23,
+          "persona": "m3",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 22715,
+              "qc": "FAIL",
+              "face": 0.0623,
+              "delta_e": 58.303,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 19950,
+              "qc": "FAIL",
+              "face": 0.358,
+              "delta_e": 49.589,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 24,
+          "persona": "f9",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 21026,
+              "qc": "FAIL",
+              "face": 0.4794,
+              "delta_e": 38.112,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 21521,
+              "qc": "FAIL",
+              "face": 0.0,
+              "delta_e": 25.568,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 30,
+          "persona": "f10",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 22967,
+              "qc": "PASS",
+              "face": 0.7932,
+              "delta_e": 2.581,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 20753,
+              "qc": "FAIL",
+              "face": 0.1991,
+              "delta_e": 31.767,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 35,
+          "persona": "m4",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 28641,
+              "qc": "FAIL",
+              "face": 0.6057,
+              "delta_e": 4.853,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 29359,
+              "qc": "FAIL",
+              "face": 0.6197,
+              "delta_e": 1.599,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 36,
+          "persona": "m5",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 37988,
+              "qc": "FAIL",
+              "face": 0.6558,
+              "delta_e": 2.63,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 39509,
+              "qc": "PASS",
+              "face": 0.7753,
+              "delta_e": 2.63,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 37,
+          "persona": "m6",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 23346,
+              "qc": "FAIL",
+              "face": 0.3847,
+              "delta_e": 5.856,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 19952,
+              "qc": "FAIL",
+              "face": 0.3091,
+              "delta_e": 9.668,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 38,
+          "persona": "m7",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 18703,
+              "qc": "FAIL",
+              "face": 0.3002,
+              "delta_e": 15.801,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 29486,
+              "qc": "FAIL",
+              "face": 0.1397,
+              "delta_e": 1.533,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 42,
+          "persona": "m8",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 48913,
+              "qc": "BORDERLINE",
+              "face": 0.8487,
+              "delta_e": 18.39,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 19698,
+              "qc": "FAIL",
+              "face": 0.4308,
+              "delta_e": 23.767,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 43,
+          "persona": "m9",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 24293,
+              "qc": "FAIL",
+              "face": 0.2876,
+              "delta_e": 12.632,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 20757,
+              "qc": "FAIL",
+              "face": 0.3764,
+              "delta_e": 5.36,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 44,
+          "persona": "f11",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 28251,
+              "qc": "FAIL",
+              "face": 0.0933,
+              "delta_e": 15.801,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 53538,
+              "qc": "PASS",
+              "face": 0.7623,
+              "delta_e": 0.619,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 48,
+          "persona": "m10",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 31779,
+              "qc": "FAIL",
+              "face": 0.5636,
+              "delta_e": 1.754,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 30647,
+              "qc": "PASS",
+              "face": 0.7417,
+              "delta_e": 2.411,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 49,
+          "persona": "m11",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 25114,
+              "qc": "PASS",
+              "face": 0.7846,
+              "delta_e": 3.468,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 18465,
+              "qc": "FAIL",
+              "face": 0.07,
+              "delta_e": 28.614,
+              "safety": "PASS"
+            }
+          ]
+        }
+      ],
+      "policy_replay": {
+        "nano-banana-3": {
+          "calls": 24,
+          "passed": 3,
+          "cents": 72,
+          "toman_per_pass": 72000
+        },
+        "gpt-image-2.6-flare": {
+          "calls": 24,
+          "passed": 5,
+          "cents": 120,
+          "toman_per_pass": 72000
+        },
+        "nano-banana-3 then gpt-image-2.6-flare": {
+          "calls": 45,
+          "passed": 8,
+          "cents": 177,
+          "toman_per_pass": 66375
+        },
+        "gpt-image-2.6-flare then nano-banana-3": {
+          "calls": 43,
+          "passed": 8,
+          "cents": 177,
+          "toman_per_pass": 66375
+        }
+      }
+    },
+    "no_details": {
+      "pairs": [
+        {
+          "index": 0,
+          "persona": "f1",
+          "outputs": [
+            {
+              "status": "PROVIDER_ERROR",
+              "images": 0,
+              "ms": 24542,
+              "qc": null,
+              "face": null,
+              "delta_e": null,
+              "safety": null
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 35761,
+              "qc": "FAIL",
+              "face": 0.587,
+              "delta_e": 6.266,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "persona": "f6",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 19679,
+              "qc": "FAIL",
+              "face": 0.4079,
+              "delta_e": 0.757,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 22025,
+              "qc": "FAIL",
+              "face": 0.0116,
+              "delta_e": 23.414,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 14,
+          "persona": "f2",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 30705,
+              "qc": "FAIL",
+              "face": 0.1699,
+              "delta_e": 51.447,
+              "safety": "FAIL"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 26023,
+              "qc": "FAIL",
+              "face": 0.6143,
+              "delta_e": 1.386,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 16,
+          "persona": "f4",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 20447,
+              "qc": "FAIL",
+              "face": 0.1491,
+              "delta_e": 17.098,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 29857,
+              "qc": "FAIL",
+              "face": 0.5489,
+              "delta_e": 4.471,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 19,
+          "persona": "f7",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 18260,
+              "qc": "FAIL",
+              "face": 0.2348,
+              "delta_e": 69.907,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 18716,
+              "qc": "FAIL",
+              "face": 0.3328,
+              "delta_e": 69.673,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 21,
+          "persona": "m1",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 22720,
+              "qc": "FAIL",
+              "face": 0.5679,
+              "delta_e": 1.748,
+              "safety": "PASS"
+            },
+            {
+              "status": "PROVIDER_5XX",
+              "images": 0,
+              "ms": 61496,
+              "qc": null,
+              "face": null,
+              "delta_e": null,
+              "safety": null
+            }
+          ]
+        },
+        {
+          "index": 23,
+          "persona": "m3",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 54982,
+              "qc": "FAIL",
+              "face": 0.0185,
+              "delta_e": 3.697,
+              "safety": "FAIL"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 54832,
+              "qc": "FAIL",
+              "face": 0.4986,
+              "delta_e": 3.154,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 30,
+          "persona": "f10",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 23377,
+              "qc": "PASS",
+              "face": 0.6824,
+              "delta_e": 4.034,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 16850,
+              "qc": "FAIL",
+              "face": 0.248,
+              "delta_e": 24.671,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 36,
+          "persona": "m5",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 16839,
+              "qc": "FAIL",
+              "face": 0.6389,
+              "delta_e": 3.053,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 14678,
+              "qc": "FAIL",
+              "face": 0.1573,
+              "delta_e": 10.324,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 37,
+          "persona": "m6",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 17202,
+              "qc": "FAIL",
+              "face": 0.1441,
+              "delta_e": 12.023,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 33972,
+              "qc": "FAIL",
+              "face": 0.6425,
+              "delta_e": 2.293,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 43,
+          "persona": "m9",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 22940,
+              "qc": "FAIL",
+              "face": 0.0034,
+              "delta_e": 15.306,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 21910,
+              "qc": "PASS",
+              "face": 0.6661,
+              "delta_e": 0.943,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 49,
+          "persona": "m11",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 33418,
+              "qc": "FAIL",
+              "face": 0.2835,
+              "delta_e": 31.562,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 18209,
+              "qc": "FAIL",
+              "face": 0.2423,
+              "delta_e": 35.035,
+              "safety": "PASS"
+            }
+          ]
+        }
+      ],
+      "policy_replay": {
+        "nano-banana-3": {
+          "calls": 12,
+          "passed": 1,
+          "cents": 33,
+          "toman_per_pass": 99000
+        },
+        "gpt-image-2.6-flare": {
+          "calls": 12,
+          "passed": 1,
+          "cents": 55,
+          "toman_per_pass": 165000
+        },
+        "nano-banana-3 then gpt-image-2.6-flare": {
+          "calls": 20,
+          "passed": 2,
+          "cents": 68,
+          "toman_per_pass": 102000
+        },
+        "gpt-image-2.6-flare then nano-banana-3": {
+          "calls": 23,
+          "passed": 2,
+          "cents": 85,
+          "toman_per_pass": 127500
+        }
+      }
+    },
+    "mask": {
+      "pairs": [
+        {
+          "index": 0,
+          "persona": "f1",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 37740,
+              "qc": "FAIL",
+              "face": 0.1748,
+              "delta_e": 21.611,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 27350,
+              "qc": "FAIL",
+              "face": 0.2031,
+              "delta_e": 16.699,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "persona": "f6",
+          "outputs": [
+            {
+              "status": "PROVIDER_5XX",
+              "images": 0,
+              "ms": 68009,
+              "qc": null,
+              "face": null,
+              "delta_e": null,
+              "safety": null
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 54996,
+              "qc": "FAIL",
+              "face": -0.0003,
+              "delta_e": 32.489,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 21,
+          "persona": "m1",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 33426,
+              "qc": "FAIL",
+              "face": 0.1918,
+              "delta_e": 8.683,
+              "safety": "PASS"
+            },
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 42519,
+              "qc": "FAIL",
+              "face": 0.2612,
+              "delta_e": 15.064,
+              "safety": "PASS"
+            }
+          ]
+        },
+        {
+          "index": 37,
+          "persona": "m6",
+          "outputs": [
+            {
+              "status": "OK",
+              "images": 1,
+              "ms": 29073,
+              "qc": "FAIL",
+              "face": 0.1106,
+              "delta_e": 3.555,
+              "safety": "PASS"
+            },
+            {
+              "status": "PROVIDER_5XX",
+              "images": 0,
+              "ms": 61499,
+              "qc": null,
+              "face": null,
+              "delta_e": null,
+              "safety": null
+            }
+          ]
+        }
+      ],
+      "policy_replay": {
+        "nano-banana-3": {
+          "calls": 4,
+          "passed": 0,
+          "cents": 9,
+          "toman_per_pass": null
+        },
+        "gpt-image-2.6-flare": {
+          "calls": 4,
+          "passed": 0,
+          "cents": 15,
+          "toman_per_pass": null
+        },
+        "nano-banana-3 then gpt-image-2.6-flare": {
+          "calls": 8,
+          "passed": 0,
+          "cents": 24,
+          "toman_per_pass": null
+        },
+        "gpt-image-2.6-flare then nano-banana-3": {
+          "calls": 8,
+          "passed": 0,
+          "cents": 24,
+          "toman_per_pass": null
+        }
+      }
+    }
+  }
+}

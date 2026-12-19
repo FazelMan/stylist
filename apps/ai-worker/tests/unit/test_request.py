@@ -130,3 +130,20 @@ def test_compose_refs_leaves_a_single_reference_alone() -> None:
 def test_compose_refs_and_markup_mask_exclude_each_other() -> None:
     with pytest.raises(ValueError, match="exclude each other"):
         Route(provider="apinex", model="m", compose_refs=True, use_markup_mask=True)
+
+
+def test_tryon_keeps_shopper_resolution_even_for_small_garment() -> None:
+    versions: dict[str, str] = {}
+    refs = prepare_refs(
+        [("PERSON", png((40, 60, 90))), ("GARMENT", png((70, 90, 120), (550, 600)))], LIMITS
+    )
+    req = build_request_for(
+        "consumer_tryon", Prompts(), refs, SPEC, user_ref=None, versions=versions
+    )(COLLAGE_ROUTE)
+    (board,) = req.images
+    assert board.panels == (("PERSON", 0, 800), ("GARMENT", 824, 1374))
+    with Image.open(io.BytesIO(board.data)) as im:
+        assert im.size == (1374, 1200)
+        assert im.getpixel((1150, 80)) == (255, 255, 255)
+    assert req.prompt.startswith("Edit only the large LEFT")
+    assert versions[COLLAGE_ROUTE.key].endswith("+tryon_layout@1")

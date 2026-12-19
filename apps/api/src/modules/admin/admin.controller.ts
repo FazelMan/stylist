@@ -13,9 +13,15 @@ import type { z } from 'zod';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { ENV, type Env } from '../../config/env';
 import { type AccessClaims, CurrentAuth, UsersService } from '../auth';
-import { AdminAuthService } from './admin-auth.service';
+import { AdminAuthService, BETA_DEVICE_SECONDS } from './admin-auth.service';
 import { requestMeta } from './admin-http';
-import { AdminPreSession, AdminRead, SuperAdminOnly, adminSessionToken } from './admin.guards';
+import {
+  BetaDeviceAllowed,
+  AdminPreSession,
+  AdminRead,
+  SuperAdminOnly,
+  adminSessionToken,
+} from './admin.guards';
 
 /** Console session (docs/07 §6, Q139) and TOTP step-up for SUPER_ADMIN (Q113). */
 @Controller('v1/admin/auth')
@@ -28,8 +34,8 @@ export class AdminAuthController {
 
   @Get('status')
   @AdminPreSession()
-  status(@CurrentAuth() auth: AccessClaims): Promise<AdminAuthStatus> {
-    return this.admin.status(auth.sub);
+  status(@CurrentAuth() auth: AccessClaims, @Req() req: Request): Promise<AdminAuthStatus> {
+    return this.admin.status(auth.sub, adminSessionToken(req));
   }
 
   /** First login only: a new TOTP secret, confirmed by the first login code (Q139). */
@@ -50,14 +56,23 @@ export class AdminAuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AdminMe> {
-    const { token, me } = await this.admin.login(auth.sub, body.code, requestMeta(req));
-    res.cookie(ADMIN_SESSION_COOKIE, token, this.cookieOptions());
+    const { token, me } = await this.admin.login(
+      auth.sub,
+      body.code,
+      requestMeta(req),
+      body.rememberBeta,
+    );
+    res.cookie(ADMIN_SESSION_COOKIE, token, {
+      ...this.cookieOptions(),
+      ...(body.rememberBeta ? { maxAge: BETA_DEVICE_SECONDS * 1000 } : {}),
+    });
     return me;
   }
 
   @Post('logout')
   @HttpCode(200)
   @AdminRead()
+  @BetaDeviceAllowed()
   async logout(
     @CurrentAuth() auth: AccessClaims,
     @Req() req: Request,

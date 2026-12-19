@@ -366,3 +366,6 @@ export {
   validateOutfit,
 } from '@stylist/contracts';
 export { CURRENCIES, type Currency, MARKETS, convertMoney, marketAllows } from '@stylist/contracts';
+
+// Let integration tests isolate the credential store without real network or disk access.
+export { ApinexRegistry } from './infra/apinex-registry';

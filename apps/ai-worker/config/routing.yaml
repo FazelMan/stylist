@@ -6,7 +6,7 @@
 #
 # Model ids marked [تأیید شود] in docs/03 are commented out until tools/models-sync and the
 # benchmark confirm them (T5, T6).
-version: routing-2026-12-15.3  # .3 → garment_on_model: 4 candidates a round, 3 rounds (ADR 0063)
+version: routing-2026-12-16.2  # Paired try-on evaluation, ADR 0066. Still provisional.
 status: PROVISIONAL
 # ADR 0018: APInex is the only provider for now (owner, 2026-12-07); OpenRouter stays defined in
 # providers.yaml but no route uses it. Free models first, a paid one only where the free one is not
@@ -35,9 +35,11 @@ capabilities:
     - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, candidates: 4, timeout_s: 180}
     - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, candidates: 4, timeout_s: 180}
     - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, candidates: 4, timeout_s: 180}
-  consumer_tryon:        # CONSUMER_TRYON; routes of providers with allows_personal_images=false are skipped
-    - {provider: apinex, protocol: openai_images, model: grok-imagine-2, compose_refs: true, timeout_s: 180}
-    - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, compose_refs: true, timeout_s: 180}
+  # One candidate each, second route only after a retryable failure. Never parallel.
+  # The free Nano route has a separate quota and has not passed this evaluation.
+  consumer_tryon:
+    - {provider: apinex, protocol: openai_images, model: nano-banana-3, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: gpt-image-2.6-flare, compose_refs: true, timeout_s: 180}
   model_create:          # STUDIO_MODEL_CREATE (no reference image)
     - {provider: apinex, protocol: openai_images, model: grok-imagine-2, timeout_s: 180}
     - {provider: apinex, protocol: openai_images, model: free/grok-imagine-2, timeout_s: 180}

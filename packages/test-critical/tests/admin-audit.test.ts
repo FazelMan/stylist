@@ -1,9 +1,9 @@
 // Critical test — M1.11 acceptance 1, docs/07 §6: every changing console route (read from the
 // running API) records its action in AuditLog exactly once, with the acting admin as actorUserId.
 // A new changing route fails this test until it is listed below with a request that runs it.
-import { type TestApi, startTestApi } from '@stylist/api/testing';
+import { ApinexRegistry, type TestApi, startTestApi } from '@stylist/api/testing';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
 let api: TestApi;
 let db: PrismaClient;
@@ -119,6 +119,16 @@ async function waitBatch(id: string): Promise<void> {
 }
 
 const CASES: Record<string, Case> = {
+  'POST /v1/admin/apinex': {
+    action: 'SETTINGS_CHANGED',
+    setup: () => {
+      vi.spyOn(ApinexRegistry.prototype, 'change').mockResolvedValueOnce('ok');
+      return Promise.resolve({
+        path: '/v1/admin/apinex',
+        body: { action: 'pause', id: 'a'.repeat(24) },
+      });
+    },
+  },
   'POST /v1/admin/auth/login': {
     action: 'ADMIN_LOGIN',
     setup: async () => ({
@@ -418,7 +428,10 @@ const CASES: Record<string, Case> = {
   },
   'POST /v1/admin/radar/refresh': {
     action: 'RADAR_REFRESH_REQUESTED',
-    setup: async () => ({ path: '/v1/admin/radar/refresh', body: { sourceId: await radarSource() } }),
+    setup: async () => ({
+      path: '/v1/admin/radar/refresh',
+      body: { sourceId: await radarSource() },
+    }),
     after: () => api.radar.idle(),
   },
   'PUT /v1/admin/users/:userId/role': {
@@ -430,8 +443,23 @@ const CASES: Record<string, Case> = {
   },
 };
 
+// These actions concern only the owner's personal photos and private workspace.
+// Assert that even an authenticated console admin cannot access another user's data.
+const personalActions = [
+  'open-style',
+  'keep',
+  'forget',
+  'feedback',
+  'prepare',
+  'upload/:id',
+  'clear',
+];
+
 /** Changing routes that write no audit row on purpose. */
 const NOT_AUDITED: Record<string, string> = {
+  ...Object.fromEntries(
+    personalActions.map((action) => ['POST /v1/admin/private-beta/' + action, 'owner workspace']),
+  ),
   // Only stores a waiting secret in Redis; the enrollment is audited when the first login
   // confirms it (ADMIN_TOTP_ENROLLED).
   'POST /v1/admin/auth/enroll': 'confirmed and audited at login',
@@ -450,11 +478,18 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  vi.restoreAllMocks();
   await db.$disconnect();
   await api.close();
 });
 
 describe('console audit (M1.11 acceptance 1)', () => {
+  it.each(personalActions)('hides private beta %s from a non-owner admin', async (action) => {
+    const path =
+      '/v1/admin/private-beta/' + action.replace(':id', '9e31330c-7f6a-4f15-9e83-b2fa8766c91b');
+    expect((await call('POST', path, {})).status).toBe(404);
+  });
+
   it('every changing admin route is covered here', () => {
     const changing = api
       .routes()

@@ -256,6 +256,7 @@ model User {
   orders          Order[]
   wishlist        WishlistItem[]
   sizeProfile     BuyerSizeProfile?
+  styleProfile    BuyerStyleProfile?
   closetItems     ClosetItem[]
   familyInvites   FamilyLink[]      @relation("FamilyInviter") // M4.6
   familyLinks     FamilyLink[]      @relation("FamilyInvitee")
@@ -1989,4 +1990,14 @@ model RadarRun {
 
   @@index([sourceId, startedAt])
   @@map("radar_runs")
+}
+
+model BuyerStyleProfile {
+  userId String @id
+  revision String
+  profile Json
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("buyer_style_profiles")
 }

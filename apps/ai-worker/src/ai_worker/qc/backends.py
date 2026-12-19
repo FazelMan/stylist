@@ -181,14 +181,17 @@ class FaceBackend:
         self._rec = _session(recogniser)
         self._det_outputs = [o.name for o in self._det.get_outputs()]
 
-    def largest_face(self, image: Image.Image) -> Face | None:
+    def faces(self, image: Image.Image) -> list[Face]:
         tensor, scale = _letterbox(image, _YUNET_SIZE)
         values = self._det.run(self._det_outputs, {"input": tensor})
         faces = decode_yunet(dict(zip(self._det_outputs, values, strict=True)), _YUNET_SIZE)
-        if not faces:
-            return None
-        score, box, marks = max(faces, key=lambda f: f[1][2] * f[1][3])
-        return Face(tuple(float(v) for v in box / scale), marks / scale, score)  # type: ignore[arg-type]
+        return [
+            Face(tuple(float(v) for v in box / scale), marks / scale, score)  # type: ignore[arg-type]
+            for score, box, marks in faces
+        ]
+
+    def largest_face(self, image: Image.Image) -> Face | None:
+        return max(self.faces(image), key=lambda f: f.box[2] * f.box[3], default=None)
 
     def embedding(self, image: Image.Image, face: Face) -> np.ndarray:
         crop = np.asarray(
@@ -198,12 +201,13 @@ class FaceBackend:
         return np.asarray(self._rec.run(["fc1"], {"data": blob})[0][0], dtype=np.float64)
 
     def similarity(self, reference: Image.Image, output: Image.Image) -> float:
-        ref = self.largest_face(reference)
-        if ref is None:
+        refs = self.faces(reference)
+        if not refs:
             raise NoReferenceFaceError
-        got = self.largest_face(output)
-        if got is None:
-            return 0.0  # the face is gone from the output: as bad as a different face
+        outputs = self.faces(output)
+        if len(refs) != 1 or len(outputs) != 1:
+            return 0.0
+        ref, got = refs[0], outputs[0]
         return cosine(self.embedding(reference, ref), self.embedding(output, got))
 
     def score(self, qc_in: QcInput, out: QcOutput) -> float:

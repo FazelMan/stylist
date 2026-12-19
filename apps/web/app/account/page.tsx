@@ -43,6 +43,12 @@ export default function AccountPage() {
               );
             })}
           </nav>
+          <Link className="block rounded-2xl bg-[#f7f1eb] p-5 text-[#542536]" href="/stylist#taste">
+            <strong>دفتر سلیقهٔ من</strong>
+            <span className="mt-1 block text-sm">
+              سبک شخصی، نمونه استایل‌ها و یادگیری از بازخوردها
+            </span>
+          </Link>
           <TryonHistorySection />
           <SizeProfileSection />
         </>

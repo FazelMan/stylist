@@ -95,21 +95,28 @@ export function BuySection({
 
       <section className="flex flex-col gap-2 rounded-xl bg-white p-4 shadow-sm">
         <h2 className="font-bold">{t('credits.buy')}</h2>
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-3" data-testid="packages">
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-3" data-testid="packages">
           {plans.packages.map((p) => (
             <li
               key={p.id}
-              className="flex flex-col items-center gap-2 rounded-lg border border-gray-200 p-3 text-center"
+              className="grid grid-cols-2 items-center gap-2 rounded-2xl border border-stone-200 bg-stone-50 p-4 text-start md:flex md:flex-col md:text-center"
             >
               <span className="font-bold">
                 {t('credits.packageCredits', { n: toFaDigits(p.credits) })}
               </span>
-              <span className="text-sm text-gray-700">{formatToman(BigInt(p.priceRial))}</span>
+              <span className="text-end text-sm font-medium">
+                {formatToman(BigInt(p.priceRial))}
+              </span>
+              <span className="col-span-full text-xs text-stone-600">
+                {t('admin.credits.unit', {
+                  n: Math.round(Number(p.priceRial) / 10 / p.credits).toLocaleString('fa-IR'),
+                })}
+              </span>
               {p.placeholder ? (
                 <span className="text-xs text-gray-500">{t('credits.placeholderPrice')}</span>
               ) : null}
               <Button
-                className="w-full"
+                className="col-span-full w-full"
                 disabled={
                   !canBuy ||
                   busy !== null ||

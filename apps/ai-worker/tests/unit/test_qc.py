@@ -323,3 +323,40 @@ def test_band_part(category: str | None, part: str | None) -> None:
     from ai_worker.qc.color import band_part
 
     assert band_part(category) == part
+
+
+def test_tryon_prefers_identity_among_passing_candidates(
+    monkeypatch: pytest.MonkeyPatch, qc: QualityControl
+) -> None:
+    def checks(q: QcInput, out: QcOutput) -> list[QcResult]:
+        score, color = {b"a": (0.68, 1), b"b": (0.9, 5), b"c": (0.98, 35)}[out.data]
+        return [
+            QcResult("face_preservation", "hard", "PASS", score),
+            QcResult("color_delta_e", "hard", "FAIL" if color > 10 else "PASS", color),
+        ]
+
+    monkeypatch.setattr(qc, "run", checks)
+    images = (b"a", b"b", b"c")
+    assert qc.evaluate(QcInput(garment=None, mode="tryon", person=garment()), images).chosen == 1
+    assert qc.evaluate(QcInput(garment=None, mode="studio"), images).chosen == 0
+
+
+def test_tryon_checks_delivery_bytes(monkeypatch: pytest.MonkeyPatch, qc: QualityControl) -> None:
+    raw = fixture("output_pass.png")
+
+    def checks(q: QcInput, out: QcOutput) -> list[QcResult]:
+        return [QcResult("face_preservation", "hard", "PASS" if out.data == raw else "FAIL")]
+
+    monkeypatch.setattr(qc, "run", checks)
+    monkeypatch.setattr(qc, "find_face", lambda image: None)
+    assert qc.evaluate(QcInput(garment=None, person=garment(), mode="tryon"), (raw,)).hard_fail
+
+
+def test_personal_tryon_rejects_uncertain_color() -> None:
+    qc = QualityControl(QC_CONFIG, {"face_preservation": FixedBackend(0.9)})
+    verdict = qc.evaluate(
+        QcInput(garment=garment(), person=garment(), mode="tryon"),
+        (fixture("output_borderline.png"),),
+    )
+    assert verdict.hard_fail
+    assert any(r.check == "color_delta_e" and r.verdict == "FAIL" for r in verdict.results)

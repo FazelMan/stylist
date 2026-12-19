@@ -44,6 +44,10 @@ class LegShape(_Strict):
 
 class FacePreservation(_Strict):
     pass_min: float
+    appearance_max: float = Field(default=30, gt=0, le=255)
+    garment_change_min: float = Field(default=2, gt=0, le=255)
+    context_max: float = Field(default=45, gt=0, le=255)
+    tryon_min: float = Field(default=0.66, ge=0, le=1)
 
 
 class LogoText(_Strict):

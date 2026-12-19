@@ -70,6 +70,20 @@ const total = (o: { items: { candidate: StylistCandidate }[] }, ship = 600_000n)
   ship * BigInt(new Set(o.items.map((i) => i.candidate.shopId)).size);
 
 describe('templatesForNeed', () => {
+  it('keeps the requested shirt when the shopper also names their own jeans and shoes', () => {
+    const templates = templatesForNeed({
+      ...EMPTY_NEED,
+      gender: 'MALE',
+      occasion: 'CASUAL',
+      owned: ['BOTTOM', 'SHOES'],
+      items: ['bottom.jeans', 'top.tshirt', 'acc.shoes'],
+    });
+    expect(templates.length).toBeGreaterThan(0);
+    for (const template of templates) {
+      expect(template).toEqual([{ slot: 'TOP', categories: ['top.tshirt'], required: true }]);
+    }
+  });
+
   it('a named item fills its slot alone and is required; a template without the slot gets it', () => {
     const scarf = templatesForNeed({
       ...EMPTY_NEED,

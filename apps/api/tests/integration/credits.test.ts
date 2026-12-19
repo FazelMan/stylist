@@ -265,4 +265,40 @@ it('a buyer package credits their own account once across payment and callback r
     balance: 50,
     reserved: 0,
   });
+  const credits = t.app.get(CreditsService);
+  const payment = await db.payment.findUniqueOrThrow({ where: { authority } });
+  const account = await db.creditAccount.findUniqueOrThrow({ where: { id: payment.accountId } });
+  if (!account.userId) throw new Error('expected a user wallet');
+  const owner = { userId: account.userId };
+  await grant(owner, 3);
+  await credits.adminGrant({
+    owner,
+    direction: 'GRANT',
+    amount: 5,
+    reasonCode: 'PROMO',
+    reasonText: 'launch',
+    idempotencyKey: 'live-grant',
+    actorUserId: 'it',
+  });
+  credits.useSimulatedCredits(false);
+  try {
+    expect(await credits.find(owner)).toMatchObject({ balance: 5 });
+    expect(await credits.summary(account.id)).toMatchObject({
+      available: 5,
+      lots: [{ remaining: 5 }],
+    });
+    const prisma = t.app.get(PrismaService);
+    await expect(
+      prisma.client.$transaction((tx) => credits.reserve(tx, account.id, 6, 'blocked-demo')),
+    ).rejects.toMatchObject({ code: 'CREDITS_INSUFFICIENT' });
+    await prisma.client.$transaction((tx) => credits.reserve(tx, account.id, 4, 'live-only'));
+    await credits.capture('live-only');
+    expect((await credits.get(account.id)).balance).toBe(1);
+    expect(
+      (await db.creditLot.findUniqueOrThrow({ where: { paymentId: payment.id } })).remaining,
+    ).toBe(50);
+  } finally {
+    credits.useSimulatedCredits(true);
+  }
+  expect((await credits.get(account.id)).balance).toBe(54);
 });

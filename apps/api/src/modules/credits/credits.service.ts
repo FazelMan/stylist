@@ -154,6 +154,29 @@ export class CreditsService {
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
+  // Exclude simulated money without rewriting the append-only ledger or removing lots.
+  private simulated = false;
+
+  useSimulatedCredits(enabled: boolean) {
+    this.simulated = enabled;
+  }
+
+  private eligibleLot() {
+    return this.simulated
+      ? Prisma.empty
+      : Prisma.sql`
+      AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.id=l."paymentId" AND p.gateway='fake')
+      AND NOT EXISTS (SELECT 1 FROM admin_grants g WHERE g.id=l."grantId" AND g."reasonCode"='TEST')`;
+  }
+
+  private usableBalance() {
+    return this.simulated
+      ? Prisma.sql`a.balance`
+      : Prisma.sql`
+      (SELECT COALESCE(SUM(l.remaining),0)::int FROM credit_lots l
+       WHERE l."accountId"=a.id AND l.remaining>0 ${this.eligibleLot()}) AS balance`;
+  }
+
   // ---------- hooks (no import back: billing and jobs import credits) ----------
 
   provideDiscount(lookup: DiscountLookup): void {
@@ -201,17 +224,21 @@ export class CreditsService {
     const db = this.raw('read a wallet by owner');
     const rows =
       'shopId' in owner
-        ? await db.$queryRaw<WalletState[]>`SELECT id, "ownerType", "shopId", "userId", balance,
-            reserved, frozen, "lowBalanceAt" FROM credit_accounts WHERE "shopId" = ${owner.shopId}`
-        : await db.$queryRaw<WalletState[]>`SELECT id, "ownerType", "shopId", "userId", balance,
-            reserved, frozen, "lowBalanceAt" FROM credit_accounts WHERE "userId" = ${owner.userId}`;
+        ? await db.$queryRaw<
+            WalletState[]
+          >`SELECT id, "ownerType", "shopId", "userId", ${this.usableBalance()},
+            reserved, frozen, "lowBalanceAt" FROM credit_accounts a WHERE "shopId" = ${owner.shopId}`
+        : await db.$queryRaw<
+            WalletState[]
+          >`SELECT id, "ownerType", "shopId", "userId", ${this.usableBalance()},
+            reserved, frozen, "lowBalanceAt" FROM credit_accounts a WHERE "userId" = ${owner.userId}`;
     return rows[0] ?? null;
   }
 
   async get(accountId: string): Promise<WalletState> {
     const rows = await this.raw('read a wallet by id').$queryRaw<WalletState[]>`
-      SELECT id, "ownerType", "shopId", "userId", balance, reserved, frozen, "lowBalanceAt"
-      FROM credit_accounts WHERE id = ${accountId}`;
+      SELECT id, "ownerType", "shopId", "userId", ${this.usableBalance()}, reserved, frozen, "lowBalanceAt"
+      FROM credit_accounts a WHERE id = ${accountId}`;
     const row = rows[0];
     if (!row) throw new DomainError('CREDITS_ACCOUNT_NOT_FOUND');
     return row;
@@ -231,7 +258,7 @@ export class CreditsService {
     if (amount <= 0) return;
     const acc = await this.lock(tx, accountId);
     if (acc.frozen) throw new DomainError('CREDITS_FROZEN');
-    const available = acc.balance - acc.reserved;
+    const available = (await this.spendable(tx, acc)) - acc.reserved;
     if (available < amount) {
       throw new DomainError('CREDITS_INSUFFICIENT', { needed: amount, available });
     }
@@ -425,7 +452,7 @@ export class CreditsService {
           noteFa: req.recipientNote,
         });
       } else {
-        const maxAllowed = acc.balance - acc.reserved;
+        const maxAllowed = (await this.spendable(tx, acc)) - acc.reserved;
         if (req.amount > maxAllowed) {
           throw new DomainError('CREDITS_DEDUCT_EXCEEDS', { maxAllowed });
         }
@@ -812,7 +839,21 @@ export class CreditsService {
     const wallet = await this.get(accountId);
     const db = this.raw('wallet summary');
     const lots = await db.creditLot.findMany({
-      where: { accountId, remaining: { gt: 0 } },
+      where: {
+        accountId,
+        remaining: { gt: 0 },
+        ...(this.simulated
+          ? {}
+          : {
+              id: {
+                in: (
+                  await db.$queryRaw<
+                    { id: string }[]
+                  >`SELECT l.id FROM credit_lots l WHERE l."accountId"=${accountId} AND l.remaining>0 ${this.eligibleLot()}`
+                ).map((r) => r.id),
+              },
+            }),
+      },
       orderBy: [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
       select: {
         id: true,
@@ -912,6 +953,14 @@ export class CreditsService {
     return row;
   }
 
+  private async spendable(tx: TenantTx, acc: LockedAccount) {
+    if (this.simulated) return acc.balance;
+    const [row] = await tx.$queryRaw<
+      { balance: number }[]
+    >`SELECT ${this.usableBalance()} FROM credit_accounts a WHERE a.id=${acc.id}`;
+    return row?.balance ?? 0;
+  }
+
   private async lock(tx: TenantTx, accountId: string): Promise<LockedAccount> {
     const rows = await tx.$queryRaw<LockedAccount[]>`
       SELECT id, balance, reserved, frozen FROM credit_accounts WHERE id = ${accountId} FOR UPDATE`;
@@ -961,7 +1010,7 @@ export class CreditsService {
     amount: number,
   ): Promise<LotAllocation[]> {
     const lots = await tx.$queryRaw<{ id: string; remaining: number }[]>`
-      SELECT id, remaining FROM credit_lots WHERE "accountId" = ${accountId} AND remaining > 0
+      SELECT id, remaining FROM credit_lots l WHERE "accountId" = ${accountId} AND remaining > 0 ${this.eligibleLot()}
       ORDER BY "expiresAt" ASC NULLS LAST, "createdAt" ASC, id ASC FOR UPDATE`;
     return this.consume(tx, lots, amount);
   }

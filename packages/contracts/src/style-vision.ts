@@ -1,0 +1,212 @@
+import { z } from 'zod';
+import { defineEndpoint } from './endpoint';
+
+export const visionGroups = {
+  pieces: [
+    'تی‌شرت',
+    'پولوشرت',
+    'پیراهن',
+    'بلوز',
+    'تاپ',
+    'مانتو',
+    'کت',
+    'کت‌وشلوار',
+    'پالتو',
+    'کاپشن',
+    'جلیقه',
+    'هودی',
+    'دورس',
+    'ژاکت',
+    'دامن',
+    'پیراهن بلند',
+    'شلوار',
+    'شلوارک',
+    'شال',
+    'روسری',
+    'کتانی',
+    'بوت',
+    'کفش رسمی',
+    'کیف',
+    'کمربند',
+    'عینک',
+    'کلاه',
+    'زیورآلات',
+  ],
+  style: [
+    'مینیمال',
+    'کلاسیک',
+    'رسمی',
+    'نیمه‌رسمی',
+    'کژوال',
+    'اسپرت',
+    'خیابانی',
+    'وینتیج',
+    'بوهو',
+    'رمانتیک',
+    'مدرن',
+    'هنری',
+    'کاربردی',
+  ],
+  palette: [
+    'مشکی',
+    'سفید',
+    'خاکستری',
+    'کرم',
+    'قهوه‌ای',
+    'سرمه‌ای',
+    'آبی',
+    'سبز',
+    'قرمز',
+    'صورتی',
+    'بنفش',
+    'زرد',
+    'نارنجی',
+    'طوسی',
+    'بژ',
+    'زیتونی',
+    'زرشکی',
+    'فیروزه‌ای',
+    'طلایی',
+    'نقره‌ای',
+    'خاکی',
+    'آبی روشن',
+    'شیری',
+  ],
+  fit: [
+    'آزاد',
+    'راسته',
+    'جذب',
+    'اورسایز',
+    'اندامی',
+    'گشاد',
+    'تنگ',
+    'دمپا گشاد',
+    'باکسی',
+    'دامن فون',
+    'فیت معمولی',
+    'کمر بلند',
+    'فاق بلند',
+    'کوتاه',
+    'بلند',
+  ],
+  texture: [
+    'جین',
+    'کتان',
+    'لینن',
+    'چرم',
+    'بافت',
+    'مخمل',
+    'ساتن',
+    'پشمی',
+    'حریر',
+    'توری',
+    'جیر',
+    'مات',
+    'براق',
+    'کبریتی',
+    'پلیسه',
+    'بافت‌دار',
+  ],
+  pattern: [
+    'ساده',
+    'راه‌راه',
+    'چهارخانه',
+    'گل‌دار',
+    'طرح‌دار',
+    'خال‌خالی',
+    'هندسی',
+    'نوشته‌دار',
+    'گرافیکی',
+    'لوگودار',
+    'حیوانی',
+  ],
+  details: [
+    'یقه گرد',
+    'یقه هفت',
+    'یقه اسکی',
+    'یقه‌دار',
+    'یقه باز',
+    'دکمه‌دار',
+    'زیپ‌دار',
+    'جیب‌دار',
+    'کلاه‌دار',
+    'آستین کوتاه',
+    'آستین بلند',
+    'بدون آستین',
+    'دوخت تزئینی',
+    'چاک‌دار',
+    'کمربنددار',
+    'سرآستین',
+    'پیلی‌دار',
+  ],
+  composition: [
+    'تک‌رنگ',
+    'رنگ‌های خنثی',
+    'تضاد رنگی',
+    'رنگ‌های نزدیک',
+    'رنگ تأکیدی',
+    'لایه‌لایه',
+    'بالاپوش باز',
+    'داخل شلوار',
+    'روی شلوار',
+    'بالاتنه آزاد و پایین جذب',
+    'بالاتنه جذب و پایین آزاد',
+    'ست هماهنگ',
+  ],
+  occasion: [
+    'روزمره',
+    'محیط کار',
+    'جلسه رسمی',
+    'مهمانی',
+    'ورزش',
+    'سفر',
+    'دانشگاه',
+    'مراسم رسمی',
+    'فضای باز',
+  ],
+  season: ['بهار', 'تابستان', 'پاییز', 'زمستان', 'چهارفصل'],
+} as const;
+export type VisionGroup = keyof typeof visionGroups;
+export const visionTitles: Record<VisionGroup, string> = {
+  pieces: 'لباس و اکسسوری',
+  style: 'سبک',
+  palette: 'رنگ لباس',
+  fit: 'برش و فرم',
+  texture: 'جنس احتمالی و بافت',
+  pattern: 'طرح پارچه',
+  details: 'جزئیات دوخت',
+  composition: 'ترکیب و لایه‌بندی',
+  occasion: 'موقعیت پیشنهادی',
+  season: 'فصل احتمالی',
+};
+export const visionKeys = Object.keys(visionGroups) as VisionGroup[];
+export const styleVision = z
+  .partialRecord(z.enum(visionKeys), z.array(z.string().max(35)).max(8))
+  .superRefine((v, ctx) => {
+    for (const key of visionKeys) {
+      const values = v[key] ?? [];
+      if (
+        values.some((word) => !(visionGroups[key] as readonly string[]).includes(word)) ||
+        new Set(values).size !== values.length
+      )
+        ctx.addIssue({ code: 'custom', path: [key], message: 'unsupported feature' });
+    }
+  });
+export type StyleVision = z.infer<typeof styleVision>;
+export const exampleImage = z
+  .string()
+  .max(18000)
+  .regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/);
+export const inspectStyleBody = z
+  .object({ image: exampleImage, consent: z.literal(true) })
+  .strict();
+export const inspectStyle = defineEndpoint({
+  method: 'POST',
+  path: '/v1/me/style-memory/inspect',
+  auth: true,
+  request: inspectStyleBody,
+  response: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('ok'), vision: styleVision }),
+    z.object({ status: z.enum(['empty', 'unavailable', 'invalid']) }),
+  ]),
+});

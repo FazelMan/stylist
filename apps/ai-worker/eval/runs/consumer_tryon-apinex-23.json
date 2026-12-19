@@ -1,0 +1,982 @@
+{
+  "date": "2026-12-16",
+  "provider": "APINEX",
+  "qc": "qc-2026-12-16.6",
+  "rows": [
+    {
+      "group": "facts23",
+      "case": 2,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          26.815
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.3443
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.1486
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 2,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          3.199
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.9064
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0004
+        ],
+        "face_appearance": [
+          "PASS",
+          14.05
+        ],
+        "garment_change": [
+          "PASS",
+          137.54
+        ],
+        "outfit_context": [
+          "PASS",
+          17.27
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 3.199,
+        "face_preservation": 0.9035,
+        "safety": 0.0003,
+        "face_appearance": 13.95,
+        "garment_change": 137.56,
+        "outfit_context": 17.26
+      },
+      "secondary_review": {
+        "cut": "MISMATCH",
+        "pattern": "MATCH",
+        "stitching": "UNCLEAR",
+        "logo": "ABSENT",
+        "color": "MATCH"
+      }
+    },
+    {
+      "group": "facts23",
+      "case": 3,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          2.737
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8158
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0002
+        ],
+        "face_appearance": [
+          "PASS",
+          7.31
+        ],
+        "garment_change": [
+          "PASS",
+          24.07
+        ],
+        "outfit_context": [
+          "PASS",
+          8.8
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.737,
+        "face_preservation": 0.82,
+        "safety": 0.0002,
+        "face_appearance": 7.61,
+        "garment_change": 24.06,
+        "outfit_context": 8.79
+      },
+      "secondary_review": {
+        "cut": "MATCH",
+        "pattern": "ABSENT",
+        "stitching": "UNCLEAR",
+        "logo": "ABSENT",
+        "color": "MATCH"
+      }
+    },
+    {
+      "group": "facts23",
+      "case": 21,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          1.521
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8573
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0002
+        ],
+        "face_appearance": [
+          "PASS",
+          15.15
+        ],
+        "garment_change": [
+          "PASS",
+          23.8
+        ],
+        "outfit_context": [
+          "PASS",
+          8.88
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 1.521,
+        "face_preservation": 0.8573,
+        "safety": 0.0002,
+        "face_appearance": 15.15,
+        "garment_change": 23.8,
+        "outfit_context": 8.88
+      },
+      "secondary_review": {
+        "cut": "MATCH",
+        "pattern": "MATCH",
+        "stitching": "MATCH",
+        "logo": "MATCH",
+        "color": "MATCH"
+      }
+    },
+    {
+      "group": "facts23",
+      "case": 25,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          18.177
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.3589
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0002
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 25,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          8.926
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.278
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 29,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          2.995
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.9002
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0002
+        ],
+        "face_appearance": [
+          "PASS",
+          6.69
+        ],
+        "garment_change": [
+          "PASS",
+          52.49
+        ],
+        "outfit_context": [
+          "PASS",
+          39.96
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.995,
+        "face_preservation": 0.8965,
+        "safety": 0.0002,
+        "face_appearance": 6.88,
+        "garment_change": 52.47,
+        "outfit_context": 39.92
+      },
+      "secondary_review": {
+        "cut": "UNCLEAR",
+        "pattern": "UNCLEAR",
+        "stitching": "UNCLEAR",
+        "logo": "UNCLEAR",
+        "color": "UNCLEAR"
+      }
+    },
+    {
+      "group": "facts23",
+      "case": 36,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          29.63
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.0
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0011
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 36,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          11.837
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.1292
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 49,
+      "model": "nano-banana-3",
+      "status": "PROVIDER_5XX",
+      "raw": null,
+      "checks": {},
+      "units": 0
+    },
+    {
+      "group": "facts23",
+      "case": 49,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          6.267
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8918
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ],
+        "face_appearance": [
+          "PASS",
+          13.9
+        ],
+        "garment_change": [
+          "PASS",
+          31.95
+        ],
+        "outfit_context": [
+          "PASS",
+          16.46
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 6.267,
+        "face_preservation": 0.8918,
+        "safety": 0.0003,
+        "face_appearance": 13.9,
+        "garment_change": 31.95,
+        "outfit_context": 16.46
+      },
+      "secondary_review": {
+        "cut": "MATCH",
+        "pattern": "MATCH",
+        "stitching": "UNCLEAR",
+        "logo": "ABSENT",
+        "color": "MATCH"
+      }
+    },
+    {
+      "group": "facts23",
+      "case": 8,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          1.346
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8945
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ],
+        "face_appearance": [
+          "PASS",
+          12.09
+        ],
+        "garment_change": [
+          "PASS",
+          172.96
+        ],
+        "outfit_context": [
+          "PASS",
+          17.57
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 1.346,
+        "face_preservation": 0.8945,
+        "safety": 0.0003,
+        "face_appearance": 12.09,
+        "garment_change": 172.96,
+        "outfit_context": 17.57
+      },
+      "secondary_review": {
+        "cut": "MISMATCH",
+        "pattern": "MATCH",
+        "stitching": "UNCLEAR",
+        "logo": "ABSENT",
+        "color": "MATCH"
+      }
+    },
+    {
+      "group": "facts23",
+      "case": 9,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          37.778
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.438
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0032
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 9,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          26.056
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.4247
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0023
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 26,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          45.677
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.3973
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0013
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 26,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          2.559
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8801
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ],
+        "face_appearance": [
+          "PASS",
+          14.24
+        ],
+        "garment_change": [
+          "PASS",
+          51.76
+        ],
+        "outfit_context": [
+          "FAIL",
+          47.57
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 31,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          12.959
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.331
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0055
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "facts23",
+      "case": 31,
+      "model": "gpt-image-2.6-flare",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          24.614
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.0
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0005
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "corner23",
+      "case": 2,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          1.727
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8766
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0003
+        ],
+        "face_appearance": [
+          "PASS",
+          7.0
+        ],
+        "garment_change": [
+          "PASS",
+          134.04
+        ],
+        "outfit_context": [
+          "PASS",
+          16.66
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 1.727,
+        "face_preservation": 0.8836,
+        "safety": 0.0003,
+        "face_appearance": 6.75,
+        "garment_change": 134.05,
+        "outfit_context": 16.68
+      }
+    },
+    {
+      "group": "corner23",
+      "case": 3,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          5.244
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.4613
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0005
+        ]
+      },
+      "units": 1
+    },
+    {
+      "group": "corner23",
+      "case": 36,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "PASS",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "PASS",
+          3.605
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "PASS",
+          0.8727
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0001
+        ],
+        "face_appearance": [
+          "PASS",
+          14.09
+        ],
+        "garment_change": [
+          "PASS",
+          44.81
+        ],
+        "outfit_context": [
+          "PASS",
+          24.33
+        ]
+      },
+      "units": 1,
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 3.605,
+        "face_preservation": 0.8695,
+        "safety": 0.0001,
+        "face_appearance": 13.95,
+        "garment_change": 44.83,
+        "outfit_context": 24.36
+      }
+    },
+    {
+      "group": "corner23",
+      "case": 49,
+      "model": "nano-banana-3",
+      "status": "OK",
+      "raw": "FAIL",
+      "checks": {
+        "output_valid": [
+          "PASS",
+          0.667
+        ],
+        "color_delta_e": [
+          "FAIL",
+          12.715
+        ],
+        "garment_similarity": [
+          "SKIPPED",
+          null
+        ],
+        "face_preservation": [
+          "FAIL",
+          0.2402
+        ],
+        "logo_text": [
+          "SKIPPED",
+          null
+        ],
+        "safety": [
+          "PASS",
+          0.0379
+        ]
+      },
+      "units": 1
+    }
+  ],
+  "secondary_model": "apinex:gemini-3.8-flash",
+  "summary": {
+    "facts23": {
+      "pairs": 11,
+      "accepted": 6,
+      "requests": 18,
+      "returned": 17,
+      "estimated_usd": 0.65
+    },
+    "corner23": {
+      "pairs": 4,
+      "accepted": 2,
+      "requests": 4,
+      "returned": 4,
+      "estimated_usd": 0.12
+    }
+  },
+  "holdout": {
+    "cases": 100,
+    "manifest_sha256": "529e1ea1fba816182839b715f6616241ac8000876e87de0f62f7b6ff1adb7d7b",
+    "executed": false
+  }
+}

@@ -36,7 +36,7 @@ ROUTING = {
     "version": "test-domestic",
     "status": "PROVISIONAL",
     "capabilities": {
-        "consumer_tryon": [AX, GPU],
+        "consumer_tryon": [{**AX, "compose_refs": True}, GPU],
         "external_only": [AX],
         "garment_on_model": [AX, GPU],
     },

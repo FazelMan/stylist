@@ -48,3 +48,4 @@ export * from './markets';
 export * from './lexicon';
 export * from './radar';
 export * from './style-room';
+export * from './private-beta';

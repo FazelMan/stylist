@@ -258,10 +258,18 @@ describe('JobsService hooks', () => {
     await jobs.dispatchFinished(finished('gone', 'CANCELED'));
     // A try-on in review is never shown to the shopper, so it is not charged.
     await jobs.dispatchFinished(finished('tryon-review', 'NEEDS_REVIEW', 'CONSUMER_TRYON'));
+    await jobs.dispatchFinished(finished('tryon-blocked', 'FAILED', 'CONSUMER_TRYON'));
+    await jobs.dispatchFinished(finished('tryon-canceled', 'CANCELED', 'CONSUMER_TRYON'));
     await jobs.dispatchFinished(finished('tryon-ok', 'SUCCEEDED', 'CONSUMER_TRYON'));
     // M1.9 (Q5): a finished try-on is charged only when the shopper first receives it.
     expect(capture.mock.calls.map((c) => c[0])).toEqual(['ok', 'review']);
-    expect(release.mock.calls.map((c) => c[0])).toEqual(['bad', 'gone', 'tryon-review']);
+    expect(release.mock.calls.map((c) => c[0])).toEqual([
+      'bad',
+      'gone',
+      'tryon-review',
+      'tryon-blocked',
+      'tryon-canceled',
+    ]);
   });
 
   it('runs every handler even when one fails', async () => {
@@ -525,4 +533,21 @@ describe('JobsService.aiStatus (M1.12 «AI در دسترس نیست»)', () => {
       reason: 'DISABLED',
     });
   });
+});
+
+it('does not queue image generation on a text-only worker', async () => {
+  const credits = new CreditsService(null as unknown as PrismaService, null as never);
+  const reserve = vi.spyOn(credits, 'reserve');
+  const jobs = new JobsService(
+    null as unknown as PrismaService,
+    settings(),
+    credits,
+    testEnv({ WORKER_SCOPE: 'media_stylist' }),
+  );
+  const { rows, tx } = jobTx();
+  await expect(
+    jobs.createAiJob(tx, 's1', { type: 'STUDIO_DRESS', input: VALID_INPUT }),
+  ).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
+  expect(reserve).not.toHaveBeenCalled();
+  expect(rows).toHaveLength(0);
 });

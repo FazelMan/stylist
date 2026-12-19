@@ -61,6 +61,7 @@
     "altMaterial": "الخامة",
     "altImage": "صورة",
     "aiBadge": "مُنشأة بالذكاء الاصطناعي",
+    "colorPhotoNotice": "لا تتوفر صورة للون «{selected}». اللون المعروض هو «{shown}».",
     "chooseColor": "اللون",
     "chooseSize": "المقاس",
     "unavailable": "غير متوفر",

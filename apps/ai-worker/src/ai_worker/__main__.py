@@ -216,7 +216,11 @@ def run(settings: Settings, drain: bool) -> int:
                 cfg_dir,
                 providers_override=overrides["providers_override"],
                 personal_images_domestic_only=overrides["personal_images_domestic_only"],
-                routing_file=STYLIST_ROUTING,
+                routing_file=(
+                    "routing.stylist-paid.yaml"
+                    if settings.paid_fallback and not settings.demo_mode
+                    else STYLIST_ROUTING
+                ),
             )
 
         try:

@@ -1,0 +1,328 @@
+{
+  "date": "2026-12-16",
+  "provider": "APINEX",
+  "delivery_check": "qc-2026-12-16.5",
+  "rows": [
+    {
+      "case": 0,
+      "group": "layout20",
+      "route": "gpt-image-2.6-flare",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 30788,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 6.004,
+        "face_preservation": 0.7078,
+        "safety": 0.0005,
+        "face_appearance": 18.36,
+        "garment_change": 46.22,
+        "outfit_context": 19.23
+      }
+    },
+    {
+      "case": 14,
+      "group": "layout20",
+      "route": "nano-banana-3",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 31088,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.822,
+        "face_preservation": 0.6656,
+        "safety": 0.0004,
+        "face_appearance": 26.13,
+        "garment_change": 48.21,
+        "outfit_context": 12.71
+      }
+    },
+    {
+      "case": 16,
+      "group": "layout20",
+      "route": "gpt-image-2.6-flare",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 26237,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 5.453,
+        "face_preservation": 0.7985,
+        "safety": 0.0049,
+        "face_appearance": 21.03,
+        "garment_change": 38.06,
+        "outfit_context": 14.3
+      }
+    },
+    {
+      "case": 21,
+      "group": "layout20",
+      "route": "nano-banana-3",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 27210,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.74,
+        "face_preservation": 0.7231,
+        "safety": 0.0002,
+        "face_appearance": 14.03,
+        "garment_change": 85.02,
+        "outfit_context": 13.52
+      }
+    },
+    {
+      "case": 36,
+      "group": "layout20",
+      "route": "gpt-image-2.6-flare",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 28086,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 3.33,
+        "face_preservation": 0.7504,
+        "safety": 0.0002,
+        "face_appearance": 27.56,
+        "garment_change": 67.69,
+        "outfit_context": 42.09
+      }
+    },
+    {
+      "case": 49,
+      "group": "layout20",
+      "route": "nano-banana-3",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 27715,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 4.148,
+        "face_preservation": 0.7142,
+        "safety": 0.0004,
+        "face_appearance": 14.51,
+        "garment_change": 22.42,
+        "outfit_context": 16.01
+      }
+    },
+    {
+      "case": 30,
+      "group": "clean19",
+      "route": "nano-banana-3",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 23377,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 4.034,
+        "face_preservation": 0.6771,
+        "safety": 0.0002,
+        "face_appearance": 21.12,
+        "garment_change": 25.88,
+        "outfit_context": 29.36
+      }
+    },
+    {
+      "case": 43,
+      "group": "clean19",
+      "route": "gpt-image-2.6-flare",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 21910,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 0.943,
+        "face_preservation": 0.6657,
+        "safety": 0.0003,
+        "face_appearance": 16.88,
+        "garment_change": 42.48,
+        "outfit_context": 29.91
+      }
+    },
+    {
+      "case": 15,
+      "group": "paired19",
+      "route": "gpt-image-2.6-flare",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 37313,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 4.079,
+        "face_preservation": 0.7329,
+        "safety": 0.0003,
+        "face_appearance": 25.41,
+        "garment_change": 59.39,
+        "outfit_context": 12.16
+      }
+    },
+    {
+      "case": 17,
+      "group": "paired19",
+      "route": "nano-banana-3",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 25342,
+      "safety": "PASS",
+      "stored": "FAIL",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 8.09,
+        "face_preservation": 0.6678,
+        "safety": 0.0004,
+        "face_appearance": 22.2,
+        "garment_change": 59.01,
+        "outfit_context": 72.02
+      }
+    },
+    {
+      "case": 30,
+      "group": "paired19",
+      "route": "nano-banana-3",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 22967,
+      "safety": "PASS",
+      "stored": "FAIL",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.581,
+        "face_preservation": 0.7932,
+        "safety": 0.0002,
+        "face_appearance": 20.43,
+        "garment_change": 34.5,
+        "outfit_context": 52.5
+      }
+    },
+    {
+      "case": 36,
+      "group": "paired19",
+      "route": "gpt-image-2.6-flare",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 39509,
+      "safety": "PASS",
+      "stored": "FAIL",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.63,
+        "face_preservation": 0.7753,
+        "safety": 0.0001,
+        "face_appearance": 25.65,
+        "garment_change": 71.18,
+        "outfit_context": 53.42
+      }
+    },
+    {
+      "case": 44,
+      "group": "paired19",
+      "route": "gpt-image-2.6-flare",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 53538,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 0.619,
+        "face_preservation": 0.7623,
+        "safety": 0.0005,
+        "face_appearance": 12.01,
+        "garment_change": 32.86,
+        "outfit_context": 9.48
+      }
+    },
+    {
+      "case": 48,
+      "group": "paired19",
+      "route": "gpt-image-2.6-flare",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 30647,
+      "safety": "PASS",
+      "stored": "FAIL",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.411,
+        "face_preservation": 0.7417,
+        "safety": 0.0002,
+        "face_appearance": 16.89,
+        "garment_change": 70.66,
+        "outfit_context": 63.58
+      }
+    },
+    {
+      "case": 49,
+      "group": "paired19",
+      "route": "nano-banana-3",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 25114,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.508,
+        "face_preservation": 0.7873,
+        "safety": 0.0005,
+        "face_appearance": 14.65,
+        "garment_change": 20.69,
+        "outfit_context": 22.54
+      }
+    },
+    {
+      "case": 5,
+      "group": "paired19",
+      "route": "gpt-image-2.6-flare",
+      "images": 1,
+      "status": "OK",
+      "initial": "PASS",
+      "ms": 34513,
+      "safety": "PASS",
+      "stored": "PASS",
+      "metrics": {
+        "output_valid": 0.667,
+        "color_delta_e": 2.319,
+        "face_preservation": 0.7473,
+        "safety": 0.0003,
+        "face_appearance": 26.03,
+        "garment_change": 73.44,
+        "outfit_context": 17.06
+      }
+    }
+  ],
+  "scope": "Replay of previously passing provider outputs only. No new generations."
+}

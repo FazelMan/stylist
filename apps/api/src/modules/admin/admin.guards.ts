@@ -16,6 +16,8 @@ import { type AccessClaims, AuthGuard } from '../auth';
 import { AdminAuthService, type PlatformRoleName } from './admin-auth.service';
 
 export const PLATFORM_ROLE_KEY = 'stylist:platformRole';
+const BETA_DEVICE_KEY = 'stylist:ownerBetaDevice';
+export const BetaDeviceAllowed = () => SetMetadata(BETA_DEVICE_KEY, true);
 const ROLE_KEY = PLATFORM_ROLE_KEY;
 const STEP_UP_KEY = 'stylist:stepUp';
 export const ADMIN_PRE_SESSION_KEY = 'stylist:adminPreSession';
@@ -78,13 +80,19 @@ export class PlatformRoleGuard implements CanActivate {
     const userId = req.auth.sub;
     const role = await this.admin.role(userId);
     if (!role || RANK[role] < RANK[minimum]) throw new DomainError('PLATFORM_FORBIDDEN');
+    let beta = false;
     if (!this.reflector.get<boolean | undefined>(PRE_SESSION_KEY, handler)) {
-      if (!(await this.admin.touchSession(adminSessionToken(req), userId))) {
+      const token = adminSessionToken(req);
+      beta =
+        role === 'SUPER_ADMIN' &&
+        this.reflector.get<boolean | undefined>(BETA_DEVICE_KEY, handler) === true &&
+        !!(await this.admin.betaUntil(token, userId));
+      if (!beta && !(await this.admin.touchSession(token, userId))) {
         throw new DomainError('ADMIN_SESSION_REQUIRED');
       }
     }
     if (this.reflector.get<boolean | undefined>(STEP_UP_KEY, handler)) {
-      if (!(await this.admin.hasStepUp(userId))) throw new DomainError('STEP_UP_REQUIRED');
+      if (!beta && !(await this.admin.hasStepUp(userId))) throw new DomainError('STEP_UP_REQUIRED');
       await this.admin.countMutation(userId);
     }
     return true;

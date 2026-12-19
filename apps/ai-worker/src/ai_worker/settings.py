@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     metrics_port: int | None = Field(default=None, ge=1, le=65535, alias="WORKER_METRICS_PORT")
     # Model Router (docs/03 §1). Keys only from the environment.
     openrouter_api_key: str = Field(default="", alias="OPENROUTER_API_KEY")
+    paid_fallback: bool = Field(default=False, alias="APINEX_PAID_FALLBACK")
+    demo_mode: bool = Field(default=False, alias="DEMO_MODE")
     apinex_api_key: str = Field(default="", alias="APINEX_API_KEY")
     # M4.1: the domestic GPU inference server (providers.yaml local_gpu; URL in LOCAL_GPU_URL).
     local_gpu_api_key: str = Field(default="", alias="LOCAL_GPU_API_KEY")

@@ -51,7 +51,8 @@ def _answer_ok(result: GenerationResult, _route: Route) -> Any:
     class _Check:
         hard_fail = not (
             isinstance(answer, dict)
-            and isinstance(answer.get("people"), int)
+            and type(answer.get("people")) is int
+            and answer["people"] >= 0
             and answer.get("framing") in SCHEMA["properties"]["framing"]["enum"]
             and answer.get("facing") in SCHEMA["properties"]["facing"]["enum"]
             and answer.get("age_group") in SCHEMA["properties"]["age_group"]["enum"]
@@ -65,7 +66,7 @@ def verdict(answer: dict[str, Any]) -> str | None:
     people = answer.get("people")
     if people == 0:
         return "NO_PERSON"
-    if not isinstance(people, int) or people > 1:
+    if type(people) is not int or people != 1:
         return "MANY_PEOPLE"
     if answer.get("age_group") != "ADULT":
         return "MINOR"  # a child or an uncertain age is never accepted
@@ -106,6 +107,12 @@ def handle_photo_check(job: Job, deps: AiDeps) -> str:
     # docs/04 §3: the stored file is the one without EXIF (and re-encoded, so the real type).
     store.put(row.storage_key, prepared.data, prepared.mime)
 
+    if not deps.fake:
+        problem = deps.qc.tryon_problem(prepared.image)
+        if problem:
+            if problem in {"FACE_SMALL", "FACE_LIGHT", "FACE_BLUR", "NOT_FACING"}:
+                return reject(problem)
+            return reject("NOT_FACING" if problem == "ONE_FACE_REQUIRED" else "CHECK_FAILED")
     versions: dict[str, str] = {}
 
     def request_for(route: Route) -> GenerationRequest:

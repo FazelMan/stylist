@@ -1,3 +1,5 @@
+import { ApinexController } from './apinex.controller';
+import { PrivateBetaController, PrivateOwnerGuard } from './private-beta.controller';
 import { Module } from '@nestjs/common';
 import { AnalyticsModule } from '../analytics';
 import { AuditModule } from '../audit';
@@ -47,6 +49,8 @@ import { OpsScheduler } from './ops.scheduler';
     WooCommerceModule,
   ],
   controllers: [
+    ApinexController,
+    PrivateBetaController,
     AdminAuthController,
     AdminCreditsController,
     AdminDirectoryController,
@@ -55,6 +59,7 @@ import { OpsScheduler } from './ops.scheduler';
     ReportsController,
   ],
   providers: [
+    PrivateOwnerGuard,
     AdminQualityService,
     OpsScheduler,
     AdminAuthService,

@@ -32,7 +32,7 @@ PROVIDERS = {
         "apinex": {
             "base_url": "https://apinex.test/v1",
             "api_key_env": "APINEX_API_KEY",
-            "protocols": ["openai_chat", "anthropic_messages"],
+            "protocols": ["openai_chat", "anthropic_messages", "openai_images"],
             "allows_personal_images": True,
         },
     }
@@ -45,7 +45,7 @@ ROUTING = {
     "status": "PROVISIONAL",
     "capabilities": {
         "garment_on_model": [OR1, OR2, AX],
-        "consumer_tryon": [OR1, AX],
+        "consumer_tryon": [OR1, {**AX, "protocol": "openai_images", "compose_refs": True}],
         "only_openrouter": [OR1, OR2],
         "product_shot": [{"provider": "local", "model": "background_removal_onnx"}, OR1],
     },
@@ -496,3 +496,163 @@ def test_adapter_reads_the_daily_free_limit_429() -> None:
     with pytest.raises(AdapterError) as err:
         adapter.run(GenerationRequest(prompt="p", output="text"), route)
     assert err.value.kind is ErrorKind.RATE_LIMITED and err.value.detail == "FREE_QUOTA_EXHAUSTED"
+
+
+def test_paid_chat_needs_daily_exhaustion(tmp_path: Path) -> None:
+    from ai_worker.router import FreeQuota
+
+    router, fake = _free_router(
+        tmp_path,
+        {"apinex:free/one": "timeout", "apinex:free/two": "rate_limited"},
+        FreeQuota(),
+        lambda: datetime.now(UTC),
+    )
+    out = router.run("text", REQ, personal_images=False, job_key="j")
+    assert not out.succeeded
+    assert fake.calls == ["apinex:free/one", "apinex:free/two"]
+    assert out.skipped[-1][1] == "FREE_QUOTA_NOT_EXHAUSTED"
+
+
+def test_paid_image_alias_is_not_free_chat() -> None:
+    from ai_worker.router.router import is_free
+
+    assert not is_free(
+        Route(provider="apinex", protocol="openai_images", model="free/grok-imagine-2")
+    )
+
+
+def test_apinex_minute_limit_pauses_account_and_resumes_free() -> None:
+    import httpx
+
+    from ai_worker.router import FreeQuota
+
+    now = [datetime(2026, 12, 16, 2, 0, tzinfo=UTC)]
+    calls = []
+
+    def limited(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(
+            429,
+            headers={"Retry-After": "45"},
+            json={"error": {"message": "Max 15 requests per minute for this account."}},
+        )
+
+    quota = FreeQuota()
+    cfg = load_router_config(routing_file="routing.stylist-paid.yaml")
+    with httpx.Client(transport=httpx.MockTransport(limited)) as client:
+        router = build_router(
+            cfg,
+            fake=False,
+            client=client,
+            api_keys={"APINEX_API_KEY": "test"},
+            free_quota=quota,
+            clock=lambda: now[0],
+        )
+
+        def run() -> None:
+            router.run(
+                "stylist_parse",
+                GenerationRequest(prompt="p", output="text"),
+                personal_images=False,
+                job_key="j",
+            )
+
+        run()
+        run()
+        assert len(calls) == 1 and not quota.exhausted("apinex", now[0])
+        now[0] = now[0].replace(second=46)
+        run()
+        assert len(calls) == 2
+
+
+def test_tryon_never_retries_refused_content(tmp_path: Path) -> None:
+    router, fake, _ = make(tmp_path, {"openrouter:or/one": "refused"})
+    out = router.run("consumer_tryon", REQ, personal_images=True, job_key="j")
+    assert out.error is ErrorKind.CONTENT_REFUSED
+    assert len(fake.calls) == 1
+
+
+@pytest.mark.parametrize("blocked", [True, False])
+def test_tryon_retries_quality_only(tmp_path: Path, blocked: bool) -> None:
+    from ai_worker.qc import Decision, Evaluation
+
+    router, fake, _ = make(tmp_path, {})
+
+    def evaluate(result: GenerationResult, route: Route) -> Evaluation:
+        if route.model == "or/one":
+            return Evaluation(Decision("FAIL", None, True, blocked), [], 0)
+        return Evaluation(Decision("PASS", "SUCCEEDED", False), [], 0)
+
+    out = router.run("consumer_tryon", REQ, personal_images=True, job_key="j", evaluate=evaluate)
+    assert out.succeeded is not blocked
+    assert len(fake.calls) == (1 if blocked else 2)
+
+
+@pytest.mark.parametrize("first, expected", [("ok", 1), ("timeout", 2), ("refused", 1)])
+def test_paired_tryon_spending_limit(first: str, expected: int) -> None:
+    config = load_router_config()
+    primary, fallback = config.routing.capabilities["consumer_tryon"]
+    assert config.routing.status == "PROVISIONAL"
+    assert primary.candidates == fallback.candidates == 1
+    assert primary.compose_refs and fallback.compose_refs
+    assert primary.model == "nano-banana-3"
+    assert fallback.model == "gpt-image-2.6-flare"
+    fake = FakeAdapter({primary.key: first, fallback.key: "timeout"})
+    router = build_router(config, fake=True, fake_adapter=fake)
+    router.run("consumer_tryon", REQ, personal_images=True, job_key="paired")
+    assert fake.calls == [primary.key, fallback.key][:expected]
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "count"),
+    [
+        (404, "model_not_found", 2),
+        (400, "model_unavailable", 2),
+        (404, "unknown_endpoint", 1),
+        (401, "unauthorized", 1),
+        (502, "content_filter", 1),
+        (400, "safety", 1),
+        (0, "ReadTimeout", 1),
+        (0, "ConnectError", 2),
+    ],
+)
+def test_apinex_edit_failover(status: int, code: str, count: int) -> None:
+    import httpx
+
+    seen: list[bytes] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/images/edits"
+        seen.append(request.read())
+        if len(seen) == 1:
+            if not status:
+                raise getattr(httpx, code)("network")
+            return httpx.Response(status, json={"error": {"code": code}})
+        return httpx.Response(200, json={"data": [{"b64_json": "YWJj"}]})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        router = build_router(
+            load_router_config(), fake=False, api_keys={"APINEX_API_KEY": "test"}, client=http
+        )
+        out = router.run(
+            "consumer_tryon",
+            GenerationRequest(prompt="edit", images=REQ.images),
+            personal_images=True,
+            job_key="edit",
+        )
+    assert len(seen) == count
+    assert b"nano-banana-3" in seen[0]
+    if count == 2:
+        assert b"gpt-image-2.6-flare" in seen[1] and out.succeeded
+    else:
+        assert not out.succeeded
+
+
+@pytest.mark.parametrize(
+    "override", [{"candidates": 2}, {"compose_refs": False}, {"model": "free/nano-banana-3"}]
+)
+def test_apinex_tryon_override_budget(override: dict[str, object]) -> None:
+    routes = [r.model_dump() for r in load_router_config().routing.capabilities["consumer_tryon"]]
+    routes[1].update(override)
+    with pytest.raises(ConfigError):
+        load_router_config(routing_override={"capabilities": {"consumer_tryon": routes}})

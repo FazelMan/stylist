@@ -1,5 +1,8 @@
 'use client';
+import { StyleBook, useStyleMemory } from './StyleMemory';
+import { signals, outfitId, semanticTraits } from '../../lib/style-memory';
 import {
+  buyerEndpoints,
   stylistNeedSchema,
   stylistOutfitSchema,
   storefrontEndpoints,
@@ -38,6 +41,14 @@ const toAscii = (s: string) =>
 const label = (key: string, params?: Record<string, string>) =>
   t(`stylist.${key}` as MessageKey, params);
 
+function canTransfer(item: StylistOutfit['items'][number]) {
+  return (
+    !item.external &&
+    item.image?.colorName === item.color &&
+    ['TOP', 'BOTTOM', 'OUTER'].includes(item.slot)
+  );
+}
+
 function factText(f: StylistOutfit['facts'][number]): string {
   const p: Record<string, string> = {};
   for (const [k, v] of Object.entries(f.params)) {
@@ -65,11 +76,30 @@ const same = (a: StylistOutfit, b: StylistOutfit) =>
   a.items.map((i) => i.variantId).join(':') === b.items.map((i) => i.variantId).join(':');
 export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) {
   const signed = useSignedIn();
+  const memory = useStyleMemory(!!signed);
+  const [beta, setBeta] = useState(false);
   const { wallet, reload } = useWallet(signed ? 'me' : null);
   const [quote, setQuote] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<number | null>(null);
   const [album, setAlbum] = useState<StylistOutfit[]>([]);
   const [height, setHeight] = useState('');
+  useEffect(() => {
+    if (!signed) return;
+    let live = true;
+    void authedCall(buyerEndpoints.sizeProfile)
+      .then((data) => {
+        if (!live) return;
+        setBeta(data.privateFitting === true);
+        if (data.privateFitting && data.profile?.heightCm)
+          setHeight((old) => old || String(data.profile?.heightCm));
+      })
+      .catch(() => {
+        if (live) setBeta(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [signed]);
   const [style, setStyle] = useState('');
   const [notice, setNotice] = useState('');
   const [anchorName, setAnchorName] = useState('');
@@ -130,7 +160,7 @@ export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) 
         setNeed({ ...parsed.data, owned });
         setBudget(saved.budget);
         setStyle(saved.style);
-        setHeight(saved.height);
+        if (saved.height) setHeight(saved.height);
       }
       if (slug && productId)
         void api
@@ -182,6 +212,13 @@ export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) 
     saveOffline('looks', next);
   }
   function prefer(o: StylistOutfit, like: boolean) {
+    if (signed && memory.revision) {
+      if (memory.enabled && memory.saved.learning) {
+        void memory.vote(o, like);
+        setNotice('وضعیت بازخورد را در دفتر سلیقه ببین.');
+      } else setNotice('برای ثبت بازخورد، یادگیری را در دفتر سلیقه روشن کن.');
+      return;
+    }
     const colors = [...new Set(o.items.map((x) => x.color).filter(Boolean))].slice(0, 5);
     const merge = (a: string[] = []) => [...new Set([...colors, ...a])].slice(0, 5);
     const remove = (a: string[] = []) => a.filter((x) => !colors.includes(x));
@@ -249,7 +286,27 @@ export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) 
     setRes(null);
     try {
       setReceipt(null);
-      const request = { text: [text, style].filter(Boolean).join(' ').slice(0, 500), need: next };
+      const profile = signed && memory.revision && memory.enabled ? memory.saved : null;
+      const { prefer, avoid } = signals(profile ?? { ...memory.saved, learning: false });
+      const extras = profile
+        ? [
+            profile.note,
+            ...profile.examples.map((e) => e.caption),
+            semanticTraits(profile)
+              .filter((word) => !avoid.includes(word))
+              .join('، '),
+          ]
+            .filter(Boolean)
+            .join('، ')
+        : '';
+      const query = [text, style].filter(Boolean).join(' ');
+      const request = {
+        text: (extras
+          ? query + '\nسلیقهٔ کلی در صورت سازگاری با درخواست امروز: ' + extras
+          : query
+        ).slice(0, 500),
+        need: profile ? { ...next, taste: { prefer, avoid } } : next,
+      };
       let r: StylistResponse;
       if (price !== undefined) {
         const signature = JSON.stringify([request, price]);
@@ -279,6 +336,17 @@ export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) 
   }
 
   const sizes = need.sizes ?? {};
+  function currentVote(outfit: StylistOutfit) {
+    if (!signed || !memory.enabled || !memory.saved.learning) return undefined;
+    return memory.saved.votes.find((v) => v.id === outfitId(outfit))?.positive;
+  }
+  function matches(outfit: StylistOutfit) {
+    const words = outfit.items.flatMap((i) => [i.color, i.title]).join(' ');
+    const matched = res?.need.taste?.prefer.filter((term) => words.includes(term)).slice(0, 4);
+    return matched?.length ? (
+      <p className="text-sm text-[#704354]">هماهنگ با سلیقه‌ات · {matched.join('، ')}</p>
+    ) : null;
+  }
   return (
     <div className="flex flex-col gap-4 px-4">
       <nav className="room-links">
@@ -296,6 +364,7 @@ export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) 
         </Link>
       </nav>
       <PreviewStrip />
+      <StyleBook signed={!!signed} memory={memory} />
       <Today signed={!!signed} onChoose={setText} />
       {anchorName && (
         <p className="flex items-center justify-between rounded-xl bg-brand-50 p-3">
@@ -595,6 +664,7 @@ export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) 
             data-kind={o.kind}
           >
             <h2 className="font-bold">{label(`kinds.${o.kind}`)}</h2>
+            {matches(o)}
             <div className="look-tools">
               <button
                 type="button"
@@ -608,14 +678,18 @@ export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) 
               </button>
               <button
                 type="button"
+                disabled={memory.busy}
+                aria-pressed={currentVote(o) === true}
                 onClick={() => {
                   prefer(o, true);
                 }}
               >
-                {t('fitting.palette')}
+                {signed && memory.revision ? 'این ست را دوست دارم' : t('fitting.palette')}
               </button>
               <button
                 type="button"
+                disabled={memory.busy}
+                aria-pressed={currentVote(o) === false}
                 onClick={() => {
                   prefer(o, false);
                 }}
@@ -654,6 +728,14 @@ export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) 
                     <span className="text-xs text-gray-600">
                       {[i.shopName, i.color].filter(Boolean).join(' · ')}
                     </span>
+                    {!i.external && i.image?.colorName && i.image.colorName !== i.color && (
+                      <span className="text-xs text-stone-600">
+                        {t('storefront.colorPhotoNotice', {
+                          selected: i.color,
+                          shown: i.image.colorName,
+                        })}
+                      </span>
+                    )}
                     {!i.external && i.sizes.length > 0 ? (
                       <span className="text-xs text-gray-500" data-testid="stylist-item-sizes">
                         {t('stylist.sizesAvailable', {
@@ -726,12 +808,31 @@ export function Stylist({ owned = emptyOwned }: { owned?: StylistSlot[] } = {}) 
                 {formatToman(BigInt(o.totalRial))}
               </dd>
             </dl>
-            <LookFitting
-              outfit={o}
-              signed={!!signed}
-              balance={wallet?.available ?? null}
-              height={height}
-            />
+            {signed && beta && o.items.some(canTransfer) ? (
+              <Link
+                href="/admin/private-beta"
+                className="rounded-full bg-[#582839] px-4 py-3 text-center text-sm text-white"
+                onClick={() => {
+                  const items = o.items
+                    .filter(canTransfer)
+                    .map((i) => ({ title: i.title, slot: i.slot, url: i.image?.w1200 }));
+                  try {
+                    sessionStorage.setItem('beta-look', JSON.stringify(items));
+                  } catch {
+                    /* selection remains available by manual upload */
+                  }
+                }}
+              >
+                منو توش استایل کن · بتای خصوصی
+              </Link>
+            ) : (
+              <LookFitting
+                outfit={o}
+                signed={!!signed}
+                balance={wallet?.available ?? null}
+                height={height}
+              />
+            )}
             <ul className="flex flex-col gap-1 text-xs text-gray-700">
               {o.facts.map((f) => (
                 <li key={f.code}>{factText(f)}</li>

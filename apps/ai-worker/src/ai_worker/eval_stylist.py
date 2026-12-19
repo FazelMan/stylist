@@ -216,7 +216,7 @@ def run_eval(
         failures.append(f"false_child {metrics['false_child']} > {MAX_FALSE_CHILD}")
     if fake:
         failures.append("fake run: never an approval")
-    config = load_router_config(routing_file=ROUTING)
+    config = router.config
     return {
         "capability": "stylist_parse",
         "evalSet": spec["version"],
@@ -241,10 +241,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cases", type=Path, default=EVAL_DIR / "stylist_parse" / "cases.yaml")
     parser.add_argument("--out", type=Path, default=EVAL_DIR / "runs")
     parser.add_argument("--only-model", default=None)
+    parser.add_argument("--paid-fallback", action="store_true")
     args = parser.parse_args(argv)
     fake = os.environ.get("FAKE_PROVIDER", "1") != "0"
     keys = {"APINEX_API_KEY": os.environ.get("APINEX_API_KEY", "")}
-    config = load_router_config(routing_file=ROUTING)
+    config = load_router_config(
+        routing_file="routing.stylist-paid.yaml" if args.paid_fallback else ROUTING
+    )
     if args.only_model:
         config = only_route(config, args.only_model)
     with httpx.Client() as http:

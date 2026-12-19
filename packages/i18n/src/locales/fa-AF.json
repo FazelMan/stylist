@@ -61,6 +61,7 @@
     "altMaterial": "جنس",
     "altImage": "تصویر",
     "aiBadge": "ساخته‌شده با هوش مصنوعی",
+    "colorPhotoNotice": "برای رنگ «{selected}» عکس جداگانه نداریم. رنگ عکس «{shown}» است.",
     "chooseColor": "رنگ",
     "chooseSize": "اندازه",
     "unavailable": "موجود نیست",

@@ -33,6 +33,7 @@ class QcInput:
     mode: Mode = "studio"
     # «لباس روی مدل» without a person reference: the colour check is strict (alone_max).
     color_alone: bool = False
+    scene: Image.Image | None = None
 
 
 @dataclass(frozen=True)
@@ -184,7 +185,9 @@ class ColorCheck(Check):
         # garment colour alone decides, with no borderline (ADR 0063).
         alone = qc_in.color_alone and where == "face band"
         pass_max = cfg.alone_max if alone else cfg.pass_max
-        borderline_max = cfg.alone_max if alone else cfg.borderline_max
+        # A buyer pays only for a definite colour match (ADR 0066).
+        strict = qc_in.mode == "tryon" and qc_in.person is not None
+        borderline_max = pass_max if alone or strict else cfg.borderline_max
         verdict: Verdict = (
             "PASS" if de <= pass_max else "BORDERLINE" if de <= borderline_max else "FAIL"
         )
@@ -294,10 +297,13 @@ class FacePreservationCheck(Check):
         try:
             score = self._scored(qc_in, out)
         except NoReferenceFaceError:
+            if qc_in.mode == "tryon":
+                return QcResult(self.name, "hard", "FAIL", detail="no unique reference face")
             return self._skipped(qc_in, "no face in the person image")
         if score is None:
             return self._skipped(qc_in, "no licensed face model")
-        limit = self.config.checks.face_preservation.pass_min
+        limits = self.config.checks.face_preservation
+        limit = max(limits.pass_min, limits.tryon_min) if qc_in.mode == "tryon" else limits.pass_min
         verdict: Verdict = "PASS" if score >= limit else "FAIL"
         return QcResult(self.name, "hard", verdict, round(score, 4), f">= {limit}")
 

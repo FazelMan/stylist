@@ -71,6 +71,8 @@ test('layered try-on: pick pieces, try together, swap one keeping the rest', asy
     await sheet.getByTestId('tryon-consent-agree').check();
     await sheet.getByTestId('tryon-consent-continue').click();
     await sheet.getByTestId('tryon-file').setInputFiles(PERSON);
+    await expect(sheet.getByTestId('tryon-preview')).toBeVisible();
+    await sheet.getByTestId('tryon-confirm-photo').click();
     const result = sheet.getByTestId('tryon-result');
     await expect(result).toBeVisible({ timeout: 120_000 });
 

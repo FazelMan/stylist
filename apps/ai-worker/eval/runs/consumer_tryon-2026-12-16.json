@@ -1,0 +1,273 @@
+{
+  "date": "2026-12-16",
+  "provider": "APINEX",
+  "usd_per_returned_image": 0.02,
+  "negative_controls": {
+    "synthetic_personas": 24,
+    "pairs": 276,
+    "max_cosine": 0.64905,
+    "accepted_at_044": 54,
+    "accepted_at_066": 0
+  },
+  "runs": {
+    "base": {
+      "requests_or_jobs": 12,
+      "statuses": {
+        "OK": 12
+      },
+      "passed": 8,
+      "threshold": 0.44,
+      "images": 12,
+      "estimated_usd": 0.24
+    },
+    "improved": {
+      "requests_or_jobs": 12,
+      "statuses": {
+        "OK": 11,
+        "PROVIDER_ERROR": 1
+      },
+      "passed": 5,
+      "threshold": 0.44,
+      "images": 11,
+      "estimated_usd": 0.22
+    },
+    "crop": {
+      "requests_or_jobs": 6,
+      "statuses": {
+        "OK": 6
+      },
+      "passed": 2,
+      "threshold": 0.44,
+      "images": 6,
+      "estimated_usd": 0.12
+    },
+    "final16both": {
+      "requests_or_jobs": 24,
+      "statuses": {
+        "OK": 22,
+        "PROVIDER_5XX": 2
+      },
+      "passed": 3,
+      "threshold": 0.66,
+      "cases": [
+        {
+          "case": "1",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.499,
+          "ms": 26934
+        },
+        {
+          "case": "1",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.0,
+          "ms": 21662
+        },
+        {
+          "case": "17",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.4204,
+          "ms": 17020
+        },
+        {
+          "case": "17",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.3518,
+          "ms": 20013
+        },
+        {
+          "case": "23",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.5549,
+          "ms": 35241
+        },
+        {
+          "case": "23",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.3194,
+          "ms": 16311
+        },
+        {
+          "case": "27",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.5661,
+          "ms": 20880
+        },
+        {
+          "case": "27",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.374,
+          "ms": 17775
+        },
+        {
+          "case": "28",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.4805,
+          "ms": 23791
+        },
+        {
+          "case": "28",
+          "route_index": 1,
+          "status": "PROVIDER_5XX",
+          "verdict": null,
+          "face": null,
+          "ms": 60665
+        },
+        {
+          "case": "30",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.4941,
+          "ms": 22838
+        },
+        {
+          "case": "30",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.2976,
+          "ms": 20518
+        },
+        {
+          "case": "37",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "PASS",
+          "face": 0.7049,
+          "ms": 25625
+        },
+        {
+          "case": "37",
+          "route_index": 1,
+          "status": "PROVIDER_5XX",
+          "verdict": null,
+          "face": null,
+          "ms": 62331
+        },
+        {
+          "case": "38",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.1235,
+          "ms": 31168
+        },
+        {
+          "case": "38",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.5597,
+          "ms": 33154
+        },
+        {
+          "case": "4",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.3099,
+          "ms": 20435
+        },
+        {
+          "case": "4",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.6535,
+          "ms": 19806
+        },
+        {
+          "case": "48",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.6586,
+          "ms": 25522
+        },
+        {
+          "case": "48",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "PASS",
+          "face": 0.75,
+          "ms": 23946
+        },
+        {
+          "case": "6",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "PASS",
+          "face": 0.7552,
+          "ms": 28371
+        },
+        {
+          "case": "6",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.5546,
+          "ms": 21995
+        },
+        {
+          "case": "9",
+          "route_index": 0,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.3328,
+          "ms": 19045
+        },
+        {
+          "case": "9",
+          "route_index": 1,
+          "status": "OK",
+          "verdict": "FAIL",
+          "face": 0.4201,
+          "ms": 30803
+        }
+      ],
+      "images": 22,
+      "estimated_usd": 0.44
+    },
+    "layers": {
+      "requests_or_jobs": 5,
+      "statuses": {
+        "FAILED": 3,
+        "SUCCEEDED": 2
+      },
+      "rescored_eligible_at_066": 0,
+      "original_threshold": 0.44,
+      "images": 14,
+      "estimated_usd": 0.28
+    },
+    "studio": {
+      "requests_or_jobs": 3,
+      "statuses": {
+        "OK": 3
+      },
+      "passed": 3,
+      "threshold": 0.44,
+      "images": 12,
+      "estimated_usd": 0.24
+    }
+  },
+  "images": 77,
+  "estimated_usd": 1.54
+}

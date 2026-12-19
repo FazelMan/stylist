@@ -64,6 +64,8 @@ test('size-aware try-on: height and size, the measured-length label and numeric 
     (r) => r.url().endsWith('/v1/public/tryon/jobs') && r.method() === 'POST',
   );
   await sheet.getByTestId('tryon-file').setInputFiles(PERSON);
+  await expect(sheet.getByTestId('tryon-preview')).toBeVisible();
+  await sheet.getByTestId('tryon-confirm-photo').click();
   const body = (await created).postDataJSON() as { heightCm: number; size: string };
   expect(body).toMatchObject({ heightCm: 168, size: 'L' });
 

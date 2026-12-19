@@ -13,7 +13,18 @@ from collections.abc import Callable
 
 from PIL import Image
 
+from ai_worker.ai.attributes import ENUMS
 from ai_worker.qc.backends import Face
+
+
+def catalog_description(facts: dict[str, str] | None) -> str:
+    """Render only validated, enumerated product data in a stable order."""
+    return ", ".join(
+        f"{key.replace('_', ' ')} {value.lower().replace('_', ' ')}"
+        for key in ("neckline", "sleeve_type", "pattern", "closure", "pockets")
+        if (value := (facts or {}).get(key)) in ENUMS[key] and value != "OTHER"
+    )
+
 
 GARMENT_CROP_VERSION = "garment_crop@1"
 # Category roots worn on or around the head.

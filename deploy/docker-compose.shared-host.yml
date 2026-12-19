@@ -38,11 +38,22 @@ services:
   migrate:
     mem_limit: 512m
   api:
+    volumes:
+      - apinex-socket:/run/stylist-apinex
+      - beta-inbox:/run/stylist-beta
+      - /var/lib/stylist-fitting:/var/lib/stylist-fitting
+      - /etc/stylist-fitting:/run/fitting-key:ro
     mem_limit: 768m
     cpus: 1.5
     environment:
+      APINEX_SOCKET: /run/stylist-apinex/select.sock
       NODE_OPTIONS: --max-old-space-size=512
   worker:
+    group_add: ["1000"]
+    environment:
+      APINEX_SOCKET: /run/stylist-apinex/select.sock
+    volumes:
+      - apinex-socket:/run/stylist-apinex:ro
     mem_limit: 1536m
     cpus: 1.5
   models-sync:
@@ -52,3 +63,45 @@ services:
     cpus: 1.0
     environment:
       NODE_OPTIONS: --max-old-space-size=384
+  private-beta:
+    profiles: [private-beta]
+    image: stylist-worker:${IMAGE_TAG:-local}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["python", "-m", "ai_worker.private_beta"]
+    user: "1000:1000"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 920m
+    cpus: 1.0
+    environment:
+      APINEX_SOCKET: /run/stylist-apinex/select.sock
+      APINEX_PIN_JOB: "1"
+      PRIVATE_BETA_OWNER_SHA256: ${PRIVATE_BETA_OWNER_SHA256:-}
+      APINEX_API_KEY: ${APINEX_API_KEY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: "1"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    volumes:
+      - beta-inbox:/run/stylist-beta
+      - apinex-socket:/run/stylist-apinex:ro
+      - /var/lib/stylist-beta:/var/lib/stylist-beta
+volumes:
+  apinex-socket:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,uid=1000,gid=1000,mode=0750,noexec,nosuid,nodev"
+  beta-inbox:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=96m,uid=1000,gid=1000,mode=0700,noexec,nosuid,nodev"

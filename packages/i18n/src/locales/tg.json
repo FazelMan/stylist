@@ -61,6 +61,7 @@
     "altMaterial": "мавод",
     "altImage": "тасвир",
     "aiBadge": "Бо зеҳни сунъӣ сохта шудааст",
+    "colorPhotoNotice": "Барои ранги «{selected}» акс нест. Ранги акс «{shown}» аст.",
     "chooseColor": "Ранг",
     "chooseSize": "Андоза",
     "unavailable": "Мавҷуд нест",

@@ -10,6 +10,15 @@ export interface IssuedRefresh {
   expiresAt: Date;
 }
 
+export const BETA_DEVICE_SECONDS = 30 * 24 * 60 * 60;
+export function fittingDigest(token: string): string {
+  return 'fitting:' + hashToken(token);
+}
+
+export function betaDeviceKey(userId: string): string {
+  return 'beta-device:' + createHash('sha256').update(userId).digest('hex');
+}
+
 const DAY_MS = 86_400_000;
 
 function hashToken(token: string): string {
@@ -85,12 +94,13 @@ export class SessionService {
   }
 
   /** Logout: revokes the token's whole family. Unknown tokens are ignored. */
-  async revoke(token: string, now = new Date()): Promise<void> {
+  async revoke(token: string, now = new Date()): Promise<string | undefined> {
     const session = await this.prisma.client.authSession.findUnique({
       where: { tokenHash: hashToken(token) },
-      select: { familyId: true },
+      select: { familyId: true, userId: true },
     });
     if (session) await this.revokeFamily(session.familyId, now);
+    return session?.userId;
   }
 
   /** ADR 0054: a new password ends every session of the user (a stolen one included). */

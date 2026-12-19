@@ -114,9 +114,10 @@ def _face_result(value: float | None) -> str:
 
 def test_face_check_verdicts() -> None:
     assert _face_result(0.95) == "PASS"
+    assert _face_result(0.65) == "FAIL"
+    assert _face_result(0.66) == "PASS"
     assert _face_result(0.1) == "FAIL"
-    # No face in the shopper's own photo: nothing to preserve, so nothing to judge.
-    assert _face_result(None) == "SKIPPED"
+    assert _face_result(None) == "FAIL"
 
 
 HAVE_MODELS = all(
@@ -144,5 +145,30 @@ def test_real_models_on_persona_photos() -> None:
         face.similarity(Image.new("RGB", a.size, (200, 200, 200)), a)  # type: ignore[attr-defined]
     assert nsfw.probability(a) < 0.05  # type: ignore[attr-defined]
     qc = QualityControl(load_qc_config(DEFAULT_CONFIG_DIR), backends)
+    assert qc.tryon_problem(a) is None
+    assert qc.tryon_problem(None) == "ONE_FACE_REQUIRED"
+    assert qc.tryon_problem(Image.new("RGB", a.size)) == "ONE_FACE_REQUIRED"
+    pair = Image.new("RGB", (a.width * 2, a.height))
+    pair.paste(a, (0, 0))
+    pair.paste(b, (a.width, 0))
+    assert qc.tryon_problem(pair) == "ONE_FACE_REQUIRED"
+    assert face.similarity(a, pair) == 0  # type: ignore[attr-defined]
     assert "safety" not in qc.missing_hard_backends()
     assert "face_preservation" not in qc.missing_hard_backends()
+
+
+@pytest.mark.skipif(not HAVE_MODELS, reason="model files not fetched (scripts/fetch_models.py)")
+def test_tryon_rejects_cross_persona_controls() -> None:
+    from itertools import combinations
+
+    face = load_qc_backends(MODELS)["face_preservation"]
+    threshold = load_qc_config(DEFAULT_CONFIG_DIR).checks.face_preservation.tryon_min
+    embeddings = {}
+    for path in sorted(PERSONAS.glob("public-persona-*.webp")):
+        with Image.open(path) as source:
+            image = source.convert("RGB")
+        (detected,) = face.faces(image)  # type: ignore[attr-defined]
+        embeddings[path.name] = face.embedding(image, detected)  # type: ignore[attr-defined]
+    assert len(embeddings) >= 24
+    for a, b in combinations(embeddings, 2):
+        assert cosine(embeddings[a], embeddings[b]) < threshold, (a, b)
