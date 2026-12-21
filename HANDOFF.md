@@ -1,3 +1,29 @@
+# به‌روزرسانی ۲۱ دسامبر ۲۰۲۶: انتشار beta21 (ADR 0075 تا 0081)
+
+- **انتشار فعلی: beta21-eed1e022f174** (commit `84a9b7c`).
+- **بازگشت:**
+  - فایل‌ها: `/srv/rollback-beta21/src.tgz` (فهرست فایل‌های تازه در `shipped-files.txt`).
+  - env: `env.prod.bak`.
+  - دیتابیس: `db.dump` (فقط اگر داده خراب شد؛ migrationها فقط افزودنی‌اند).
+  - ایمیج‌ها: تگ‌های `stylist-{api,web,worker}:before-beta21`، سپس `stylist up -d --no-build --no-deps api web worker` و `stylist --profile private-beta up -d --no-build --no-deps private-beta`.
+- **منتشر شد:**
+  - کد حساب‌های AI و پروکسی‌ها (ADR 0075).
+  - جدول سایز برند.
+  - مدل‌های کاتالوگی و کتابخانهٔ ژست.
+  - پوشاندن بر اساس سایز تن مدل.
+  - گزارش هزینه و قیمت‌گذاری اعتبار.
+  - ورود به‌جای فقط‌خواندنی.
+  - انتخاب تاریخ جلالی.
+- **منتشر نشد:**
+  - پرامپت‌های `garment_on_model@8` و `restyle@3` (EvalRun ندارند؛ سرور روی ‎@6 و ‎@2 است).
+  - Vault و egress تازه روشن نشده‌اند: راه‌اندازی اول کار root و تعیین رمز نقش `stylist_egress` به دست مالک است (`deploy/shared-host/README.md`). تا آن زمان صفحه‌های حساب‌های AI و اتصال «Vault در دسترس نیست» نشان می‌دهند و Worker همان کلید env را به کار می‌برد.
+- **migration:** نقش `stylist_egress` یک بار با کاربر `postgres` ساخته شد (کاربر migration اجازهٔ CREATEROLE ندارد). همان دستور migration است. بعد migration با Prisma اعمال شد.
+- **نرخ دلار:** جاب bonbast از سرور به bonbast.com نمی‌رسد (ConnectError). تا وقتی egress کار نکند، نرخ را در `/admin/costs` دستی وارد کنید.
+- **مانده:**
+  - ثبت مدل‌های هالیدی روی سرور (`cli personas:import`).
+  - مدل‌های عمومی کتابخانه: seed روی تولید دسته‌ها و قیمت پلن‌ها را بازنویسی می‌کند؛ پیش از اجرا راه کم‌خطرتر لازم است.
+  - EvalRun پرامپت‌های پوشاندن و restyle.
+
 # به‌روزرسانی ۲۰ دسامبر ۲۰۲۶، بخش ششم: کتابخانهٔ ژست و تصویر انتزاعی گزینه‌ها (ADR 0078، منتشر نشده)
 
 - **قابلیت‌ها:**
