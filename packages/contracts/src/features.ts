@@ -15,6 +15,7 @@ export type FeatureTarget = z.infer<typeof featureTarget>;
 
 export const FEATURE_KEYS = [
   'studio.dress',
+  'studio.restyle',
   'studio.tools',
   'photoshoot',
   'tryon',
@@ -42,6 +43,16 @@ export interface FeatureInfo {
   missing: readonly string[];
 }
 
+/**
+ * ADR 0074, ADR 0082: DRESS and RESTYLE have their own switches (BETA); every other studio tool
+ * shares `studio.tools`.
+ */
+export function studioFeature(tool: string): 'studio.dress' | 'studio.restyle' | 'studio.tools' {
+  if (tool === 'DRESS') return 'studio.dress';
+  if (tool === 'RESTYLE') return 'studio.restyle';
+  return 'studio.tools';
+}
+
 export const FEATURES: readonly FeatureInfo[] = [
   {
     key: 'studio.dress',
@@ -58,13 +69,26 @@ export const FEATURES: readonly FeatureInfo[] = [
     ],
   },
   {
+    key: 'studio.restyle',
+    title: 'تغییر ژست و پس‌زمینه (استودیو)',
+    targets: ['SHOP'],
+    readiness: 'BETA',
+    enforced: true,
+    detail:
+      'فروشنده عکس مدلِ لباس‌پوشیده را می‌دهد و همان مدل با همان لباس را در ژست یا پس‌زمینهٔ دیگر می‌گیرد. مسیر مثل لباس روی مدل: nano-banana-3، یک تلاش دیگر nano، سپس gpt-image-2.6-flare؛ کنترل کیفیت خودکار چهره، رنگ و ایمنی؛ تصویر فقط بعد از تأیید فروشنده منتشر می‌شود. اعتبار فقط بعد از تحویل موفق کم می‌شود.',
+    missing: [
+      'داوری انسانی دو نفره روی خروجی‌ها انجام نشده است',
+      'طرح، لوگو و دوخت با کنترل خودکار سنجیده نمی‌شوند',
+    ],
+  },
+  {
     key: 'studio.tools',
     title: 'ابزارهای دیگر استودیو',
     targets: ['SHOP'],
     readiness: 'NOT_READY',
     enforced: true,
     detail:
-      'عکس محصول، ساخت مدل، تغییر استایل، رگال، جداسازی لباس و کارهای دسته‌ای. کد و تست با سرویس آزمایشی کامل است.',
+      'عکس محصول، ساخت مدل، رگال، جداسازی لباس و کارهای دسته‌ای این ابزارها. کد و تست با سرویس آزمایشی کامل است.',
     missing: [
       'مسیر مدل‌ها روی grok-imagine-2 است که در سنجش‌ها اغلب مرجع را نادیده گرفت',
       'worker سرور این کارها را برنمی‌دارد',

@@ -11,7 +11,7 @@ import signal
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -71,18 +71,25 @@ JOB_TYPES = MEDIA_JOB_TYPES + AI_JOB_TYPES
 
 # ADR 0061: the routing file of the stylist expert, read alone by a media_stylist worker.
 STYLIST_ROUTING = "routing.stylist.yaml"
-# ADR 0074: garment-on-model routes, read alone for STUDIO_DRESS by a media_stylist worker.
+# ADR 0074, ADR 0082: the studio routes a media_stylist worker reads alone for the studio job
+# types turned on by their own switch (WORKER_STUDIO_DRESS, WORKER_STUDIO_RESTYLE).
 STUDIO_ROUTING = "routing.studio.yaml"
-STUDIO_JOB_TYPES = ["STUDIO_DRESS"]
+STUDIO_JOB_TYPES = ["STUDIO_DRESS", "STUDIO_RESTYLE"]
 
 
-def job_types(scope: str, studio_dress: bool = False) -> list[str]:
-    """Job types a worker of this scope claims (ADR 0045, ADR 0061, ADR 0074)."""
+def studio_job_types(dress: bool, restyle: bool) -> list[str]:
+    """The switched studio job types, in claim order (ADR 0074, ADR 0082)."""
+    on = {"STUDIO_DRESS": dress, "STUDIO_RESTYLE": restyle}
+    return [t for t in STUDIO_JOB_TYPES if on[t]]
+
+
+def job_types(scope: str, studio: Sequence[str] = ()) -> list[str]:
+    """Job types a worker of this scope claims (ADR 0045, ADR 0061, ADR 0074, ADR 0082)."""
     if scope == "media":
         return list(MEDIA_JOB_TYPES)
     if scope == "media_stylist":
-        studio = list(STUDIO_JOB_TYPES) if studio_dress else []
-        return list(STYLIST_JOB_TYPES) + studio + list(MEDIA_JOB_TYPES)
+        switched = [t for t in STUDIO_JOB_TYPES if t in studio]
+        return list(STYLIST_JOB_TYPES) + switched + list(MEDIA_JOB_TYPES)
     return list(JOB_TYPES)
 
 
@@ -217,8 +224,10 @@ def run(settings: Settings, drain: bool) -> int:
             start_rate_job(dsn, stop, settings.fx_interval_hours)
         media_only = settings.scope == "media"
         stylist_only = settings.scope == "media_stylist"
-        studio_dress = stylist_only and settings.studio_dress
-        types = job_types(settings.scope, studio_dress)
+        studio_types = (
+            studio_job_types(settings.studio_dress, settings.studio_restyle) if stylist_only else []
+        )
+        types = job_types(settings.scope, studio_types)
 
         def stylist_config() -> Any:
             # Only the providers' switches apply; the console's routing overrides are for the
@@ -247,8 +256,10 @@ def run(settings: Settings, drain: bool) -> int:
         try:
             if stylist_only:
                 assert_stylist_ready(settings.node_env, stylist_config(), settings.api_keys)
-            if studio_dress:
-                assert_studio_ready(settings.node_env, studio_config(), settings.api_keys)
+            if studio_types:
+                assert_studio_ready(
+                    settings.node_env, studio_config(), settings.api_keys, studio_types
+                )
             else:
                 startup = load_router_config(cfg_dir, **load_overrides(conn))
                 if not media_only:  # ADR 0045: a media-only worker never calls a model
@@ -330,7 +341,7 @@ def run(settings: Settings, drain: bool) -> int:
                     return handle_photo_check(job, ai)
                 if job.type == "STYLIST_PARSE":
                     return handle_stylist_parse(job, stylist_ai)
-                if job.type == "STUDIO_DRESS" and studio_dress:
+                if job.type in studio_types:
                     return handle_ai_job(job, studio_ai)
                 return handle_ai_job(job, ai)
 

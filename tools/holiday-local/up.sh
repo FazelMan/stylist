@@ -85,7 +85,7 @@ stylist_env() {
   # Production behaviour where it matters: real provider, the production worker scope with the
   # studio dress route, features.v2 defaults. Development only where this bed needs it: OTP in
   # the API log (FakeSmsProvider) and http to the staging copy on 127.0.0.1.
-  export FAKE_PROVIDER=false WORKER_SCOPE=media_stylist WORKER_STUDIO_DRESS=true \
+  export FAKE_PROVIDER=false WORKER_SCOPE=media_stylist WORKER_STUDIO_DRESS=true WORKER_STUDIO_RESTYLE=true \
     SMS_PROVIDER=fake WOO_ALLOW_HTTP=true PUBLIC_API_URL=https://stylist-gw \
     PAYMENT_GATEWAY=fake   # as on the server today (no Zarinpal): wallet credits count
   # The worker image on the server carries the ADR 0043 QC models. Without them the worker still

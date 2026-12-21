@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     scope: Literal["all", "media", "media_stylist"] = Field(default="all", alias="WORKER_SCOPE")
     # ADR 0074: a media_stylist worker also claims STUDIO_DRESS, with routing.studio.yaml only.
     studio_dress: bool = Field(default=False, alias="WORKER_STUDIO_DRESS")
+    # ADR 0082: and STUDIO_RESTYLE («تغییر ژست و پس‌زمینه»), from the same file.
+    studio_restyle: bool = Field(default=False, alias="WORKER_STUDIO_RESTYLE")
     # ADR 0080: the dollar-rate job reads bonbast.com every WORKER_FX_INTERVAL_HOURS (6 by owner
     # request) for the SUPER_ADMIN cost report. None = on with a real provider, off with the fake
     # one (tests never go online).

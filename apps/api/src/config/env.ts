@@ -78,6 +78,11 @@ export const envSchema = z
       .enum(['true', 'false', '1', '0'])
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
+    /** ADR 0082: the media_stylist worker also claims STUDIO_RESTYLE (same variable as the worker). */
+    WORKER_STUDIO_RESTYLE: z
+      .enum(['true', 'false', '1', '0'])
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
     STYLIST_LOCAL_EXPERT: bool.default(false),
     APINEX_PAID_FALLBACK: bool.default(false),
     /**
@@ -116,8 +121,11 @@ export const envSchema = z
     ADMIN_STEP_UP_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(600),
     /** M1.6: admin credit changes per admin per minute (docs/07 §6) [پیکربندی]. */
     ADMIN_MUTATION_LIMIT_PER_MINUTE: positiveInt.default(60),
-    /** M1.11: the console session ends after this much inactivity (docs/07 §6: 30 minutes). */
-    ADMIN_SESSION_IDLE_SECONDS: z.coerce.number().int().min(60).max(7200).default(1800),
+    /**
+     * The console session ends after this much inactivity. ADR 0083 (owner request): one month,
+     * like the site login (REFRESH_TOKEN_TTL_DAYS); docs/07 §6 said 30 minutes.
+     */
+    ADMIN_SESSION_IDLE_SECONDS: z.coerce.number().int().min(60).max(2_592_000).default(2_592_000),
     /** M1.11: comma-separated client IPs allowed on /v1/admin/*; empty = no IP check. */
     PRIVATE_BETA_OWNER_SHA256: z
       .string()
@@ -126,6 +134,7 @@ export const envSchema = z
     /**
      * ADR 0074: SHA-256 of the E.164 phones (comma-separated) of the super admins who may change
      * feature switches. Empty: every SUPER_ADMIN may. The phones themselves never enter the repo.
+     * ADR 0083: these owner phones are also the only ones whose console login asks for TOTP.
      */
     FEATURE_ADMIN_PHONES_SHA256: z
       .string()

@@ -490,6 +490,16 @@ export const aiStatusSchema = z.object({
 });
 export type AiStatus = z.infer<typeof aiStatusSchema>;
 
+/**
+ * ADR 0074, ADR 0082: studio job types a media_stylist worker claims behind its own switch
+ * (WORKER_STUDIO_DRESS, WORKER_STUDIO_RESTYLE); ai-status answers for each one alone.
+ */
+export const AI_STATUS_STUDIO_TYPES = ['STUDIO_DRESS', 'STUDIO_RESTYLE'] as const;
+export type AiStatusStudioType = (typeof AI_STATUS_STUDIO_TYPES)[number];
+export function aiStatusStudioType(type: string | undefined): AiStatusStudioType | undefined {
+  return AI_STATUS_STUDIO_TYPES.find((t) => t === type);
+}
+
 export const aiStatusEndpoint = defineEndpoint({
   method: 'GET',
   path: '/v1/public/ai-status',

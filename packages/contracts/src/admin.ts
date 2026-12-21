@@ -19,13 +19,16 @@ export const ADMIN_SESSION_COOKIE_PATH = '/v1/admin';
 
 export const totpCodeSchema = z.string().regex(/^\d{6}$/);
 export const adminLoginBody = z
-  .object({ code: totpCodeSchema, rememberBeta: z.boolean().optional() })
+  // ADR 0083: the code is asked only from the owner's phones (`totpRequired`).
+  .object({ code: totpCodeSchema.optional(), rememberBeta: z.boolean().optional() })
   .strict();
 
 /** Before the console session: may this user log in, and has TOTP been set up. */
 export const adminAuthStatusSchema = z.object({
   role: platformRoleSchema,
   enrolled: z.boolean(),
+  /** ADR 0083: only the owner's console login asks for a TOTP code; nobody else's. */
+  totpRequired: z.boolean(),
   canRememberBeta: z.literal(true).optional(),
   betaDevice: z
     .object({ userId: z.string(), name: z.string().nullable(), until: z.string() })
@@ -45,7 +48,7 @@ export const adminMeSchema = z.object({
   userId: z.string(),
   name: z.string().nullable(),
   role: platformRoleSchema,
-  /** End of the current step-up window, or null (changes need one; SUPER_ADMIN only). */
+  /** Always null since ADR 0083 (no step-up); kept for older clients. */
   stepUpUntil: z.string().nullable(),
   betaUntil: z.string().optional(),
 });

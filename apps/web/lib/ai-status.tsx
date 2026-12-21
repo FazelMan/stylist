@@ -1,5 +1,5 @@
 'use client';
-import { type AiStatus, aiStatusEndpoint } from '@stylist/contracts';
+import { type AiStatus, type AiStatusStudioType, aiStatusEndpoint } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -10,7 +10,7 @@ const POLL_MS = 30_000;
  * M1.12 «AI در دسترس نیست»: polls GET /v1/public/ai-status. Until the first answer the AI is
  * taken as available (the API refuses a job anyway with AI_UNAVAILABLE).
  */
-export function useAiStatus(type?: 'STUDIO_DRESS'): AiStatus {
+export function useAiStatus(type?: AiStatusStudioType): AiStatus {
   const [status, setStatus] = useState<AiStatus>({ available: true, reason: null });
   useEffect(() => {
     let cancelled = false;

@@ -13,6 +13,9 @@ import {
   STUDIO_POSES,
   STUDIO_SCENES,
   STUDIO_TOOLS,
+  STUDIO_TOOL_JOB,
+  aiStatusStudioType,
+  studioFeature,
   type StudioJobView,
   type StudioPrecheck,
   type StudioTool,
@@ -76,7 +79,7 @@ export default function StudioPage() {
   const readOnly = shop.role === 'VIEWER';
   const [tool, setTool] = useState<StudioTool>('DRESS');
   // ADR 0074: the server may run "garment on model" alone while the other AI tools are off.
-  const ai = useAiStatus(tool === 'DRESS' ? 'STUDIO_DRESS' : undefined);
+  const ai = useAiStatus(aiStatusStudioType(STUDIO_TOOL_JOB[tool]));
   const [products, setProducts] = useState<ProductListItem[]>([]);
   const [personas, setPersonas] = useState<PersonaView[]>([]);
   const [jobs, setJobs] = useState<StudioJobView[] | null>(null);
@@ -136,7 +139,7 @@ export default function StudioPage() {
         setSwitches(null);
       });
   }, [shop.id]);
-  const featureOff = switches?.[tool === 'DRESS' ? 'studio.dress' : 'studio.tools'] === false;
+  const featureOff = switches?.[studioFeature(tool)] === false;
   useEffect(() => {
     authedCall(wooEndpoints.get, undefined, { params: { shopId: shop.id } })
       .then((w) => {

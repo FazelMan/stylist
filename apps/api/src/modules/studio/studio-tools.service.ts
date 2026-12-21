@@ -33,6 +33,7 @@ import {
   modelFit,
   normalizeSize,
   type PublishStudioToWooBody,
+  studioFeature,
 } from '@stylist/contracts';
 import { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
@@ -982,7 +983,5 @@ export class StudioToolsService implements OnModuleInit {
   }
 }
 
-/** ADR 0074: DRESS has its own switch (BETA); every other studio tool shares one. */
-export function studioFeature(tool: string): 'studio.dress' | 'studio.tools' {
-  return tool === 'DRESS' ? 'studio.dress' : 'studio.tools';
-}
+/** ADR 0074, ADR 0082: the switch of a studio tool (shared with the web panel). */
+export { studioFeature };

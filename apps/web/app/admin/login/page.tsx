@@ -3,7 +3,7 @@ import { type AdminEnroll, adminAuthEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Button, Input } from '@stylist/ui';
 import { useRouter } from 'next/navigation';
-import { type SubmitEvent, useState } from 'react';
+import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 import { TotpQr } from '../../../components/admin/TotpQr';
 import { authedCall, messageOf } from '../../../lib/api';
 import { toLatinDigits } from '../../../lib/admin';
@@ -14,7 +14,10 @@ function nextPath(): string {
   return next?.startsWith('/admin') && !next.startsWith('/admin/login') ? next : '/admin/credits';
 }
 
-/** Console login with TOTP (docs/07 §6); first login sets TOTP up (Q139). */
+/**
+ * Console login (docs/07 §6). ADR 0083: only the owner gives a TOTP code (first login sets it up,
+ * Q139); everyone else enters at once, without a form.
+ */
 export default function AdminLoginPage() {
   const router = useRouter();
   const { status } = useAdminStatus();
@@ -37,13 +40,12 @@ export default function AdminLoginPage() {
     }
   }
 
-  async function submit(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function enter(withCode: boolean) {
     setBusy(true);
     setError(null);
     try {
       await authedCall(adminAuthEndpoints.login, {
-        code: toLatinDigits(code.trim()),
+        ...(withCode ? { code: toLatinDigits(code.trim()) } : {}),
         ...(status.canRememberBeta && rememberBeta ? { rememberBeta: true } : {}),
       });
       router.replace(nextPath());
@@ -53,12 +55,47 @@ export default function AdminLoginPage() {
     }
   }
 
+  function submit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    void enter(true);
+  }
+
+  // ADR 0083: no code for anyone but the owner, so the login happens by itself, once.
+  const autoTried = useRef(false);
+  useEffect(() => {
+    if (status.totpRequired || autoTried.current) return;
+    autoTried.current = true;
+    void enter(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page, on the loaded status
+  }, [status.totpRequired]);
+
   async function copy(text: string, what: string) {
     await navigator.clipboard.writeText(text).catch(() => undefined);
     setCopied(what);
   }
 
   const needsEnroll = !status.enrolled && enroll === null;
+  if (!status.totpRequired) {
+    return (
+      <main className="flex flex-col gap-4 rounded-xl bg-white p-6 shadow-sm">
+        <h1 className="text-xl font-bold">{t('admin.login.title')}</h1>
+        {error ? (
+          <>
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+            <Button onClick={() => void enter(false)} loading={busy}>
+              {t('admin.login.submit')}
+            </Button>
+          </>
+        ) : (
+          <p className="text-sm text-gray-600" data-testid="admin-auto-login">
+            {t('admin.login.entering')}
+          </p>
+        )}
+      </main>
+    );
+  }
   return (
     <main className="flex flex-col gap-4 rounded-xl bg-white p-6 shadow-sm">
       <h1 className="text-xl font-bold">{t('admin.login.title')}</h1>
@@ -76,7 +113,7 @@ export default function AdminLoginPage() {
           ) : null}
         </>
       ) : (
-        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
+        <form onSubmit={submit} className="flex flex-col gap-3">
           {enroll ? (
             <div className="flex flex-col gap-2 rounded-lg bg-gray-50 p-3 text-sm">
               <p className="text-gray-700">{t('admin.login.enrollIntro')}</p>
@@ -129,8 +166,7 @@ export default function AdminLoginPage() {
               />
               <span>
                 <strong className="block">اتاق پرو را ۳۰ روز در این مرورگر باز نگه دار</strong>
-                فقط در دستگاه شخصی فعال کن. با خروج از حساب یا کنسول، این دسترسی لغو می‌شود. برای
-                حذف عکس و تغییرات مدیریتی همچنان تأیید لازم است.
+                فقط در دستگاه شخصی فعال کن. با خروج از حساب یا کنسول، این دسترسی لغو می‌شود.
               </span>
             </label>
           )}

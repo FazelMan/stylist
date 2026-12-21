@@ -1,6 +1,5 @@
-// Critical test — docs/07 §6 and §7 item 1, decision Q113: only SUPER_ADMIN changes credits,
-// and only with a fresh TOTP step-up; SUPPORT reads; everyone else gets 403 on every admin route.
-import { createHmac } from 'node:crypto';
+// Critical test — docs/07 §6 and §7 item 1, decision Q113, ADR 0083: only SUPER_ADMIN changes
+// credits (no step-up since ADR 0083); SUPPORT reads; everyone else gets 403 on every admin route.
 import { type TestApi, startTestApi } from '@stylist/api/testing';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -10,17 +9,7 @@ let db: PrismaClient;
 let user: { token: string; userId: string };
 let support: { token: string; userId: string };
 let superAdmin: { token: string; userId: string };
-let secret: Buffer;
 let shopId: string;
-
-function totp(key: Buffer, at = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
-  const h = createHmac('sha1', key).update(counter).digest();
-  const offset = (h[h.length - 1] ?? 0) & 0xf;
-  const code = (h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
-  return String(code).padStart(6, '0');
-}
 
 /** Console session cookie per bearer token (M1.11: every admin route needs one). */
 const sessions = new Map<string, string>();
@@ -56,7 +45,6 @@ beforeAll(async () => {
   superAdmin = await api.login('+989120000932');
   await api.setPlatformRole(support.userId, 'SUPPORT');
   await api.setPlatformRole(superAdmin.userId, 'SUPER_ADMIN');
-  secret = await api.enrollTotp(superAdmin.userId);
   sessions.set(support.token, await api.adminLogin(support.userId));
   sessions.set(superAdmin.token, await api.adminLogin(superAdmin.userId));
   shopId = (await db.shop.create({ data: { slug: 'admin-api', name: 'admin api' } })).id;
@@ -92,29 +80,8 @@ describe('admin credits API', () => {
     );
   });
 
-  it('SUPER_ADMIN without a fresh step-up gets 403 STEP_UP_REQUIRED', async () => {
-    // The console login opened a step-up window; it has run out here.
+  it('SUPER_ADMIN grants without a step-up (ADR 0083), recorded in Ledger and AuditLog', async () => {
     await api.dropStepUp(superAdmin.userId);
-    const res = await call(
-      'POST',
-      '/v1/admin/credits/grants',
-      superAdmin.token,
-      grantBody(),
-      'g-1',
-    );
-    expect(res.status).toBe(403);
-    expect(res.body).toMatchObject({ error: { code: 'STEP_UP_REQUIRED' } });
-  });
-
-  it('a wrong TOTP code is refused; a right one allows the grant, recorded in AuditLog', async () => {
-    const wrong = await call('POST', '/v1/admin/auth/step-up', superAdmin.token, {
-      code: '000000',
-    });
-    expect(wrong.status).toBe(400);
-    const ok = await call('POST', '/v1/admin/auth/step-up', superAdmin.token, {
-      code: totp(secret),
-    });
-    expect(ok.status).toBe(200);
     const res = await call(
       'POST',
       '/v1/admin/credits/grants',

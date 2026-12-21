@@ -11,7 +11,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import type { AiStatus, JobView, ShopRoleName } from '@stylist/contracts';
+import { aiStatusStudioType, type AiStatus, type JobView, type ShopRoleName } from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import { DomainError } from '../../common/domain-error';
 import { ENV, type Env } from '../../config/env';
@@ -140,7 +140,8 @@ export class AiStatusController {
     @Query('type') type?: string,
   ): Promise<AiStatus> {
     res.setHeader('Cache-Control', 'public, max-age=15');
-    // ADR 0074: the studio asks about STUDIO_DRESS alone; any other value means the platform.
-    return this.jobs.aiStatus(new Date(), type === 'STUDIO_DRESS' ? type : undefined);
+    // ADR 0074, ADR 0082: the studio asks about one switched studio type; any other value means
+    // the platform.
+    return this.jobs.aiStatus(new Date(), aiStatusStudioType(type));
   }
 }

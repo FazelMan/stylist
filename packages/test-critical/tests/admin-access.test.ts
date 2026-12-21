@@ -1,11 +1,14 @@
-// Critical test — docs/07 §6, M1.11: every /v1/admin route (read from the running API) refuses
-// USER, needs a console session opened with TOTP (except status, enroll and login), refuses every
-// change from SUPPORT, ends the session after 30 idle minutes, and honours the IP allowlist.
-import { createHmac } from 'node:crypto';
+// Critical test — docs/07 §6, M1.11, ADR 0083: every /v1/admin route (read from the running API)
+// refuses USER, needs a console session (except status, enroll and login), refuses every change
+// from SUPPORT, ends the session after one idle month, and honours the IP allowlist. Only the
+// owner's phone (FEATURE_ADMIN_PHONES_SHA256) is asked for TOTP, and only at login.
+import { createHash, createHmac } from 'node:crypto';
 import { type TestApi, startTestApi } from '@stylist/api/testing';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
+/** ADR 0083: the owner's phone, the only console login that asks for TOTP. */
+const OWNER_PHONE = '+989120000963';
 let api: TestApi;
 let db: PrismaClient;
 let user: { token: string; userId: string };
@@ -73,7 +76,11 @@ const errorCode = (body: Record<string, unknown>) =>
   (body.error as { code?: string } | undefined)?.code;
 
 beforeAll(async () => {
-  api = await startTestApi({ databaseUrl: inject('databaseUrl'), redisUrl: inject('redisUrl') });
+  api = await startTestApi({
+    databaseUrl: inject('databaseUrl'),
+    redisUrl: inject('redisUrl'),
+    env: { FEATURE_ADMIN_PHONES_SHA256: createHash('sha256').update(OWNER_PHONE).digest('hex') },
+  });
   db = createPrismaClient(inject('databaseUrl'));
   user = await api.login('+989120000960');
   support = await api.login('+989120000961');
@@ -137,17 +144,17 @@ describe('console access (docs/07 §6)', () => {
     }
   });
 
-  it('the session ends after the idle timeout and is renewed by each request', async () => {
+  it('the session lasts one idle month and is renewed by each request', async () => {
     const cookie = await api.adminLogin(support.userId);
     const token = cookie.split('=')[1] ?? '';
-    const { createHash } = await import('node:crypto');
     const key = `admin-session:${createHash('sha256').update(token).digest('hex')}`;
-    expect(await api.redis.ttl(key)).toBeGreaterThan(1700);
-    // Age the session as if 29 minutes passed: a request renews it to the full 30 minutes.
+    const month = 30 * 24 * 3600;
+    expect(await api.redis.ttl(key)).toBeGreaterThan(month - 100);
+    // Age the session as if almost a month passed: a request renews it to the full month.
     await api.redis.set(key, support.userId, 'EX', 60);
     expect((await call('GET', '/v1/admin/auth/me', support.token, { cookie })).status).toBe(200);
-    expect(await api.redis.ttl(key)).toBeGreaterThan(1700);
-    // 30 idle minutes: Redis drops the key and the next request is refused.
+    expect(await api.redis.ttl(key)).toBeGreaterThan(month - 100);
+    // A month idle: Redis drops the key and the next request is refused.
     await api.redis.del(key);
     const res = await call('GET', '/v1/admin/auth/me', support.token, { cookie });
     expect(res.status).toBe(401);
@@ -167,11 +174,27 @@ describe('console access (docs/07 §6)', () => {
     ).toBe(1);
   });
 
-  it('first login sets up TOTP: the secret works once confirmed; a wrong code is refused', async () => {
-    const fresh = await api.login('+989120000963');
+  it('only the owner is asked for TOTP: anyone else enters without a code', async () => {
+    const other = await api.login('+989120000964');
+    await api.setPlatformRole(other.userId, 'SUPER_ADMIN');
+    const status = await call('GET', '/v1/admin/auth/status', other.token);
+    expect(status.body).toEqual({ role: 'SUPER_ADMIN', enrolled: false, totpRequired: false });
+    const login = await call('POST', '/v1/admin/auth/login', other.token, { body: {} });
+    expect(login.status).toBe(200);
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    expect(login.headers.get('set-cookie') ?? '').toMatch(/Max-Age=2592000/);
+    const me = await call('GET', '/v1/admin/auth/me', other.token, { cookie });
+    expect(me.status).toBe(200);
+    expect(me.body).toMatchObject({ role: 'SUPER_ADMIN', stepUpUntil: null });
+  });
+
+  it('first owner login sets up TOTP: the secret works once confirmed; a wrong code is refused', async () => {
+    const fresh = await api.login(OWNER_PHONE);
     await api.setPlatformRole(fresh.userId, 'SUPPORT');
     const status = await call('GET', '/v1/admin/auth/status', fresh.token);
-    expect(status.body).toEqual({ role: 'SUPPORT', enrolled: false });
+    expect(status.body).toEqual({ role: 'SUPPORT', enrolled: false, totpRequired: true });
+    const noCode = await call('POST', '/v1/admin/auth/login', fresh.token, { body: {} });
+    expect(noCode.status).toBe(400);
     const noSecret = await call('POST', '/v1/admin/auth/login', fresh.token, {
       body: { code: '123456' },
     });
@@ -202,13 +225,21 @@ describe('console access (docs/07 §6)', () => {
     expect((await call('GET', '/v1/admin/auth/status', fresh.token)).body).toEqual({
       role: 'SUPPORT',
       enrolled: true,
+      totpRequired: true,
     });
   });
 
-  it('a console login opens a step-up for SUPER_ADMIN', async () => {
+  it('no step-up (ADR 0083): a SUPER_ADMIN change passes on the console session alone', async () => {
+    await api.dropStepUp(superAdmin.userId);
     const res = await call('GET', '/v1/admin/auth/me', superAdmin.token, { cookie: superCookie });
-    expect(res.body).toMatchObject({ role: 'SUPER_ADMIN' });
-    expect(typeof res.body.stepUpUntil).toBe('string');
+    expect(res.body).toMatchObject({ role: 'SUPER_ADMIN', stepUpUntil: null });
+    // An invalid change reaches validation: the guard asked for nothing more than the session.
+    const change = await call('POST', '/v1/admin/credits/grants', superAdmin.token, {
+      cookie: superCookie,
+      body: {},
+    });
+    expect(change.status).toBe(400);
+    expect(errorCode(change.body)).toBe('VALIDATION_FAILED');
   });
 });
 

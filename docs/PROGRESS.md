@@ -17,6 +17,42 @@
 
 بررسی خودکار شرط‌های ۱ تا ۳: `python -m benchmark.tryon_audit manifest.jsonl reviews.jsonl` (فیلد `definition_of_done`).
 
+## ورود دومرحله‌ای فقط برای مالک، نشست یک‌ماهه (ADR 0083، ۲۰۲۶-۱۲-۲۱، DONE)
+
+- step-up از همهٔ مسیرهای تغییر کنسول حذف شد.
+- TOTP فقط هنگام ورود مالک به کنسول خواسته می‌شود (شماره‌های `FEATURE_ADMIN_PHONES_SHA256`). بقیه خودکار وارد می‌شوند.
+- نشست کنسول و کوکی آن یک ماه است. نشست سایت از قبل ۳۰ روز بود.
+- تست‌ها: unit `beta-device.test.ts` (۷)، و بحرانی admin-access، credits-admin-api، impersonation و admin-audit (۹۱/۹۱).
+- **Spec change proposal (`docs/07-credits-admin.md` §۶):**
+
+```diff
+- تغییرات ادمین با step-up تازه (TOTP، ۱۰ دقیقه)؛ نشست کنسول با ۳۰ دقیقه بی‌کاری تمام می‌شود.
++ تغییرات ادمین بدون step-up (ADR 0083). TOTP فقط هنگام ورود مالک به کنسول.
++ نشست کنسول و سایت یک ماه.
+```
+
+## «تغییر ژست و پس‌زمینه» در تولید (ADR 0082، ۲۰۲۶-۱۲-۲۱، IN_PROGRESS؛ منتشر نشده)
+
+- **کد آماده است:**
+  - کلید `studio.restyle` (BETA) و تابع مشترک `studioFeature` در contracts.
+  - `WORKER_STUDIO_RESTYLE` در API و worker.
+  - `ai-status?type=STUDIO_RESTYLE`.
+  - مسیر `restyle` در `routing.studio.yaml` (`routing-studio-2026-12-21.1`، nano ← nano ← flare، بدترین حالت ۱۱ سنت).
+- **تست‌ها:**
+  - worker: `test_studio_routing.py`.
+  - API: `jobs.test.ts` (aiStatus).
+  - contracts: `features.test.ts`.
+  - یکپارچه `features.test.ts`، بحرانی admin-audit و tenant-endpoints: ۶۹/۶۹.
+  - typecheck و lint سبز. API unit ۵۰۱/۵۰۱.
+- **BLOCKED، EvalRun پولی `garment_on_model@8` و `restyle@3` (قاعدهٔ ۱۲):**
+  - کلید APInex در Vault محلی نیست؛ کلید سرور به این نشست منتقل نمی‌شود.
+  - بودجهٔ مانده زیر سقف تأییدشده ۷۲ سنت است (۱۷۷ از ۲۴۹).
+- **BLOCKED، خروجی AI سرور:**
+  - worker سرور به APInex نمی‌رسد؛ ConnectError هم از پروکسی و هم مستقیم.
+  - کانتینر egress در حلقهٔ راه‌اندازی مجدد است.
+  - Vault روی سرور راه‌اندازی نشده است (`VAULT_ADDR` خالی)، پس صفحه‌های `/admin/ai-accounts` و `/admin/connectivity` هنوز ذخیره نمی‌کنند.
+  - لباس روی مدل در تولید هم عملاً از کار افتاده است تا egress برگردد.
+
 ## ورود به‌جای کاربر و فروشگاه، مثل GitLab (ADR 0081، ۲۰۲۶-۱۲-۲۱، منتشر در beta21)
 
 وضعیت: REVIEW. به درخواست مالک ساخته شده.

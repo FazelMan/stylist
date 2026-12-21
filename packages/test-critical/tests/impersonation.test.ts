@@ -67,7 +67,7 @@ afterAll(async () => {
 });
 
 describe('impersonation (ADR 0081)', () => {
-  it('only SUPER_ADMIN with a fresh step-up may start it', async () => {
+  it('only SUPER_ADMIN may start it', async () => {
     const support = await api.login('+989120008803');
     await api.setPlatformRole(support.userId, 'SUPPORT');
     const supportCookie = await api.adminLogin(support.userId);
@@ -85,13 +85,14 @@ describe('impersonation (ADR 0081)', () => {
     });
     expect(byOwner.status).toBe(403);
 
+    // ADR 0083: no step-up; the console session of a SUPER_ADMIN is enough.
     await api.dropStepUp(admin.userId);
     const noStepUp = await call('POST', `/v1/admin/shops/${shopId}/impersonate`, {
       token: admin.token,
       cookie,
       body: reason,
     });
-    expect(errorCode(noStepUp)).toBe('STEP_UP_REQUIRED');
+    expect(noStepUp.status).toBe(200);
     cookie = await api.adminLogin(admin.userId);
   });
 

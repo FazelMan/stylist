@@ -152,33 +152,56 @@ export class AdminAuthService {
       return new Date(Date.now() + ttl * 1000).toISOString();
   }
 
+  /**
+   * ADR 0083 (owner request 2026-12-21): two-factor only at the console login of the owner, the
+   * phones of FEATURE_ADMIN_PHONES_SHA256. Nobody else is asked for a TOTP code, and nobody is
+   * asked again after login (no step-up).
+   */
+  async totpRequired(userId: string): Promise<boolean> {
+    const owners = this.env.FEATURE_ADMIN_PHONES_SHA256;
+    if (owners.length === 0) return false;
+    const { phone } = await this.users.adminGet(userId);
+    return owners.includes(createHash('sha256').update(phone).digest('hex'));
+  }
+
   async status(userId: string, token?: string): Promise<AdminAuthStatus> {
     const role = (await this.role(userId)) ?? 'USER';
     const enrolled = (await this.users.totpSecretEnc(userId)) !== null;
-    if (role !== 'SUPER_ADMIN' || !enrolled || !this.isBetaOwner(userId)) return { role, enrolled };
+    const totpRequired = await this.totpRequired(userId);
+    const base = { role, enrolled, totpRequired };
+    if (role !== 'SUPER_ADMIN' || !enrolled || !totpRequired || !this.isBetaOwner(userId))
+      return base;
     const until = await this.betaUntil(token, userId);
-    if (!until) return { role, enrolled, canRememberBeta: true };
+    if (!until) return { ...base, canRememberBeta: true };
     const { name } = await this.users.getById(userId);
-    return { role, enrolled, canRememberBeta: true, betaDevice: { userId, name, until } };
+    return { ...base, canRememberBeta: true, betaDevice: { userId, name, until } };
   }
 
   /**
-   * Console login (docs/07 §6): SUPPORT or SUPER_ADMIN, TOTP code (confirms a waiting first-login
-   * secret), then a random session token kept in Redis with an idle timeout. A login is also a
-   * step-up. Returns the raw token (cookie) once; Redis keeps only its hash.
+   * Console login (docs/07 §6, ADR 0083): SUPPORT or SUPER_ADMIN; the owner also gives a TOTP
+   * code (confirms a waiting first-login secret). Then a random session token kept in Redis with
+   * a one-month idle timeout. Returns the raw token (cookie) once; Redis keeps only its hash.
    */
   async login(
     userId: string,
-    code: string,
+    code: string | undefined,
     client: AdminClientMeta,
     rememberBeta = false,
   ): Promise<{ token: string; me: AdminMe }> {
     const role = await this.role(userId);
     if (role !== 'SUPPORT' && role !== 'SUPER_ADMIN') throw new DomainError('PLATFORM_FORBIDDEN');
+    const totpRequired = await this.totpRequired(userId);
     const stored = await this.users.totpSecretEnc(userId);
-    if (rememberBeta && (!stored || role !== 'SUPER_ADMIN' || !this.isBetaOwner(userId)))
+    if (
+      rememberBeta &&
+      (!stored || !totpRequired || role !== 'SUPER_ADMIN' || !this.isBetaOwner(userId))
+    )
       throw new DomainError('PLATFORM_FORBIDDEN');
-    if (stored) {
+    if (!totpRequired) {
+      // ADR 0083: no second factor for anyone but the owner.
+    } else if (code === undefined) {
+      throw new DomainError('TOTP_INVALID');
+    } else if (stored) {
       await this.checkCode(userId, decryptSecret(stored, this.encKey()), code);
     } else {
       const pending = await this.redis.get(this.pendingKey(userId));
@@ -204,16 +227,18 @@ export class AdminAuthService {
         BETA_DEVICE_SECONDS,
       );
     await this.redis.set(this.sessionKey(token), userId, 'EX', this.env.ADMIN_SESSION_IDLE_SECONDS);
-    if (role === 'SUPER_ADMIN') {
-      await this.redis.set(this.stepUpKey(userId), '1', 'EX', this.env.ADMIN_STEP_UP_TTL_SECONDS);
-    }
     await this.audit.record({
       actorUserId: userId,
       shopId: null,
       action: 'ADMIN_LOGIN',
       targetType: 'User',
       targetId: userId,
-      meta: { role, ...(rememberBeta ? { rememberBeta: true } : {}), ...clientAudit(client) },
+      meta: {
+        role,
+        totp: totpRequired,
+        ...(rememberBeta ? { rememberBeta: true } : {}),
+        ...clientAudit(client),
+      },
     });
     return { token, me: await this.me(userId) };
   }

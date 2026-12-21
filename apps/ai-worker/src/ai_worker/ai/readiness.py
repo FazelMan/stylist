@@ -2,6 +2,8 @@
 refuses to start on PROVISIONAL routing or QC thresholds, on a hard QC check without a licensed
 model (Decision Q89), or without the API key of a provider that routes use."""
 
+from collections.abc import Sequence
+
 from ai_worker.qc import QualityControl
 from ai_worker.router import ConfigError, RouterConfig
 
@@ -49,13 +51,29 @@ def assert_stylist_ready(node_env: str, router: RouterConfig, api_keys: dict[str
         raise ConfigError("PROVIDER_KEY_MISSING", ", ".join(keys))
 
 
-def assert_studio_ready(node_env: str, router: RouterConfig, api_keys: dict[str, str]) -> None:
-    """ADR 0074: the studio routing file holds garment_on_model only. It may be PROVISIONAL in
-    production: the owner's exemption is WORKER_STUDIO_DRESS plus the per-shop switch in the API.
-    Its provider keys must be set."""
+# ADR 0074, ADR 0082: the studio job types a media_stylist worker may claim, and their routes.
+STUDIO_CAPABILITIES = {"STUDIO_DRESS": "garment_on_model", "STUDIO_RESTYLE": "restyle"}
+
+
+def assert_studio_ready(
+    node_env: str,
+    router: RouterConfig,
+    api_keys: dict[str, str],
+    job_types: Sequence[str] = ("STUDIO_DRESS",),
+) -> None:
+    """ADR 0074, ADR 0082: the studio routing file holds the studio capabilities only, and one
+    route list for every switched job type. It may be PROVISIONAL in production: the owner's
+    exemption is the worker switch (WORKER_STUDIO_DRESS, WORKER_STUDIO_RESTYLE) plus the per-shop
+    switch in the API. Its provider keys must be set."""
     caps = set(router.routing.capabilities)
-    if caps != {"garment_on_model"}:
+    unknown = [t for t in job_types if t not in STUDIO_CAPABILITIES]
+    if unknown:
+        raise ConfigError("CONFIG_INVALID", f"not a studio job type: {unknown}")
+    if not caps <= set(STUDIO_CAPABILITIES.values()):
         raise ConfigError("CONFIG_INVALID", f"studio routing holds {sorted(caps)}")
+    missing = sorted({STUDIO_CAPABILITIES[t] for t in job_types} - caps)
+    if missing:
+        raise ConfigError("CONFIG_INVALID", f"studio routing lacks {missing}")
     if node_env != "production":
         return
     used = {r.provider for routes in router.routing.capabilities.values() for r in routes}

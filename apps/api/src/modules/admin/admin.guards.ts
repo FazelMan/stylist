@@ -19,6 +19,7 @@ export const PLATFORM_ROLE_KEY = 'stylist:platformRole';
 const BETA_DEVICE_KEY = 'stylist:ownerBetaDevice';
 export const BetaDeviceAllowed = () => SetMetadata(BETA_DEVICE_KEY, true);
 const ROLE_KEY = PLATFORM_ROLE_KEY;
+/** Marks a change route: SUPER_ADMIN and the per-minute limit (no step-up since ADR 0083). */
 const STEP_UP_KEY = 'stylist:stepUp';
 export const ADMIN_PRE_SESSION_KEY = 'stylist:adminPreSession';
 const PRE_SESSION_KEY = ADMIN_PRE_SESSION_KEY;
@@ -33,7 +34,11 @@ export function adminSessionToken(req: Request): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-/** Reads need SUPPORT and a console session; changes need SUPER_ADMIN plus a fresh step-up. */
+/**
+ * Reads need SUPPORT and a console session; changes need SUPER_ADMIN and count against the
+ * per-minute limit. No step-up since ADR 0083 (owner request): two-factor is asked only at the
+ * owner's console login.
+ */
 export const AdminRead = () =>
   applyDecorators(SetMetadata(ROLE_KEY, 'SUPPORT'), UseGuards(AuthGuard, PlatformRoleGuard));
 export const AdminChange = () =>
@@ -42,7 +47,7 @@ export const AdminChange = () =>
     SetMetadata(STEP_UP_KEY, true),
     UseGuards(AuthGuard, PlatformRoleGuard),
   );
-/** SUPER_ADMIN with a console session, without step-up (the step-up route itself). */
+/** SUPER_ADMIN with a console session, outside the per-minute change limit. */
 export const SuperAdminOnly = () =>
   applyDecorators(SetMetadata(ROLE_KEY, 'SUPER_ADMIN'), UseGuards(AuthGuard, PlatformRoleGuard));
 /** SUPPORT or above, before the console session exists (status, enroll, login). */
@@ -56,8 +61,8 @@ export const AdminPreSession = () =>
 /**
  * Every /v1/admin route (docs/07 §6): optional IP allowlist, platform role read from the database
  * on each request (never from the token, so a removed role takes effect at once), a live console
- * session of the same user (30-minute idle timeout), then for changes a step-up and the
- * per-minute limit.
+ * session of the same user (one-month idle timeout, ADR 0083), then for changes the per-minute
+ * limit.
  */
 @Injectable()
 export class PlatformRoleGuard implements CanActivate {
@@ -80,10 +85,9 @@ export class PlatformRoleGuard implements CanActivate {
     const userId = req.auth.sub;
     const role = await this.admin.role(userId);
     if (!role || RANK[role] < RANK[minimum]) throw new DomainError('PLATFORM_FORBIDDEN');
-    let beta = false;
     if (!this.reflector.get<boolean | undefined>(PRE_SESSION_KEY, handler)) {
       const token = adminSessionToken(req);
-      beta =
+      const beta =
         role === 'SUPER_ADMIN' &&
         this.reflector.get<boolean | undefined>(BETA_DEVICE_KEY, handler) === true &&
         !!(await this.admin.betaUntil(token, userId));
@@ -92,7 +96,6 @@ export class PlatformRoleGuard implements CanActivate {
       }
     }
     if (this.reflector.get<boolean | undefined>(STEP_UP_KEY, handler)) {
-      if (!beta && !(await this.admin.hasStepUp(userId))) throw new DomainError('STEP_UP_REQUIRED');
       await this.admin.countMutation(userId);
     }
     return true;

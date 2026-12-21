@@ -62,9 +62,10 @@ export class AdminAuthController {
       requestMeta(req),
       body.rememberBeta,
     );
+    // ADR 0083: the cookie lives as long as the session (one month), not just the browser.
     res.cookie(ADMIN_SESSION_COOKIE, token, {
       ...this.cookieOptions(),
-      ...(body.rememberBeta ? { maxAge: BETA_DEVICE_SECONDS * 1000 } : {}),
+      maxAge: (body.rememberBeta ? BETA_DEVICE_SECONDS : this.env.ADMIN_SESSION_IDLE_SECONDS) * 1000,
     });
     return me;
   }

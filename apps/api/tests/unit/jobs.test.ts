@@ -471,7 +471,7 @@ describe('JobsService.aiStatus (M1.12 «AI در دسترس نیست»)', () => {
   const downB = { ...down, shopId: 'shop-b' };
   const ok = { status: 'SUCCEEDED', errorCode: null, shopId: 'shop-a' };
   let findMany: { where: { finishedAt: { gte: Date } }; take: number } | null = null;
-  function withLatest(latest: object[], disabled = false) {
+  function withLatest(latest: object[], disabled = false, env: Record<string, string> = {}) {
     const prisma = {
       side: () => ({
         job: {
@@ -494,7 +494,7 @@ describe('JobsService.aiStatus (M1.12 «AI در دسترس نیست»)', () => {
       prisma as unknown as PrismaService,
       settingsMock,
       new CreditsService(null as unknown as PrismaService, null as never),
-      testEnv({ AI_UNAVAILABLE_MIN_FAILURES: '3' }),
+      testEnv({ AI_UNAVAILABLE_MIN_FAILURES: '3', ...env }),
     );
   }
 
@@ -525,6 +525,25 @@ describe('JobsService.aiStatus (M1.12 «AI در دسترس نیست»)', () => {
     await expect(withLatest([down, ok, downB]).aiStatus()).resolves.toEqual(up);
     const qc = { status: 'FAILED', errorCode: 'QC_FAILED', shopId: 'shop-c' };
     await expect(withLatest([down, downB, qc]).aiStatus()).resolves.toEqual(up);
+  });
+
+  it('a media_stylist worker answers only for the studio types its switches turn on (ADR 0082)', async () => {
+    const off = { available: false, reason: 'DISABLED' };
+    const up = { available: true, reason: null };
+    const restyleOnly = withLatest([], false, {
+      WORKER_SCOPE: 'media_stylist',
+      WORKER_STUDIO_RESTYLE: 'true',
+    });
+    await expect(restyleOnly.aiStatus(new Date(), 'STUDIO_RESTYLE')).resolves.toEqual(up);
+    await expect(restyleOnly.aiStatus(new Date(), 'STUDIO_DRESS')).resolves.toEqual(off);
+    await expect(restyleOnly.aiStatus(new Date(), 'STUDIO_RACK')).resolves.toEqual(off);
+    await expect(restyleOnly.aiStatus(new Date())).resolves.toEqual(off);
+    const dressOnly = withLatest([], false, {
+      WORKER_SCOPE: 'media_stylist',
+      WORKER_STUDIO_DRESS: 'true',
+    });
+    await expect(dressOnly.aiStatus(new Date(), 'STUDIO_DRESS')).resolves.toEqual(up);
+    await expect(dressOnly.aiStatus(new Date(), 'STUDIO_RESTYLE')).resolves.toEqual(off);
   });
 
   it('the platform switch turns AI off', async () => {

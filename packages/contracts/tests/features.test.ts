@@ -6,7 +6,9 @@ import {
   featureDefault,
   featureStateSchema,
   resolveFeature,
+  studioFeature,
 } from '../src/features';
+import { aiStatusStudioType } from '../src/jobs';
 
 const empty = featureStateSchema.parse({});
 
@@ -48,5 +50,24 @@ describe('feature registry (ADR 0074)', () => {
         enabled: null,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('studio switches (ADR 0074, ADR 0082)', () => {
+  it('DRESS and RESTYLE have their own switch, every other tool shares one', () => {
+    expect(studioFeature('DRESS')).toBe('studio.dress');
+    expect(studioFeature('RESTYLE')).toBe('studio.restyle');
+    for (const tool of ['MODEL_CREATE', 'PRODUCT_SHOT', 'GARMENT_EXTRACT', 'RACK']) {
+      expect(studioFeature(tool)).toBe('studio.tools');
+    }
+    // A new BETA switch starts off for every shop.
+    expect(resolveFeature(empty, 'studio.restyle', { shopId: 's1' })).toBe(false);
+  });
+
+  it('ai-status answers alone only for the switched studio types', () => {
+    expect(aiStatusStudioType('STUDIO_DRESS')).toBe('STUDIO_DRESS');
+    expect(aiStatusStudioType('STUDIO_RESTYLE')).toBe('STUDIO_RESTYLE');
+    expect(aiStatusStudioType('STUDIO_RACK')).toBeUndefined();
+    expect(aiStatusStudioType(undefined)).toBeUndefined();
   });
 });

@@ -1,6 +1,7 @@
-# Model Router routing of the studio "garment on model" tool only (STUDIO_DRESS, ADR 0074). A
-# worker with WORKER_SCOPE=media_stylist and WORKER_STUDIO_DRESS=true reads this file for that job
-# type and nothing else; every other image capability stays in routing.yaml, unclaimed.
+# Model Router routing of the studio tools "garment on model" (STUDIO_DRESS, ADR 0074) and «تغییر
+# ژست و پس‌زمینه» (STUDIO_RESTYLE, ADR 0082) only. A worker with WORKER_SCOPE=media_stylist reads
+# this file for the job types whose switch is on (WORKER_STUDIO_DRESS, WORKER_STUDIO_RESTYLE) and
+# nothing else; every other image capability stays in routing.yaml, unclaimed.
 #
 # PROVISIONAL: no EvalRun of the studio yet (rule 12). The owner asked on 2026-12-20 for shops to
 # get garment-on-model output now; ADR 0074 records that exemption. It runs only for shops whose
@@ -12,10 +13,17 @@
 # an OpenAI-signed image that mostly ignored the references (3 of 13 passed), gpt-image-2.6-flare
 # rescued 4 of 10. So: nano, nano once more after a refused answer, then flare. One image per
 # request (APINEX refuses n > 1). Worst case 3 + 3 + 5 = 11 cents per job.
-version: routing-studio-2026-12-20.1
+version: routing-studio-2026-12-21.1
 status: PROVISIONAL
 capabilities:
   garment_on_model:      # STUDIO_DRESS
+    - {provider: apinex, protocol: openai_images, model: nano-banana-3, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-3, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: gpt-image-2.6-flare, compose_refs: true, timeout_s: 180}
+  # ADR 0082 (owner request 2026-12-21): «تغییر ژست و پس‌زمینه», claimed only with
+  # WORKER_STUDIO_RESTYLE=true. The same measured path as garment_on_model instead of
+  # grok-imagine-2 (routing.yaml), which mostly ignored the reference in the studio runs.
+  restyle:               # STUDIO_RESTYLE
     - {provider: apinex, protocol: openai_images, model: nano-banana-3, compose_refs: true, timeout_s: 180}
     - {provider: apinex, protocol: openai_images, model: nano-banana-3, compose_refs: true, timeout_s: 180}
     - {provider: apinex, protocol: openai_images, model: gpt-image-2.6-flare, compose_refs: true, timeout_s: 180}

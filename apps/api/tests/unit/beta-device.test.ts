@@ -16,15 +16,23 @@ import type { AuditService } from '../../src/modules/audit';
 import { MemoryRedis } from '../helpers/memory-redis';
 import { testEnv } from '../helpers/env';
 
+const OWNER_PHONE = '+989120000001';
+
 function setup() {
   const env = testEnv({
     PRIVATE_BETA_OWNER_SHA256: createHash('sha256').update('owner').digest('hex'),
+    // ADR 0083: the owner's phone is the only one asked for TOTP at console login.
+    FEATURE_ADMIN_PHONES_SHA256: createHash('sha256').update(OWNER_PHONE).digest('hex'),
+    // A short console session, so the trusted fitting browser is seen to outlive it.
+    ADMIN_SESSION_IDLE_SECONDS: '1800',
   });
   const secret = newTotpSecret();
   const users = {
     platformRole: () => Promise.resolve('SUPER_ADMIN'),
     totpSecretEnc: () => Promise.resolve(encryptSecret(secret, String(env.TOTP_ENC_KEY))),
     getById: (id: string) => Promise.resolve({ id, name: null, platformRole: 'SUPER_ADMIN' }),
+    adminGet: (id: string) =>
+      Promise.resolve({ id, phone: id === 'owner' ? OWNER_PHONE : '+989120000002' }),
   } as unknown as UsersService;
   const redis = new MemoryRedis();
   const service = new AdminAuthService(
@@ -55,9 +63,8 @@ describe('trusted private fitting browser', () => {
     const beta = PrivateBetaController.prototype;
     redis.advance(env.ADMIN_STEP_UP_TTL_SECONDS + 1);
     await expect(check(beta.prepare, token)).resolves.toBe(true);
-    await expect(check(AdminCreditsController.prototype.grant, token)).rejects.toMatchObject({
-      code: 'STEP_UP_REQUIRED',
-    });
+    // ADR 0083: no step-up; a change works for as long as the console session lives.
+    await expect(check(AdminCreditsController.prototype.grant, token)).resolves.toBe(true);
     redis.advance(env.ADMIN_SESSION_IDLE_SECONDS + 1);
     await expect(check(beta.upload, token)).resolves.toBe(true);
     await expect(check(beta.keep, token)).resolves.toBe(true);
@@ -161,4 +168,47 @@ it('password entry opens only the private fitting room for its owner', async () 
   passwords.login.mockResolvedValue({ id: 'other', platformRole: 'SUPER_ADMIN' });
   await login();
   expect(cookie.mock.calls.some((c) => c[0] === ADMIN_SESSION_COOKIE)).toBe(false);
+});
+
+describe('two-factor only at the owner console login (ADR 0083)', () => {
+  it('asks the owner for a TOTP code and nobody else', async () => {
+    const { service, code } = setup();
+    expect((await service.status('owner')).totpRequired).toBe(true);
+    expect((await service.status('other')).totpRequired).toBe(false);
+    await expect(service.login('owner', undefined, {})).rejects.toMatchObject({
+      code: 'TOTP_INVALID',
+    });
+    await expect(service.login('owner', '000000', {})).rejects.toMatchObject({
+      code: 'TOTP_INVALID',
+    });
+    await expect(service.login('owner', code, {})).resolves.toHaveProperty('token');
+    // Anyone else enters without a code (a code sent anyway is ignored).
+    await expect(service.login('other', undefined, {})).resolves.toHaveProperty('token');
+  });
+
+  it('never asks again after login: a change passes without a step-up', async () => {
+    const { service, check } = setup();
+    const { token } = await service.login('other', undefined, {}, false);
+    await expect(check(AdminCreditsController.prototype.grant, token, 'other')).resolves.toBe(true);
+    expect((await service.me('other')).stepUpUntil).toBeNull();
+  });
+
+  it('a console login lasts one month by default, and its cookie too', async () => {
+    const env = testEnv();
+    expect(env.ADMIN_SESSION_IDLE_SECONDS).toBe(30 * 24 * 3600);
+    expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(30);
+    const { controller } = setup();
+    const cookie = vi.fn();
+    await controller.login(
+      { sub: 'other', role: 'SUPER_ADMIN' },
+      {},
+      { get: () => undefined } as unknown as Request,
+      { cookie } as unknown as Response,
+    );
+    expect(cookie).toHaveBeenCalledWith(
+      ADMIN_SESSION_COOKIE,
+      expect.any(String),
+      expect.objectContaining({ maxAge: 1800 * 1000 }),
+    );
+  });
 });

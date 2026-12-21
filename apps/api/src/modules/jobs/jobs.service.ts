@@ -549,13 +549,14 @@ export class JobsService {
    * (timeout, network, 5xx). After a quiet window new jobs are tried again.
    */
   async aiStatus(now: Date = new Date(), type?: string): Promise<AiStatus> {
-    // The media and stylist workers cannot claim an image-generation job, except STUDIO_DRESS when
-    // WORKER_STUDIO_DRESS is on (ADR 0074). The public status (no type) stays DISABLED then.
+    // The media and stylist workers cannot claim an image-generation job, except STUDIO_DRESS and
+    // STUDIO_RESTYLE behind their own switch (ADR 0074, ADR 0082). The public status (no type)
+    // stays DISABLED then.
+    const studio =
+      (type === 'STUDIO_DRESS' && this.env.WORKER_STUDIO_DRESS) ||
+      (type === 'STUDIO_RESTYLE' && this.env.WORKER_STUDIO_RESTYLE);
     const claimed =
-      this.env.WORKER_SCOPE === 'all' ||
-      (this.env.WORKER_SCOPE === 'media_stylist' &&
-        this.env.WORKER_STUDIO_DRESS &&
-        type === 'STUDIO_DRESS');
+      this.env.WORKER_SCOPE === 'all' || (this.env.WORKER_SCOPE === 'media_stylist' && studio);
     if (!claimed) return { available: false, reason: 'DISABLED' };
     if (this.aiStatusMemo && now.getTime() - this.aiStatusMemo.at < 15_000) {
       return this.aiStatusMemo.value;
