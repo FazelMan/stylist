@@ -116,9 +116,14 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-4" data-testid="settings-page">
       {canChange && (
-        <Link href="/admin/apinex" className="rounded-xl border p-4 text-brand-700">
-          مدیریت حساب‌ها و موجودی APINEX
-        </Link>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Link href="/admin/ai-accounts" className="rounded-xl border p-4 text-brand-700">
+            {t('admin.aiAccounts.title')}
+          </Link>
+          <Link href="/admin/connectivity" className="rounded-xl border p-4 text-brand-700">
+            {t('admin.connectivity.title')}
+          </Link>
+        </div>
       )}
       <Section title={label('plans')}>
         <p className="text-sm text-gray-500">

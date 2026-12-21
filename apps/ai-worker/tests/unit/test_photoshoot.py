@@ -367,7 +367,7 @@ def test_identity_pack_makes_six_images_of_one_person() -> None:
     assert all(storage.content_types[k] == "image/jpeg" for k in fin.output_keys)
     assert len(fake.calls) == 6  # the first from text, five more keeping its identity
     assert fin.trace_common["structuredInput"]["count"] == 6
-    assert fin.qc["promptVersion"] == "identity_pack_create/default@2"
+    assert fin.qc["promptVersion"] == "identity_pack_create/default@3"
 
 
 def test_identity_pack_refuses_a_likeness_request() -> None:
@@ -468,3 +468,7 @@ def test_identity_pack_uses_the_six_fixed_angles_of_q182() -> None:
     for angle in ("front view", "from the left", "from the right", "half-body", "back view"):
         assert angle in joined
     assert "close-up of the face" in PACK_POSES[5].lower()
+    # @3 (owner request 2026-12-20): relaxed catalogue poses, never the stiff ID-photo pose.
+    assert "standing straight" not in joined
+    assert "neutral expression" not in joined
+    assert "smile" in joined

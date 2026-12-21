@@ -1,4 +1,5 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { FeaturesService } from '../../infra/features.service';
 import {
   type BatchView,
   FIDELITY_REASONS,
@@ -120,6 +121,7 @@ export class PhotoshootService implements OnModuleInit {
     @Inject(FeedbackService) private readonly feedback: FeedbackService,
     @Inject(PreflightService) private readonly preflightService: PreflightService,
     @Inject(BrandKitService) private readonly brandKits: BrandKitService,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
   ) {}
 
   onModuleInit(): void {
@@ -163,6 +165,7 @@ export class PhotoshootService implements OnModuleInit {
     idempotencyKey: string | undefined,
   ): Promise<BatchView> {
     if (!idempotencyKey) throw new DomainError('IDEMPOTENCY_KEY_REQUIRED');
+    await this.features.assertEnabled('photoshoot', { shopId });
     return this.prisma.forShop(shopId, async (tx) => {
       const existing = await tx.photoshootBatch.findUnique({
         where: { shopId_idempotencyKey: { shopId, idempotencyKey } },

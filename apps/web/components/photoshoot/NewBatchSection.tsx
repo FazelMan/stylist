@@ -8,7 +8,7 @@ import {
   photoshootEndpoints as ep,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Select, toFaDigits, useToast } from '@stylist/ui';
+import { CheckList, Button, Select, toFaDigits, useToast } from '@stylist/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAiStatus } from '../../lib/ai-status';
@@ -155,23 +155,14 @@ export function NewBatchSection({
       </fieldset>
       <fieldset className="flex flex-col gap-1">
         <legend className="text-sm font-medium">{t('photoshoot.batches.products')}</legend>
-        <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto text-sm">
-          {products.map((p) => (
-            <li key={p.id}>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={chosen.has(p.id)}
-                  onChange={() => {
-                    toggle(chosen, p.id, setChosen);
-                  }}
-                  data-testid="batch-product"
-                />
-                {p.title}
-              </label>
-            </li>
-          ))}
-        </ul>
+        <CheckList
+          options={products.map((p) => ({ value: p.id, label: p.title }))}
+          value={[...chosen]}
+          onChange={(next) => {
+            setChosen(new Set(next));
+          }}
+          testId="batch-product"
+        />
       </fieldset>
       <div>
         <Button

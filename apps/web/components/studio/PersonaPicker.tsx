@@ -1,6 +1,6 @@
 'use client';
 import Image from 'next/image';
-import type { PersonaView } from '@stylist/contracts';
+import { HEAD_COVER_HAIR, type PersonaView } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import { Modal, cn, normalizeSearch, toFaDigits } from '@stylist/ui';
 import { useId, useMemo, useState } from 'react';
@@ -28,7 +28,15 @@ function Thumb({ p, className }: { p: PersonaView; className?: string }) {
   );
 }
 
-const FILTERS = ['ALL', 'FEMALE', 'MALE', 'COVERED', 'UNCOVERED'] as const;
+const FILTERS = [
+  'ALL',
+  'FEMALE',
+  'MALE',
+  'BANDANA',
+  'COVERED',
+  'LOOSE_SHAWL',
+  'UNCOVERED',
+] as const;
 type Filter = (typeof FILTERS)[number];
 
 /** Gender and hijab filters; a model without a description shows under «همه» and its gender. */
@@ -37,7 +45,8 @@ function matches(p: PersonaView, f: Filter): boolean {
   if (f === 'FEMALE' || f === 'MALE') return p.gender === f;
   const hair = p.description?.hair;
   if (p.gender !== 'FEMALE' || !hair) return false;
-  return f === 'COVERED' ? hair === 'COVERED' : hair !== 'COVERED';
+  if (f === 'UNCOVERED') return !(HEAD_COVER_HAIR as readonly string[]).includes(hair);
+  return hair === f;
 }
 
 const meta = (p: PersonaView) =>

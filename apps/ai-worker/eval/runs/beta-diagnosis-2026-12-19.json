@@ -1,0 +1,167 @@
+{
+ "kind": "offline-diagnosis",
+ "date": "2026-12-19",
+ "paid_calls": 0,
+ "budget_cents": {
+  "approved": 350,
+  "guard": 340,
+  "reserved_ledger_total": 320,
+  "ledger_rows": 41,
+  "duplicates": 0,
+  "live_beta_day_used": 0,
+  "live_beta_day_cap": 30
+ },
+ "source": "docs/handoff/2026-12-18/evaluation.json (23 requests, unchanged)",
+ "summary_tool": "python -m benchmark.tryon_summary docs/handoff/2026-12-18/evaluation.json",
+ "end_to_end": {
+  "passed": 10,
+  "total": 23,
+  "wilson95": [
+   0.2563,
+   0.6319
+  ]
+ },
+ "after_generation": {
+  "passed": 10,
+  "total": 14,
+  "wilson95": [
+   0.4535,
+   0.8828
+  ]
+ },
+ "nano_face_by_category": {
+  "top.tshirt": [
+   0.0491,
+   0.1338,
+   0.1622,
+   0.2093,
+   0.3821
+  ],
+  "top.shirt": [
+   0.6791,
+   0.7783,
+   0.6154
+  ],
+  "bottom.trousers": [
+   0.7114,
+   0.7023,
+   0.7734,
+   0.6893,
+   0.6973,
+   0.7938
+  ]
+ },
+ "cases": {
+  "24": {
+   "pair": "audit12-f1",
+   "finding": "coverage conflict: sleeveless cropped tank on a hijab persona in a long tunic; colour dE 41/32 means the garment was not applied",
+   "class": "pair_feasibility"
+  },
+  "30": {
+   "pair": "audit15-f2",
+   "finding": "hooded tee on a persona with a head covering; both models lost identity (0.38/0.36); colour close",
+   "class": "head_region_conflict (hypothesis)"
+  },
+  "3": {
+   "pair": "audit01-f12",
+   "finding": "nano face 0.6154 just under tryon_min 0.66, colour 1.19; persona face about 71x89 px; no human label",
+   "class": "possible_false_refusal (unlabelled)"
+  },
+  "56": {
+   "pair": "audit28-f1",
+   "finding": "face 0.689 and colour 5.9 passed; refusing check not recorded (garment_change/outfit_context/face_appearance candidates); long tunic covers the trouser band",
+   "class": "unrecorded_check"
+  },
+  "review_unavailable": {
+   "cases": [
+    "50",
+    "48",
+    "0",
+    "26",
+    "45"
+   ],
+   "finding": "no reason recorded; chat adapter rejected fenced JSON and the free review did not retry 429; production traces show frequent RATE_LIMITED on free chat routes",
+   "class": "provider_reliability (probable, unproven)"
+  },
+  "photo": {
+   "cases": [
+    "6",
+    "21"
+   ],
+   "finding": "a malformed review answer was also mapped to photo; cause unrecorded"
+  },
+  "reserve": {
+   "cases": [
+    "74",
+    "28"
+   ],
+   "finding": "selector unavailable or low balance; coincided with a deploy; cause unrecorded"
+  }
+ },
+ "qc_backends_in_production": {
+  "active": [
+   "safety",
+   "face_preservation",
+   "color_delta_e"
+  ],
+  "skipped": [
+   "garment_similarity",
+   "logo_text",
+   "top_length",
+   "leg_shape"
+  ],
+  "note": "automatic pass does not verify print, logo, seams or cut"
+ },
+ "garment_similarity_shadow_study": {
+  "model": "siglip_base_224 (local CPU)",
+  "crop": "face-anchored band, padded 25%",
+  "control": "own reference vs other references of the same part",
+  "all": {
+   "n": 220,
+   "top1": 0.486,
+   "top3": 0.595,
+   "median_own": 0.72,
+   "median_best_other": 0.733
+  },
+  "qc_pass": {
+   "n": 56,
+   "top1": 0.821,
+   "top3": 0.911,
+   "median_own": 0.834,
+   "median_best_other": 0.753
+  },
+  "qc_fail": {
+   "n": 163,
+   "top1": 0.368,
+   "top3": 0.485,
+   "median_own": 0.698,
+   "median_best_other": 0.718
+  },
+  "top": {
+   "n": 121,
+   "top1": 0.57,
+   "top3": 0.645,
+   "median_own": 0.753,
+   "median_best_other": 0.701
+  },
+  "bottom": {
+   "n": 99,
+   "top1": 0.384,
+   "top3": 0.535,
+   "median_own": 0.715,
+   "median_best_other": 0.738
+  },
+  "visual_check": "2 of 10 QC-pass flags opened by the AI reviewer (not a human): plain black trousers correct (false flag); navy joggers missing elastic waist and emblem, slightly tapered",
+  "decision": "not adopted"
+ },
+ "garment_panel_share": {
+  "median_bbox_share": 0.576,
+  "top": 0.605,
+  "bottom": 0.477,
+  "note": "trimming margins would scale the garment about 1.3x linearly; hypothesis only"
+ },
+ "deployed": [
+  "beta16-cb7af33e2ce4",
+  "beta17-b4d93b131f7d"
+ ]
+}

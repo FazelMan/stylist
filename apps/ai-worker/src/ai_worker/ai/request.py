@@ -51,6 +51,25 @@ class Ref(BaseModel):
     )
 
 
+class Ease(BaseModel):
+    """ADR 0079: how the worn size sits at one body key (ease = garment - body, cm)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    key: Literal["chest", "waist", "hip"]
+    label: Literal["TIGHT", "FIT", "LOOSE"]
+    diff_cm: int = Field(alias="diffCm", ge=-100, le=200)
+
+
+class WornFit(BaseModel):
+    """ADR 0079: same shape as structuredInputSchema.wornFit in @stylist/contracts."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    size: str = Field(min_length=1, max_length=12)
+    model_size: Literal["XS", "S", "M", "L", "XL", "2XL", "3XL"] = Field(alias="modelSize")
+    step: int | None = Field(default=None, ge=-10, le=10)
+    ease: list[Ease] = Field(default_factory=list, max_length=3)
+
+
 class Structured(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     category: str
@@ -65,6 +84,8 @@ class Structured(BaseModel):
     inseam_cm: float | None = Field(default=None, alias="inseamCm")
     sleeve_cm: float | None = Field(default=None, alias="sleeveCm")
     leg_opening_cm: float | None = Field(default=None, alias="legOpeningCm")
+    # ADR 0079: the size the model wears and how it sits on the model's body (studio DRESS).
+    worn_fit: WornFit | None = Field(default=None, alias="wornFit")
 
 
 Headwear = Literal[
@@ -72,6 +93,8 @@ Headwear = Literal[
     "SHAWL",
     "SPORTS_HIJAB",
     "TURBAN",
+    "LOOSE_SHAWL",
+    "BANDANA",
     "HEADBAND",
     "HAIRBAND",
     "CAP",
@@ -89,6 +112,19 @@ HEADWEAR_WORDS: dict[str, str] = {
     "SHAWL": _COVER.format("a softly draped long shawl that suits the outfit"),
     "SPORTS_HIJAB": _COVER.format("a fitted sports hijab"),
     "TURBAN": _COVER.format("a fashionable turban-style head wrap with a matching neck cover"),
+    # «شال رها» (2026-12-20): partial, never used where only full cover is allowed.
+    "LOOSE_SHAWL": (
+        "If the model is a woman, a light, softly draped plain shawl rests loosely over the back "
+        "of her head, the front of her hair parted and visible, the ends falling over the "
+        "shoulders; it does not hide the garment."
+    ),
+    # «بندانا» (2026-12-20): the brand catalogue's own style, partial (the neck shows).
+    "BANDANA": (
+        "If the model is a woman, she wears a soft plain black headscarf in the bandana style: "
+        "it covers her hair and the tops of her ears, a hint of the hairline at the forehead, "
+        "and is tied in a neat knot at the nape of her neck with the short ends falling behind; "
+        "her neck is visible; it does not hide the garment."
+    ),
     "HEADBAND": "The model wears a simple wide fabric headband that suits the outfit.",
     "HAIRBAND": "The model wears a simple hairband (alice band) that suits the outfit.",
     "CAP": "The model wears a plain baseball cap that suits the outfit.",
@@ -106,7 +142,9 @@ class PersonaDescription(BaseModel):
     height_cm: int = Field(alias="heightCm", ge=150, le=200)
     body_shape: Literal["SLIM", "AVERAGE", "ATHLETIC", "CURVY", "PLUS"] = Field(alias="bodyShape")
     skin_tone: Literal["LIGHT", "MEDIUM", "OLIVE", "TAN", "DARK"] = Field(alias="skinTone")
-    hair: Literal["LONG_STRAIGHT", "LONG_WAVY", "SHOULDER", "SHORT", "COVERED"]
+    hair: Literal[
+        "BANDANA", "COVERED", "LOOSE_SHAWL", "LONG_WAVY", "LONG_STRAIGHT", "SHOULDER", "SHORT"
+    ]
 
 
 _PERSON_WORDS = {
@@ -131,6 +169,8 @@ _PERSON_WORDS = {
     "SHOULDER": "shoulder-length hair",
     "SHORT": "short hair",
     "COVERED": "hair covered by a plain headscarf",
+    "LOOSE_SHAWL": "a light shawl draped loosely over her head, the front of her hair visible",
+    "BANDANA": "her hair covered by a black bandana-style headscarf tied at the nape of her neck",
 }
 
 
@@ -145,6 +185,95 @@ def describe_person(d: PersonaDescription) -> str:
         _PERSON_WORDS[d.hair],
     ]
     return ", ".join(parts)
+
+
+# ---------- The look of a new fictional model (owner request 2026-12-20) ----------
+# The owner's reference catalogues (2026-12-20): relaxed natural poses (a hand in a pocket or on
+# the hip, a step), a warm expression, groomed styling and soft flattering light, never the stiff
+# front-facing ID-photo pose of model_create@3.
+MODEL_POSES: dict[str, tuple[str, ...]] = {
+    "FEMALE": (
+        "standing relaxed with her weight on one leg, one hand casually in the front pocket of "
+        "her jeans and the other arm loose, the body turned slightly to the side and the face "
+        "to the camera",
+        "standing with one hand resting lightly on her hip and the other arm relaxed, a slight "
+        "angle to the camera, soft shoulders",
+        "caught mid-step walking towards the camera, arms moving naturally, an easy posture",
+        "standing at a gentle three-quarter angle, one hand lightly raised to the collar of her "
+        "top, the other arm relaxed",
+        "standing relaxed, both thumbs hooked in the front pockets, one knee slightly bent",
+    ),
+    "MALE": (
+        "standing relaxed with both hands in his trouser pockets, his weight on one leg",
+        "standing at a slight angle, one hand in a pocket and the other arm relaxed",
+        "caught mid-step walking towards the camera, arms moving naturally, an easy posture",
+        "standing relaxed with his arms loosely crossed, shoulders down",
+    ),
+}
+MODEL_EXPRESSIONS: tuple[str, ...] = (
+    "a warm, natural closed-mouth smile and friendly eyes",
+    "a soft, confident smile showing a little of the teeth",
+    "a calm, approachable look with a hint of a smile",
+)
+# Fitted, plain clothes the studio can later replace, styled like a catalogue shoot.
+MODEL_STYLING: dict[str, str] = {
+    "FEMALE": (
+        "soft natural makeup with groomed brows and a rosy lip tint, small gold earrings and a "
+        "fine gold chain necklace, a fitted cream ribbed long-sleeve top with straight light-blue "
+        "jeans and clean white sneakers"
+    ),
+    "MALE": (
+        "neatly styled short hair, a well-groomed light stubble, a fitted plain white crew-neck "
+        "t-shirt with straight dark navy chinos and clean white sneakers"
+    ),
+}
+
+
+# model_create@5 (2026-12-20): new models from words alone came out with one face (EvalRun
+# model-look-v4): each one now gets distinct facial features, picked like the pose.
+MODEL_FACES: dict[str, tuple[str, ...]] = {
+    "FEMALE": (
+        "an oval face, almond-shaped hazel eyes, softly arched brows and a straight nose",
+        "a heart-shaped face, large dark-brown eyes, full brows and a small upturned nose",
+        "a round face with full cheeks, warm brown eyes and a wide, friendly smile",
+        "a long face with high cheekbones, light-brown eyes and a slim, defined nose",
+        "a soft square jaw, green-grey eyes, straight thick brows and full lips",
+        "a diamond-shaped face, honey-coloured eyes and a light dusting of freckles",
+        "a gentle oval face, deep-set dark eyes, a softly rounded nose and dimples",
+        "a broad face with strong cheekbones, black eyes and a natural strong nose",
+    ),
+    "MALE": (
+        "a strong square jaw, dark-brown eyes and a neatly trimmed short beard",
+        "an oval face, clean-shaven, light-brown eyes and defined cheekbones",
+        "a long face, hazel eyes, thick brows and light stubble",
+        "a round friendly face, warm brown eyes and a short full beard",
+        "an angular face, green-grey eyes, a straight nose and light stubble",
+        "a broad face, black eyes, a natural strong nose and a groomed moustache with stubble",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class ModelLook:
+    pose: str
+    expression: str
+    styling: str
+    face: str = ""
+
+
+def model_look(gender: Literal["FEMALE", "MALE"], key: str) -> ModelLook:
+    """A pose and an expression picked from the key (the persona id): varied across models, the
+    same on every retry of one model."""
+    digest = hashlib.sha256(key.encode()).digest()
+    n = int.from_bytes(digest[:8], "big")
+    poses = MODEL_POSES[gender]
+    faces = MODEL_FACES[gender]
+    return ModelLook(
+        poses[n % len(poses)],
+        MODEL_EXPRESSIONS[(n // len(poses)) % len(MODEL_EXPRESSIONS)],
+        MODEL_STYLING[gender],
+        faces[int.from_bytes(digest[8:16], "big") % len(faces)],
+    )
 
 
 class Background(BaseModel):
@@ -173,12 +302,145 @@ CELEBRITY_DETAILS = re.compile(
 )
 
 
+# The pose library (STUDIO_POSES in @stylist/contracts; owner request 2026-12-20, ADR 0078): ideas
+# from the owner's reference catalogues, standing or walking, the garment never hidden (docs/08).
 POSE_WORDS = {
-    "FRONT": "standing, facing the camera",
-    "THREE_QUARTER": "standing, body turned three-quarters to the camera",
-    "SIDE": "standing, side profile",
-    "WALKING": "walking towards the camera, natural stride",
+    "FRONT": "standing relaxed and facing the camera, the weight on one leg, arms loose",
+    "THREE_QUARTER": (
+        "standing with the body turned three-quarters to the camera, the face towards the lens"
+    ),
+    "SIDE": "standing in side profile, the face turned slightly towards the camera",
+    "BACK": (
+        "seen from behind, the back of the garment fully visible, the head turned slightly to "
+        "one side"
+    ),
+    "OVER_SHOULDER": (
+        "a back three-quarter view, looking back over the shoulder at the camera with a smile"
+    ),
+    "WALKING": "walking towards the camera, a natural stride, arms moving easily",
+    "WALKING_SIDE": "walking across the frame in side view, mid-stride, the garment moving",
+    "MID_TURN": "caught mid-turn, the body twisting lightly, the garment moving naturally",
+    "HAND_ON_HIP": "one hand resting lightly on the hip, the other arm relaxed, a slight angle",
+    "HANDS_ON_HIPS": "both hands on the hips, a confident upright stance",
+    "ONE_HAND_POCKET": "one hand casually in a trouser pocket, the other arm loose",
+    "HANDS_IN_POCKETS": "both hands in the trouser pockets, shoulders relaxed",
+    "THUMBS_IN_POCKETS": "both thumbs hooked in the front pockets, one knee slightly bent",
+    "HAND_TO_COLLAR": "one hand lightly raised to the collar, the other arm relaxed",
+    "HAND_NEAR_FACE": (
+        "one hand lightly touching the side of the head, the elbow out, the garment front clear"
+    ),
+    "ADJUST_CUFF": "adjusting one sleeve cuff with the other hand at waist height",
+    "HANDS_CLASPED": "hands loosely clasped low in front, a calm, gentle stance",
+    "OPEN_JACKET": "both hands holding the open front edges of the jacket, showing the lining",
+    "CROSSED_ANKLES": "standing with the ankles crossed, a relaxed, playful stance",
+    "WIDE_STANCE": "a strong stance with the feet apart, shoulders back, a confident look",
+    "LEAN_WALL": (
+        "leaning one shoulder lightly against a plain light wall, the legs crossed at the ankles"
+    ),
+    "KNEE_BENT": "the weight on one leg, the other knee bent forward, a casual stance",
+    "LAUGHING": "a candid moment, laughing naturally and glancing slightly away",
+    "LOOK_AWAY": "looking away to the side, a calm editorial expression",
+    "HALF_BODY_SMILE": "a half-body view from the head to the mid-thigh, a warm smile",
 }
+StudioPose = Literal[
+    "FRONT",
+    "THREE_QUARTER",
+    "SIDE",
+    "BACK",
+    "OVER_SHOULDER",
+    "WALKING",
+    "WALKING_SIDE",
+    "MID_TURN",
+    "HAND_ON_HIP",
+    "HANDS_ON_HIPS",
+    "ONE_HAND_POCKET",
+    "HANDS_IN_POCKETS",
+    "THUMBS_IN_POCKETS",
+    "HAND_TO_COLLAR",
+    "HAND_NEAR_FACE",
+    "ADJUST_CUFF",
+    "HANDS_CLASPED",
+    "OPEN_JACKET",
+    "CROSSED_ANKLES",
+    "WIDE_STANCE",
+    "LEAN_WALL",
+    "KNEE_BENT",
+    "LAUGHING",
+    "LOOK_AWAY",
+    "HALF_BODY_SMILE",
+]
+# garment_on_model@7 (owner request 2026-12-20, ADR 0078): the rest of the outfit styled like the
+# reference catalogues, by garment kind, plain enough never to compete with the product.
+COMPLEMENT_WORDS = {
+    "TOP": "straight jeans or plain tailored trousers in a shade that suits the garment, and "
+    "clean white sneakers",
+    "BOTTOM": "a fitted plain top in cream, white or black that suits the garment, neatly tucked "
+    "in, and clean white sneakers",
+    "OUTERWEAR": "a fitted plain ribbed top underneath in cream or white, straight jeans or plain "
+    "trousers, and clean white sneakers",
+    "ONE_PIECE": "clean white sneakers or simple flat shoes",
+    "FULL_SET": "clean white sneakers or simple flat shoes",
+}
+_KIND_OF_PREFIX = {
+    "top": "TOP",
+    "bottom": "BOTTOM",
+    "outer": "OUTERWEAR",
+    "one": "ONE_PIECE",
+    "dress": "ONE_PIECE",
+    "set": "FULL_SET",
+}
+
+
+def complement_for(kind: str | None, category: str | None) -> str | None:
+    """The catalogue styling of the pieces the garment does not cover (None: plain pieces)."""
+    if kind is None and category:
+        kind = _KIND_OF_PREFIX.get(category.split(".", 1)[0])
+    return COMPLEMENT_WORDS.get(kind) if kind else None
+
+
+_BODY_WORDS = {"chest": "the chest", "waist": "the waist", "hip": "the hips"}
+
+
+def _sizes(n: int) -> str:
+    return "one size" if n == 1 else f"{n} sizes"
+
+
+def fit_phrase(fit: WornFit | None) -> str | None:
+    """ADR 0079 «پوشاندن بر اساس سایز تن مدل»: how the worn size sits on the model's body, from
+    the size steps and the ease (garment - body circumference) of each key. The garment adapts to
+    the body, never the body to the garment."""
+    if fit is None:
+        return None
+    if fit.step is None or fit.step == 0:
+        relation = "the size that suits the model's body"
+    elif fit.step > 0:
+        relation = f"{_sizes(fit.step)} larger than the model's own size {fit.model_size}"
+    else:
+        relation = f"{_sizes(-fit.step)} smaller than the model's own size {fit.model_size}"
+    parts: list[str] = []
+    for e in fit.ease:
+        where = _BODY_WORDS[e.key]
+        if e.label == "LOOSE":
+            parts.append(
+                f"loose at {where}, about {e.diff_cm} cm of room around the body, the fabric "
+                "falling away from it in soft folds"
+            )
+        elif e.label == "TIGHT":
+            parts.append(
+                f"close-fitting at {where}, the fabric lying flat against the body with light "
+                "tension creases"
+            )
+        else:
+            parts.append(f"a natural fit at {where}, as the garment is cut")
+    text = f"The model wears size {fit.size} of this garment, {relation}"
+    if parts:
+        text += ": " + "; ".join(parts)
+    return (
+        text + ". The garment adapts to the model's body; never change the body, its proportions "
+        "or its shape to fit the garment."
+    )
+
+
 SCENE_WORDS = {
     "STREET": "a quiet city street with blurred buildings",
     "CAFE": "a bright modern cafe interior, softly blurred",
@@ -192,7 +454,7 @@ class Edit(BaseModel):
     """M2.5 (ADR 0024): same shape as studioEditSchema in @stylist/contracts (codes only)."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
-    pose: Literal["FRONT", "THREE_QUARTER", "SIDE", "WALKING"] | None = None
+    pose: StudioPose | None = None
     scene: Literal["STREET", "CAFE", "NATURE", "LOFT", "BOUTIQUE"] | None = None
     extract_style: Literal["GHOST", "FLAT"] | None = Field(default=None, alias="extractStyle")
 
@@ -355,6 +617,9 @@ def build_request_for(
                 "scene": SCENE_WORDS[spec.edit.scene] if spec.edit and spec.edit.scene else None,
                 "extract_style": spec.edit.extract_style if spec.edit else None,
                 "headwear": HEADWEAR_WORDS[spec.headwear] if spec.headwear else None,
+                "complement": complement_for(s.garment_kind, s.category),
+                # ADR 0079: the worn size on the model's body (studio DRESS only).
+                "fit_phrase": fit_phrase(s.worn_fit),
             },
         )
         sent = images

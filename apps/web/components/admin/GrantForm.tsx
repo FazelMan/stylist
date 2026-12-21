@@ -1,10 +1,21 @@
 'use client';
-import { adminCreditEndpoints, adminDirectoryEndpoints, grantReasonSchema } from '@stylist/contracts';
+import {
+  adminCreditEndpoints,
+  adminDirectoryEndpoints,
+  grantReasonSchema,
+} from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
-import { Button, Input, Modal, Select } from '@stylist/ui';
+import { Button, Input, JalaliDatePicker, Modal, Select, todayIso } from '@stylist/ui';
 import { type SubmitEvent, useEffect, useState } from 'react';
 import { messageOf } from '../../lib/api';
-import { faN, newIdempotencyKey, parseAmount, tehranDay, toLatinDigits, useAdmin } from '../../lib/admin';
+import {
+  faN,
+  newIdempotencyKey,
+  parseAmount,
+  tehranDay,
+  toLatinDigits,
+  useAdmin,
+} from '../../lib/admin';
 
 export interface GrantRecipient {
   owner: { shopId: string } | { userId: string };
@@ -55,7 +66,10 @@ export function GrantForm({
 
   const amount = parseAmount(amountText);
   const available = recipient.balance - recipient.reserved;
-  const after = amount === null ? recipient.balance : recipient.balance + (direction === 'GRANT' ? amount : -amount);
+  const after =
+    amount === null
+      ? recipient.balance
+      : recipient.balance + (direction === 'GRANT' ? amount : -amount);
   const needsRetype = amount !== null && amount > typingAbove;
   const retyped = parseAmount(retype);
 
@@ -97,9 +111,7 @@ export function GrantForm({
           reasonCode,
           reasonText: reasonText.trim(),
           ...(note.trim() ? { recipientNote: note.trim() } : {}),
-          ...(direction === 'GRANT' && expires
-            ? { expiresAt: tehranDay(expires, true) }
-            : {}),
+          ...(direction === 'GRANT' && expires ? { expiresAt: tehranDay(expires, true) } : {}),
           notify,
           notifySms: notify && notifySms,
         },
@@ -156,14 +168,13 @@ export function GrantForm({
           }))}
         />
         {direction === 'GRANT' ? (
-          <Input
-            type="date"
+          <JalaliDatePicker
             label={t('admin.credits.expiresAt')}
             value={expires}
-            onChange={(e) => {
-              setExpires(e.target.value);
+            min={todayIso()}
+            onChange={(v) => {
+              setExpires(v);
             }}
-            dir="ltr"
           />
         ) : null}
       </div>
@@ -184,12 +195,24 @@ export function GrantForm({
       />
       <div className="flex flex-wrap gap-4 text-sm">
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={notify} onChange={(e) => { setNotify(e.target.checked); }} />
+          <input
+            type="checkbox"
+            checked={notify}
+            onChange={(e) => {
+              setNotify(e.target.checked);
+            }}
+          />
           {t('admin.credits.notify')}
         </label>
         {notify ? (
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={notifySms} onChange={(e) => { setNotifySms(e.target.checked); }} />
+            <input
+              type="checkbox"
+              checked={notifySms}
+              onChange={(e) => {
+                setNotifySms(e.target.checked);
+              }}
+            />
             {t('admin.credits.notifySms')}
           </label>
         ) : null}
@@ -210,7 +233,9 @@ export function GrantForm({
 
       <Modal
         open={confirming}
-        title={t('admin.credits.confirmTitle', { direction: t(`admin.credits.direction${direction}`) })}
+        title={t('admin.credits.confirmTitle', {
+          direction: t(`admin.credits.direction${direction}`),
+        })}
         closeLabel={t('common.close')}
         onClose={() => {
           setConfirming(false);
@@ -219,7 +244,10 @@ export function GrantForm({
         <div className="flex flex-col gap-3" data-testid="grant-confirm">
           <p>{t('admin.credits.confirmRecipient', { name: recipient.label })}</p>
           <p className="text-lg font-bold" data-testid="grant-confirm-balance">
-            {t('admin.credits.confirmBalance', { before: faN(recipient.balance), after: faN(after) })}
+            {t('admin.credits.confirmBalance', {
+              before: faN(recipient.balance),
+              after: faN(after),
+            })}
           </p>
           {needsRetype ? (
             <Input

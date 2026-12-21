@@ -13,7 +13,7 @@ import {
   studioEndpoints as ep,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Select, toFaDigits, useToast } from '@stylist/ui';
+import { CheckList, Button, Select, toFaDigits, useToast } from '@stylist/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useAiStatus } from '../../lib/ai-status';
 import { authedCall, messageOf } from '../../lib/api';
@@ -227,25 +227,16 @@ export function StudioBatchSection({
             >
               {t('studio.batch.selectAll')}
             </button>
-            <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-              {products.map((p) => (
-                <label key={p.id} className="flex min-h-11 items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={chosen.includes(p.id)}
-                    disabled={!chosen.includes(p.id) && chosen.length >= STUDIO_BATCH_MAX}
-                    onChange={(e) => {
-                      setChosen(
-                        e.target.checked ? [...chosen, p.id] : chosen.filter((x) => x !== p.id),
-                      );
-                      changed();
-                    }}
-                    data-testid="studio-batch-product"
-                  />
-                  {p.title}
-                </label>
-              ))}
-            </div>
+            <CheckList
+              options={products.map((p) => ({ value: p.id, label: p.title }))}
+              value={chosen}
+              max={STUDIO_BATCH_MAX}
+              onChange={(next) => {
+                setChosen(next);
+                changed();
+              }}
+              testId="studio-batch-product"
+            />
           </>
         )}
       </fieldset>

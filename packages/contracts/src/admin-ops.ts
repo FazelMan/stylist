@@ -96,6 +96,93 @@ export const adminCostsSchema = z.object({
 });
 export type AdminCosts = z.infer<typeof adminCostsSchema>;
 
+// ---------- ADR 0080: platform cost in rial (SUPER_ADMIN console only) ----------
+
+/**
+ * The cost report groups by day, shop, provider model or section (job type). Money is rial as a
+ * digit string (rule 4); dollars as a decimal string. Shops and users never see any of this: their
+ * credits stay credits.
+ */
+export const COST_GROUPS = ['DAY', 'SHOP', 'MODEL', 'SECTION'] as const;
+/** The worker's dollar-rate job runs every this many hours (WORKER_FX_INTERVAL_HOURS, owner). */
+export const USD_RATE_JOB_HOURS = 6;
+export const costGroupSchema = z.enum(COST_GROUPS);
+export type CostGroup = z.infer<typeof costGroupSchema>;
+const rialString = z.string().regex(/^-?\d+$/);
+/** A positive rial amount typed in the console (at most 13 digits). */
+const rialInput = z.string().trim().regex(/^[1-9]\d{0,12}$/);
+
+export const costRowSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  /** Provider calls (each attempt of each job). */
+  attempts: z.number().int(),
+  /** Images the calls delivered. */
+  images: z.number().int(),
+  usd: z.string(),
+  /** Each call at the dollar rate of its moment. */
+  costRial: rialString,
+  /** Credits charged (captured minus refunded) for these jobs. */
+  credits: z.number().int(),
+  /** The credits at the credit price of their moment. */
+  revenueRial: rialString,
+  marginRial: rialString,
+  costPerImageRial: rialString.nullable(),
+  /** Calls counted in images whose model has no price yet (their cost is missing). */
+  unpriced: z.number().int(),
+});
+export type CostRow = z.infer<typeof costRowSchema>;
+
+export const usdRateViewSchema = z.object({
+  rialPerUsd: rialString,
+  source: z.enum(['BONBAST', 'MANUAL']),
+  fetchedAt: z.iso.datetime(),
+});
+export type UsdRateView = z.infer<typeof usdRateViewSchema>;
+
+export const adminCostReportSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  groupBy: costGroupSchema,
+  shopId: z.string().nullable(),
+  rows: z.array(costRowSchema),
+  total: costRowSchema,
+  /** The latest dollar rate; null until the first one is read or typed. */
+  rate: usdRateViewSchema.nullable(),
+  rialPerCredit: rialString,
+});
+export type AdminCostReport = z.infer<typeof adminCostReportSchema>;
+
+export const adminPricingSchema = z.object({
+  rates: z.array(usdRateViewSchema),
+  creditPrices: z.array(z.object({ rialPerCredit: rialString, effectiveFrom: z.iso.datetime() })),
+  /** Every model seen in the last 92 days, with its current price (null = not priced). */
+  models: z.array(
+    z.object({
+      adapter: z.string(),
+      providerModel: z.string(),
+      unit: z.string().nullable(),
+      usdPerImage: z.string().nullable(),
+      attempts: z.number().int(),
+    }),
+  ),
+});
+export type AdminPricing = z.infer<typeof adminPricingSchema>;
+
+export const setCreditPriceBody = z.object({ rialPerCredit: rialInput }).strict();
+export const setUsdRateBody = z.object({ rialPerUsd: rialInput }).strict();
+export const setModelPriceBody = z
+  .object({
+    adapter: z.string().trim().min(1).max(60),
+    /** "*" = the adapter's default price. */
+    providerModel: z.string().trim().min(1).max(120),
+    usdPerImage: z
+      .string()
+      .trim()
+      .regex(/^\d{1,3}(\.\d{1,6})?$/),
+  })
+  .strict();
+
 // ---------- human review (docs/06 §5, Q145) ----------
 
 export const evalAnswersSchema = z
@@ -296,6 +383,42 @@ export const adminOpsEndpoints = {
     response: adminCostsSchema,
     auth: true,
   }),
+  /** ADR 0080: query from, to, shopId, groupBy. */
+  costReport: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/cost-report',
+    request: noBody,
+    response: adminCostReportSchema,
+    auth: true,
+  }),
+  pricing: defineEndpoint({
+    method: 'GET',
+    path: '/v1/admin/pricing',
+    request: noBody,
+    response: adminPricingSchema,
+    auth: true,
+  }),
+  setCreditPrice: defineEndpoint({
+    method: 'POST',
+    path: '/v1/admin/pricing/credit',
+    request: setCreditPriceBody,
+    response: adminPricingSchema,
+    auth: true,
+  }),
+  setUsdRate: defineEndpoint({
+    method: 'POST',
+    path: '/v1/admin/pricing/usd-rate',
+    request: setUsdRateBody,
+    response: adminPricingSchema,
+    auth: true,
+  }),
+  setModelPrice: defineEndpoint({
+    method: 'POST',
+    path: '/v1/admin/pricing/model',
+    request: setModelPriceBody,
+    response: adminPricingSchema,
+    auth: true,
+  }),
   reviewQueue: defineEndpoint({
     method: 'GET',
     path: '/v1/admin/review/queue',
@@ -389,7 +512,7 @@ export const apinexChange = z.discriminatedUnion('action', [
     .strict(),
 ]);
 export type ApinexChange = z.infer<typeof apinexChange>;
-const apinexDashboard = z.object({
+export const apinexDashboard = z.object({
   updated: z.number(),
   floor: z.number(),
   selected: z.string().nullable(),
@@ -408,21 +531,3 @@ const apinexDashboard = z.object({
   ),
 });
 export type ApinexDashboard = z.infer<typeof apinexDashboard>;
-export const apinexEndpoints = {
-  dashboard: defineEndpoint({
-    method: 'GET',
-    path: '/v1/admin/apinex',
-    request: noBody,
-    response: apinexDashboard,
-    auth: true,
-  }),
-  change: defineEndpoint({
-    method: 'POST',
-    path: '/v1/admin/apinex',
-    request: apinexChange,
-    response: z.object({
-      result: z.enum(['ok', 'duplicate', 'invalid', 'offline', 'limit', 'missing']),
-    }),
-    auth: true,
-  }),
-};

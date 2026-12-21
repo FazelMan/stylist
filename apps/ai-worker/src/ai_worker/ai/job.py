@@ -73,6 +73,8 @@ class TraceRow:
     provider_cost: Decimal | None
     provider_cost_unit: str | None
     output_key: str | None
+    # ADR 0075: the console account the call used (None: env key, fake or no call).
+    account_id: str | None = None
 
 
 @dataclass
@@ -278,6 +280,7 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
                 provider_cost=result.cost if result else None,
                 provider_cost_unit=result.cost_unit if result else None,
                 output_key=output_key if attempt is final and attempt.ok else None,
+                account_id=attempt.account_id,
             )
         )
     final_ev = final.evaluation if final and isinstance(final.evaluation, Evaluation) else None
@@ -292,6 +295,9 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
             {
                 "route": a.route.key,
                 "error": a.error.value if a.error else None,
+                # Fixed adapter codes only (HTTP status, exception class, MODEL_UNAVAILABLE…), never
+                # a response body: a terminal PROVIDER_ERROR is otherwise undiagnosable.
+                "errorDetail": a.error_detail,
                 "fallbackReason": a.fallback_reason,
             }
             for a in outcome.attempts

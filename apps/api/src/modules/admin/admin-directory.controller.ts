@@ -11,8 +11,10 @@ import {
   Req,
 } from '@nestjs/common';
 import {
+  type AdminImpersonateResponse,
   type AdminShopDetail,
   type AdminUserDetail,
+  adminImpersonateBody,
   adminRoleBody,
   adminSuspendBody,
   adminWhiteLabelBody,
@@ -20,7 +22,8 @@ import {
 import type { Request } from 'express';
 import type { z } from 'zod';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
-import { type AccessClaims, CurrentAuth, UsersService } from '../auth';
+import { DomainError } from '../../common/domain-error';
+import { type AccessClaims, CurrentAuth, ImpersonationService, UsersService } from '../auth';
 import { CreditsService, auditRequest } from '../credits';
 import { ProductsService } from '../catalog';
 import { MembersService, ShopsService } from '../shops';
@@ -43,7 +46,52 @@ export class AdminDirectoryController {
     @Inject(UsersService) private readonly users: UsersService,
     @Inject(CreditsService) private readonly credits: CreditsService,
     @Inject(AdminAuthService) private readonly admin: AdminAuthService,
+    @Inject(ImpersonationService) private readonly impersonation: ImpersonationService,
   ) {}
+
+  /**
+   * ADR 0081: sign in as the shop's owner (read-only, 30 minutes, audited with the reason).
+   * With several owners the earliest-sorted id is used, so the choice is stable.
+   */
+  @Post('shops/:shopId/impersonate')
+  @HttpCode(200)
+  @AdminChange()
+  async impersonateShop(
+    @CurrentAuth() auth: AccessClaims,
+    @Param('shopId') shopId: string,
+    @Body(new ZodBodyPipe(adminImpersonateBody)) body: z.output<typeof adminImpersonateBody>,
+    @Req() req: Request,
+  ): Promise<AdminImpersonateResponse> {
+    await this.shops.adminGet(shopId);
+    const [owner] = (await this.members.ownerIds(shopId)).sort();
+    if (!owner) throw new DomainError('IMPERSONATION_NO_OWNER');
+    return this.impersonation.start({
+      adminId: auth.sub,
+      userId: owner,
+      shopId,
+      reason: body.reason,
+      client: requestMeta(req),
+    });
+  }
+
+  /** ADR 0081: sign in as a user (never staff, never oneself). */
+  @Post('users/:userId/impersonate')
+  @HttpCode(200)
+  @AdminChange()
+  impersonateUser(
+    @CurrentAuth() auth: AccessClaims,
+    @Param('userId') userId: string,
+    @Body(new ZodBodyPipe(adminImpersonateBody)) body: z.output<typeof adminImpersonateBody>,
+    @Req() req: Request,
+  ): Promise<AdminImpersonateResponse> {
+    return this.impersonation.start({
+      adminId: auth.sub,
+      userId,
+      shopId: null,
+      reason: body.reason,
+      client: requestMeta(req),
+    });
+  }
 
   @Get('shops')
   @AdminRead()

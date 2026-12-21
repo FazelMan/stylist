@@ -109,6 +109,8 @@ class Attempt:
     evaluation: Evaluation | None = None
     # Why the Router moved on to another attempt after this one (None for the last attempt).
     fallback_reason: str | None = None
+    # ADR 0075: the console account the provider call used (None: env key, fake or no call).
+    account_id: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -220,6 +222,8 @@ class Router:
             )
         attempt = Attempt(index, route, adapter.name)
         started = time.monotonic()
+        if hasattr(adapter, "last_account_id"):
+            adapter.last_account_id = None
         try:
             request = req if isinstance(req, GenerationRequest) else req(route)
             attempt.result = adapter.run(request, route)
@@ -233,6 +237,8 @@ class Router:
             attempt.result = None
             attempt.evaluation = None
             attempt.retry_after = err.retry_after
+        account = getattr(adapter, "last_account_id", None)
+        attempt.account_id = account if isinstance(account, str) else None
         attempt.run_ms = round((time.monotonic() - started) * 1000)
         return attempt
 

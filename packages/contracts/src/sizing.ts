@@ -224,6 +224,19 @@ const EU_TO_ALPHA: Record<'FEMALE' | 'MALE', Record<string, string>> = {
 };
 
 /**
+ * Standard body circumferences of a usual size (ALPHA or EU), or undefined for an unknown size.
+ * ADR 0079: the studio dresses a model of this body size.
+ */
+export function bodyForSize(
+  gender: 'FEMALE' | 'MALE',
+  size: string,
+): Record<BodyKey, number> | undefined {
+  const s = normalizeSize(size);
+  const row = BODY_BY_SIZE[gender][EU_TO_ALPHA[gender][s] ?? s];
+  return row ? { ...row } : undefined;
+}
+
+/**
  * [پیکربندی] Rough circumferences from height and weight (adult anthropometric averages);
  * marked ESTIMATED, so the advice is never more than low confidence.
  */

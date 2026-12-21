@@ -57,10 +57,10 @@ export class TryonController {
   private async userId(req: Request): Promise<string | undefined> {
     const match = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '');
     if (!match?.[1]) return undefined;
-    return this.tokens
-      .verify(match[1])
-      .then((c) => c.sub)
-      .catch(() => undefined);
+    const claims = await this.tokens.verify(match[1]).catch(() => undefined);
+    // ADR 0081: an admin signed in as the user never spends their credits or sends a photo.
+    if (claims?.imp) throw new DomainError('IMPERSONATION_READ_ONLY');
+    return claims?.sub;
   }
 
   @Get('availability/:shopSlug/:productId')

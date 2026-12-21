@@ -18,19 +18,33 @@ import {
   type StudioTool,
   catalogEndpoints,
   garmentKindSchema,
+  defaultModelHair,
+  HEAD_COVER_HAIR,
+  posesFor,
   personaDescriptionSchema,
   photoshootEndpoints,
   studioEndpoints as ep,
+  featureEndpoints,
+  type ShopFeatures,
   type Headwear,
+  type ModelBodySize,
+  type ProductView,
+  wooEndpoints,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
+import { Button, CheckList, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { HeadwearFields } from '../../../components/studio/HeadwearFields';
+import { ArtGrid, BackdropArt, HeadArt, PoseGallery } from '../../../components/studio/StyleArt';
 import { AUTO_PERSONA, PersonaPicker } from '../../../components/studio/PersonaPicker';
 import { StudioBatchSection } from '../../../components/studio/StudioBatchSection';
 import { StudioJobCard } from '../../../components/studio/StudioJobCard';
+import {
+  SizeFitFields,
+  autoFitModel,
+  personaFitModel,
+} from '../../../components/studio/SizeFitFields';
 import { AiUnavailableBanner, useAiStatus } from '../../../lib/ai-status';
 import { authedCall, messageOf } from '../../../lib/api';
 import { allProducts } from '../../../lib/seller-products';
@@ -43,14 +57,26 @@ const PLAIN = ['WHITE', 'GRAY', 'BRAND'] as const;
 type Plain = (typeof PLAIN)[number];
 type Backdrop = Plain | (typeof STUDIO_SCENES)[number];
 const BACKDROPS: readonly Backdrop[] = [...PLAIN, ...STUDIO_SCENES];
+// The garment kind of a catalogue category, for the poses that suit it (ADR 0078); the API
+// checks again with the category's own kind.
+const KIND_OF_PREFIX: Record<string, GarmentKind> = {
+  top: 'TOP',
+  bottom: 'BOTTOM',
+  outer: 'OUTERWEAR',
+  one: 'ONE_PIECE',
+  set: 'FULL_SET',
+};
+const kindOfCategory = (categoryId: string): GarmentKind | null =>
+  KIND_OF_PREFIX[categoryId.split('.')[0] ?? ''] ?? null;
 
 /** Simple studio tools (M1.7 ب): pick a tool, check the input, make; my jobs below. */
 export default function StudioPage() {
   const shop = useShop();
   const toast = useToast();
   const readOnly = shop.role === 'VIEWER';
-  const ai = useAiStatus();
   const [tool, setTool] = useState<StudioTool>('DRESS');
+  // ADR 0074: the server may run "garment on model" alone while the other AI tools are off.
+  const ai = useAiStatus(tool === 'DRESS' ? 'STUDIO_DRESS' : undefined);
   const [products, setProducts] = useState<ProductListItem[]>([]);
   const [personas, setPersonas] = useState<PersonaView[]>([]);
   const [jobs, setJobs] = useState<StudioJobView[] | null>(null);
@@ -65,6 +91,7 @@ export default function StudioPage() {
   const [pose, setPose] = useState<(typeof STUDIO_POSES)[number] | ''>('');
   const [backdrop, setBackdrop] = useState<Backdrop | ''>('');
   const [rackBackdrop, setRackBackdrop] = useState<Backdrop>('WHITE');
+  const [brandHex, setBrandHex] = useState<string | null>(null);
   const [rackIds, setRackIds] = useState<string[]>([]);
   const [images, setImages] = useState<MediaView[]>([]);
   const [mediaId, setMediaId] = useState('');
@@ -84,13 +111,41 @@ export default function StudioPage() {
     heightCm: 168,
     bodyShape: 'AVERAGE',
     skinTone: 'MEDIUM',
-    hair: 'COVERED',
+    // Owner request 2026-12-20: a new woman model wears a bandana unless the merchant changes it.
+    hair: defaultModelHair('FEMALE'),
   });
+  // ADR 0079: the product size the model wears and the model's own body size ('' = automatic).
+  const [dressDetail, setDressDetail] = useState<ProductView | null>(null);
+  const [fitSize, setFitSize] = useState('');
+  const [fitModelSize, setFitModelSize] = useState<ModelBodySize | ''>('');
+  // ADR 0079: approved images may go to the WooCommerce gallery of a connected shop.
+  const [wooConnected, setWooConnected] = useState(false);
   const [check, setCheck] = useState<StudioPrecheck | null>(null);
   const [busy, setBusy] = useState(false);
   // One key per form submission: a double click never makes (or reserves) twice.
   const [key, setKey] = useState(() => crypto.randomUUID());
   const params = { shopId: shop.id };
+  // ADR 0074: the platform switches of this shop; null until loaded (the API refuses anyway).
+  const [switches, setSwitches] = useState<ShopFeatures['features'] | null>(null);
+  useEffect(() => {
+    authedCall(featureEndpoints.shop, undefined, { params: { shopId: shop.id } })
+      .then((r) => {
+        setSwitches(r.features);
+      })
+      .catch(() => {
+        setSwitches(null);
+      });
+  }, [shop.id]);
+  const featureOff = switches?.[tool === 'DRESS' ? 'studio.dress' : 'studio.tools'] === false;
+  useEffect(() => {
+    authedCall(wooEndpoints.get, undefined, { params: { shopId: shop.id } })
+      .then((w) => {
+        setWooConnected(w.connected && (w.status === 'ACTIVE' || w.status === 'ERROR'));
+      })
+      .catch(() => {
+        setWooConnected(false);
+      });
+  }, [shop.id]);
 
   const fetchJobs = useCallback(async () => {
     const params = { shopId: shop.id };
@@ -138,12 +193,31 @@ export default function StudioPage() {
         const pack = packs.find((p) => p.id === kit.identityPackId && p.status === 'LOCKED');
         setBrandPersonaId(pack?.personaId ?? null);
         setKitHead({ hijabOnly: kit.hijabOnly, headwear: kit.headwear });
+        // The brand colour of the «رنگ برند» background picture.
+        if (kit.background.type === 'COLOR') setBrandHex(kit.background.value);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, [shop.id]);
+
+  // DRESS (ADR 0079): the product's sizes and measurements, for the size the model wears.
+  // A detail of another product is never shown (the form checks its id).
+  useEffect(() => {
+    if (tool !== 'DRESS' || !productId) return;
+    let cancelled = false;
+    authedCall(catalogEndpoints.get, undefined, { params: { shopId: shop.id, productId } })
+      .then((p) => {
+        if (!cancelled) setDressDetail(p);
+      })
+      .catch(() => {
+        if (!cancelled) setDressDetail(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tool, productId, shop.id]);
 
   // RESTYLE: the approved images of the chosen product.
   useEffect(() => {
@@ -197,6 +271,38 @@ export default function StudioPage() {
   const chosenPersona = personaId === AUTO_PERSONA ? '' : personaId || brandReady?.id || '';
 
   const { hijabOnly, headwear } = head ?? kitHead;
+  // ADR 0078: the poses that suit the garment of a DRESS job.
+  const dressProduct = products.find((p) => p.id === productId);
+  const dressPoses = posesFor(dressProduct ? kindOfCategory(dressProduct.categoryId) : garmentKind);
+  const poseGallery = (offered: readonly (typeof STUDIO_POSES)[number][], testId: string) => (
+    <div className="flex flex-col gap-2">
+      <PoseGallery
+        offered={offered}
+        value={pose}
+        onChange={(v) => {
+          setPose(v);
+          changed();
+        }}
+        groupLabel={(g) => label(`studio.poseGroups.${g}`)}
+        poseLabel={(v) => label(`studio.poses.${v}`)}
+        testId={testId}
+      />
+      <p className="text-xs text-gray-600">{t('studio.artHint')}</p>
+    </div>
+  );
+  const backdropGrid = (value: Backdrop | '', set: (b: Backdrop) => void, testId: string) => (
+    <ArtGrid
+      options={BACKDROPS}
+      value={value}
+      onChange={(b) => {
+        set(b);
+        changed();
+      }}
+      art={(b) => <BackdropArt backdrop={b} hex={brandHex ?? undefined} />}
+      label={(b) => label(`studio.backgrounds.${b}`)}
+      testId={testId}
+    />
+  );
   // The tools that show a person; a man's new model needs no headscarf.
   const headApplies = tool === 'DRESS' || tool === 'RESTYLE' || tool === 'MODEL_CREATE';
   const hijabApplies = tool !== 'MODEL_CREATE' || desc.gender === 'FEMALE';
@@ -250,6 +356,9 @@ export default function StudioPage() {
       details: details.trim() || null,
       hijabOnly,
       headwear,
+      pose: pose && dressPoses.includes(pose) ? pose : null,
+      size: productId && fitSize ? fitSize : null,
+      modelSize: fitModelSize || null,
     };
   }
 
@@ -295,9 +404,26 @@ export default function StudioPage() {
     <Select
       label={label(`photoshoot.packs.${field}`)}
       value={desc[field]}
-      options={values.map((v) => ({ value: v, label: label(`photoshoot.packs.values.${v}`) }))}
+      options={values
+        // A man's model has no headscarf options.
+        .filter(
+          (v) =>
+            field !== 'hair' ||
+            desc.gender === 'FEMALE' ||
+            !(HEAD_COVER_HAIR as readonly string[]).includes(v),
+        )
+        .map((v) => ({ value: v, label: label(`photoshoot.packs.values.${v}`) }))}
       onChange={(e) => {
-        setDesc({ ...desc, [field]: e.target.value });
+        // A gender change starts from that gender's default look (a bandana for a woman).
+        const next =
+          field === 'gender'
+            ? {
+                ...desc,
+                gender: e.target.value as PersonaDescription['gender'],
+                hair: defaultModelHair(e.target.value as PersonaDescription['gender']),
+              }
+            : { ...desc, [field]: e.target.value };
+        setDesc(next);
         changed();
       }}
     />
@@ -316,7 +442,17 @@ export default function StudioPage() {
             {t('studio.personas')}
           </Link>
         </div>
-        <AiUnavailableBanner status={ai} />
+        {featureOff ? (
+          <p
+            role="status"
+            className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+            data-testid="feature-off"
+          >
+            {t('errors.FEATURE_DISABLED')}
+          </p>
+        ) : (
+          <AiUnavailableBanner status={ai} />
+        )}
         <p className="text-sm text-gray-700">{t('studio.intro')}</p>
         <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">{t('studio.provisional')}</p>
       </header>
@@ -378,6 +514,20 @@ export default function StudioPage() {
                 {select('skinTone', shape.skinTone.options)}
                 {select('hair', shape.hair.options)}
               </div>
+              <ArtGrid
+                options={shape.hair.options.filter(
+                  (v) =>
+                    desc.gender === 'FEMALE' || !(HEAD_COVER_HAIR as readonly string[]).includes(v),
+                )}
+                value={desc.hair}
+                onChange={(v) => {
+                  setDesc({ ...desc, hair: v });
+                  changed();
+                }}
+                art={(v) => <HeadArt look={v} />}
+                label={(v) => label(`photoshoot.packs.values.${v}`)}
+                testId="studio-model-hair-art"
+              />
               <Input
                 label={t('studio.text')}
                 hint={t('studio.textHint')}
@@ -394,26 +544,16 @@ export default function StudioPage() {
               {tool === 'RACK' ? (
                 <fieldset className="flex flex-col gap-2" data-testid="studio-rack-products">
                   <legend className="text-sm font-medium">{t('studio.rackProducts')}</legend>
-                  <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-                    {products.map((p) => (
-                      <label key={p.id} className="flex min-h-11 items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={rackIds.includes(p.id)}
-                          disabled={!rackIds.includes(p.id) && rackIds.length >= RACK_MAX}
-                          onChange={(e) => {
-                            setRackIds(
-                              e.target.checked
-                                ? [...rackIds, p.id]
-                                : rackIds.filter((x) => x !== p.id),
-                            );
-                            changed();
-                          }}
-                        />
-                        {p.title}
-                      </label>
-                    ))}
-                  </div>
+                  <CheckList
+                    options={products.map((p) => ({ value: p.id, label: p.title }))}
+                    value={rackIds}
+                    max={RACK_MAX}
+                    onChange={(next) => {
+                      setRackIds(next);
+                      changed();
+                    }}
+                    testId="studio-rack-product"
+                  />
                   <Select
                     label={t('studio.background')}
                     value={rackBackdrop}
@@ -426,6 +566,7 @@ export default function StudioPage() {
                       changed();
                     }}
                   />
+                  {backdropGrid(rackBackdrop, setRackBackdrop, 'studio-rack-backdrop-art')}
                 </fieldset>
               ) : (
                 <Select
@@ -437,6 +578,7 @@ export default function StudioPage() {
                   ]}
                   onChange={(e) => {
                     setProductId(e.target.value);
+                    setFitSize('');
                     changed();
                   }}
                   data-testid="studio-product"
@@ -542,6 +684,8 @@ export default function StudioPage() {
                       data-testid="studio-backdrop"
                     />
                   </div>
+                  {poseGallery(STUDIO_POSES, 'studio-pose-art')}
+                  {backdropGrid(backdrop, setBackdrop, 'studio-backdrop-art')}
                 </>
               ) : null}
               {tool === 'DRESS' ? (
@@ -571,6 +715,37 @@ export default function StudioPage() {
                     }}
                     testId="studio-persona"
                   />
+                  {dressDetail && dressDetail.id === productId ? (
+                    <SizeFitFields
+                      product={dressDetail}
+                      garmentKind={kindOfCategory(dressDetail.categoryId)}
+                      model={(() => {
+                        const p = readyPersonas.find((x) => x.id === chosenPersona);
+                        return p ? personaFitModel(p) : autoFitModel(dressDetail);
+                      })()}
+                      size={fitSize}
+                      modelSize={fitModelSize}
+                      onChange={(v) => {
+                        setFitSize(v.size);
+                        setFitModelSize(v.modelSize);
+                        changed();
+                      }}
+                    />
+                  ) : null}
+                  <Select
+                    label={t('studio.pose')}
+                    value={pose && dressPoses.includes(pose) ? pose : ''}
+                    options={[
+                      { value: '', label: t('studio.poseNatural') },
+                      ...dressPoses.map((v) => ({ value: v, label: label(`studio.poses.${v}`) })),
+                    ]}
+                    onChange={(e) => {
+                      setPose(e.target.value as (typeof STUDIO_POSES)[number] | '');
+                      changed();
+                    }}
+                    data-testid="studio-dress-pose"
+                  />
+                  {poseGallery(dressPoses, 'studio-dress-pose-art')}
                   <Input
                     label={t('studio.details')}
                     hint={t('studio.detailsHint')}
@@ -648,7 +823,10 @@ export default function StudioPage() {
             <Button
               loading={busy}
               disabled={
-                !check?.ok || !ai.available || (tool === 'RACK' && rackIds.length < RACK_MIN)
+                !check?.ok ||
+                !ai.available ||
+                featureOff ||
+                (tool === 'RACK' && rackIds.length < RACK_MIN)
               }
               onClick={() => void create()}
               data-testid="studio-create"
@@ -699,6 +877,7 @@ export default function StudioPage() {
                 readOnly={readOnly}
                 products={products}
                 onChanged={loadJobs}
+                wooConnected={wooConnected && switches?.woo !== false}
               />
             ))}
           </ul>

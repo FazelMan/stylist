@@ -235,8 +235,14 @@ export class CreditsService {
     return rows[0] ?? null;
   }
 
-  async get(accountId: string): Promise<WalletState> {
-    const rows = await this.raw('read a wallet by id').$queryRaw<WalletState[]>`
+  /**
+   * Inside a transaction pass `tx`: a read on the main pool while the caller holds a connection
+   * waits for a free one, and under load (a WooCommerce sync) the caller's transaction expired
+   * (studio precheck, 5 s).
+   */
+  async get(accountId: string, tx?: TenantTx): Promise<WalletState> {
+    const db = tx ?? this.raw('read a wallet by id');
+    const rows = await db.$queryRaw<WalletState[]>`
       SELECT id, "ownerType", "shopId", "userId", ${this.usableBalance()}, reserved, frozen, "lowBalanceAt"
       FROM credit_accounts a WHERE id = ${accountId}`;
     const row = rows[0];
@@ -317,6 +323,25 @@ export class CreditsService {
       select: { jobId: true, amount: true },
     });
     return new Map(rows.map((r) => [r.jobId ?? '', r.amount]));
+  }
+
+  /**
+   * ADR 0080: credits charged per job (CAPTURE rows, then REFUND rows taking part back), with
+   * the moment of each row, for the SUPER_ADMIN cost report.
+   */
+  async chargesOfJobs(
+    jobIds: readonly string[],
+  ): Promise<{ jobId: string; credits: number; at: Date }[]> {
+    if (jobIds.length === 0) return [];
+    const rows = await this.raw('cost report: charges of jobs').creditLedger.findMany({
+      where: { jobId: { in: [...jobIds] }, kind: { in: ['CAPTURE', 'REFUND'] } },
+      select: { jobId: true, kind: true, amount: true, createdAt: true },
+    });
+    return rows.map((r) => ({
+      jobId: r.jobId ?? '',
+      credits: r.kind === 'CAPTURE' ? r.amount : -r.amount,
+      at: r.createdAt,
+    }));
   }
 
   /**

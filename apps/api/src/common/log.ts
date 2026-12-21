@@ -21,9 +21,13 @@ export function pinoParams(env: Env): Params {
         res.setHeader('x-request-id', id);
         return id;
       },
-      customProps: (req: IncomingMessage) => ({
-        requestId: (req as IncomingMessage & { id: unknown }).id,
-      }),
+      customProps: (req: IncomingMessage) => {
+        const r = req as IncomingMessage & { id: unknown; auth?: { imp?: string } };
+        // ADR 0081: requests of an impersonation session carry the real admin's id.
+        return r.auth?.imp
+          ? { requestId: r.id, impersonatorId: r.auth.imp }
+          : { requestId: r.id };
+      },
       serializers: {
         req: (req: { method?: string; url?: string }) => ({
           method: req.method,

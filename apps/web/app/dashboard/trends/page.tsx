@@ -1,7 +1,7 @@
 'use client';
 import { type TrendDashboard, trendsEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Input, Skeleton, toFaDigits } from '@stylist/ui';
+import { Button, JalaliDateRange, Skeleton, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EChart } from '../../../components/charts/EChart';
@@ -94,22 +94,14 @@ export default function TrendsPage() {
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-2">
-            <Input
-              type="date"
-              dir="ltr"
-              label={t('trends.from')}
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
-              }}
-            />
-            <Input
-              type="date"
-              dir="ltr"
-              label={t('trends.to')}
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
+            <JalaliDateRange
+              fromLabel={t('trends.from')}
+              toLabel={t('trends.to')}
+              from={from}
+              to={to}
+              onChange={(r) => {
+                setFrom(r.from);
+                setTo(r.to);
               }}
             />
             <Button variant="ghost" onClick={load} disabled={busy}>

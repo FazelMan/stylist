@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type VariantInput, isInRange } from '@stylist/contracts';
+import { type ProductSizeChart, type VariantInput, isInRange } from '@stylist/contracts';
+import type { Prisma } from '@stylist/db';
 import { DomainError } from '../../common/domain-error';
 import { PrismaService } from '../../infra/prisma.service';
 import { AnalyticsService } from '../analytics';
@@ -33,6 +34,11 @@ export interface ExternalProduct {
    * value; a value the seller set in the panel is kept (CLAUDE.md rule 6).
    */
   attributes?: Record<string, unknown>;
+  /**
+   * ADR 0076: the seller's size table from their own system (plugin meta `fai_size_chart`).
+   * Absent or null leaves the stored table as it is, as with measurements.
+   */
+  sizeChart?: ProductSizeChart | null;
 }
 
 export interface ExternalUpsert {
@@ -108,6 +114,7 @@ export class ExternalProductsService {
         externalModifiedAt: p.modifiedAt ?? current?.externalModifiedAt ?? null,
         ...(p.gender ? { gender: p.gender } : {}),
         ...(opts.hash ? { externalHash: opts.hash } : {}),
+        ...(p.sizeChart ? { sizeChart: p.sizeChart as unknown as Prisma.InputJsonValue } : {}),
       };
       let productId: string;
       if (current) {

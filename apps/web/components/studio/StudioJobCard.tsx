@@ -20,6 +20,7 @@ export function StudioJobCard({
   readOnly,
   products,
   onChanged,
+  wooConnected = false,
 }: {
   shopId: string;
   job: StudioJobView;
@@ -27,6 +28,8 @@ export function StudioJobCard({
   /** Products a free image (made without a product) can be published to. */
   products: readonly { id: string; title: string }[];
   onChanged: () => Promise<void>;
+  /** ADR 0079: the shop's WooCommerce site is connected (and its switch is on). */
+  wooConnected?: boolean;
 }) {
   const toast = useToast();
   const [mode, setMode] = useState<'reject' | 'regenerate' | null>(null);
@@ -35,6 +38,16 @@ export function StudioJobCard({
   const [busy, setBusy] = useState(false);
   const [target, setTarget] = useState('');
   const [color, setColor] = useState('');
+  const [asMain, setAsMain] = useState(false);
+  // One key per card: a double click never sends the image twice (the API claims it too).
+  const [wooKey] = useState(() => crypto.randomUUID());
+  // ADR 0079: an approved product image may go to the product's WooCommerce gallery.
+  const wooReady =
+    wooConnected &&
+    !readOnly &&
+    job.tool !== 'MODEL_CREATE' &&
+    job.decision === 'APPROVED' &&
+    job.output !== null;
   const params = { shopId, jobId: job.id };
   const decidable =
     !readOnly &&
@@ -123,6 +136,11 @@ export function StudioJobCard({
           <figcaption className="text-xs text-gray-600">{t('studio.result')}</figcaption>
         </figure>
       </div>
+      {job.wornSize && job.modelSize ? (
+        <p className="text-xs text-gray-700" data-testid="studio-job-fit">
+          {t('studio.fit.jobTag', { size: job.wornSize, model: job.modelSize })}
+        </p>
+      ) : null}
       {job.warnings.map((w) => (
         <p key={w} className="rounded bg-amber-50 p-2 text-xs text-amber-900" role="note">
           {label(`studio.warnings.${w}`)}
@@ -159,6 +177,60 @@ export function StudioJobCard({
           {formatJalali(new Date(job.createdAt))}
         </span>
       </div>
+      {wooReady ? (
+        job.wooImageId ? (
+          <p className="text-xs text-green-800" data-testid="studio-woo-published">
+            {t('studio.woo.published')}
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-end gap-3">
+            {job.productId === null ? (
+              <Select
+                label={t('studio.approveTarget')}
+                value={target}
+                options={[
+                  { value: '', label: '—' },
+                  ...products.map((p) => ({ value: p.id, label: p.title })),
+                ]}
+                onChange={(e) => {
+                  setTarget(e.target.value);
+                }}
+                data-testid="studio-woo-product"
+              />
+            ) : null}
+            <Button
+              variant="secondary"
+              loading={busy}
+              disabled={job.productId === null && !target}
+              onClick={() => {
+                void run(
+                  () =>
+                    authedCall(
+                      ep.publishWoo,
+                      { productId: job.productId ?? (target || null), asMain },
+                      { params, headers: { 'Idempotency-Key': wooKey } },
+                    ),
+                  () => t('studio.woo.done'),
+                );
+              }}
+              data-testid="studio-woo-publish"
+            >
+              {t('studio.woo.publish')}
+            </Button>
+            <label className="flex items-center gap-1 text-xs">
+              <input
+                type="checkbox"
+                checked={asMain}
+                onChange={(e) => {
+                  setAsMain(e.target.checked);
+                }}
+                data-testid="studio-woo-main"
+              />
+              {t('studio.woo.asMain')}
+            </label>
+          </div>
+        )
+      ) : null}
       {decidable && needsTarget ? (
         <div className="grid gap-2 sm:grid-cols-2">
           <Select

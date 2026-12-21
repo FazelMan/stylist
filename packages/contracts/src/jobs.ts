@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { defineEndpoint, noBody } from './endpoint';
 import { ATTRIBUTE_ENUMS, garmentKindSchema } from './catalog';
+import { EASE_LABELS, MODEL_BODY_SIZES } from './model-fit';
+import { BODY_KEYS } from './sizing';
 
 // ---------- job types and statuses (docs/02, Job) ----------
 
@@ -90,6 +92,32 @@ export const structuredInputSchema = z.object({
   sleeveCm: z.number().positive().max(200).nullable().default(null),
   /** Flat width of the leg opening (cm). */
   legOpeningCm: z.number().positive().max(100).nullable().default(null),
+  /**
+   * ADR 0079 (studio DRESS): the size the model wears, the model's own body size and how that
+   * size sits on the body (ease = garment − body circumference, cm). Estimates from standard
+   * body tables; the worker turns them into the fit sentence.
+   */
+  wornFit: z
+    .object({
+      size: z.string().trim().min(1).max(12),
+      modelSize: z.enum(MODEL_BODY_SIZES),
+      /** Size steps from the size that suits the model: +1 = one size larger. */
+      step: z.number().int().min(-10).max(10).nullable(),
+      ease: z
+        .array(
+          z
+            .object({
+              key: z.enum(BODY_KEYS),
+              label: z.enum(EASE_LABELS),
+              diffCm: z.number().int().min(-100).max(200),
+            })
+            .strict(),
+        )
+        .max(3),
+    })
+    .strict()
+    .nullable()
+    .default(null),
 });
 
 /** Structured description of a synthetic model (docs/08 §1.2, M1.7 ب «ساخت مدل اختصاصی»). */
@@ -100,7 +128,18 @@ export const personaDescriptionSchema = z
     heightCm: z.number().int().min(150).max(200),
     bodyShape: z.enum(['SLIM', 'AVERAGE', 'ATHLETIC', 'CURVY', 'PLUS']),
     skinTone: z.enum(['LIGHT', 'MEDIUM', 'OLIVE', 'TAN', 'DARK']),
-    hair: z.enum(['LONG_STRAIGHT', 'LONG_WAVY', 'SHOULDER', 'SHORT', 'COVERED']),
+    // LOOSE_SHAWL: «شال رها», the front hair visible under a light shawl (2026-12-20).
+    // BANDANA: «بندانا», a headscarf tied at the nape, the default of a new woman model
+    // (owner request 2026-12-20, the brand's own catalogue style). The order is the form's order.
+    hair: z.enum([
+      'BANDANA',
+      'COVERED',
+      'LOOSE_SHAWL',
+      'LONG_WAVY',
+      'LONG_STRAIGHT',
+      'SHOULDER',
+      'SHORT',
+    ]),
   })
   .strict();
 export type PersonaDescription = z.infer<typeof personaDescriptionSchema>;
@@ -114,6 +153,12 @@ export const HEADWEAR = [
   'SHAWL',
   'SPORTS_HIJAB',
   'TURBAN',
+  // «شال رها» (owner request 2026-12-20): a light shawl over the head, the front hair showing.
+  // Partial: not a full cover, so «فقط تصاویر با حجاب» replaces it with a headscarf.
+  'LOOSE_SHAWL',
+  // «بندانا» (owner request 2026-12-20): a headscarf over the crown tied in a knot at the nape,
+  // the neck visible. Partial too: «فقط تصاویر با حجاب» replaces it with a headscarf.
+  'BANDANA',
   'HEADBAND',
   'HAIRBAND',
   'CAP',
@@ -128,6 +173,14 @@ export const FULL_COVER_HEADWEAR: readonly Headwear[] = [
   'SPORTS_HIJAB',
   'TURBAN',
 ];
+
+/** Hair codes that mean a covered or partly covered head (the persona library filters). */
+export const HEAD_COVER_HAIR = ['BANDANA', 'COVERED', 'LOOSE_SHAWL'] as const;
+
+/** The look a new model gets by default (owner request 2026-12-20): a bandana for a woman. */
+export function defaultModelHair(gender: 'FEMALE' | 'MALE'): PersonaDescription['hair'] {
+  return gender === 'FEMALE' ? 'BANDANA' : 'SHORT';
+}
 
 /**
  * The headwear a job uses: the choice (null = as in the model's photo), forced to a full cover
@@ -147,10 +200,76 @@ export const studioBackgroundSchema = z
   .strict();
 export type StudioBackground = z.infer<typeof studioBackgroundSchema>;
 
-/** Standing poses only (docs/08: no pose that hides or reshapes the garment). M2.5 RESTYLE. */
-export const STUDIO_POSES = ['FRONT', 'THREE_QUARTER', 'SIDE', 'WALKING'] as const;
+/**
+ * The pose library (M2.5 RESTYLE; DRESS since the owner's request of 2026-12-20, ADR 0078):
+ * standing and walking poses only, the garment never hidden or reshaped (docs/08). Ideas from
+ * the owner's reference catalogues; each code has a sample photo in apps/web/public/poses.
+ */
+export const STUDIO_POSES = [
+  // Basic angles.
+  'FRONT',
+  'THREE_QUARTER',
+  'SIDE',
+  'BACK',
+  'OVER_SHOULDER',
+  // Movement.
+  'WALKING',
+  'WALKING_SIDE',
+  'MID_TURN',
+  // Hands.
+  'HAND_ON_HIP',
+  'HANDS_ON_HIPS',
+  'ONE_HAND_POCKET',
+  'HANDS_IN_POCKETS',
+  'THUMBS_IN_POCKETS',
+  'HAND_TO_COLLAR',
+  'HAND_NEAR_FACE',
+  'ADJUST_CUFF',
+  'HANDS_CLASPED',
+  'OPEN_JACKET',
+  // Stance.
+  'CROSSED_ANKLES',
+  'WIDE_STANCE',
+  'LEAN_WALL',
+  'KNEE_BENT',
+  // Mood.
+  'LAUGHING',
+  'LOOK_AWAY',
+  'HALF_BODY_SMILE',
+] as const;
 export const studioPoseSchema = z.enum(STUDIO_POSES);
 export type StudioPose = z.infer<typeof studioPoseSchema>;
+export const POSE_GROUPS = {
+  BASIC: ['FRONT', 'THREE_QUARTER', 'SIDE', 'BACK', 'OVER_SHOULDER'],
+  MOVE: ['WALKING', 'WALKING_SIDE', 'MID_TURN'],
+  HANDS: [
+    'HAND_ON_HIP',
+    'HANDS_ON_HIPS',
+    'ONE_HAND_POCKET',
+    'HANDS_IN_POCKETS',
+    'THUMBS_IN_POCKETS',
+    'HAND_TO_COLLAR',
+    'HAND_NEAR_FACE',
+    'ADJUST_CUFF',
+    'HANDS_CLASPED',
+    'OPEN_JACKET',
+  ],
+  STANCE: ['CROSSED_ANKLES', 'WIDE_STANCE', 'LEAN_WALL', 'KNEE_BENT'],
+  MOOD: ['LAUGHING', 'LOOK_AWAY', 'HALF_BODY_SMILE'],
+} as const satisfies Record<string, readonly StudioPose[]>;
+export type PoseGroup = keyof typeof POSE_GROUPS;
+
+/**
+ * The poses that suit a garment kind (null = unknown, all but the kind-bound ones): opening a
+ * jacket needs outerwear, a half-body crop would cut off trousers or a skirt.
+ */
+export function posesFor(kind: string | null): StudioPose[] {
+  return STUDIO_POSES.filter((p) => {
+    if (p === 'OPEN_JACKET') return kind === 'OUTERWEAR';
+    if (p === 'HALF_BODY_SMILE') return kind === 'TOP' || kind === 'OUTERWEAR';
+    return true;
+  });
+}
 /** Scene backgrounds by code, never free text (M2.5 RESTYLE and RACK). */
 export const STUDIO_SCENES = ['STREET', 'CAFE', 'NATURE', 'LOFT', 'BOUTIQUE'] as const;
 export const studioSceneSchema = z.enum(STUDIO_SCENES);

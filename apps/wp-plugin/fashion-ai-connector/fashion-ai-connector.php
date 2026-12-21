@@ -36,6 +36,7 @@ require_once FAIC_DIR . '/includes/class-measurements.php';
 require_once FAIC_DIR . '/includes/class-admin.php';
 require_once FAIC_DIR . '/includes/class-photoshoot.php';
 require_once FAIC_DIR . '/includes/class-frontend.php';
+require_once FAIC_DIR . '/includes/class-size-charts.php';
 
 // HPOS: the plugin never touches order tables (Requirement 6).
 add_action(
@@ -63,5 +64,6 @@ add_action(
 		( new FAIC_Admin( $settings, $api ) )->register();
 		( new FAIC_Photoshoot( $settings, $api ) )->register();
 		( new FAIC_Frontend( $settings ) )->register();
+		( new FAIC_Size_Charts( $settings, $api ) )->register();
 	}
 );

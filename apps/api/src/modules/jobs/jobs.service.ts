@@ -548,9 +548,15 @@ export class JobsService {
    * latest AI_UNAVAILABLE_MIN_FAILURES finished AI jobs of the window all failed at the provider
    * (timeout, network, 5xx). After a quiet window new jobs are tried again.
    */
-  async aiStatus(now: Date = new Date()): Promise<AiStatus> {
-    // The media and stylist workers cannot claim a single image-generation job.
-    if (this.env.WORKER_SCOPE !== 'all') return { available: false, reason: 'DISABLED' };
+  async aiStatus(now: Date = new Date(), type?: string): Promise<AiStatus> {
+    // The media and stylist workers cannot claim an image-generation job, except STUDIO_DRESS when
+    // WORKER_STUDIO_DRESS is on (ADR 0074). The public status (no type) stays DISABLED then.
+    const claimed =
+      this.env.WORKER_SCOPE === 'all' ||
+      (this.env.WORKER_SCOPE === 'media_stylist' &&
+        this.env.WORKER_STUDIO_DRESS &&
+        type === 'STUDIO_DRESS');
+    if (!claimed) return { available: false, reason: 'DISABLED' };
     if (this.aiStatusMemo && now.getTime() - this.aiStatusMemo.at < 15_000) {
       return this.aiStatusMemo.value;
     }
@@ -605,8 +611,8 @@ export class JobsService {
   }
 
   /** Refuses a new user-facing AI job before any credit while AI is unavailable. */
-  async assertAiAvailable(): Promise<void> {
-    if (!(await this.aiStatus()).available) throw new DomainError('AI_UNAVAILABLE');
+  async assertAiAvailable(type?: string): Promise<void> {
+    if (!(await this.aiStatus(new Date(), type)).available) throw new DomainError('AI_UNAVAILABLE');
   }
 
   /**
@@ -629,7 +635,7 @@ export class JobsService {
           })
         : null;
       if (replay) return { id: replay.id, created: false };
-      await this.assertAiAvailable();
+      await this.assertAiAvailable(req.type);
     }
     const type = aiJobTypeSchema.safeParse(req.type);
     const input = inputSchemaOf(type.data).safeParse(req.input);

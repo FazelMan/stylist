@@ -135,6 +135,7 @@ it('password entry opens only the private fitting room for its owner', async () 
     { sign: vi.fn().mockResolvedValue('token') } as never,
     redis,
     {} as never,
+    {} as never,
   );
   const login = () =>
     controller.passwordLogin(

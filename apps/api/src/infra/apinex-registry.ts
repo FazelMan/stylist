@@ -174,6 +174,12 @@ export class ApinexRegistry {
     eligible.sort((a, b) => (b.available ?? 0) - (a.available ?? 0));
     return { accounts, updated: Date.now(), floor, selected: eligible[0]?.id ?? null };
   }
+  /** ADR 0075 import: the keys this pool holds (env primary first); unreadable files skipped. */
+  async legacyKeys(): Promise<{ key: string; primary: boolean; paused: boolean }[]> {
+    return (await this.entries())
+      .filter((e) => e.key)
+      .map(({ key, primary, paused }) => ({ key, primary, paused }));
+  }
   async dashboard() {
     return this.snapshot(await this.entries(), 1);
   }

@@ -6,6 +6,7 @@ import {
   Inject,
   Param,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -134,8 +135,12 @@ export class AiStatusController {
   constructor(@Inject(JobsService) private readonly jobs: JobsService) {}
 
   @Get('ai-status')
-  status(@Res({ passthrough: true }) res: Response): Promise<AiStatus> {
+  status(
+    @Res({ passthrough: true }) res: Response,
+    @Query('type') type?: string,
+  ): Promise<AiStatus> {
     res.setHeader('Cache-Control', 'public, max-age=15');
-    return this.jobs.aiStatus();
+    // ADR 0074: the studio asks about STUDIO_DRESS alone; any other value means the platform.
+    return this.jobs.aiStatus(new Date(), type === 'STUDIO_DRESS' ? type : undefined);
   }
 }

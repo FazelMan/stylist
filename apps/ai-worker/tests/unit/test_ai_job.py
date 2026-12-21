@@ -157,7 +157,7 @@ def test_success_writes_output_trace_and_qc() -> None:
     with Image.open(io.BytesIO(storage.objects[key])) as out:
         assert out.size[0] * 3 == out.size[1] * 2 and out.size[0] >= 1024
     assert fin.qc["outputs"][0]["key"] == key and fin.qc["outputs"][0]["width"] == 1024
-    assert fin.qc["promptVersion"] == "garment_on_model/default@6+collage@1"
+    assert fin.qc["promptVersion"] == "garment_on_model/default@8+collage@1"
     assert fin.qc["qcConfigVersion"] == "qc-2026-12-16.6"
     (trace,) = fin.traces
     assert trace.attempt == 1 and trace.output_key == key and trace.final_verdict == "PASS"
@@ -209,6 +209,16 @@ def test_final_error_codes(behaviour: str, code: str) -> None:
     d, _, repo, _ = deps({"*": behaviour})
     assert handle_ai_job(job(), d) == code
     assert repo.finished[0].error_code == code
+
+
+def test_failed_attempts_keep_the_adapter_code_in_job_qc() -> None:
+    # A terminal provider error is diagnosable from the job alone: the fixed adapter code
+    # (here the fake's "fake timeout"/"fake 503"), never a response body.
+    d, _, repo, _ = deps({"*": "timeout", "apinex:free/grok-imagine-2": "5xx"})
+    handle_ai_job(job(), d)
+    attempts = repo.finished[0].qc["attempts"]
+    assert {a["errorDetail"] for a in attempts} <= {"fake timeout", "fake 503"}
+    assert all(a["errorDetail"] for a in attempts)
 
 
 def test_trace_attempt_numbers_continue_after_earlier_runs() -> None:

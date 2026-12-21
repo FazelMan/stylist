@@ -14,8 +14,15 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from benchmark.manifest import load_manifest
+from benchmark.tryon_summary import wilson
 
 WEIGHTS = {"identity": 35, "garment": 25, "body": 15, "colour": 10, "fit": 10, "context": 5}
+# ADR 0072: the definition of done of the buyer try-on.
+DOD_LOWER_BOUND = 0.90
+DOD_CATEGORY_MIN = 0.85
+DOD_CATEGORY_CASES = 20
+DOD_CASES = 100
+DOD_PEOPLE = 20
 
 
 class Rating(BaseModel):
@@ -83,6 +90,13 @@ def audit(manifest: Path, reviews: list[Review]) -> dict[str, object]:
             passed[group] += 1
     n = len(cases)
     accepted = sum(passed.values())
+    bounds = wilson(accepted, n)
+    agreement = rater_agreement(reviews)
+    weak = sorted(
+        k
+        for k, v in categories.items()
+        if v < DOD_CATEGORY_CASES or passed[k] < DOD_CATEGORY_MIN * v
+    )
     return {
         "cases": n,
         "distinct_person_files": len(people),
@@ -90,7 +104,38 @@ def audit(manifest: Path, reviews: list[Review]) -> dict[str, object]:
         "accepted": accepted,
         "by_category": {k: {"total": v, "accepted": passed[k]} for k, v in categories.items()},
         "eligible": (n >= 100 and len(people) >= 20 and len(by_id) == n and accepted * 10 > n * 9),
+        "wilson95": bounds,
+        "rater_agreement": agreement,
+        "categories_below_target": weak,
+        # ADR 0072 sections 1 to 3. Economics, security and the owner's approval are separate.
+        "definition_of_done": bool(
+            n >= DOD_CASES
+            and len(people) >= DOD_PEOPLE
+            and len(by_id) == n
+            and bounds is not None
+            and bounds[0] > DOD_LOWER_BOUND
+            and not weak
+        ),
     }
+
+
+def rater_agreement(reviews: list[Review]) -> dict[str, float | int | None]:
+    """Agreement of the first two raters (sorted IDs) on each delivered output's acceptance."""
+    pairs = []
+    for review in reviews:
+        if review.status != "PASS" or len(review.ratings) < 2:
+            continue
+        first, second = (review.ratings[k].accepted() for k in sorted(review.ratings)[:2])
+        pairs.append((first, second))
+    if not pairs:
+        return {"pairs": 0, "agreement": None, "kappa": None}
+    n = len(pairs)
+    observed = sum(a == b for a, b in pairs) / n
+    p1 = sum(a for a, _ in pairs) / n
+    p2 = sum(b for _, b in pairs) / n
+    expected = p1 * p2 + (1 - p1) * (1 - p2)
+    kappa = None if expected == 1 else round((observed - expected) / (1 - expected), 4)
+    return {"pairs": n, "agreement": round(observed, 4), "kappa": kappa}
 
 
 def main() -> None:
@@ -101,7 +146,7 @@ def main() -> None:
     reviews = [Review.model_validate_json(line) for line in args.reviews.read_text().splitlines()]
     result = audit(args.manifest, reviews)
     print(json.dumps(result, indent=2))
-    if not result["eligible"]:
+    if not result["eligible"] or not result["definition_of_done"]:
         raise SystemExit(1)
 
 

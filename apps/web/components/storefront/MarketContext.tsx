@@ -1,9 +1,5 @@
 'use client';
-import {
-  type Currency,
-  LOCALE_INFO,
-  convertMoney,
-} from '@stylist/contracts';
+import { type Currency, LOCALE_INFO, convertMoney } from '@stylist/contracts';
 import { type MessageKey, translate } from '@stylist/i18n';
 import { formatJalali } from '@stylist/ui';
 import { type MarketValue, moneyText } from '../../lib/market';

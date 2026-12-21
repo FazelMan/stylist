@@ -25,11 +25,24 @@ import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { NotificationBell } from '../../components/NotificationBell';
 import { CreditBadge } from '../../components/credits/CreditBadge';
-import { api, authedCall, setAccessToken } from '../../lib/api';
+import {
+  api,
+  authedCall,
+  endImpersonation,
+  impersonation,
+  setAccessToken,
+} from '../../lib/api';
 import { useWallet } from '../../lib/credits';
 import { DashboardContext, type DashboardContextValue } from '../../lib/dashboard-context';
 
 const ONBOARDING = '/dashboard/onboarding';
+
+/** ADR 0081: signed in as a shop's owner from that shop's console page, show that shop first. */
+function withImpersonatedShopFirst(shops: ShopView[], shopId: string | null | undefined) {
+  if (!shopId) return shops;
+  const hit = shops.find((s) => s.id === shopId);
+  return hit ? [hit, ...shops.filter((s) => s.id !== shopId)] : shops;
+}
 
 const NAV = [
   { href: '/dashboard', label: 'dashboard.title', icon: PanelsTopLeft, group: 'editorial.sales' },
@@ -133,7 +146,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const load = useCallback(async () => {
     const [user, mine] = await fetchAll();
     setMe(user);
-    setShops(mine.shops);
+    setShops(withImpersonatedShopFirst(mine.shops, user.impersonation?.shopId));
   }, [fetchAll]);
 
   useEffect(() => {
@@ -142,7 +155,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       .then(([user, mine]) => {
         if (cancelled) return;
         setMe(user);
-        setShops(mine.shops);
+        setShops(withImpersonatedShopFirst(mine.shops, user.impersonation?.shopId));
       })
       .catch(() => {
         if (!cancelled) router.replace('/login');
@@ -181,6 +194,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   );
 
   async function logout() {
+    // Signed in as someone else: leave their account, never end the admin's own session.
+    if (impersonation()) {
+      window.location.assign(await endImpersonation());
+      return;
+    }
     await api.call(authEndpoints.logout).catch(() => undefined);
     setAccessToken(null);
     router.replace('/login');

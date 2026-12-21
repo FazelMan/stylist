@@ -33,6 +33,22 @@ const result = z.object({
   color: z.number().nullable(),
   image: z.string().optional(),
   rating: rating.shape.value.optional(),
+  // Fixed codes only (ai_worker.private_beta): the provider code and the refusing QC checks.
+  detail: z.string().max(40).optional(),
+  // A refused try-on shown to the owner for labelling only; never saved or delivered.
+  review_only: z.literal(true).optional(),
+  failed: z.array(z.string().max(60)).max(20).optional(),
+  checks: z.record(z.string().max(60), z.number().nullable()).optional(),
+  // C2PA vendor of each returned edit; 'none' means the file carried no manifest (ADR 0073).
+  signers: z.array(z.enum(['openai', 'google', 'bytedance', 'unknown', 'none'])).max(2).optional(),
+});
+const reason = z.object({
+  stage: z.enum(['input', 'reserve', 'review']),
+  error: z.string().max(40),
+  detail: z.string().max(40).nullable().optional(),
+  tries: z.number().int().min(0).max(10).optional(),
+  seconds: z.number().optional(),
+  paid: z.boolean().optional(),
 });
 const state = z.object({
   remaining: z.number(),
@@ -41,6 +57,7 @@ const state = z.object({
   status: z.string(),
   id: z.string().optional(),
   results: z.array(result).optional(),
+  reason: reason.optional(),
   expires: z.number().optional(),
 });
 export type BetaState = z.infer<typeof state>;

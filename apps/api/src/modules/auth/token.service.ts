@@ -10,6 +10,10 @@ const AUDIENCE = 'stylist';
 const claimsSchema = z.object({
   sub: z.string().min(1),
   role: z.enum(['USER', 'SUPPORT', 'SUPER_ADMIN']),
+  /** ADR 0081: the SUPER_ADMIN signed in as `sub` (read-only session). */
+  imp: z.string().min(1).optional(),
+  /** ADR 0081: the impersonation session id (Redis), so ending it revokes the token at once. */
+  sid: z.string().min(1).optional(),
 });
 export type AccessClaims = z.infer<typeof claimsSchema>;
 
@@ -22,15 +26,17 @@ export class TokenService {
     this.key = new TextEncoder().encode(env.JWT_SECRET);
   }
 
-  async sign(claims: AccessClaims, now = new Date()): Promise<string> {
+  /** `ttlSeconds` defaults to ACCESS_TOKEN_TTL_SECONDS (impersonation passes its own). */
+  async sign(claims: AccessClaims, now = new Date(), ttlSeconds?: number): Promise<string> {
     const iat = Math.floor(now.getTime() / 1000);
-    return new SignJWT({ role: claims.role })
+    const extra = claims.imp && claims.sid ? { imp: claims.imp, sid: claims.sid } : {};
+    return new SignJWT({ role: claims.role, ...extra })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(claims.sub)
       .setIssuer(ISSUER)
       .setAudience(AUDIENCE)
       .setIssuedAt(iat)
-      .setExpirationTime(iat + this.env.ACCESS_TOKEN_TTL_SECONDS)
+      .setExpirationTime(iat + (ttlSeconds ?? this.env.ACCESS_TOKEN_TTL_SECONDS))
       .sign(this.key);
   }
 
@@ -42,7 +48,10 @@ export class TokenService {
         algorithms: ['HS256'],
         currentDate: now,
       });
-      return claimsSchema.parse(payload);
+      const claims = claimsSchema.parse(payload);
+      // Both or neither: a half impersonation claim is never trusted.
+      if (!claims.imp !== !claims.sid) throw new Error('partial impersonation claims');
+      return claims;
     } catch {
       throw new DomainError('AUTH_REQUIRED');
     }

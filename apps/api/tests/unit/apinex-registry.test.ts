@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { expect, it } from 'vitest';
-import { ApinexRegistry } from '../../src/modules/admin/apinex-registry';
+import { ApinexRegistry } from '../../src/infra/apinex-registry';
 it('protects stored keys and selects a funded account across restarts', async () => {
   const root = await mkdtemp(tmpdir() + '/pool-');
   try {

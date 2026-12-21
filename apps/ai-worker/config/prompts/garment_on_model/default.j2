@@ -1,4 +1,4 @@
-{# version: garment_on_model/default@6 #}
+{# version: garment_on_model/default@8 #}
 {# docs/03 §3 and §3.1: roles of the images, structured garment data, fixed negative sentence. #}
 {# @2: the dressing sentence names the images actually sent (a job may have no person image). #}
 {# @3 (M1.7 ب): a persona without an image is described in words; 2:3 full-length output. #}
@@ -8,7 +8,18 @@
 {# neutral, and the model fills a vertical 2:3 frame on a plain studio background. #}
 {# @6 (2026-12-15, ADR 0063): @5 stretched a hip-length manteau towards the longer tunic the #}
 {# persona wore: the hem, sleeves and neckline are fixed by the garment image. #}
+{# @7 (owner request 2026-12-20, ADR 0078): the rest of the outfit styled like a catalogue by #}
+{# garment kind (complement), and the merchant's pose from the pose library. #}
+{# @8 (owner request 2026-12-21, ADR 0079): «پوشاندن بر اساس سایز تن مدل». With the worn #}
+{# size's measurements, the hem and sleeves end where that size reaches on this model's height #}
+{# (the try-on geometry plan), and the fit sentence says how the size sits on the model's body. #}
+{# Without measurements the hem follows the garment image, as in @7. #}
 {% set described = person | default(none) %}
+{% set chosen_pose = pose | default(none) %}
+{% set hem_phrase = hem_phrase | default(none) %}
+{% set sleeve_phrase = sleeve_phrase | default(none) %}
+{% set leg_phrase = leg_phrase | default(none) %}
+{% set half = chosen_pose and "half-body" in chosen_pose %}
 {% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
 {% set person_img = roles.index("person") + 1 if "person" in roles else (roles.index("model") + 1 if "model" in roles else none) %}
 {% set garment = roles.index("garment") + 1 if "garment" in roles else none %}
@@ -20,10 +31,14 @@
 {% endif %}
 {{ category }}. Keep exact garment silhouette: {{ length_class or "same length" }}, {{ fit or "same fit" }}, {{ leg_shape or "same leg shape" }}.
 {% if length_cm and model_height_cm %}Garment total length {{ length_cm }} cm on a {{ model_height_cm }} cm model.{% endif %}
-{% if garment %}The hem, sleeves and neckline end at the same place on the body as in Image {{ garment }}{% if person_img %}: do not lengthen or shorten the garment to match the clothes the person of Image {{ person_img }} wears now, those are taken off{% endif %}.
+{% if garment %}{% if hem_phrase or sleeve_phrase %}On this model {% if hem_phrase %}the hem falls {{ hem_phrase }}{% endif %}{% if hem_phrase and sleeve_phrase %} and {% endif %}{% if sleeve_phrase %}the garment has {{ sleeve_phrase }}{% endif %}, the neckline as in Image {{ garment }}{% else %}The hem, sleeves and neckline end at the same place on the body as in Image {{ garment }}{% endif %}{% if person_img %}: do not lengthen or shorten the garment to match the clothes the person of Image {{ person_img }} wears now, those are taken off{% endif %}.
+{% endif %}{% if leg_phrase %}Keep the leg width: {{ leg_phrase }}.
+{% endif %}{% if fit_phrase | default(none) %}{{ fit_phrase }}
 {% endif %}Preserve color, fabric texture, print, logos, buttons, pockets and stitching exactly.
 {% if details %}Important details: {{ details }}.{% endif %}
-Where the garment does not cover the body, add only plain, simple pieces in a neutral colour that do not compete with it; nothing is worn over the garment.
+{% if complement | default(none) %}Style the rest of the outfit like a fashion catalogue: {{ complement }}; simple pieces that complement the garment and never compete with it; nothing is worn over the garment.
+{% else %}Where the garment does not cover the body, add only plain, simple pieces in a neutral colour that do not compete with it; nothing is worn over the garment.
+{% endif %}
 {% if person_img %}Do not change the person's face, body shape or skin tone. {% endif %}{% if described and not person_img %}Natural proportions, realistic skin. Not a real person.{% endif %}
 {% if headwear | default(none) %}{{ headwear }}{% endif %}
-Professional fashion catalogue photograph: vertical 2:3 portrait, full-length, the model fills the frame from head to shoes with a small margin, eye-level camera, standing naturally and facing the camera, soft even studio light, sharp focus on the fabric, plain light grey seamless studio background, no text, no watermark, no props.
+Professional fashion catalogue photograph: vertical 2:3 portrait, {% if half %}half-body from the head to the mid-thigh{% else %}full-length, the model fills the frame from head to shoes with a small margin{% endif %}, eye-level camera, {{ chosen_pose or "standing naturally and facing the camera" }}, a natural relaxed expression, the whole garment visible and never covered by the hands, soft even studio light, sharp focus on the fabric, plain light grey seamless studio background, no text, no watermark, no props.

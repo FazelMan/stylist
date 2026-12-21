@@ -1,9 +1,11 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import type { Env } from '../../config/env';
+import { AuditModule } from '../audit';
 import { CreditsModule } from '../credits';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { DevSmsController } from './dev-sms.controller';
+import { ImpersonationService } from './impersonation.service';
 import { OtpService } from './otp.service';
 import { PasswordService } from './password.service';
 import { SessionService } from './session.service';
@@ -22,7 +24,8 @@ export class AuthModule {
     return {
       module: AuthModule,
       // Credits: the USER_CREATED welcome grant when a user is created (Q142).
-      imports: [CreditsModule],
+      // Audit: impersonation start and end (ADR 0081).
+      imports: [CreditsModule, AuditModule],
       // AuthGuard is used by every module's controllers.
       global: true,
       controllers: devOutbox ? [AuthController, DevSmsController] : [AuthController],
@@ -32,6 +35,7 @@ export class AuthModule {
         SessionService,
         TokenService,
         UsersService,
+        ImpersonationService,
         AuthGuard,
         ...(fake
           ? [FakeSmsProvider, { provide: SMS_PROVIDER, useExisting: FakeSmsProvider }]
@@ -39,6 +43,7 @@ export class AuthModule {
       ],
       exports: [
         AuthGuard,
+        ImpersonationService,
         TokenService,
         UsersService,
         PasswordService,

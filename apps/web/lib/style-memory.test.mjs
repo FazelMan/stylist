@@ -54,3 +54,18 @@ await test('uses approved semantic cues across examples, but explicit exclusions
   assert.ok(s.prefer.includes('آزاد') && s.prefer.includes('مینیمال') && s.prefer.includes('کتان'));
   assert.ok(!s.prefer.includes('جین'));
 });
+await test('a negative Persian clause never becomes a preference', () => {
+  for (const [note, word] of [
+    ['صورتی اصلاً نه', 'صورتی'],
+    ['از رنگ قرمز متنفرم', 'قرمز'],
+    ['قرمز هرگز', 'قرمز'],
+    ['هیچ‌وقت راه‌راه نمی‌پوشم', 'راه‌راه'],
+  ]) {
+    const s = signals({ ...blankMemory, note });
+    assert.ok(!s.prefer.includes(word) && s.avoid.includes(word), note);
+  }
+  const mixed = signals({ ...blankMemory, note: 'آبی دوست دارم، ولی سبز نه' });
+  assert.deepEqual([mixed.prefer, mixed.avoid], [['آبی'], ['سبز']]);
+  // An explicit like is the user's direct choice and outranks a negation in free text.
+  assert.ok(signals({ ...blankMemory, likes: ['سبز'], note: 'سبز نه' }).prefer.includes('سبز'));
+});

@@ -49,6 +49,25 @@ def assert_stylist_ready(node_env: str, router: RouterConfig, api_keys: dict[str
         raise ConfigError("PROVIDER_KEY_MISSING", ", ".join(keys))
 
 
+def assert_studio_ready(node_env: str, router: RouterConfig, api_keys: dict[str, str]) -> None:
+    """ADR 0074: the studio routing file holds garment_on_model only. It may be PROVISIONAL in
+    production: the owner's exemption is WORKER_STUDIO_DRESS plus the per-shop switch in the API.
+    Its provider keys must be set."""
+    caps = set(router.routing.capabilities)
+    if caps != {"garment_on_model"}:
+        raise ConfigError("CONFIG_INVALID", f"studio routing holds {sorted(caps)}")
+    if node_env != "production":
+        return
+    used = {r.provider for routes in router.routing.capabilities.values() for r in routes}
+    keys = [
+        router.providers[p].api_key_env
+        for p in sorted(used - {"local"})
+        if not api_keys.get(router.providers[p].api_key_env)
+    ]
+    if keys:
+        raise ConfigError("PROVIDER_KEY_MISSING", ", ".join(keys))
+
+
 def assert_production_ready(
     node_env: str, router: RouterConfig, qc: QualityControl, api_keys: dict[str, str]
 ) -> None:

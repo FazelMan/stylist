@@ -6,7 +6,7 @@ import {
   ledgerKindSchema,
 } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
-import { Button, Input, Select, Skeleton } from '@stylist/ui';
+import { Button, JalaliDateRange, Select, Skeleton } from '@stylist/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { CreditsNav, Section } from '../../../components/admin/CreditsNav';
@@ -171,23 +171,15 @@ function ExportForm() {
   return (
     <Section title={t('admin.credits.export')}>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <Input
-          type="date"
-          label={t('admin.credits.from')}
-          value={from}
-          onChange={(e) => {
-            setFrom(e.target.value);
+        <JalaliDateRange
+          fromLabel={t('admin.credits.from')}
+          toLabel={t('admin.credits.to')}
+          from={from}
+          to={to}
+          onChange={(r) => {
+            setFrom(r.from);
+            setTo(r.to);
           }}
-          dir="ltr"
-        />
-        <Input
-          type="date"
-          label={t('admin.credits.to')}
-          value={to}
-          onChange={(e) => {
-            setTo(e.target.value);
-          }}
-          dir="ltr"
         />
         <Select
           label={t('admin.credits.kind')}

@@ -1,6 +1,8 @@
 import {
+  type ProductSizeChart,
   type VariantInput,
   MAX_VARIANTS,
+  readSizeChart,
   variantInputSchema,
   variantKey,
 } from '@stylist/contracts';
@@ -16,6 +18,8 @@ export const MAX_IMAGES = 10;
 /** Meta keys the plugin writes (no leading underscore, so the REST API returns them). */
 export const META_MEASUREMENTS = 'fai_measurements';
 export const META_MODEL_HEIGHT = 'fai_model_height';
+/** ADR 0076: the seller's size table written by the plugin's import page (JSON). */
+export const META_SIZE_CHART = 'fai_size_chart';
 
 /** WooCommerce returns non-Latin slugs URL-encoded (%d8%b3…). */
 function decodeSlug(slug: string): string {
@@ -72,6 +76,19 @@ export function parseMeasurements(value: unknown): Record<string, number> {
     if (/^[a-z_]{1,40}$/.test(k) && Number.isFinite(n) && n > 0) out[k] = Math.round(n * 10) / 10;
   }
   return out;
+}
+
+/** The plugin's size table (an object or its JSON string); anything off-schema reads as none. */
+export function parseSizeChartMeta(value: unknown): ProductSizeChart | null {
+  if (typeof value === 'string') {
+    if (value.length > 200_000) return null;
+    try {
+      return readSizeChart(JSON.parse(value) as unknown);
+    } catch {
+      return null;
+    }
+  }
+  return readSizeChart(value);
 }
 
 function plainText(html: string | null): string | null {
@@ -199,6 +216,7 @@ export function mapProduct(
       title,
       description: plainText(p.description) ?? plainText(p.short_description),
       modelHeightCm: Number.isInteger(height) && height >= 100 && height <= 220 ? height : null,
+      sizeChart: parseSizeChartMeta(metaValue(p.meta_data, META_SIZE_CHART)),
       publish: p.status === 'publish',
       variants,
       measurements,

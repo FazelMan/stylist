@@ -158,7 +158,12 @@ function SearchableSelect({
     setOpen(next);
     if (next) {
       setQuery('');
-      setActive(Math.max(0, options.findIndex((o) => o.value === current)));
+      setActive(
+        Math.max(
+          0,
+          options.findIndex((o) => o.value === current),
+        ),
+      );
     }
   }
 

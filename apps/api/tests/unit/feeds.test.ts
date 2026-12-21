@@ -238,6 +238,7 @@ describe('feed export (M2.7)', () => {
       { size: 'L', key: 'length', valueCm: 70, source: 'MERCHANT_MEASURED' },
     ],
     sizeVerified: true,
+    sizeChart: null,
     attributes: [{ key: 'fit', value: 'OVERSIZED' }],
     updatedAt: '2026-12-08T10:00:00.000Z',
   };

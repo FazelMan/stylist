@@ -58,6 +58,8 @@ const unique = (words: string[], n = 8) =>
     n,
   );
 const terms = (s: string) => styleTags.filter((tag) => s.includes(tag));
+const negation =
+  /نمی|ندارم|نپوش|بدم می|نپسند|دوست ندار|متنفر|بیزار|هرگز|هیچ[‌ ]?وقت|ممنوع|(?:^|\s)نه(?:\s|$)/;
 export function outfitId(outfit: StylistOutfit) {
   return outfit.items
     .map((i) => i.variantId)
@@ -111,9 +113,10 @@ export function signals(profile: StyleMemory) {
   const negative = learned.filter(([, score]) => score <= -2).map(([w]) => w);
   const note = [profile.note, ...profile.examples.map((e) => e.caption)].join('\n');
   const explicit = unique([...profile.likes, ...profile.tags], 12);
-  const negated = note
-    .split(/[،؛.\n]|\s+(?:ولی|اما|در عوض)\s+/)
-    .filter((t) => /نمی|ندارم|نپوش|بدم می|نپسند|دوست ندار/.test(t));
+  // A clause is negative as a whole: «سبز نه», «از قرمز متنفرم» must never become a preference.
+  const clauses = note.split(/[،؛.\n!؟?]|\s+(?:ولی|اما|در عوض)\s+/);
+  const negated = clauses.filter((t) => negation.test(t));
+  const affirmed = clauses.filter((t) => !negation.test(t)).join('\n');
   const rejected = [...hues, ...styleTags].filter((t) => negated.some((s) => s.includes(t)));
   const avoid = unique(
     [...profile.avoids, ...[...negative, ...rejected].filter((w) => !explicit.includes(w))],
@@ -125,8 +128,8 @@ export function signals(profile: StyleMemory) {
       ...semanticTraits(profile).slice(0, 6),
       ...profile.examples.flatMap((e) => e.vision?.palette ?? e.palette),
       ...positive,
-      ...terms(note),
-      ...hues.filter((h) => note.includes(h) && !note.includes(h + ' نمی')),
+      ...terms(affirmed),
+      ...hues.filter((h) => affirmed.includes(h)),
     ].filter((w) => !avoid.includes(w)),
     12,
   );

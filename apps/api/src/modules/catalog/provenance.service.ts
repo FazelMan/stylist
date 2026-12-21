@@ -71,6 +71,52 @@ export class ProvenanceService {
     }
   }
 
+  /**
+   * The seller's size table (ADR 0076): only the given cells are written, nothing is cleared, so a
+   * table without «فاق» leaves the panel's rise values alone. A cell already MERCHANT_MEASURED with
+   * the same value keeps that source; any other value (AI, an older declaration) is replaced.
+   * Returns the cells written.
+   */
+  async mergeMerchantMeasurements(
+    tx: TenantTx,
+    shopId: string,
+    productId: string,
+    values: readonly MeasurementValue[],
+    source: MerchantSource,
+  ): Promise<number> {
+    if (values.length === 0) return 0;
+    const existing = await tx.garmentMeasurement.findMany({
+      where: { shopId, productId, key: { in: [...new Set(values.map((v) => v.key))] } },
+    });
+    const byCell = new Map(existing.map((m) => [`${m.size}\u0000${m.key}`, m]));
+    let written = 0;
+    for (const v of values) {
+      const cur = byCell.get(`${v.size}\u0000${v.key}`);
+      if (cur) {
+        const unchanged = Number(cur.valueCm.toString()) === v.valueCm;
+        if (unchanged && isMerchantSource(cur.source)) continue;
+        await tx.garmentMeasurement.update({
+          where: { id: cur.id, shopId },
+          data: { valueCm: v.valueCm, source, confidence: 1 },
+        });
+      } else {
+        await tx.garmentMeasurement.create({
+          data: {
+            shopId,
+            productId,
+            size: v.size,
+            key: v.key,
+            valueCm: v.valueCm,
+            source,
+            confidence: 1,
+          },
+        });
+      }
+      written++;
+    }
+    return written;
+  }
+
   /** Measurements of a product created in the same transaction (CSV import): nothing to keep. */
   async createMerchantMeasurements(
     tx: TenantTx,

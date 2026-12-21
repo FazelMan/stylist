@@ -1,7 +1,15 @@
 'use client';
 import { adminCreditEndpoints, grantReasonSchema } from '@stylist/contracts';
 import { type MessageKey, t } from '@stylist/i18n';
-import { Button, Input, Select, formatJalali } from '@stylist/ui';
+import {
+  Button,
+  Input,
+  JalaliDatePicker,
+  JalaliDateRange,
+  Select,
+  formatJalali,
+  todayIso,
+} from '@stylist/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ChangeEvent, type SubmitEvent, useCallback, useState } from 'react';
@@ -219,23 +227,15 @@ function NewBatch() {
               inputMode="numeric"
               dir="ltr"
             />
-            <Input
-              type="date"
-              label={t('admin.credits.createdFrom')}
-              value={createdFrom}
-              onChange={(e) => {
-                setCreatedFrom(e.target.value);
+            <JalaliDateRange
+              fromLabel={t('admin.credits.createdFrom')}
+              toLabel={t('admin.credits.createdTo')}
+              from={createdFrom}
+              to={createdTo}
+              onChange={(r) => {
+                setCreatedFrom(r.from);
+                setCreatedTo(r.to);
               }}
-              dir="ltr"
-            />
-            <Input
-              type="date"
-              label={t('admin.credits.createdTo')}
-              value={createdTo}
-              onChange={(e) => {
-                setCreatedTo(e.target.value);
-              }}
-              dir="ltr"
             />
           </div>
         )}
@@ -251,14 +251,13 @@ function NewBatch() {
               label: t(`grantReasons.${r}` as MessageKey),
             }))}
           />
-          <Input
-            type="date"
+          <JalaliDatePicker
             label={t('admin.credits.expiresAt')}
             value={expires}
-            onChange={(e) => {
-              setExpires(e.target.value);
+            min={todayIso()}
+            onChange={(v) => {
+              setExpires(v);
             }}
-            dir="ltr"
           />
         </div>
         <Input

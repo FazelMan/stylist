@@ -1,9 +1,13 @@
-{# version: identity_pack_create/default@2 #}
+{# version: identity_pack_create/default@3 #}
 {# docs/08 §1.2: a fictional brand model from a structured description, then the same person again. #}
 {# @2: first image from text only; the rest keep the identity of Image 1 with a new pose. #}
+{# @3 (owner request 2026-12-20): catalogue look: natural poses with a warm expression, groomed #}
+{# styling (cream top, blue jeans for a woman), white backdrop and soft flattering light. #}
 {% if roles %}{% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
-Another studio photograph of exactly the same fictional person as Image 1: same face, body shape, skin tone and hair. {{ pose }}.
-{% else %}Studio photograph of a fictional adult fashion model who does not resemble any real or famous person: {{ person }}. {{ pose }}.
+Another professional catalogue photograph of exactly the same fictional person as Image 1: same face, body shape, skin tone and hair unless the notes below say otherwise. {{ pose }}.
+{% else %}Professional e-commerce fashion catalogue photograph of a fictional adult model who does not resemble any real or famous person: {{ person }}. {{ pose }}.
 {% endif %}
-Plain light grey seamless background, soft even studio light, neutral fitted grey t-shirt and dark trousers, natural skin, realistic hands, no text, no watermark added.
+{% if expression | default(none) %}Expression: {{ expression }}; alive and approachable, never stiff or blank.{% endif %}
+Styling: {{ styling | default("a fitted plain top, straight trousers and clean white sneakers", true) }}.
+Seamless pure white to very light warm grey studio backdrop, soft diffused flattering light from the front and one side, natural healthy skin with real texture, realistic hands with five fingers, no text, no watermark added.
 {% if notes %}Notes: {{ notes }}.{% endif %}

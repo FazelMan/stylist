@@ -15,8 +15,10 @@ import type { WooProduct } from './woo-schemas';
 
 /** A full sync holds this lock; a second request while it runs gets the running run back. */
 const LOCK_SECONDS = 2 * 60 * 60;
-/** A lock this old with no RUNNING run behind it was left by a dead process. */
+/** A lock not refreshed for this long was left by a dead process (restart, deploy, crash). */
 const STALE_LOCK_MS = 60_000;
+/** A live run refreshes its lock this often. */
+const HEARTBEAT_MS = 20_000;
 const SUPPORTED_CURRENCIES = new Set(['IRT', 'IRR']);
 
 export type SyncCounts = Record<
@@ -90,15 +92,23 @@ export class WooSyncService {
           orderBy: { startedAt: 'desc' },
         }),
       );
-      if (current) return runView(current);
-      // Lock without a RUNNING run: either another call is between taking the lock and creating
-      // its run (young lock → refuse, never two runs), or the holder died before releasing it
-      // (old lock → take it over).
+      // A live run refreshes the lock (HEARTBEAT_MS); one that stopped doing so died with its
+      // process, and its run would otherwise stay RUNNING and block syncs until the lock expires.
       const since = Number(await this.redis.get(lock));
-      if (!Number.isFinite(since) || now - since < STALE_LOCK_MS)
-        throw new DomainError('WOO_SYNC_RUNNING');
+      const stale = Number.isFinite(since) && now - since >= STALE_LOCK_MS;
+      if (current && !stale) return runView(current);
+      // Lock without a RUNNING run: either another call is between taking the lock and creating
+      // its run (young lock → refuse, never two runs), or the holder died (old lock → take over).
+      if (!stale) throw new DomainError('WOO_SYNC_RUNNING');
       await this.redis.set(lock, String(now), 'EX', LOCK_SECONDS);
     }
+    // The lock is ours: a RUNNING run left now belongs to a process that died.
+    await this.prisma.forShop(shopId, (tx) =>
+      tx.syncRun.updateMany({
+        where: { shopId, connectionId: conn.id, type: 'FULL', status: 'RUNNING' },
+        data: { status: 'FAILED', error: 'INTERRUPTED', finishedAt: new Date() },
+      }),
+    );
     const run = await this.prisma.forShop(shopId, (tx) =>
       tx.syncRun.create({
         data: {
@@ -110,12 +120,44 @@ export class WooSyncService {
         },
       }),
     );
+    const beat = setInterval(() => {
+      void this.redis.set(lock, String(Date.now()), 'EX', LOCK_SECONDS).catch(() => undefined);
+    }, HEARTBEAT_MS);
+    beat.unref();
     const task = this.runFull(conn, run.id, opts.force).finally(async () => {
+      clearInterval(beat);
       await this.redis.del(lock);
       this.running.delete(task);
     });
     this.running.add(task);
     return runView(run);
+  }
+
+  /**
+   * Closes as INTERRUPTED the RUNNING full runs of the shop whose lock is gone or no longer
+   * refreshed: their process died (restart, deploy, crash). Called before the run list is read, so
+   * the panel does not show a dead run as running and keep its sync button disabled.
+   */
+  async closeDead(shopId: string): Promise<void> {
+    const running = await this.prisma.forShop(shopId, (tx) =>
+      tx.syncRun.findMany({
+        where: { shopId, type: 'FULL', status: 'RUNNING' },
+        select: { connectionId: true },
+        distinct: ['connectionId'],
+      }),
+    );
+    const now = Date.now();
+    for (const { connectionId } of running) {
+      const raw = await this.redis.get(`woo:sync:${connectionId}`);
+      const since = Number(raw);
+      if (raw !== null && Number.isFinite(since) && now - since < STALE_LOCK_MS) continue;
+      await this.prisma.forShop(shopId, (tx) =>
+        tx.syncRun.updateMany({
+          where: { shopId, connectionId, type: 'FULL', status: 'RUNNING' },
+          data: { status: 'FAILED', error: 'INTERRUPTED', finishedAt: new Date() },
+        }),
+      );
+    }
   }
 
   /** Waits for background runs (tests and shutdown). */

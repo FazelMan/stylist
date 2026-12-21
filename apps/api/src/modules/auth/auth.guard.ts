@@ -7,21 +7,33 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { DomainError } from '../../common/domain-error';
+import { ImpersonationService } from './impersonation.service';
 import { type AccessClaims, TokenService } from './token.service';
 
 type AuthedRequest = Request & { auth?: AccessClaims };
 
-/** Requires `Authorization: Bearer <accessToken>`. */
+/**
+ * Requires `Authorization: Bearer <accessToken>`. An impersonation token (ADR 0081) is held to
+ * its session: live, read-only, outside the user's private data.
+ */
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(@Inject(TokenService) private readonly tokens: TokenService) {}
+  constructor(
+    @Inject(TokenService) private readonly tokens: TokenService,
+    @Inject(ImpersonationService) private readonly impersonation: ImpersonationService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<AuthedRequest>();
     const header = req.headers.authorization;
     const match = header ? /^Bearer (\S+)$/.exec(header) : null;
     if (!match?.[1]) throw new DomainError('AUTH_REQUIRED');
-    req.auth = await this.tokens.verify(match[1]);
+    const claims = await this.tokens.verify(match[1]);
+    if (claims.imp) {
+      const path = (req.originalUrl || req.url).split('?')[0] ?? '';
+      await this.impersonation.enforce(claims, req.method.toUpperCase(), path);
+    }
+    req.auth = claims;
     return true;
   }
 }

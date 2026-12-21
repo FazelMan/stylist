@@ -73,8 +73,33 @@ export const envSchema = z
     PAYMENT_GATEWAY: z.enum(['fake', 'none', 'zarinpal']).default('fake'),
     ZARINPAL_MERCHANT_ID: z.string().trim().optional(),
     WORKER_SCOPE: z.enum(['all', 'media', 'media_stylist']).default('all'),
+    /** ADR 0074: the media_stylist worker also claims STUDIO_DRESS (same variable as the worker). */
+    WORKER_STUDIO_DRESS: z
+      .enum(['true', 'false', '1', '0'])
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
     STYLIST_LOCAL_EXPERT: bool.default(false),
     APINEX_PAID_FALLBACK: bool.default(false),
+    /**
+     * ADR 0075: Vault (KV v2 at `secret/`) holds the AI account keys and the proxy links. Empty
+     * = no Vault: the accounts and connectivity pages answer VAULT_UNAVAILABLE and the worker
+     * keeps the env keys. The token comes from a file (mounted read-only); VAULT_TOKEN only
+     * outside production.
+     */
+    // An empty line in .env (as in .env.example) means unset.
+    VAULT_ADDR: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
+    VAULT_TOKEN_FILE: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().trim().min(1).optional(),
+    ),
+    VAULT_TOKEN: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().trim().min(16).optional(),
+    ),
+    VAULT_KV_PREFIX: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]{0,30}$/)
+      .default('stylist'),
     STYLIST_AI_CREDITS: z.coerce.number().int().min(0).max(10000).default(1),
     /**
      * M2.6 (ADR 0025, T16): online payment of storefront orders through a licensed payment
@@ -94,7 +119,24 @@ export const envSchema = z
     /** M1.11: the console session ends after this much inactivity (docs/07 §6: 30 minutes). */
     ADMIN_SESSION_IDLE_SECONDS: z.coerce.number().int().min(60).max(7200).default(1800),
     /** M1.11: comma-separated client IPs allowed on /v1/admin/*; empty = no IP check. */
-    PRIVATE_BETA_OWNER_SHA256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    PRIVATE_BETA_OWNER_SHA256: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    /**
+     * ADR 0074: SHA-256 of the E.164 phones (comma-separated) of the super admins who may change
+     * feature switches. Empty: every SUPER_ADMIN may. The phones themselves never enter the repo.
+     */
+    FEATURE_ADMIN_PHONES_SHA256: z
+      .string()
+      .default('')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter((s) => s.length > 0),
+      )
+      .pipe(z.array(z.string().regex(/^[a-f0-9]{64}$/))),
     ADMIN_IP_ALLOWLIST: z
       .string()
       .default('')
@@ -317,6 +359,13 @@ export const envSchema = z
         code: 'custom',
         path: ['WOO_ALLOW_HTTP'],
         message: 'WOO_ALLOW_HTTP is not allowed when NODE_ENV=production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.VAULT_TOKEN) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['VAULT_TOKEN'],
+        message: 'use VAULT_TOKEN_FILE when NODE_ENV=production',
       });
     }
     if (env.JWT_SECRET === env.OTP_HMAC_SECRET) {

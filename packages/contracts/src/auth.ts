@@ -38,11 +38,25 @@ export const passwordSetBody = z.object({
     .max(PASSWORD_MAX_LENGTH, 'PASSWORD_WEAK'),
 });
 export type PasswordSetBody = z.infer<typeof passwordSetBody>;
+/**
+ * ADR 0081: a SUPER_ADMIN signed in as this user (read-only, IMPERSONATION_MINUTES, audited).
+ * Present on /v1/me only while the request carries an impersonation token.
+ */
+export const IMPERSONATION_MINUTES = 30;
+export const impersonationInfoSchema = z.object({
+  adminId: z.string(),
+  adminName: z.string().nullable(),
+  /** The shop the session was opened from (null when opened from the user page). */
+  shopId: z.string().nullable(),
+  expiresAt: z.string(),
+});
+export type ImpersonationInfo = z.infer<typeof impersonationInfoSchema>;
 export const meResponse = z.object({
   id: z.string(),
   phone: z.string(),
   name: z.string().nullable(),
   platformRole: platformRoleSchema,
+  impersonation: impersonationInfoSchema.optional(),
 });
 export type Me = z.infer<typeof meResponse>;
 
@@ -95,6 +109,14 @@ export const authEndpoints = {
     path: '/v1/me',
     request: noBody,
     response: meResponse,
+    auth: true,
+  }),
+  /** ADR 0081: ends the impersonation session of the calling token (204). */
+  impersonationEnd: defineEndpoint({
+    method: 'POST',
+    path: '/v1/auth/impersonation/end',
+    request: noBody,
+    response: emptyResponse,
     auth: true,
   }),
 } as const;

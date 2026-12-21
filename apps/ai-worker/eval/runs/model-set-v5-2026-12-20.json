@@ -1,0 +1,353 @@
+{
+ "kind": "prompt-eval-run",
+ "date": "2026-12-20",
+ "label": "actual APINEX provider calls (local bed, scripts/generate_personas_from_faces.py, route nano-banana-3); fictional personas; engineer-reviewed contact sheet, not yet owner-reviewed",
+ "prompts": [
+  "model_create/default@5",
+  "identity_pack_create/default@3"
+ ],
+ "adr": [
+  "0077",
+  "0078"
+ ],
+ "approval": "owner, 2026-12-20: «بله اجازه میدم» to the full model set under a 150-cent cap (ledger 99 -> cap 249)",
+ "manifest_sha256_prefix": "4116f17cf1056cba",
+ "budget_cents": {
+  "ledger_before": 99,
+  "ledger_after": 177,
+  "this_run_reserved": 78,
+  "requests": 26
+ },
+ "substituted_answers": "19 of 26 carried an OpenAI C2PA signature (ADR 0073); kept for prompt-only models (--accept-substitutes)",
+ "criteria": {
+  "pose_as_asked": "25 of 25 models in the requested library pose (engineer review)",
+  "warm_expression": "25 of 25",
+  "face_variety": "model_create@5: new women from words now differ (face shape, eyes, age) - the v4 finding fixed",
+  "holiday_identity": "h-f1 0.695, h-f2 0.750, h-m1 0.746, h-m2 0.764 (same-person baseline 0.743)",
+  "hijab_variants": "bandana 6, full scarf 3, loose shawl 3, uncovered 3, men 6 - each as asked"
+ },
+ "used": {
+  "holiday_shop_personas": [
+   "h-f1",
+   "h-f2",
+   "h-m1",
+   "h-m2"
+  ],
+  "public_library": "14 (f13,f15,f16,f17,f19-f23; m13-m16,m18); back view, over-the-shoulder and half-body kept out (poor dressing references); f14,f18,f24,m17 dropped: face cosine 0.664-0.705 to another library model, above the 0.66 try-on face threshold (test_tryon_rejects_cross_persona_controls)"
+ },
+ "results": [
+  {
+   "id": "h-f1-1",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 30102,
+   "file": "h-f1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": 0.461
+  },
+  {
+   "id": "h-f1-2",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 23368,
+   "file": "h-f1-2.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": 0.695
+  },
+  {
+   "id": "h-f2-1",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 23985,
+   "file": "h-f2-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": 0.75
+  },
+  {
+   "id": "h-m1-1",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 28503,
+   "file": "h-m1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": 0.746
+  },
+  {
+   "id": "h-m2-1",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 26966,
+   "file": "h-m2-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": 0.764
+  },
+  {
+   "id": "w-bandana-1-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 19666,
+   "file": "w-bandana-1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-bandana-2-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 25307,
+   "file": "w-bandana-2-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-bandana-3-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 17213,
+   "file": "w-bandana-3-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-bandana-4-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 30560,
+   "file": "w-bandana-4-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-bandana-5-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 29133,
+   "file": "w-bandana-5-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-bandana-6-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 18476,
+   "file": "w-bandana-6-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-scarf-1-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 20780,
+   "file": "w-scarf-1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-scarf-2-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 17268,
+   "file": "w-scarf-2-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-scarf-3-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 17308,
+   "file": "w-scarf-3-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-shawl-1-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 18045,
+   "file": "w-shawl-1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-shawl-2-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 24373,
+   "file": "w-shawl-2-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-shawl-3-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 34581,
+   "file": "w-shawl-3-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-hair-1-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 28007,
+   "file": "w-hair-1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-hair-2-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 26092,
+   "file": "w-hair-2-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "w-hair-3-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 32445,
+   "file": "w-hair-3-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": null
+  },
+  {
+   "id": "m-1-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 25751,
+   "file": "m-1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": null
+  },
+  {
+   "id": "m-2-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 18288,
+   "file": "m-2-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "m-3-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 29453,
+   "file": "m-3-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "m-4-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 23405,
+   "file": "m-4-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": null
+  },
+  {
+   "id": "m-5-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 27185,
+   "file": "m-5-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": null
+  },
+  {
+   "id": "m-6-1",
+   "prompt_version": "model_create/default@5",
+   "ms": 26162,
+   "file": "m-6-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  }
+ ],
+ "verdict": "PASS"
+}

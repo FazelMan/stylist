@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import { Section } from '../../../../components/admin/CreditsNav';
+import { ImpersonateButton } from '../../../../components/admin/ImpersonateButton';
 import { messageOf } from '../../../../lib/api';
 import { faN, useAdmin, useAdminData } from '../../../../lib/admin';
 
@@ -61,7 +62,10 @@ export default function UserPage() {
             {t('admin.users.superLocked')}
           </p>
         ) : canChange ? (
-          <div>
+          <div className="flex flex-wrap gap-2">
+            {user.platformRole === 'USER' ? (
+              <ImpersonateButton userId={user.id} label={user.name ?? formatPhoneFa(user.phone)} />
+            ) : null}
             <Button
               variant="secondary"
               loading={busy}

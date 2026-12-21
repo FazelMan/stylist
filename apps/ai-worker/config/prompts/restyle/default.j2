@@ -1,9 +1,11 @@
-{# version: restyle/default@2 #}
+{# version: restyle/default@3 #}
 {# M2.5 (ADR 0024): same model, same garment; only the pose and/or the background change. #}
 {# @2 (2026-12-08): «پوشش سر»: a full cover («فقط تصاویر با حجاب») or a partial one (headband, cap…). #}
+{# @3 (2026-12-20, ADR 0078): the pose library (25 relaxed catalogue poses); the pose words #}
+{# say the stance themselves, the garment always visible. #}
 Image 1 shows a model wearing the {{ category }}.
 Make a new photo of the same model in exactly the same garment.
-{% if pose %}New pose: {{ pose }}. Standing, the whole garment visible, hands away from the garment.
+{% if pose %}New pose: {{ pose }}. The whole garment stays visible and unchanged in shape; hands never cover its front.
 {% else %}Keep the same pose.
 {% endif %}
 {% if scene %}New background: {{ scene }}, natural light that matches the scene, the model in sharp focus.

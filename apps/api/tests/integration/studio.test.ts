@@ -17,6 +17,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { CreditsService } from '../../src/modules/credits';
 import { JobsDoneListener } from '../../src/modules/jobs';
+import { PersonaService } from '../../src/modules/studio';
 import { S3_TEST_PASSWORD, S3_TEST_USER } from '../helpers/s3';
 import { drainWorker } from '../helpers/worker';
 import { type TestApp, startApp } from './app';
@@ -184,7 +185,9 @@ describe('persona library (task 3)', () => {
     expect(pub.every((p) => p.description !== null && p.status === 'READY')).toBe(true);
     for (const p of pub) expect(p.imageUrl).toBe(`/v1/public/personas/${p.id}.webp`);
     // The photo is a public, cacheable platform asset; nothing else is served from that folder.
-    const photo = await http().get(pub[0]?.imageUrl ?? '').expect(200);
+    const photo = await http()
+      .get(pub[0]?.imageUrl ?? '')
+      .expect(200);
     expect(photo.headers['content-type']).toBe('image/webp');
     expect(photo.headers['cache-control']).toContain('public');
     await http().get('/v1/public/personas/..%2F..%2Fpersona.service.ts').expect(404);
@@ -210,6 +213,38 @@ describe('persona library (task 3)', () => {
     const p = ok.body as PersonaView;
     expect(p).toMatchObject({ source: 'UPLOADED_CONSENTED', public: false, status: 'READY' });
     expect(p.imageUrl).toContain('X-Amz-Expires=');
+  });
+
+  it('a fictional model registered by the operator is ready, private and marked AI-made', async () => {
+    const s = await newSeller('studio-import');
+    const webp = readFileSync(
+      path.join(__dirname, '../../src/modules/studio/library-personas/public-persona-f1.webp'),
+    );
+    const personas = t.app.get(PersonaService);
+    const description = {
+      gender: 'FEMALE',
+      ageBand: '26_35',
+      heightCm: 168,
+      bodyShape: 'AVERAGE',
+      skinTone: 'OLIVE',
+      hair: 'COVERED',
+    } as const;
+    const p = await personas.importSynthetic(s.shopId, 'نگار', description, webp);
+    expect(p).toMatchObject({ source: 'SYNTHETIC', public: false, status: 'READY', heightCm: 168 });
+    expect(p.imageUrl).toContain('X-Amz-Expires=');
+    const media = await db.media.findMany({ where: { shopId: s.shopId } });
+    expect(media).toHaveLength(1);
+    expect(media[0]).toMatchObject({ kind: 'GENERATED', status: 'APPROVED', aiGenerated: true });
+    // Another shop cannot see it.
+    const other = await newSeller('studio-import-other', 0);
+    const list = (
+      await http().get(`/v1/shops/${other.shopId}/personas`).set(bearer(other.token)).expect(200)
+    ).body as PersonaView[];
+    expect(list.some((x) => x.id === p.id)).toBe(false);
+    // Only a WebP photo is accepted.
+    await expect(
+      personas.importSynthetic(s.shopId, 'بدون عکس', description, Buffer.from('not an image')),
+    ).rejects.toMatchObject({ code: 'MEDIA_NOT_FOUND' });
   });
 });
 
@@ -237,7 +272,10 @@ describe('dress on a model (STUDIO_DRESS)', () => {
     expect(await dress({ headwear: 'CAP' }, 'public-persona-m7')).toBe('CAP');
 
     // The brand kit's defaults; a job may still override them.
-    const kit = await http().get(`/v1/shops/${s.shopId}/brand-kit`).set(bearer(s.token)).expect(200);
+    const kit = await http()
+      .get(`/v1/shops/${s.shopId}/brand-kit`)
+      .set(bearer(s.token))
+      .expect(200);
     expect(kit.body).toMatchObject({ hijabOnly: false, headwear: null });
     await http()
       .put(`/v1/shops/${s.shopId}/brand-kit`)
@@ -607,6 +645,112 @@ describe('more rules (spec review)', () => {
       background: { kind: string; hex: string } | null;
     };
 
+  it('dress: a pose from the library goes to the job; a pose that does not suit the garment is refused (ADR 0078)', async () => {
+    const s = await newSeller('studio-pose');
+    const p = await product(s);
+    expect(
+      await precheckCodes(s, {
+        tool: 'DRESS',
+        productId: p.id,
+        personaId: 'public-persona-f7',
+        pose: 'OPEN_JACKET',
+      }),
+    ).toContain('POSE_NOT_FOR_GARMENT');
+    expect(
+      await precheckCodes(s, {
+        tool: 'DRESS',
+        productId: p.id,
+        personaId: 'public-persona-f7',
+        pose: 'HAND_ON_HIP',
+      }),
+    ).not.toContain('POSE_NOT_FOR_GARMENT');
+    const job = await create(s, {
+      tool: 'DRESS',
+      productId: p.id,
+      personaId: 'public-persona-f7',
+      pose: 'HAND_ON_HIP',
+    });
+    const input = (await db.job.findUniqueOrThrow({ where: { id: job.id } })).input as {
+      edit: { pose: string | null } | null;
+    };
+    expect(input.edit?.pose).toBe('HAND_ON_HIP');
+    await db.job.update({ where: { id: job.id }, data: { status: 'FAILED' } });
+  });
+
+  it('dress by the model\'s body size: the worn size, its fit and lengths go to the job (ADR 0079)', async () => {
+    const s = await newSeller('studio-fit');
+    const p = await product(s);
+    const sizes = ['S', 'M', 'L', 'XL'];
+    await http()
+      .put(`/v1/shops/${s.shopId}/products/${p.id}/variants`)
+      .set(bearer(s.token))
+      .send({
+        variants: sizes.map((size) => ({
+          colorName: 'قرمز',
+          colorHex: '#B02C34',
+          size,
+          priceRial: '12500000',
+          sku: `R-${size}`,
+        })),
+      })
+      .expect(200);
+    await http()
+      .put(`/v1/shops/${s.shopId}/products/${p.id}/measurements`)
+      .set(bearer(s.token))
+      .send({
+        measured: true,
+        values: sizes.flatMap((size, i) => [
+          { size, key: 'chest_flat', valueCm: 48 + 3 * i },
+          { size, key: 'length', valueCm: 64 + 2 * i },
+          { size, key: 'sleeve_length', valueCm: 58 + i },
+        ]),
+      })
+      .expect(200);
+    const structured = async (extra: object) => {
+      const job = await create(s, {
+        tool: 'DRESS',
+        productId: p.id,
+        personaId: 'public-persona-f7', // a slim 165 cm woman: body size S
+        ...extra,
+      });
+      await db.job.update({ where: { id: job.id }, data: { status: 'FAILED' } });
+      return (
+        (await db.job.findUniqueOrThrow({ where: { id: job.id } })).input as {
+          structured: Record<string, unknown>;
+        }
+      ).structured;
+    };
+    // Two sizes larger than suits her: loose at the chest, the XL lengths for the hem plan.
+    expect(await structured({ size: 'XL' })).toMatchObject({
+      garmentKind: 'TOP',
+      lengthCm: 70,
+      sleeveCm: 61,
+      modelHeightCm: 165,
+      wornFit: {
+        size: 'XL',
+        modelSize: 'S',
+        step: 2,
+        ease: [{ key: 'chest', label: 'LOOSE', diffCm: 29 }],
+      },
+    });
+    // No size chosen: the size that suits the model.
+    expect((await structured({})).wornFit).toMatchObject({ size: 'M', step: 0 });
+    // The merchant sets the model's body size: an XL body in an S is tight.
+    expect((await structured({ size: 'S', modelSize: 'XL' })).wornFit).toMatchObject({
+      size: 'S',
+      modelSize: 'XL',
+      ease: [{ key: 'chest', label: 'TIGHT' }],
+    });
+    expect(
+      await precheckCodes(s, {
+        tool: 'DRESS',
+        productId: p.id,
+        personaId: 'public-persona-f7',
+        size: '3XL',
+      }),
+    ).toContain('SIZE_NOT_IN_PRODUCT');
+  });
+
   it('product shot backgrounds: white, gray and the brand colour; no brand colour → an issue', async () => {
     const s = await newSeller('studio-bg');
     const p = await product(s);
@@ -677,7 +821,9 @@ describe('more rules (spec review)', () => {
     const b = await create(s, body, 'same-key-1');
     expect(b.id).toBe(a.id);
     expect((await wallet(s)).reserved).toBe(start.reserved + 4);
-    expect(await db.job.count({ where: { shopId: s.shopId, type: 'STUDIO_PRODUCT_SHOT' } })).toBe(1);
+    expect(await db.job.count({ where: { shopId: s.shopId, type: 'STUDIO_PRODUCT_SHOT' } })).toBe(
+      1,
+    );
     await drainWorker(dbUrl(), s3());
   });
 
@@ -708,14 +854,9 @@ describe('more rules (spec review)', () => {
 
     // Deleting the AI image in its first 7 days records DELETED_EARLY (docs/06 §3).
     await drainWorker(dbUrl(), s3());
-    await http()
-      .delete(`/v1/shops/${s.shopId}/media/${added.id}`)
-      .set(bearer(s.token))
-      .expect(204);
+    await http().delete(`/v1/shops/${s.shopId}/media/${added.id}`).set(bearer(s.token)).expect(204);
     const early = await db.feedback.findMany({ where: { shopId: s.shopId, productId: p.id } });
-    expect(early.map((f) => (f.meta as { decision?: string }).decision)).toContain(
-      'DELETED_EARLY',
-    );
+    expect(early.map((f) => (f.meta as { decision?: string }).decision)).toContain('DELETED_EARLY');
 
     const again = await create(s, { tool: 'PRODUCT_SHOT', productId: p.id, background: 'GRAY' });
     await finished(s, again.id);
@@ -757,7 +898,11 @@ describe('studio v2 tools (M2.5, ADR 0024)', () => {
     expect(['SUCCEEDED', 'NEEDS_REVIEW']).toContain(done.status);
     expect(await wallet(s)).toMatchObject({ balance: start.balance - 5, reserved: 0 });
     expect(await db.generationTrace.count({ where: { jobId: job.id } })).toBeGreaterThan(0);
-    await http().post(studio(s, `/jobs/${job.id}/approve`)).set(bearer(s.token)).send({}).expect(200);
+    await http()
+      .post(studio(s, `/jobs/${job.id}/approve`))
+      .set(bearer(s.token))
+      .send({})
+      .expect(200);
     expect(
       await db.media.count({ where: { productId: p.id, kind: 'ORIGINAL', aiGenerated: true } }),
     ).toBe(1);
@@ -808,8 +953,14 @@ describe('studio v2 tools (M2.5, ADR 0024)', () => {
     // A kids' product is never restyled on a person.
     const kids = await product(s, 'kids.tshirt');
     expect(
-      (await precheck(s, { tool: 'RESTYLE', productId: kids.id, mediaId: kids.image, pose: 'SIDE' }))
-        .issues,
+      (
+        await precheck(s, {
+          tool: 'RESTYLE',
+          productId: kids.id,
+          mediaId: kids.image,
+          pose: 'SIDE',
+        })
+      ).issues,
     ).toContainEqual({ code: 'KIDS_PERSONA_REQUIRED', severity: 'ERROR' });
   });
 
@@ -902,8 +1053,12 @@ describe('studio batches (M2.5, ADR 0024)', () => {
     const done = await until(
       'batch done',
       async () =>
-        (await http().get(studio(s, `/batches/${created.id}`)).set(bearer(s.token)).expect(200))
-          .body as StudioBatchView,
+        (
+          await http()
+            .get(studio(s, `/batches/${created.id}`))
+            .set(bearer(s.token))
+            .expect(200)
+        ).body as StudioBatchView,
       (v) => v.done && v.jobs.every((j) => j.status === 'FAILED' || j.output !== null),
     );
     const approved = (

@@ -15,7 +15,13 @@ import { DomainError } from '../../common/domain-error';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { CreditsService } from '../credits';
 import { JobsService } from '../jobs';
-import { type Plan, STUDIO_TOOL_TYPES, StudioToolsService } from './studio-tools.service';
+import {
+  type Plan,
+  STUDIO_TOOL_TYPES,
+  StudioToolsService,
+  studioFeature,
+} from './studio-tools.service';
+import { FeaturesService } from '../../infra/features.service';
 
 /** Batch jobs wait behind single jobs in the queue (docs/08 §3, ADR 0024). */
 const BATCH_PRIORITY = -1;
@@ -53,6 +59,10 @@ export function itemBody(body: StudioBatchBody, productId: string): CreateStudio
         details: null,
         hijabOnly: body.hijabOnly,
         headwear: body.headwear,
+        pose: null,
+        // ADR 0079: «مدل سایز … پوشیده», else the size that suits the model.
+        size: null,
+        modelSize: null,
       };
   }
 }
@@ -70,6 +80,7 @@ export class StudioBatchService {
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(CreditsService) private readonly credits: CreditsService,
     @Inject(StudioToolsService) private readonly tools: StudioToolsService,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
   ) {}
 
   private async check(
@@ -90,7 +101,7 @@ export class StudioBatchService {
       if (ok) plans.set(productId, plan);
     }
     const cost = items.filter((i) => i.ok).reduce((sum, i) => sum + i.cost, 0);
-    const wallet = await this.credits.get(await this.credits.accountFor({ shopId }, tx));
+    const wallet = await this.credits.get(await this.credits.accountFor({ shopId }, tx), tx);
     const available = Math.max(0, wallet.balance - wallet.reserved);
     if (cost > available || wallet.frozen) {
       issues.push({ code: 'CREDITS_INSUFFICIENT', severity: 'ERROR' });
@@ -111,6 +122,7 @@ export class StudioBatchService {
     body: StudioBatchBody,
     idempotencyKey: string | undefined,
   ): Promise<StudioBatchView> {
+    await this.features.assertEnabled(studioFeature(body.tool), { shopId });
     // A replay of the same key finds the same batch (and the same job keys).
     const batchId = idempotencyKey
       ? createHash('sha256').update(`${shopId}:${idempotencyKey}`).digest('hex').slice(0, 24)

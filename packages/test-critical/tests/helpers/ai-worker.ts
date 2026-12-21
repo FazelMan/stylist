@@ -1,10 +1,16 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { S3_PASSWORD, S3_USER } from '../../global-setup.js';
 
 const workerDir = path.resolve(import.meta.dirname, '../../../../apps/ai-worker');
 const python = path.join(workerDir, '.venv/bin/python');
+// The QC models of ADR 0043 are not in git: CI has none, a developer machine may have fetched them
+// (scripts/fetch_models.py). Without a pinned folder the same test would run face_preservation on
+// the fake output on one machine only. These tests are about routing, credits and data rules, not
+// QC scores (those are covered in apps/ai-worker): always the CI state, unless a test asks.
+const noModels = mkdtempSync(path.join(tmpdir(), 'ai-worker-no-models-'));
 
 /** Runs the real ai-worker (FAKE_PROVIDER=1) until the queue is empty. */
 export function drainWorker(
@@ -33,6 +39,7 @@ export function drainWorker(
           S3_BUCKET_PRIVATE: 'shop-private',
           S3_BUCKET_PUBLIC: 'public-media',
           S3_BUCKET_SHOPPER: 'shopper-private',
+          LOCAL_MODELS_DIR: noModels,
           ...extra,
         },
         timeout: 120_000,

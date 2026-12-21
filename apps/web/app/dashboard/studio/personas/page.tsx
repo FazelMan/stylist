@@ -2,7 +2,16 @@
 import Image from 'next/image';
 import { type PersonaView, SHOP_PERSONA_LIMIT, studioEndpoints as ep } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
+import {
+  Button,
+  Input,
+  JalaliDatePicker,
+  Select,
+  Skeleton,
+  toFaDigits,
+  todayIso,
+  useToast,
+} from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { AiUnavailableBanner, useAiStatus } from '../../../../lib/ai-status';
@@ -186,33 +195,37 @@ export default function PersonasPage() {
           <label className="flex flex-col gap-1 text-sm">
             {t('studio.personaPhoto')}
             <span className="file-control">
-            <span dir="auto">{photo?.name ?? t('editorial.selectPhoto')}</span>
-            <input className="sr-only"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => {
-                setPhoto(e.target.files?.[0] ?? null);
-              }}
-            /></span>
+              <span dir="auto">{photo?.name ?? t('editorial.selectPhoto')}</span>
+              <input
+                className="sr-only"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  setPhoto(e.target.files?.[0] ?? null);
+                }}
+              />
+            </span>
           </label>
           <label className="flex flex-col gap-1 text-sm">
             {t('studio.personaConsent')}
             <span className="file-control">
-            <span dir="auto">{consent?.name ?? t('editorial.selectPhoto')}</span>
-            <input className="sr-only"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => {
-                setConsent(e.target.files?.[0] ?? null);
-              }}
-            /></span>
+              <span dir="auto">{consent?.name ?? t('editorial.selectPhoto')}</span>
+              <input
+                className="sr-only"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  setConsent(e.target.files?.[0] ?? null);
+                }}
+              />
+            </span>
           </label>
-          <Input
+          <JalaliDatePicker
             label={t('studio.personaConsentUntil')}
-            type="date"
             value={until}
-            onChange={(e) => {
-              setUntil(e.target.value);
+            min={todayIso()}
+            onChange={(v) => {
+              setUntil(v);
             }}
           />
           <div>

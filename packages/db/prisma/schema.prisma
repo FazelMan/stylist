@@ -240,14 +240,14 @@ enum BatchStatus {
 
 // ---------- identity ----------
 model User {
-  id              String            @id @default(cuid())
-  phone           String            @unique // E.164
+  id              String             @id @default(cuid())
+  phone           String             @unique // E.164
   name            String?
-  platformRole    PlatformRole      @default(USER)
+  platformRole    PlatformRole       @default(USER)
   totpSecretEnc   String?
   // ADR 0049: staff (SUPPORT, SUPER_ADMIN) password, scrypt; set only from the operator CLI.
   passwordHash    String?
-  createdAt       DateTime          @default(now())
+  createdAt       DateTime           @default(now())
   credit          CreditAccount?
   members         ShopMember[]
   sessions        AuthSession[]
@@ -258,8 +258,8 @@ model User {
   sizeProfile     BuyerSizeProfile?
   styleProfile    BuyerStyleProfile?
   closetItems     ClosetItem[]
-  familyInvites   FamilyLink[]      @relation("FamilyInviter") // M4.6
-  familyLinks     FamilyLink[]      @relation("FamilyInvitee")
+  familyInvites   FamilyLink[]       @relation("FamilyInviter") // M4.6
+  familyLinks     FamilyLink[]       @relation("FamilyInvitee")
   agentPlans      AgentPlan[] // M4.4
   shopperSessions ShopperSession[]
   ratings         ShopRating[]
@@ -431,6 +431,9 @@ model Product {
   externalHash       String? // M2.7: content hash of the last applied feed item (unchanged → no write)
   modelHeightCm      Int?
   modelWearsSize     String?
+  /// ADR 0076: the seller's own size table(s) as imported (productSizeChartSchema); the flat
+  /// values for fitting live in garment_measurements.
+  sizeChart          Json?
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
   shop               Shop                  @relation(fields: [shopId], references: [id])
@@ -751,12 +754,15 @@ model GenerationTrace {
   providerCostUnit    String?
   outputKey           String?
   experimentKey       String?
+  /// ADR 0075: the provider account the call used (null = env key or no call).
+  accountId           String?
   createdAt           DateTime @default(now())
   job                 Job      @relation(fields: [jobId, shopId], references: [id, shopId], onDelete: Restrict)
 
   @@index([jobId])
   @@index([adapter, createdAt])
   @@index([promptVersion, createdAt])
+  @@index([accountId, createdAt])
   @@map("generation_traces")
 }
 
@@ -1198,6 +1204,51 @@ model Setting {
   value Json
 
   @@map("settings")
+}
+
+// ---------- ADR 0080: platform cost in rial (SUPER_ADMIN only; never shown to shops or users) ----------
+
+enum UsdRateSource {
+  BONBAST
+  MANUAL
+}
+
+/// The free-market dollar rate (rial per USD) read from bonbast.com by the worker, or set by
+/// SUPER_ADMIN. Append-only: the cost of a call uses the rate of its moment.
+model UsdRate {
+  id          String        @id @default(cuid())
+  rialPerUsd  BigInt
+  source      UsdRateSource
+  actorUserId String?
+  fetchedAt   DateTime      @default(now())
+
+  @@index([fetchedAt])
+  @@map("usd_rates")
+}
+
+/// The rial value of one credit (token) from `effectiveFrom` on. Append-only; SUPER_ADMIN only.
+model CreditPrice {
+  id            String   @id @default(cuid())
+  rialPerCredit BigInt
+  actorUserId   String?
+  effectiveFrom DateTime @default(now())
+
+  @@index([effectiveFrom])
+  @@map("credit_prices")
+}
+
+/// USD per image of a provider model (APINEX counts images, not dollars), from `effectiveFrom`
+/// on. providerModel "*" is the adapter's default. Append-only; SUPER_ADMIN only.
+model ModelPrice {
+  id                String   @id @default(cuid())
+  adapter           String
+  providerModel     String
+  usdMicrosPerImage BigInt
+  actorUserId       String?
+  effectiveFrom     DateTime @default(now())
+
+  @@index([adapter, providerModel, effectiveFrom])
+  @@map("model_prices")
 }
 
 model ModelCatalog {
@@ -1851,26 +1902,26 @@ model GarmentTwin {
 /// ADR 0047: a public apparel shop the market radar reads (central console only). Platform data,
 /// not a tenant table: nothing here ever reaches a shopper, the catalog or public search.
 model RadarSource {
-  id             String       @id @default(cuid())
+  id             String          @id @default(cuid())
   name           String // Persian name shown in the console
-  domain         String       @unique // host without www, e.g. celebon.ir
+  domain         String          @unique // host without www, e.g. celebon.ir
   baseUrl        String // https origin that answers without a redirect
   method         String // SITEMAP_JSONLD | WC_STORE_API
   sitemapUrl     String? // overrides the Sitemap lines of robots.txt
   productPattern String? // regex on the URL path that marks a product page (SITEMAP_JSONLD)
-  priceUnit      String       @default("RIAL") // RIAL | TOMAN: what the site's JSON-LD «IRR» means
-  noPrice        Boolean      @default(false) // the site's prices are not trustworthy
+  priceUnit      String          @default("RIAL") // RIAL | TOMAN: what the site's JSON-LD «IRR» means
+  noPrice        Boolean         @default(false) // the site's prices are not trustworthy
   defaultGender  Gender? // when a title names no gender (a men-only or women-only brand)
-  enabled        Boolean      @default(true)
+  enabled        Boolean         @default(true)
   note           String? // why it is disabled, in Persian
-  maxItems       Int          @default(300)
+  maxItems       Int             @default(300)
   lastRunAt      DateTime?
   lastOkAt       DateTime?
   lastStatus     String? // RUNNING | OK | PARTIAL | FAILED | SKIPPED
   lastError      String? // stable code, never a URL
-  lastItemCount  Int          @default(0)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  lastItemCount  Int             @default(0)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
   items          RadarItem[]
   runs           RadarRun[]
   clicks         RadarClick[]
@@ -1993,11 +2044,143 @@ model RadarRun {
 }
 
 model BuyerStyleProfile {
-  userId String @id
-  revision String
-  profile Json
+  userId    String   @id
+  revision  String
+  profile   Json
   updatedAt DateTime @updatedAt
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("buyer_style_profiles")
+}
+
+// ADR 0075: provider accounts (platform level, no shopId). The key is in Vault only
+// (secret/<prefix>/ai-accounts/<id>); here only a fingerprint and a masked form.
+model AiAccount {
+  id                String    @id @default(cuid())
+  provider          String // a provider of apps/ai-worker/config/providers.yaml
+  name              String
+  priority          Int
+  enabled           Boolean   @default(true)
+  pausedUntil       DateTime?
+  pauseReason       String?
+  fingerprint       String // sha256(key), first 24 hex
+  maskedKey         String
+  health            String    @default("unknown") // ok|low|empty|quota|invalid|error|unknown
+  healthMessage     String?
+  freeUsable        Boolean?
+  paidUsable        Boolean?
+  /// Provider money in millionths of a US dollar (no float, CLAUDE.md rule 4 spirit).
+  balanceMicroUsd   BigInt?
+  reservedMicroUsd  BigInt?
+  spentMicroUsd     BigInt?
+  rpm               Int?
+  plan              String?
+  planExpiresAt     DateTime?
+  quotaLimit        BigInt?
+  quotaRemaining    BigInt?
+  quotaResetsAt     DateTime?
+  checkedAt         DateTime?
+  lastOkAt          DateTime?
+  lastFailAt        DateTime?
+  /// A pre-generation refusal (402, credit 429, 401/403) benches the account until then.
+  cooldownUntil     DateTime?
+  cooldownReason    String?
+  /// Free (`free/`) models only: the provider's daily free limit, until 00:00 UTC.
+  freeCooldownUntil DateTime?
+  createdById       String?
+  updatedById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([provider, fingerprint])
+  @@index([provider, priority])
+  @@map("ai_accounts")
+}
+
+enum AiAccountStrategy {
+  PRIORITY
+  ROUND_ROBIN
+}
+
+model AiProviderPolicy {
+  provider           String            @id
+  strategy           AiAccountStrategy @default(PRIORITY)
+  lowBalanceMicroUsd BigInt            @default(2000000)
+  updatedById        String?
+  updatedAt          DateTime          @updatedAt
+
+  @@map("ai_provider_policies")
+}
+
+// ADR 0075: outbound proxies run by the egress service (sing-box). The link and the rendered
+// outbound (passwords, uuids, private keys) are in Vault only (secret/<prefix>/egress/<id>).
+model EgressProxy {
+  id          String        @id @default(cuid())
+  name        String
+  type        String // vless|vmess|trojan|shadowsocks|hysteria2|tuic|wireguard|ssh|socks|http
+  host        String
+  port        Int
+  autoEnabled Boolean       @default(true)
+  /// Manual mode uses this one; at most one row (partial unique index in the migration).
+  active      Boolean       @default(false)
+  removedAt   DateTime?
+  /// Bumped on every link change: the egress service restarts sing-box when the set changes.
+  revision    Int           @default(1)
+  createdById String?
+  updatedById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  health      EgressHealth?
+
+  @@map("egress_proxies")
+}
+
+model EgressHealth {
+  proxyId     String      @id
+  checkedAt   DateTime
+  okCount     Int
+  targetCount Int
+  latencyMs   Int?
+  error       String?
+  /// [{target, ok, status, ms, error}] of the last full check
+  targets     Json
+  /// last 30 rounds: [{at, ok, total, ms}]
+  samples     Json
+  proxy       EgressProxy @relation(fields: [proxyId], references: [id], onDelete: Cascade)
+
+  @@map("egress_health")
+}
+
+enum EgressMode {
+  AUTO
+  MANUAL
+}
+
+/// One row (id = 1): what the egress service is doing now.
+model EgressRuntime {
+  id               Int        @id @default(1)
+  mode             EgressMode @default(AUTO)
+  selectedProxyId  String?
+  selectedAt       DateTime?
+  selectedReason   String?
+  heartbeatAt      DateTime?
+  checkRequestedAt DateTime?
+  /// last 20: [{at, fromId, toId, reason}], newest first
+  switches         Json       @default("[]")
+  /// sing-box check errors of excluded members: {proxyId: message}
+  configErrors     Json       @default("{}")
+
+  @@map("egress_runtime")
+}
+
+model EgressDnsSet {
+  id          String   @id @default(cuid())
+  name        String
+  servers     String[] // IP or IP:port
+  active      Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("egress_dns_sets")
 }

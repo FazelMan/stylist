@@ -1,8 +1,12 @@
 import { type ProductListItem, catalogEndpoints } from '@stylist/contracts';
 import { authedCall } from './api';
 
-/** 1,000 products: a picker longer than this needs a server-side search. */
-const MAX_PAGES = 20;
+/**
+ * 5,000 products. Holiday alone has ~1,900 on its site: at the old cap of 1,000 a product synced
+ * early (older `updatedAt`) could not be chosen at all. Past this the pickers need the server-side
+ * search (`q`) instead of a full list.
+ */
+const MAX_PAGES = 100;
 
 /**
  * Every product of the shop for the studio's pickers, last edited first, without the archived.
@@ -25,5 +29,7 @@ export async function allProducts(shopId: string): Promise<ProductListItem[]> {
     cursor = r.nextCursor;
     if (!cursor) break;
   }
-  return items.filter((p) => p.status !== 'ARCHIVED');
+  // A sync running meanwhile moves products between pages of the `updated` order: keep one of each.
+  const seen = new Set<string>();
+  return items.filter((p) => p.status !== 'ARCHIVED' && !seen.has(p.id) && seen.add(p.id));
 }

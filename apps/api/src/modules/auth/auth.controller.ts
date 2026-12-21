@@ -15,6 +15,7 @@ import { DomainError } from '../../common/domain-error';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { ENV, type Env } from '../../config/env';
 import { AuthGuard, CurrentAuth } from './auth.guard';
+import { ImpersonationService } from './impersonation.service';
 import { OtpService } from './otp.service';
 import { PasswordService } from './password.service';
 import { REDIS, type RedisLike } from '../../infra/redis.service';
@@ -40,6 +41,7 @@ export class AuthController {
     @Inject(TokenService) private readonly tokens: TokenService,
     @Inject(REDIS) private readonly redis: RedisLike,
     @Inject(UsersService) private readonly users: UsersService,
+    @Inject(ImpersonationService) private readonly impersonation: ImpersonationService,
   ) {}
 
   @Post('auth/otp/request')
@@ -172,7 +174,19 @@ export class AuthController {
   @Get('me')
   @UseGuards(AuthGuard)
   async me(@CurrentAuth() auth: AccessClaims): Promise<Me> {
-    return this.users.getById(auth.sub);
+    const [me, impersonation] = await Promise.all([
+      this.users.getById(auth.sub),
+      this.impersonation.info(auth),
+    ]);
+    return impersonation ? { ...me, impersonation } : me;
+  }
+
+  /** ADR 0081: the admin leaves the user's account; the token stops working at once. */
+  @Post('auth/impersonation/end')
+  @HttpCode(204)
+  @UseGuards(AuthGuard)
+  async endImpersonation(@CurrentAuth() auth: AccessClaims, @Req() req: Request): Promise<void> {
+    await this.impersonation.end(auth, { ip: req.ip, userAgent: req.headers['user-agent'] });
   }
 
   private readRefreshCookie(req: Request): string | undefined {

@@ -2,6 +2,7 @@
 export { AuthModule } from './auth.module';
 export { AuthGuard, CurrentAuth } from './auth.guard';
 export { TokenService, type AccessClaims } from './token.service';
+export { ImpersonationService } from './impersonation.service';
 export { UsersService } from './users.service';
 export { PasswordService } from './password.service';
 export { SMS_PROVIDER, type SmsProvider } from './sms/sms-provider';

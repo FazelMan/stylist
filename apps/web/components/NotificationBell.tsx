@@ -65,13 +65,22 @@ export function NotificationBell() {
           setOpen((v) => !v);
         }}
         aria-label={
-          unread > 0 ? t('notifications.unread', { count: toFaDigits(unread) }) : t('notifications.bell')
+          unread > 0
+            ? t('notifications.unread', { count: toFaDigits(unread) })
+            : t('notifications.bell')
         }
         aria-expanded={open}
         data-testid="notification-bell"
         className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 bg-white hover:bg-gray-50"
       >
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+        <svg
+          viewBox="0 0 24 24"
+          className="h-5 w-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden
+        >
           <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </svg>
@@ -89,13 +98,20 @@ export function NotificationBell() {
           <div className="flex items-center justify-between border-b border-gray-100 p-3">
             <p className="font-bold">{t('notifications.bell')}</p>
             {unread > 0 ? (
-              <button type="button" className="text-sm text-brand-600" onClick={() => void readAll()}>
+              <button
+                type="button"
+                className="text-sm text-brand-600"
+                onClick={() => void readAll()}
+              >
                 {t('notifications.markAllRead')}
               </button>
             ) : null}
           </div>
           {data && data.items.length > 0 ? (
-            <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto" data-testid="notification-list">
+            <ul
+              className="max-h-96 divide-y divide-gray-100 overflow-y-auto"
+              data-testid="notification-list"
+            >
               {data.items.map((n) => (
                 <li key={n.id}>
                   <button
@@ -104,8 +120,12 @@ export function NotificationBell() {
                     className={`flex w-full flex-col gap-1 p-3 text-start hover:bg-gray-50 ${n.readAt ? 'text-gray-500' : ''}`}
                   >
                     <span className={n.readAt ? 'text-sm' : 'text-sm font-bold'}>{n.titleFa}</span>
-                    {n.bodyFa ? <span className="whitespace-pre-line text-xs">{n.bodyFa}</span> : null}
-                    <span className="text-xs text-gray-400">{formatJalali(new Date(n.createdAt), true)}</span>
+                    {n.bodyFa ? (
+                      <span className="whitespace-pre-line text-xs">{n.bodyFa}</span>
+                    ) : null}
+                    <span className="text-xs text-gray-400">
+                      {formatJalali(new Date(n.createdAt), true)}
+                    </span>
                   </button>
                 </li>
               ))}

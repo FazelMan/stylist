@@ -64,6 +64,28 @@ describe('private beta access', () => {
   });
 });
 
+describe('refused try-on shown for review', () => {
+  it('can never be kept in the album', async () => {
+    const controller = new PrivateBetaController({
+      PRIVATE_BETA_OWNER_SHA256: 'a'.repeat(64),
+    } as Env);
+    const id = '00000000-0000-4000-8000-000000000002';
+    const row = {
+      model: 'nano-banana-3' as const,
+      status: 'quality',
+      cents: 3,
+      seconds: 30,
+      face: 0.61,
+      color: 1.2,
+      image: 'data:image/webp;base64,AA==',
+      review_only: true as const,
+    };
+    controller.state = () =>
+      Promise.resolve({ remaining: 30, cap: 30, day: 'd', status: 'done', id, results: [row] });
+    await expect(controller.keep({ id, index: 0 })).rejects.toThrow();
+  });
+});
+
 describe('private fitting library', () => {
   it('encrypts photos, isolates users, detects tampering and supports deletion', async () => {
     const { mkdtemp, readFile, writeFile, rm } = await import('node:fs/promises');

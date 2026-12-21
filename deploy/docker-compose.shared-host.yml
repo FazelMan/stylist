@@ -33,8 +33,15 @@ services:
     mem_limit: 512m
     cpus: 1.0
   egress:
-    mem_limit: 64m
+    # sing-box with every member plus the Python checker (ADR 0075).
+    mem_limit: 192m
+    cpus: 0.5
+  vault:
+    mem_limit: 128m
     cpus: 0.25
+  vault-unseal:
+    mem_limit: 32m
+    cpus: 0.1
   migrate:
     mem_limit: 512m
   api:

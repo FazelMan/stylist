@@ -94,7 +94,13 @@
     "metaDescription": "{title} — {price} — {shop}",
     "orderGreeting": "سلام، این جنس را می‌خواهم:",
     "orderColor": "رنگ",
-    "orderSize": "اندازه"
+    "orderSize": "اندازه",
+    "brandChart": "جدول سایز برند",
+    "brandChartHint": "اندازه‌ها به سانتی‌متر و همان‌گونه که برند نوشته است؛ «دور» یعنی کل محیط، نه نیم آن.",
+    "chartPart": {
+      "TOP": "بالاتنه",
+      "BOTTOM": "پایین‌تنه"
+    }
   },
   "report": {
     "link": "گزارش تخلف",

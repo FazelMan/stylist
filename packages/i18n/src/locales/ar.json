@@ -94,7 +94,13 @@
     "metaDescription": "{title} — {price} — {shop}",
     "orderGreeting": "مرحبًا، أريد هذا المنتج:",
     "orderColor": "اللون",
-    "orderSize": "المقاس"
+    "orderSize": "المقاس",
+    "brandChart": "جدول مقاسات العلامة",
+    "brandChartHint": "المقاسات بالسنتيمتر كما كتبتها العلامة؛ «المحيط» يعني المحيط الكامل لا نصفه.",
+    "chartPart": {
+      "TOP": "الجزء العلوي",
+      "BOTTOM": "الجزء السفلي"
+    }
   },
   "report": {
     "link": "إبلاغ عن مخالفة",

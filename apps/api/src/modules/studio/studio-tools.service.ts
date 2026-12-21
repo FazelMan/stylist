@@ -1,4 +1,5 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { FeaturesService } from '../../infra/features.service';
 import {
   type AiJobInput,
   type AiJobType,
@@ -22,9 +23,16 @@ import {
   aiJobInputSchema,
   modelCreateJobInputSchema,
   FULL_COVER_HEADWEAR,
+  defaultModelHair,
+  posesFor,
   type Headwear,
   type PersonaDescription,
   effectiveHeadwear,
+  type GarmentKind,
+  type ModelBodySize,
+  modelFit,
+  normalizeSize,
+  type PublishStudioToWooBody,
 } from '@stylist/contracts';
 import { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
@@ -34,7 +42,12 @@ import { CategoriesService, ProductsService } from '../catalog';
 import { CreditsService } from '../credits';
 import { FeedbackService } from '../feedback';
 import { type BatchJob, type FinishedJob, JobsService, jobErrorMessage } from '../jobs';
-import { GeneratedMediaService, StudioMediaService, type StudioMediaRow } from '../media';
+import {
+  EXTERNAL_PENDING,
+  GeneratedMediaService,
+  StudioMediaService,
+  type StudioMediaRow,
+} from '../media';
 import { BrandKitService } from './brand-kit.service';
 import { GarmentSpecService } from './garment-spec.service';
 import { PersonaService } from './persona.service';
@@ -81,12 +94,27 @@ export function autoGender(
 /**
  * The model a DRESS job gets when the shop chose none and has no brand persona (ADR 0063):
  * an adult of the product's gender (autoGender), of average build, at the height
- * the shop's own photos were taken on, hair covered when the headwear covers it.
+ * the shop's own photos were taken on, hair covered when the headwear covers it. A woman with
+ * no other choice wears the bandana, the default look of a new model (owner request 2026-12-20).
  */
+/** A woman's hair under a partial covering: the bandana unless another one was chosen. */
+function womanHair(headwear: Headwear | null): PersonaDescription['hair'] {
+  if (headwear === null || headwear === 'BANDANA') return defaultModelHair('FEMALE');
+  return headwear === 'LOOSE_SHAWL' ? 'LOOSE_SHAWL' : 'LONG_STRAIGHT';
+}
+
+/** ADR 0079: the build of an automatic model of the chosen body size. */
+function shapeOfSize(size: ModelBodySize | null): PersonaDescription['bodyShape'] {
+  if (size === 'XS' || size === 'S') return 'SLIM';
+  if (size === 'XL' || size === '2XL' || size === '3XL') return 'PLUS';
+  return 'AVERAGE';
+}
+
 export function autoPersona(
   gender: 'FEMALE' | 'MALE',
   modelHeightCm: number | null,
   headwear: Headwear | null,
+  bodySize: ModelBodySize | null = null,
 ): PersonaDescription {
   const fallback = gender === 'MALE' ? 180 : 168;
   const height =
@@ -98,9 +126,9 @@ export function autoPersona(
     gender,
     ageBand: '26_35',
     heightCm: height,
-    bodyShape: 'AVERAGE',
+    bodyShape: shapeOfSize(bodySize),
     skinTone: 'MEDIUM',
-    hair: covered ? 'COVERED' : gender === 'MALE' ? 'SHORT' : 'LONG_STRAIGHT',
+    hair: covered ? 'COVERED' : gender === 'MALE' ? 'SHORT' : womanHair(headwear),
   };
 }
 const longSide = (r: { width: number; height: number }) => Math.max(r.width, r.height);
@@ -155,6 +183,7 @@ export class StudioToolsService implements OnModuleInit {
     @Inject(BrandKitService) private readonly brandKits: BrandKitService,
     @Inject(PersonaService) private readonly personas: PersonaService,
     @Inject(FeedbackService) private readonly feedback: FeedbackService,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
   ) {}
 
   onModuleInit(): void {
@@ -198,6 +227,8 @@ export class StudioToolsService implements OnModuleInit {
     body: CreateStudioJobBody,
     idempotencyKey: string | undefined,
   ): Promise<StudioJobView> {
+    // ADR 0074: refused before any credit or job while the shop's switch is off.
+    await this.features.assertEnabled(studioFeature(body.tool), { shopId });
     const jobId = await this.prisma.forShop(shopId, async (tx) => {
       // Serialise this shop's creates: the concurrency cap and the balance see each other.
       await this.credits.lockWallet(tx, await this.credits.accountFor({ shopId }, tx));
@@ -265,7 +296,7 @@ export class StudioToolsService implements OnModuleInit {
 
     if (!opts.batch && (await this.atCap(tx, shopId))) issue('TOO_MANY_RUNNING');
     const cost = await this.jobs.shopCost(tx, shopId, type);
-    const wallet = await this.credits.get(await this.credits.accountFor({ shopId }, tx));
+    const wallet = await this.credits.get(await this.credits.accountFor({ shopId }, tx), tx);
     const available = Math.max(0, wallet.balance - wallet.reserved);
     if (!opts.batch && (cost > available || wallet.frozen)) issue('CREDITS_INSUFFICIENT');
 
@@ -428,6 +459,7 @@ export class StudioToolsService implements OnModuleInit {
       inseamCm: null,
       sleeveCm: null,
       legOpeningCm: null,
+      wornFit: null,
     };
     const meta: StudioJobMeta = {
       productId: product?.id ?? null,
@@ -451,6 +483,11 @@ export class StudioToolsService implements OnModuleInit {
         if (!product && body.garmentKind === null) issue('GARMENT_KIND_REQUIRED');
         // A kids' product only on a synthetic kids' model; the library has none yet (Q212).
         if (kids) issue('KIDS_PERSONA_REQUIRED');
+        // ADR 0078: a pose from the library, only one that suits the garment kind.
+        if (body.pose !== null) {
+          if (!posesFor(garmentKind).includes(body.pose)) issue('POSE_NOT_FOR_GARMENT');
+          edit = { pose: body.pose, scene: null, extractStyle: null };
+        }
         // No model chosen: the shop's «Persona برند» (M2.5, ADR 0024).
         const personaId = body.personaId ?? (await this.brandKits.brandPersonaId(tx, shopId));
         if (personaId === null) {
@@ -459,9 +496,14 @@ export class StudioToolsService implements OnModuleInit {
           issue('BRAND_PERSONA_MISSING', 'WARNING');
           const gender = autoGender(product);
           const head = await this.headwear(tx, shopId, body, gender);
-          persona = autoPersona(gender, product?.modelHeightCm ?? null, head);
+          persona = autoPersona(gender, product?.modelHeightCm ?? null, head, body.modelSize);
           personaGender = gender;
           structured.modelHeightCm = persona.heightCm;
+          this.fitToModel(product, category, garmentKind, body, structured, issue, {
+            gender,
+            heightCm: persona.heightCm,
+            bodyShape: persona.bodyShape,
+          });
           break;
         }
         const p = await this.personas.forJob(tx, shopId, personaId, { libraryPhoto: true });
@@ -473,18 +515,11 @@ export class StudioToolsService implements OnModuleInit {
         personaGender = p?.gender ?? null;
         meta.personaId = personaId;
         if (p?.heightCm) structured.modelHeightCm = p.heightCm;
-        if (product) {
-          const size = product.modelWearsSize;
-          const length = product.measurements.find(
-            (m) => m.key === 'length' && (size === null || m.size === size),
-          );
-          structured.lengthCm = length?.valueCm ?? null;
-          const keys = category?.measurementKeys ?? [];
-          const have = new Set(
-            product.measurements.filter((m) => size === null || m.size === size).map((m) => m.key),
-          );
-          if (keys.some((k) => !have.has(k))) issue('MEASUREMENTS_MISSING', 'WARNING');
-        }
+        this.fitToModel(product, category, garmentKind, body, structured, issue, {
+          gender: p?.gender ?? 'FEMALE',
+          heightCm: structured.modelHeightCm,
+          bodyShape: p?.description?.bodyShape ?? null,
+        });
         break;
       }
       case 'PRODUCT_SHOT':
@@ -536,6 +571,56 @@ export class StudioToolsService implements OnModuleInit {
     };
   }
 
+  /**
+   * ADR 0079 «پوشاندن بر اساس سایز تن مدل»: the size the model wears (the chosen one, else
+   * «مدل سایز … پوشیده», else the size that suits the model), its lengths for the geometry plan
+   * and how it sits on the model's body. The worker turns these into the fit sentence.
+   */
+  private fitToModel(
+    product: ProductView | null,
+    category: { measurementKeys: readonly string[] } | null,
+    garmentKind: GarmentKind | null,
+    body: { size: string | null; modelSize: ModelBodySize | null },
+    structured: AiJobInput['structured'],
+    issue: (code: StudioIssue['code'], severity?: StudioIssue['severity']) => void,
+    model: {
+      gender: 'FEMALE' | 'MALE';
+      heightCm: number | null;
+      bodyShape: PersonaDescription['bodyShape'] | null;
+    },
+  ): void {
+    if (!product) return;
+    const sizes = [...new Set(product.variants.map((v) => v.size))];
+    if (body.size !== null && !sizes.includes(normalizeSize(body.size))) {
+      issue('SIZE_NOT_IN_PRODUCT');
+      return;
+    }
+    const fit = modelFit({
+      product: { ...product, sizes },
+      garmentKind,
+      size: body.size,
+      modelWearsSize: product.modelWearsSize,
+      model: { ...model, bodySize: body.modelSize },
+    });
+    if (fit.wornSize === null) return;
+    structured.garmentKind = garmentKind;
+    structured.lengthCm = fit.lengths.lengthCm;
+    structured.inseamCm = fit.lengths.inseamCm;
+    structured.sleeveCm = fit.lengths.sleeveCm;
+    structured.legOpeningCm = fit.lengths.legOpeningCm;
+    structured.wornFit = {
+      size: fit.wornSize,
+      modelSize: fit.modelSize,
+      step: fit.step,
+      ease: fit.ease,
+    };
+    const have = new Set(
+      product.measurements.filter((m) => m.size === fit.wornSize).map((m) => m.key),
+    );
+    if ((category?.measurementKeys ?? []).some((k) => !have.has(k)))
+      issue('MEASUREMENTS_MISSING', 'WARNING');
+  }
+
   /** RACK: the front photo of each product, hung on one rack (M2.5). */
   private async rackJob(
     tx: TenantTx,
@@ -575,6 +660,7 @@ export class StudioToolsService implements OnModuleInit {
         inseamCm: null,
         sleeveCm: null,
         legOpeningCm: null,
+        wornFit: null,
       },
       details: null,
       persona: null,
@@ -676,6 +762,10 @@ export class StudioToolsService implements OnModuleInit {
         qc: job.checks.map((c) => ({ check: c.check, verdict: c.verdict })),
         warnings: meta?.noReferenceAngle ? ['NO_REFERENCE_ANGLE'] : [],
         decision,
+        wornSize: input.success ? (input.data.structured.wornFit?.size ?? null) : null,
+        modelSize: input.success ? (input.data.structured.wornFit?.modelSize ?? null) : null,
+        wooImageId:
+          out?.externalId && !out.externalId.startsWith(EXTERNAL_PENDING) ? out.externalId : null,
         createdAt: job.createdAt.toISOString(),
         finishedAt: job.finishedAt?.toISOString() ?? null,
       });
@@ -792,6 +882,48 @@ export class StudioToolsService implements OnModuleInit {
     return this.get(shopId, jobId);
   }
 
+  // ---------- ADR 0079: to the shop's own WooCommerce gallery ----------
+
+  /**
+   * An approved image of a studio job and the product whose external gallery gets it (the
+   * WooCommerce module pushes it). A new model's image is not a product image.
+   */
+  async forExternal(
+    shopId: string,
+    jobId: string,
+    body: PublishStudioToWooBody,
+  ): Promise<{ productId: string; mediaId: string; url: string; externalId: string | null }> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      const { job, output, meta } = await this.finished(tx, shopId, jobId);
+      if (
+        job.type === 'STUDIO_MODEL_CREATE' ||
+        (output.status !== 'APPROVED' && output.status !== 'PUBLISHED')
+      )
+        throw new DomainError('STUDIO_NOT_APPROVED');
+      const productId = body.productId ?? meta?.productId ?? null;
+      if (!productId) throw new DomainError('STUDIO_PRODUCT_REQUIRED');
+      if (!(await this.products.view(tx, shopId, productId).catch(() => null)))
+        throw new DomainError('PRODUCT_NOT_FOUND');
+      return {
+        productId,
+        mediaId: output.id,
+        url: await this.media.imageUrl(output),
+        externalId: output.externalId,
+      };
+    });
+  }
+
+  /** One push at a time per image: false when it is already there or being sent. */
+  claimExternal(shopId: string, mediaId: string): Promise<boolean> {
+    return this.prisma.forShop(shopId, (tx) => this.media.claimExternal(tx, shopId, mediaId));
+  }
+
+  settleExternal(shopId: string, mediaId: string, externalId: string | null): Promise<void> {
+    return this.prisma.forShop(shopId, (tx) =>
+      this.media.settleExternal(tx, shopId, mediaId, externalId),
+    );
+  }
+
   /** Same input again at the normal cost; an implicit negative signal (docs/06 §3). */
   async regenerate(
     shopId: string,
@@ -848,4 +980,9 @@ export class StudioToolsService implements OnModuleInit {
     });
     return this.get(shopId, newJobId);
   }
+}
+
+/** ADR 0074: DRESS has its own switch (BETA); every other studio tool shares one. */
+export function studioFeature(tool: string): 'studio.dress' | 'studio.tools' {
+  return tool === 'DRESS' ? 'studio.dress' : 'studio.tools';
 }

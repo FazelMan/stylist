@@ -1,0 +1,39 @@
+[project]
+name = "stylist-egress"
+version = "0.1.0"
+description = "ADR 0075: runs the panel's proxies with sing-box, checks them and picks one."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "httpx==0.29.0",
+  "psycopg[binary]==3.3.9",
+]
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0",
+  "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stylist_egress"]
+
+[tool.uv]
+required-version = ">=0.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S106"]

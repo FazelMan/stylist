@@ -15,6 +15,7 @@ import { SocialKit } from '../../../../components/products/SocialKit';
 import { TwinPanel } from '../../../../components/products/TwinPanel';
 import { ProductForm } from '../../../../components/products/ProductForm';
 import { VariantsEditor } from '../../../../components/products/VariantsEditor';
+import { SizeChartView } from '../../../../components/SizeChartView';
 import { authedCall, messageOf } from '../../../../lib/api';
 import { categoryLabel, useCategories } from '../../../../lib/catalog';
 import { useShop } from '../../../../lib/dashboard-context';
@@ -232,6 +233,27 @@ function ProductPage() {
         ) : null}
         {tab === 'measurements' && category ? (
           <div className="flex flex-col gap-4">
+            <section
+              className="flex flex-col gap-2 rounded-xl bg-white p-4 shadow-sm"
+              data-testid="product-size-chart"
+            >
+              <h2 className="font-medium">{t('sizeCharts.productTitle')}</h2>
+              {product.sizeChart ? (
+                <SizeChartView chart={product.sizeChart} digits={toFaDigits} />
+              ) : (
+                <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                  {t('sizeCharts.productMissing')}
+                </p>
+              )}
+              {readOnly ? null : (
+                <Link
+                  href="/dashboard/products/size-charts"
+                  className="text-sm text-brand-700 underline"
+                >
+                  {t('sizeCharts.importLink')}
+                </Link>
+              )}
+            </section>
             <MeasurementsEditor
               key={`${product.categoryId}/${product.variants.length}/${product.updatedAt}`}
               product={product}

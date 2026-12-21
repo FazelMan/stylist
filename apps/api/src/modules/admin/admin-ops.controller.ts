@@ -332,7 +332,17 @@ export class AdminOpsController {
     @Body(new ZodBodyPipe(featuresSchema)) body: Features,
     @Req() req: Request,
   ): Promise<Features> {
-    return this.saveSetting(auth.sub, FEATURES_KEY, await this.features(), body, req);
+    const before = await this.features();
+    const after = await this.featureFlags.setLegacy(body);
+    await this.audit.record({
+      actorUserId: auth.sub,
+      shopId: null,
+      action: 'SETTINGS_CHANGED',
+      targetType: 'Setting',
+      targetId: FEATURES_KEY,
+      meta: { before, after, request: auditRequest(requestMeta(req)) },
+    });
+    return after;
   }
 
   /** Emergency switches per provider (ADR 0011); the worker reads them for every job. */
@@ -354,7 +364,7 @@ export class AdminOpsController {
     return this.settings.get(PROVIDERS_KEY, providerOverridesSchema, {});
   }
 
-  private async saveSetting<T extends Features | ProviderOverrides>(
+  private async saveSetting<T extends ProviderOverrides>(
     actorUserId: string,
     key: string,
     before: T,

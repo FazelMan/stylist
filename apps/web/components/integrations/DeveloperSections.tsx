@@ -15,7 +15,15 @@ import {
   integrationEndpoints as ep,
 } from '@stylist/contracts';
 import { type MessageKey, fa, t } from '@stylist/i18n';
-import { Button, Input, formatJalali, formatToman, toFaDigits, useToast } from '@stylist/ui';
+import {
+  Button,
+  Input,
+  JalaliDateRange,
+  formatJalali,
+  formatToman,
+  toFaDigits,
+  useToast,
+} from '@stylist/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { authedCall, messageOf } from '../../lib/api';
 import { useShop } from '../../lib/dashboard-context';
@@ -266,26 +274,21 @@ function ApiUsageReport() {
   }, [shop.id]);
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3" data-testid="api-usage">
+    <div
+      className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3"
+      data-testid="api-usage"
+    >
       <h3 className="font-medium">{t('integrations.apiKeys.usage.title')}</h3>
       <p className="text-sm text-gray-600">{t('integrations.apiKeys.usage.help')}</p>
       <div className="flex flex-wrap items-end gap-2">
-        <Input
-          type="date"
-          dir="ltr"
-          label={t('integrations.apiKeys.usage.from')}
-          value={from}
-          onChange={(e) => {
-            setFrom(e.target.value);
-          }}
-        />
-        <Input
-          type="date"
-          dir="ltr"
-          label={t('integrations.apiKeys.usage.to')}
-          value={to}
-          onChange={(e) => {
-            setTo(e.target.value);
+        <JalaliDateRange
+          fromLabel={t('integrations.apiKeys.usage.from')}
+          toLabel={t('integrations.apiKeys.usage.to')}
+          from={from}
+          to={to}
+          onChange={(r) => {
+            setFrom(r.from);
+            setTo(r.to);
           }}
         />
         <Button variant="ghost" onClick={() => void load()} disabled={busy}>

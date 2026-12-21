@@ -17,6 +17,8 @@ import { loadEnv } from './config/env';
 import { PrismaService, type TenantTx } from './infra/prisma.service';
 import { REDIS, type RedisLike } from './infra/redis.service';
 import { SettingsService } from './infra/settings.service';
+import { FEATURES_KEY } from './infra/features.service';
+import { FEATURE_KEYS } from '@stylist/contracts';
 import { totp } from './modules/admin/totp';
 import {
   ADMIN_PRE_SESSION_KEY,
@@ -216,6 +218,7 @@ export async function startTestApi(options: {
     ...options.env,
   });
   const app = await createApp(env);
+  await enableAllFeatures(app);
   const os = app.get(OpenSearchClient);
   const searchBodies: unknown[] = [];
   const request = os.request.bind(os);
@@ -369,3 +372,18 @@ export { CURRENCIES, type Currency, MARKETS, convertMoney, marketAllows } from '
 
 // Let integration tests isolate the credential store without real network or disk access.
 export { ApinexRegistry } from './infra/apinex-registry';
+export { AiAccountsService } from './infra/ai-accounts/ai-accounts.service';
+export type { Fetcher as ProviderFetcher } from './infra/ai-accounts/provider-probe';
+
+/**
+ * ADR 0074: tests of other rules run with every feature switched on globally, as before the
+ * switches existed. Only the `global` part is merged, atomically, so shop and user switches that a
+ * concurrent test file sets stay intact. The feature tests themselves use shop and user switches.
+ */
+export async function enableAllFeatures(app: NestExpressApplication): Promise<void> {
+  const global = JSON.stringify(Object.fromEntries(FEATURE_KEYS.map((k) => [k, true])));
+  await app.get(PrismaService).client.$executeRaw`
+    INSERT INTO settings (key, value) VALUES (${FEATURES_KEY}, jsonb_build_object('global', ${global}::jsonb))
+    ON CONFLICT (key) DO UPDATE SET value = jsonb_set(settings.value, '{global}', ${global}::jsonb)`;
+  app.get(SettingsService).invalidate(FEATURES_KEY);
+}

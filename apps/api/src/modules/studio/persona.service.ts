@@ -196,6 +196,37 @@ export class PersonaService {
     return row.id;
   }
 
+  /**
+   * A fictional model made for the shop outside the studio (operator CLI): its full-length photo
+   * is already AI-made and checked by the operator. Never a real person's photo: those need the
+   * consent form of `createUploaded`.
+   */
+  async importSynthetic(
+    shopId: string,
+    name: string,
+    description: PersonaDescription,
+    webp: Buffer,
+  ): Promise<PersonaView> {
+    return this.prisma.forShop(shopId, async (tx) => {
+      await this.checkLimit(tx, shopId);
+      const media = await this.media.personaImage(tx, shopId, webp);
+      if (!media) throw new DomainError('MEDIA_NOT_FOUND');
+      const row = await tx.modelPersona.create({
+        data: {
+          shopId,
+          name,
+          imageKey: media.storageKey,
+          gender: description.gender,
+          heightCm: description.heightCm,
+          description: JSON.stringify(description),
+          source: 'SYNTHETIC',
+        },
+        select: SELECT,
+      });
+      return this.viewOf(tx, shopId, row);
+    });
+  }
+
   async rename(shopId: string, personaId: string, name: string): Promise<PersonaView> {
     return this.prisma.forShop(shopId, async (tx) => {
       await this.mustFindOwn(tx, shopId, personaId);
@@ -265,7 +296,8 @@ export class PersonaService {
     } else if (row.shopId === null && opts.libraryPhoto) {
       const file = libraryFile(row.imageKey);
       const bytes = file ? await this.libraryImage(file) : null;
-      if (file && bytes) imageMediaId = (await this.media.libraryCopy(tx, shopId, file, bytes))?.id ?? null;
+      if (file && bytes)
+        imageMediaId = (await this.media.libraryCopy(tx, shopId, file, bytes))?.id ?? null;
     }
     const consentExpired =
       row.consentExpiresAt !== null && row.consentExpiresAt.getTime() <= Date.now();

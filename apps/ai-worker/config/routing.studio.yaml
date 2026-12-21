@@ -1,0 +1,26 @@
+# Model Router routing of the studio "garment on model" tool only (STUDIO_DRESS, ADR 0074). A
+# worker with WORKER_SCOPE=media_stylist and WORKER_STUDIO_DRESS=true reads this file for that job
+# type and nothing else; every other image capability stays in routing.yaml, unclaimed.
+#
+# PROVISIONAL: no EvalRun of the studio yet (rule 12). The owner asked on 2026-12-20 for shops to
+# get garment-on-model output now; ADR 0074 records that exemption. It runs only for shops whose
+# `studio.dress` switch the designated super admin turned on, every output goes through QC, and a
+# shop publishes an image only after approving it.
+#
+# Routes from the measured owner-beta path (ADR 0069, ADR 0073, dec20 tuning run): real
+# nano-banana-3 answers passed automatic QC 10 of 10, APINEX answered 13 of 23 nano requests with
+# an OpenAI-signed image that mostly ignored the references (3 of 13 passed), gpt-image-2.6-flare
+# rescued 4 of 10. So: nano, nano once more after a refused answer, then flare. One image per
+# request (APINEX refuses n > 1). Worst case 3 + 3 + 5 = 11 cents per job.
+version: routing-studio-2026-12-20.1
+status: PROVISIONAL
+capabilities:
+  garment_on_model:      # STUDIO_DRESS
+    - {provider: apinex, protocol: openai_images, model: nano-banana-3, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: nano-banana-3, compose_refs: true, timeout_s: 180}
+    - {provider: apinex, protocol: openai_images, model: gpt-image-2.6-flare, compose_refs: true, timeout_s: 180}
+fallback_policy:
+  "on": [TIMEOUT, PROVIDER_5XX, RATE_LIMITED, CONTENT_REFUSED, QC_HARD_FAIL, MALFORMED_OUTPUT]
+  max_total_attempts: 3
+  rate_limit_max_wait_s: 5
+experiments: {}

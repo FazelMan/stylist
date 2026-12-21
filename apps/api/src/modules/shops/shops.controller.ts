@@ -14,10 +14,18 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { type ResponseOf, type ShopView, shopEndpoints } from '@stylist/contracts';
+import {
+  FEATURES,
+  type ResponseOf,
+  type ShopFeatures,
+  type ShopView,
+  resolveFeature,
+  shopEndpoints,
+} from '@stylist/contracts';
 import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
+import { FeaturesService } from '../../infra/features.service';
 import { IdempotencyService } from '../../infra/idempotency.service';
 import { type AccessClaims, AuthGuard, CurrentAuth } from '../auth';
 import { CurrentShop, type ShopAccess, ShopRole } from './shop-role';
@@ -35,6 +43,7 @@ export class ShopsController {
   constructor(
     @Inject(ShopsService) private readonly shops: ShopsService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
   ) {}
 
   @Post()
@@ -63,6 +72,21 @@ export class ShopsController {
   ): Promise<ResponseOf<typeof shopEndpoints.slugAvailability>> {
     if (typeof slug !== 'string') throw new DomainError('VALIDATION_FAILED', { fields: ['slug'] });
     return this.shops.slugAvailability(slug);
+  }
+
+  /** ADR 0074: which switched features this shop can use (the dashboard hides the others). */
+  @Get(':shopId/features')
+  @ShopRole('VIEWER')
+  async shopFeatures(@CurrentShop() access: ShopAccess): Promise<ShopFeatures> {
+    const state = await this.features.state();
+    return {
+      features: Object.fromEntries(
+        FEATURES.filter((f) => f.targets.includes('SHOP')).map((f) => [
+          f.key,
+          resolveFeature(state, f.key, { shopId: access.shopId }),
+        ]),
+      ),
+    };
   }
 
   @Get(':shopId')

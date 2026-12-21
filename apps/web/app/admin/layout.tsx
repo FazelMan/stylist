@@ -20,13 +20,14 @@ import {
   Search,
   Radar,
   Settings,
+  ToggleLeft,
 } from 'lucide-react';
 import { WorkspaceNav } from '../../components/WorkspaceNav';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { NotificationBell } from '../../components/NotificationBell';
 import { NotFoundPage } from '../../components/storefront/NotFoundPage';
-import { authedCall, ensureSession } from '../../lib/api';
+import { authedCall, endImpersonation, ensureSession, impersonation } from '../../lib/api';
 import { AdminProvider } from '../../lib/admin';
 import { AdminStatusContext } from '../../lib/admin-status';
 
@@ -47,6 +48,12 @@ const NAV = [
   { href: '/admin/quality', label: 'admin.navQuality', icon: Gauge, group: 'editorial.monitor' },
   { href: '/admin/search', label: 'admin.navSearch', icon: Search, group: 'editorial.market' },
   { href: '/admin/radar', label: 'admin.navRadar', icon: Radar, group: 'editorial.market' },
+  {
+    href: '/admin/features',
+    label: 'admin.navFeatures',
+    icon: ToggleLeft,
+    group: 'editorial.market',
+  },
   {
     href: '/admin/settings',
     label: 'admin.navSettings',
@@ -75,6 +82,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   /** The shell state for this page, or null when it went to a login page. */
   const resolve = useCallback(async (): Promise<State | null> => {
     try {
+      // ADR 0081: coming back to the console in a tab signed in as a user ends that session.
+      if (impersonation()) await endImpersonation();
       await ensureSession();
     } catch {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
@@ -159,9 +168,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {me.role === 'SUPER_ADMIN' && (
-              <Link className="text-sm font-bold text-brand-700 py-3" href="/admin/apinex">
-                APINEX
-              </Link>
+              <>
+                <Link className="py-3 text-sm font-bold text-brand-700" href="/admin/ai-accounts">
+                  {t('admin.navAiAccounts')}
+                </Link>
+                <Link className="py-3 text-sm font-bold text-brand-700" href="/admin/connectivity">
+                  {t('admin.navConnectivity')}
+                </Link>
+              </>
             )}
             <NotificationBell />
             <Button variant="secondary" onClick={() => void logout()}>
@@ -187,7 +201,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           </p>
         ) : null}
         <main className="flex flex-col gap-4">
-          {pathname !== '/admin/apinex' &&
+          {pathname !== '/admin/ai-accounts' &&
+            pathname !== '/admin/connectivity' &&
             pathname !== '/admin/glossary' &&
             !pathname.startsWith('/admin/radar/') && (
               <h1 className="console-title print:hidden">

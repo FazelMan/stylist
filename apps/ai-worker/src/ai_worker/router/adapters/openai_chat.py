@@ -2,6 +2,7 @@
 vision, JSON output, and image output through `modalities` for models that only offer chat."""
 
 import json
+import re
 from decimal import Decimal
 from typing import Any
 
@@ -63,6 +64,16 @@ def usage_cost(usage: _Usage | None) -> tuple[Decimal | None, str | None]:
     if usage.prompt_tokens is not None or usage.completion_tokens is not None:
         return Decimal((usage.prompt_tokens or 0) + (usage.completion_tokens or 0)), "tokens"
     return None, None
+
+
+FENCE = re.compile(r"\A\s*`{3}(?:json)?\s*(.*?)\s*`{3}\s*\Z", re.DOTALL | re.IGNORECASE)
+
+
+def unfence(text: str) -> str:
+    """Free chat routes sometimes wrap the requested JSON object in one markdown code block even
+    with response_format json_object. Only that exact single wrapper is removed."""
+    match = FENCE.match(text)
+    return match.group(1) if match else text
 
 
 class OpenAIChatAdapter(HttpAdapter):
@@ -132,7 +143,7 @@ class OpenAIChatAdapter(HttpAdapter):
             raise AdapterError(ErrorKind.MALFORMED_OUTPUT, "empty content")
         if req.output == "json":
             try:
-                value = json.loads(text)
+                value = json.loads(unfence(text))
             except ValueError as err:
                 raise AdapterError(ErrorKind.MALFORMED_OUTPUT, "content is not JSON") from err
             return GenerationResult(json=value, text=text, **base)

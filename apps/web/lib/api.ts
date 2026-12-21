@@ -4,6 +4,7 @@ import {
   type Endpoint,
   type RequestOf,
   type ResponseOf,
+  type AdminImpersonateResponse,
   authEndpoints,
   createApiClient,
 } from '@stylist/contracts';
@@ -55,6 +56,91 @@ export function messageOf(err: unknown): string {
   return errorMessage('VALIDATION_FAILED');
 }
 
+/**
+ * ADR 0081: an admin signed in as a user. The read-only token lives in this tab's sessionStorage
+ * (so a reload keeps it, another tab does not see it) and is never refreshed: the admin's own
+ * refresh cookie is left alone until the session ends.
+ */
+export interface ImpersonationState {
+  token: string;
+  expiresAt: string;
+  /** Who the admin is looking as (name or phone), for the banner. */
+  label: string;
+  /** The console page to return to. */
+  returnTo: string;
+  shopId: string | null;
+}
+const IMPERSONATION_KEY = 'stylist.impersonation';
+const IMPERSONATION_EVENT = 'stylist:impersonation';
+
+/** The stored state as a string (a stable snapshot for useSyncExternalStore). */
+export function impersonationSnapshot(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage.getItem(IMPERSONATION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parseImpersonation(raw: string | null): ImpersonationState | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as ImpersonationState;
+  } catch {
+    return null;
+  }
+}
+
+export function impersonation(): ImpersonationState | null {
+  return parseImpersonation(impersonationSnapshot());
+}
+
+/** Subscribe to start and end (the banner listens). */
+export function onImpersonationChange(listener: () => void): () => void {
+  window.addEventListener(IMPERSONATION_EVENT, listener);
+  return () => {
+    window.removeEventListener(IMPERSONATION_EVENT, listener);
+  };
+}
+
+export function startImpersonation(
+  res: AdminImpersonateResponse,
+  label: string,
+  returnTo: string,
+): void {
+  const state: ImpersonationState = {
+    token: res.accessToken,
+    expiresAt: res.expiresAt,
+    label,
+    returnTo,
+    shopId: res.shopId,
+  };
+  window.sessionStorage.setItem(IMPERSONATION_KEY, JSON.stringify(state));
+  accessToken = res.accessToken;
+  window.dispatchEvent(new Event(IMPERSONATION_EVENT));
+}
+
+/**
+ * Ends the session on the API (best effort: an expired one is already over), forgets the token
+ * and returns the console page to go back to. The next call refreshes the admin's own session.
+ */
+export async function endImpersonation(): Promise<string> {
+  const state = impersonation();
+  if (state) {
+    accessToken = state.token;
+    await api.call(authEndpoints.impersonationEnd).catch(() => undefined);
+  }
+  try {
+    window.sessionStorage.removeItem(IMPERSONATION_KEY);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
+  accessToken = null;
+  window.dispatchEvent(new Event(IMPERSONATION_EVENT));
+  return state?.returnTo ?? '/admin';
+}
+
 let refreshing: Promise<string> | null = null;
 
 /**
@@ -62,6 +148,12 @@ let refreshing: Promise<string> | null = null;
  * effects twice in development) share one request, so the refresh token is rotated only once.
  */
 export function refreshSession(): Promise<string> {
+  const imp = impersonation();
+  if (imp) {
+    // Never rotate the admin's refresh cookie into the impersonated tab.
+    accessToken = imp.token;
+    return Promise.resolve(imp.token);
+  }
   refreshing ??= api
     .call(authEndpoints.refresh)
     .then(({ accessToken: token }) => {

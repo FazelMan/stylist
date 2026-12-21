@@ -10,13 +10,13 @@ const POLL_MS = 30_000;
  * M1.12 «AI در دسترس نیست»: polls GET /v1/public/ai-status. Until the first answer the AI is
  * taken as available (the API refuses a job anyway with AI_UNAVAILABLE).
  */
-export function useAiStatus(): AiStatus {
+export function useAiStatus(type?: 'STUDIO_DRESS'): AiStatus {
   const [status, setStatus] = useState<AiStatus>({ available: true, reason: null });
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       try {
-        const s = await api.call(aiStatusEndpoint, undefined);
+        const s = await api.call(aiStatusEndpoint, undefined, type ? { query: { type } } : {});
         if (!cancelled) setStatus(s);
       } catch {
         // A failed status call says nothing about the providers; keep the last answer.
@@ -28,7 +28,7 @@ export function useAiStatus(): AiStatus {
       cancelled = true;
       clearInterval(timer);
     };
-  }, []);
+  }, [type]);
   return status;
 }
 

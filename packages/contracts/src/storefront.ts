@@ -3,6 +3,7 @@ import { toAsciiDigits } from './common';
 import { defineEndpoint, noBody } from './endpoint';
 import { messengerTypeSchema } from './messenger';
 import { dataSourceSchema, genderSchema } from './catalog';
+import { productSizeChartSchema } from './size-chart';
 import { fitEvidenceSchema } from './returns';
 import { SIZE_CONFIDENCES } from './sizing';
 import {
@@ -156,6 +157,8 @@ export const publicProductSchema = z.object({
     z.object({ size: z.string(), key: z.string(), valueCm: z.number(), source: dataSourceSchema }),
   ),
   sizeVerified: z.boolean(),
+  /** ADR 0076: the seller's own size table, shown as written (circumferences stay circumferences). */
+  sizeChart: productSizeChartSchema.nullable(),
   /** Decision Q77: merchant-confirmed attributes only. */
   attributes: z.array(z.object({ key: z.string(), value: z.unknown() })),
   updatedAt: z.string(),

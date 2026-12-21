@@ -410,6 +410,38 @@ def test_chat_json_object_mode_puts_the_schema_in_the_system_message(
     assert result.json == {"ok": True}
 
 
+@pytest.mark.parametrize(
+    "content",
+    ['```json\n{"ok": true}\n```', '  ```JSON{"ok": true}```\n', '```\n{"ok": true}\n```'],
+)
+def test_chat_json_accepts_one_markdown_fence(client: httpx.Client, content: str) -> None:
+    """Free APInex chat routes sometimes fence the JSON object despite json_object mode."""
+    case = CASES[2]
+    body = {"choices": [{"message": {"content": content}, "finish_reason": "stop"}]}
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=body))
+        result = case.make(client).run(case.req, case.route)
+    assert result.json == {"ok": True}
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '```json\n{"ok": true}\n``` and more',
+        'Here: ```json\n{"ok": true}\n```',
+        '```json\n{"ok": true}\n```\n```json\n{"ok": false}\n```',
+    ],
+)
+def test_chat_json_rejects_text_around_a_fence(client: httpx.Client, content: str) -> None:
+    case = CASES[2]
+    body = {"choices": [{"message": {"content": content}, "finish_reason": "stop"}]}
+    with respx.mock() as mock:
+        mock.post(case.url).mock(return_value=httpx.Response(200, json=body))
+        with pytest.raises(AdapterError) as err:
+            case.make(client).run(case.req, case.route)
+    assert err.value.kind is ErrorKind.MALFORMED_OUTPUT
+
+
 def test_chat_image_request_asks_for_image_modality(client: httpx.Client) -> None:
     case = CASES[1]
     with respx.mock() as mock:

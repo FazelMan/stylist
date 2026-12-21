@@ -121,25 +121,61 @@ services:
       mc anonymous set none local/shopper-private"
     restart: 'no'
 
-  # Outbound tunnel for AI calls (ADR 0042), when the server cannot reach the provider directly:
-  # start it with `--profile egress` and set HTTPS_PROXY=http://egress:8888 (worker only, via
-  # .env.prod). Needs deploy/egress/id_ed25519 and deploy/egress/known_hosts (owner uid 10002,
-  # mode 600); the far end allows this key nothing but a forward to its loopback proxy.
+  # Outbound proxies (ADR 0075; replaces the ADR 0042 SSH tunnel, rollback image:
+  # deploy/egress-ssh.Dockerfile). sing-box runs the proxies of the console page «اتصال»
+  # (/admin/connectivity), checks them every 2 minutes and switches; the app keeps
+  # HTTPS_PROXY=http://egress:8888. Reads the list from Postgres as its own role
+  # (stylist_egress, EGRESS_DATABASE_URL) and the members from Vault with a read-only token.
   egress:
     build: { context: .., dockerfile: deploy/egress.Dockerfile }
     image: stylist-egress:${IMAGE_TAG:-local}
     profiles: [egress]
     logging: *logging
     restart: unless-stopped
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    tmpfs: ['/tmp:rw,noexec,nosuid,size=8m,uid=10002,gid=10002,mode=0700']
     environment:
-      EGRESS_SSH_TARGET: ${EGRESS_SSH_TARGET:-}
-      EGRESS_SSH_PORT: ${EGRESS_SSH_PORT:-22}
-    volumes: [./egress:/egress:ro]
-    healthcheck:
-      test: ['CMD', 'nc', '-z', '127.0.0.1', '8888']
-      interval: 15s
-      timeout: 3s
-      retries: 5
+      DATABASE_URL: ${EGRESS_DATABASE_URL:-}
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN_FILE: /run/vault/token
+    volumes: ['/etc/stylist-vault/egress:/run/vault:ro']
+    depends_on:
+      postgres: { condition: service_healthy }
+      vault: { condition: service_started, required: false }
+
+  # Operational secrets (ADR 0075): AI account keys and proxy members. No published port. Set up
+  # once with deploy/vault/bootstrap.sh; vault-unseal unseals it after every (re)start.
+  vault:
+    image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+    profiles: [vault]
+    logging: *logging
+    restart: unless-stopped
+    command: server
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID] # the entrypoint drops from root to the vault user
+    security_opt: ['no-new-privileges:true']
+    volumes:
+      - ./vault/config.hcl:/vault/config/config.hcl:ro
+      - vaultdata:/vault/file
+  vault-unseal:
+    image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+    profiles: [vault]
+    logging: *logging
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    environment: { VAULT_ADDR: 'http://vault:8200' }
+    entrypoint: ['/bin/sh', '-c']
+    # `vault status` exits 2 while sealed; the key goes in on stdin, never in argv.
+    command:
+      - >-
+        while true; do vault status >/dev/null 2>&1; [ $$? -eq 2 ] && [ -s /run/unseal/key ]
+        && vault write sys/unseal key=- </run/unseal/key >/dev/null && echo unsealed; sleep 20; done
+    volumes: ['/etc/stylist-vault/unseal:/run/unseal:ro']
+    depends_on: [vault]
 
   # One-shot: applies Prisma migrations as the non-superuser owner, then exits. The seed runs once,
   # by hand, on the first deploy only (it rewrites categories and plan prices):
@@ -172,6 +208,9 @@ services:
       API_PORT: '4000'
       API_METRICS_PORT: '9464'
       API_METRICS_HOST: 0.0.0.0
+    # ADR 0075: Vault token of the API (deploy/vault/bootstrap.sh); VAULT_ADDR and
+    # VAULT_TOKEN_FILE=/run/vault/token in .env.prod turn it on.
+    volumes: ['/etc/stylist-vault/api:/run/vault:ro']
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -299,3 +338,4 @@ volumes:
   grafanadata: {}
   osdata: {}
   miniodata: {}
+  vaultdata: {}

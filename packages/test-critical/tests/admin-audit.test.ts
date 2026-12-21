@@ -1,7 +1,7 @@
 // Critical test — M1.11 acceptance 1, docs/07 §6: every changing console route (read from the
 // running API) records its action in AuditLog exactly once, with the acting admin as actorUserId.
 // A new changing route fails this test until it is listed below with a request that runs it.
-import { ApinexRegistry, type TestApi, startTestApi } from '@stylist/api/testing';
+import { type TestApi, startTestApi } from '@stylist/api/testing';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
@@ -64,6 +64,35 @@ async function radarSource(): Promise<string> {
   });
   return s.id;
 }
+const uniqueKey = () => `${String((n += 1))}-${Date.now().toString(36)}-0123456789`;
+/** An AI account row written straight to the table (ADR 0075). */
+async function aiAccount(enabled = true): Promise<string> {
+  const key = uniqueKey();
+  const row = await db.aiAccount.create({
+    data: {
+      provider: 'apinex',
+      name: `audit ${key}`,
+      priority: 1000 + n,
+      enabled,
+      fingerprint: key.slice(0, 24),
+      maskedKey: '****',
+    },
+  });
+  return row.id;
+}
+/** A live egress proxy row written straight to the table (ADR 0075). */
+async function egressProxy(): Promise<string> {
+  const row = await db.egressProxy.create({
+    data: { name: `audit ${uniqueKey()}`, type: 'socks', host: 'proxy.example.com', port: 1080 },
+  });
+  return row.id;
+}
+async function dnsSet(): Promise<string> {
+  const row = await db.egressDnsSet.create({
+    data: { name: `dns ${String((n += 1))}`, servers: ['9.9.9.9'] },
+  });
+  return row.id;
+}
 async function shop(): Promise<string> {
   n += 1;
   return (await db.shop.create({ data: { slug: `audit-shop-${n}`, name: `audit ${n}` } })).id;
@@ -119,15 +148,112 @@ async function waitBatch(id: string): Promise<void> {
 }
 
 const CASES: Record<string, Case> = {
-  'POST /v1/admin/apinex': {
-    action: 'SETTINGS_CHANGED',
-    setup: () => {
-      vi.spyOn(ApinexRegistry.prototype, 'change').mockResolvedValueOnce('ok');
-      return Promise.resolve({
-        path: '/v1/admin/apinex',
-        body: { action: 'pause', id: 'a'.repeat(24) },
+  // ADR 0075 AI accounts. Probes never reach a provider in tests (the fetcher answers offline),
+  // so an added key is saved with health «error»; keys go to the in-memory secret store.
+  'POST /v1/admin/ai-accounts': {
+    action: 'AI_ACCOUNT_CHANGED',
+    setup: () =>
+      Promise.resolve({
+        path: '/v1/admin/ai-accounts',
+        body: { provider: 'apinex', name: 'audit', key: `sk-audit-${uniqueKey()}` },
+      }),
+  },
+  'PATCH /v1/admin/ai-accounts/:id': {
+    action: 'AI_ACCOUNT_CHANGED',
+    setup: async () => ({
+      path: `/v1/admin/ai-accounts/${await aiAccount()}`,
+      body: { name: 'audit renamed' },
+    }),
+  },
+  'PUT /v1/admin/ai-accounts/:id/key': {
+    action: 'AI_ACCOUNT_CHANGED',
+    setup: async () => ({
+      path: `/v1/admin/ai-accounts/${await aiAccount()}/key`,
+      body: { key: `sk-audit-${uniqueKey()}` },
+    }),
+  },
+  'POST /v1/admin/ai-accounts/:id/check': {
+    action: 'AI_ACCOUNT_CHANGED',
+    setup: async () => ({ path: `/v1/admin/ai-accounts/${await aiAccount()}/check`, body: {} }),
+  },
+  'POST /v1/admin/ai-accounts/check-all': {
+    action: 'AI_ACCOUNT_CHANGED',
+    setup: () => Promise.resolve({ path: '/v1/admin/ai-accounts/check-all', body: {} }),
+  },
+  'DELETE /v1/admin/ai-accounts/:id': {
+    action: 'AI_ACCOUNT_CHANGED',
+    // A disabled account: removing it never leaves the provider without an active one.
+    setup: async () => ({ path: `/v1/admin/ai-accounts/${await aiAccount(false)}` }),
+  },
+  'POST /v1/admin/ai-accounts/order': {
+    action: 'AI_ACCOUNT_CHANGED',
+    setup: async () => {
+      await aiAccount();
+      const rows = await db.aiAccount.findMany({
+        where: { provider: 'apinex' },
+        orderBy: { priority: 'desc' },
+        select: { id: true },
       });
+      return {
+        path: '/v1/admin/ai-accounts/order',
+        body: { provider: 'apinex', ids: rows.map((r) => r.id) },
+      };
     },
+  },
+  'PUT /v1/admin/ai-providers/:provider/policy': {
+    action: 'AI_ACCOUNT_CHANGED',
+    setup: () =>
+      Promise.resolve({
+        path: '/v1/admin/ai-providers/apinex/policy',
+        body: { strategy: 'PRIORITY', lowBalanceMicroUsd: 2_000_000 },
+      }),
+  },
+  // ADR 0075 egress proxies. Made-up links on documentation hosts; nothing is dialled here.
+  'POST /v1/admin/egress/proxies': {
+    action: 'EGRESS_CHANGED',
+    setup: () =>
+      Promise.resolve({
+        path: '/v1/admin/egress/proxies',
+        body: { name: `audit ${uniqueKey()}`, link: 'socks5://u:p@proxy.example.com:1080' },
+      }),
+  },
+  'PATCH /v1/admin/egress/proxies/:id': {
+    action: 'EGRESS_CHANGED',
+    setup: async () => ({
+      path: `/v1/admin/egress/proxies/${await egressProxy()}`,
+      body: { autoEnabled: false },
+    }),
+  },
+  'DELETE /v1/admin/egress/proxies/:id': {
+    action: 'EGRESS_CHANGED',
+    setup: async () => ({ path: `/v1/admin/egress/proxies/${await egressProxy()}` }),
+  },
+  'PUT /v1/admin/egress/mode': {
+    action: 'EGRESS_CHANGED',
+    setup: () => Promise.resolve({ path: '/v1/admin/egress/mode', body: { mode: 'AUTO' } }),
+  },
+  'POST /v1/admin/egress/check': {
+    action: 'EGRESS_CHANGED',
+    setup: () => Promise.resolve({ path: '/v1/admin/egress/check', body: {} }),
+  },
+  'POST /v1/admin/egress/dns': {
+    action: 'EGRESS_CHANGED',
+    setup: () =>
+      Promise.resolve({
+        path: '/v1/admin/egress/dns',
+        body: { name: `dns ${String((n += 1))}`, servers: ['1.1.1.1'] },
+      }),
+  },
+  'PUT /v1/admin/egress/dns/:id/active': {
+    action: 'EGRESS_CHANGED',
+    setup: async () => ({
+      path: `/v1/admin/egress/dns/${await dnsSet()}/active`,
+      body: { active: false },
+    }),
+  },
+  'DELETE /v1/admin/egress/dns/:id': {
+    action: 'EGRESS_CHANGED',
+    setup: async () => ({ path: `/v1/admin/egress/dns/${await dnsSet()}` }),
   },
   'POST /v1/admin/auth/login': {
     action: 'ADMIN_LOGIN',
@@ -272,6 +398,26 @@ const CASES: Record<string, Case> = {
       body: { reason: 'audit' },
     }),
   },
+  // ADR 0081: sign in as a user or a shop's owner (read-only); the start is the audited change.
+  'POST /v1/admin/shops/:shopId/impersonate': {
+    action: 'IMPERSONATION_STARTED',
+    setup: async () => {
+      const id = await shop();
+      const owner = await api.login(phone());
+      await db.shopMember.create({ data: { shopId: id, userId: owner.userId, role: 'OWNER' } });
+      return { path: `/v1/admin/shops/${id}/impersonate`, body: { reason: 'audit impersonation' } };
+    },
+  },
+  'POST /v1/admin/users/:userId/impersonate': {
+    action: 'IMPERSONATION_STARTED',
+    setup: async () => {
+      const user = await api.login(phone());
+      return {
+        path: `/v1/admin/users/${user.userId}/impersonate`,
+        body: { reason: 'audit impersonation' },
+      };
+    },
+  },
   'POST /v1/admin/shops/:shopId/unsuspend': {
     action: 'SHOP_UNSUSPENDED',
     setup: async () => {
@@ -367,9 +513,41 @@ const CASES: Record<string, Case> = {
         },
       }),
   },
+  'PUT /v1/admin/features': {
+    action: 'SETTINGS_CHANGED',
+    setup: async () => {
+      // A shop switch only (ADR 0074): the global values other files rely on stay as they are.
+      const shop = await db.shop.create({
+        data: { slug: `audit-feature-${String((n += 1))}`, name: 'audit feature' },
+      });
+      return {
+        path: '/v1/admin/features',
+        body: { feature: 'studio.dress', target: { kind: 'SHOP', id: shop.id }, enabled: true },
+      };
+    },
+  },
   'PUT /v1/admin/settings/providers': {
     action: 'SETTINGS_CHANGED',
     setup: () => Promise.resolve({ path: '/v1/admin/settings/providers', body: {} }),
+  },
+  // ADR 0080: the platform's price history (credit value, dollar rate, model prices).
+  'POST /v1/admin/pricing/credit': {
+    action: 'COST_PRICING_CHANGED',
+    setup: () =>
+      Promise.resolve({ path: '/v1/admin/pricing/credit', body: { rialPerCredit: '25000' } }),
+  },
+  'POST /v1/admin/pricing/usd-rate': {
+    action: 'COST_PRICING_CHANGED',
+    setup: () =>
+      Promise.resolve({ path: '/v1/admin/pricing/usd-rate', body: { rialPerUsd: '2908000' } }),
+  },
+  'POST /v1/admin/pricing/model': {
+    action: 'COST_PRICING_CHANGED',
+    setup: () =>
+      Promise.resolve({
+        path: '/v1/admin/pricing/model',
+        body: { adapter: 'apinex', providerModel: 'audit-test-model', usdPerImage: '0.03' },
+      }),
   },
   'PUT /v1/admin/search/synonyms': {
     action: 'SEARCH_SYNONYMS_CHANGED',
@@ -469,7 +647,13 @@ beforeAll(async () => {
   api = await startTestApi({
     databaseUrl: inject('databaseUrl'),
     redisUrl: inject('redisUrl'),
-    env: { OPENSEARCH_URL: inject('opensearchUrl'), OPENSEARCH_INDEX_PREFIX: 'crit-audit' },
+    // More changing routes than the per-minute cap of one admin run here back to back; the cap
+    // itself is tested in admin-mutation-limit.test.ts with its default.
+    env: {
+      OPENSEARCH_URL: inject('opensearchUrl'),
+      OPENSEARCH_INDEX_PREFIX: 'crit-audit',
+      ADMIN_MUTATION_LIMIT_PER_MINUTE: '1000',
+    },
   });
   db = createPrismaClient(inject('databaseUrl'));
   sup = await api.login('+989120009700');

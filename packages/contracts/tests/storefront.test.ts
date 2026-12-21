@@ -51,6 +51,7 @@ const product = (over: Partial<PublicProduct> = {}): PublicProduct => ({
   measurementKeys: ['length'],
   measurements: [],
   sizeVerified: false,
+  sizeChart: null,
   attributes: [],
   updatedAt: '2026-12-05T00:00:00.000Z',
   ...over,

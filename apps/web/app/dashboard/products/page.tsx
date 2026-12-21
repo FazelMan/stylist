@@ -1,6 +1,7 @@
 'use client';
 import { LayoutGrid, List, ImageOff } from 'lucide-react';
 import {
+  type CategoryView,
   PRODUCT_SORTS,
   type ProductListItem,
   type ProductStatus,
@@ -17,6 +18,12 @@ import { useShop } from '../../../lib/dashboard-context';
 import { shopMoney } from '../../../lib/market';
 
 type Sort = (typeof PRODUCT_SORTS)[number];
+
+/** ADR 0076: garments with measurement keys need the brand's size table (warning when missing). */
+function needsChart(categories: CategoryView[] | null, categoryId: string): boolean {
+  const c = categories?.find((x) => x.id === categoryId);
+  return c !== undefined && c.measurementKeys.length > 0;
+}
 
 const STATUS_CLASS: Record<ProductStatus, string> = {
   DRAFT: 'bg-gray-100 text-gray-700',
@@ -134,6 +141,12 @@ export default function ProductsPage() {
               {t('products.import')}
             </Link>
             <Link
+              href="/dashboard/products/size-charts"
+              className="inline-flex h-11 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm"
+            >
+              {t('sizeCharts.title')}
+            </Link>
+            <Link
               href="/dashboard/products/new"
               className="inline-flex h-11 items-center rounded-lg bg-brand-600 px-3 text-sm font-medium text-white"
             >
@@ -239,6 +252,14 @@ export default function ProductsPage() {
                         : t('products.noPrice')}
                     </span>
                     <span>{t('products.health', { score: toFaDigits(p.healthScore) })}</span>
+                    {!p.hasSizeChart && needsChart(categories, p.categoryId) ? (
+                      <span
+                        className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900"
+                        data-testid="no-size-chart"
+                      >
+                        {t('sizeCharts.listMissing')}
+                      </span>
+                    ) : null}
                   </p>
                 </div>
               </Link>

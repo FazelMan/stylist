@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SELECT_SEARCH_THRESHOLD, filterOptions, normalizeSearch } from '../src/Select';
+import { checkListShown } from '../src/CheckList';
 
 const options = [
   { value: 'a', label: 'مانتو کتان' },
@@ -26,5 +27,13 @@ describe('searchable Select (owner request 2026-12-08)', () => {
     expect(filterOptions(options, '42').map((o) => o.value)).toEqual(['c']);
     expect(filterOptions(options, 'hood').map((o) => o.value)).toEqual(['d']);
     expect(filterOptions(options, 'xyz')).toEqual([]);
+  });
+});
+
+describe('searchable checkbox list (owner request 2026-12-21)', () => {
+  it('keeps the chosen ones on top, whatever the search', () => {
+    expect(checkListShown(options, ['d'], 'کت').map((o) => o.value)).toEqual(['d', 'a', 'b']);
+    expect(checkListShown(options, [], '').map((o) => o.value)).toEqual(['a', 'b', 'c', 'd']);
+    expect(checkListShown(options, ['c'], 'xyz').map((o) => o.value)).toEqual(['c']);
   });
 });

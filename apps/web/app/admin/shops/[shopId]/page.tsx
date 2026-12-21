@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import { Section } from '../../../../components/admin/CreditsNav';
+import { ImpersonateButton } from '../../../../components/admin/ImpersonateButton';
 import { messageOf } from '../../../../lib/api';
 import { faN, useAdmin, useAdminData } from '../../../../lib/admin';
 
@@ -79,7 +80,10 @@ export default function ShopPage() {
           })}
         </p>
         {canChange ? (
-          <div>
+          <div className="flex flex-wrap gap-2">
+            {shop.members.some((m) => m.role === 'OWNER') ? (
+              <ImpersonateButton shopId={shop.id} label={shop.name} />
+            ) : null}
             <Button
               variant="secondary"
               onClick={() => {

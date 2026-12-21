@@ -1,8 +1,9 @@
 'use client';
 import { type AdminCosts, adminOpsEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Input, toFaDigits } from '@stylist/ui';
+import { Button, JalaliDateRange, toFaDigits } from '@stylist/ui';
 import { type SubmitEvent, useCallback, useEffect, useState } from 'react';
+import { CostMonitor } from '../../../components/admin/CostMonitor';
 import { Section } from '../../../components/admin/CreditsNav';
 import { messageOf } from '../../../lib/api';
 import { faN, tehranDay, useAdmin } from '../../../lib/admin';
@@ -46,22 +47,17 @@ export default function CostsPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <CostMonitor />
       <Section title={t('admin.costs.title')} testId="costs-page">
         <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
-          <Input
-            type="date"
-            label={t('admin.costs.from')}
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-            }}
-          />
-          <Input
-            type="date"
-            label={t('admin.costs.to')}
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
+          <JalaliDateRange
+            fromLabel={t('admin.costs.from')}
+            toLabel={t('admin.costs.to')}
+            from={from}
+            to={to}
+            onChange={(r) => {
+              setFrom(r.from);
+              setTo(r.to);
             }}
           />
           <Button type="submit">{t('admin.costs.show')}</Button>

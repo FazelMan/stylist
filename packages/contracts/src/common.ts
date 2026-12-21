@@ -45,3 +45,23 @@ export const errorEnvelopeSchema = z.object({
   }),
 });
 export type ErrorEnvelope = z.infer<typeof errorEnvelopeSchema>;
+
+/**
+ * Persian text normalization shared by the query parser, the search log and the index (the index
+ * applies the same mapping in its char_filter): Arabic ي/ك/ة/أ/إ to Persian forms, ZWNJ and other
+ * joiners to a space, Persian and Arabic digits to ASCII, diacritics and tatweel removed, case
+ * folded, runs of spaces collapsed.
+ */
+export function normalizeFa(text: string): string {
+  return toAsciiDigits(text)
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/ة/g, 'ه')
+    .replace(/[أإٱ]/g, 'ا')
+    .replace(/ؤ/g, 'و')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/\u200C|\u200D|\u200E|\u200F|\u00A0/g, ' ')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}

@@ -1,9 +1,18 @@
-{# version: model_create/default@3 #}
+{# version: model_create/default@5 #}
 {# @2 (M1.7 ب): the structured description (codes turned into words) and the merchant's notes. #}
 {# @3 (2026-12-08): «پوشش سر»: a full cover («فقط تصاویر با حجاب») or a partial one (headband, cap…). #}
-Full-body photo of a fictional fashion model{% if person %}: {{ person }}{% endif %}. Standing straight, facing the camera, arms relaxed, neutral expression, plain light grey studio background, soft even light.
+{# @4 (owner request 2026-12-20): the reference catalogues' look instead of a stiff ID-photo pose: #}
+{# a relaxed natural pose, a warm expression, groomed styling, soft flattering light. #}
+{# @5 (2026-12-20, EvalRun model-look-v4): distinct facial features, so new models differ. #}
+Professional e-commerce fashion catalogue photograph of a fictional adult model{% if person %}: {{ person }}{% endif %}.
+{% if face | default(none) %}Face: {{ face }}.{% endif %}
+Pose: {{ pose | default("standing relaxed with the weight on one leg, one hand casually in a pocket, the body turned slightly to the side and the face to the camera", true) }}.
+Expression: {{ expression | default("a warm, natural smile and friendly eyes", true) }}; the face looks alive and approachable, never stiff or blank.
+{% if styling | default(none) %}Styling: {{ styling }}.{% endif %}
+{% if details %}{{ details }}.{% endif %}
 {% if model_height_cm %}Model height {{ model_height_cm }} cm.{% endif %}
 {% if notes %}Notes: {{ notes }}.{% endif %}
-{% if details %}{{ details }}.{% endif %}
-Natural proportions, realistic skin. Not a real person.
 {% if headwear | default(none) %}{{ headwear }}{% endif %}
+{% if pose | default(none) and "half-body" in pose %}Half-body from the head to the mid-thigh, a little space above the head,{% else %}Full body from head to shoes inside the frame, a little space above the head,{% endif %} camera at chest height, 85 mm lens look, sharp focus.
+Background: seamless pure white to very light warm grey studio backdrop with a soft floor shadow. Light: soft, diffused, flattering studio light from the front and one side, gentle natural shadows.
+Natural healthy skin with real texture, natural proportions, relaxed shoulders, realistic hands with five fingers. Not a real person. No text, no watermark added.

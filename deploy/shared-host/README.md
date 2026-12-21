@@ -33,21 +33,43 @@ docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.shared
 Then append `Caddyfile.snippet` (with the real domain) to the host Caddyfile, validate it with
 `caddy validate --config /etc/caddy/Caddyfile`, and reload or restart Caddy.
 
-## Outbound tunnel for AI (when the provider is filtered)
+## Secrets in Vault, AI accounts and the outbound proxy pool (ADR 0075)
 
-The worker reaches the AI provider through `egress` (profile `egress`): one SSH local forward to
-an HTTP proxy (tinyproxy, `Listen 127.0.0.1`, `ConnectPort 443`) on a server abroad. On the far
-end the key may do nothing but that forward:
+Bootstrap secrets (database, Redis, JWT, TOTP key) stay in `.env.prod`. Operational secrets live in
+Vault (profile `vault`): AI provider keys at `secret/stylist/ai-accounts/<id>` and proxy members at
+`secret/stylist/egress/<id>`. They are entered only in the console (`/admin/ai-accounts`,
+`/admin/connectivity`, SUPER_ADMIN with a step-up) and never shown again.
 
-```
-restrict,port-forwarding,permitopen="127.0.0.1:8888" ssh-ed25519 AAAA… stylist-egress
-```
+First time, as root in `/srv/stylist` (backup and `:before-*` tags first, as for every release):
 
-On this host: `ssh-keygen -t ed25519 -N '' -f deploy/egress/id_ed25519`, put the far end's host key
-in `deploy/egress/known_hosts`, `chown -R 10002 deploy/egress`, `chmod 600 deploy/egress/*`, and in
-`.env.prod` set `EGRESS_SSH_TARGET`, `HTTPS_PROXY=http://egress:8888` and
-`NO_PROXY=minio,postgres,redis,opensearch,api,localhost`. Only the worker's HTTP client follows
-`HTTPS_PROXY`; the host's own traffic is untouched.
+1. `stylist --profile vault up -d vault vault-unseal`, then `sudo deploy/vault/bootstrap.sh`.
+   It initialises Vault with one key share (`/etc/stylist-vault/unseal/key`, read only by the
+   `vault-unseal` sidecar), enables KV v2, writes the policies `stylist-api` (read/write under
+   `stylist/`) and `stylist-egress` (read only `stylist/egress/`), stores periodic tokens in
+   `/etc/stylist-vault/{api,egress}/token` and revokes the root token. It prints no secret.
+2. In `.env.prod`: `VAULT_ADDR=http://vault:8200`, `VAULT_TOKEN_FILE=/run/vault/token`,
+   `EGRESS_DATABASE_URL` (role `stylist_egress`, created NOLOGIN by migration
+   `20261231170000_egress_role`; give it a password with
+   `ALTER ROLE stylist_egress LOGIN PASSWORD '…'` in psql, typed there, never in a command line),
+   `HTTPS_PROXY=http://egress:8888`, `NO_PROXY` as in `deploy/.env.prod.example`.
+3. `stylist up -d api worker` and `stylist --profile egress up -d egress`.
+4. Old keys: `stylist exec api node dist/cli.js ai-accounts:import-legacy --phone <SUPER_ADMIN>`
+   moves the keys of the former APInex registry into Vault (prints masked keys only). Until an
+   account exists, the worker keeps using `APINEX_API_KEY` from the env.
+5. Proxy links: paste them in `/admin/connectivity`. The egress service (sing-box 1.14.2) checks
+   every member with `sing-box check`, health-checks all of them every 2 minutes against four
+   targets, and in AUTO picks the best route; MANUAL keeps the chosen one.
+
+Unseal after a restart is automatic. Losing `/etc/stylist-vault/unseal/key` and the `vaultdata`
+volume together loses the keys: back both up with the release backup (root only).
+
+Local proof without a server: `tools/egress-e2e/run.sh` (a shadowsocks server and the egress
+image on this machine, a read-only Vault token, the least-privilege DB role).
+
+**Rollback to the SSH tunnel:** `deploy/egress-ssh.Dockerfile` is the former single SSH forward to
+tinyproxy abroad (`EGRESS_SSH_TARGET`, key in `deploy/egress/`; the far end allows only
+`restrict,port-forwarding,permitopen="127.0.0.1:8888"`). Point the `egress` service's `dockerfile`
+at it and `stylist --profile egress up -d --build egress`; the worker's `HTTPS_PROXY` is unchanged.
 
 ## The current shared host (demo, since 2026-12-13)
 
@@ -59,7 +81,7 @@ in `deploy/egress/known_hosts`, `chown -R 10002 deploy/egress`, `chmod 600 deplo
 | Network | every port on `127.0.0.1` only: web `3300`, MinIO `9100`, own Postgres `5433`. Docker networks `172.29.0.0/24` and `172.30.0.0/16` (clear of the host's VPN route `192.168.20.0/24`) |
 | Caddy | only the line `import stylist.caddy` at the end of `/etc/caddy/Caddyfile` and the file `/etc/caddy/stylist.caddy`. Copy from before: `/etc/caddy/Caddyfile.before-stylist` |
 | Commands | `stylist ps`, `stylist logs -f api`, `stylist up -d` (a `docker compose` wrapper in `/usr/local/sbin/stylist`). Code in `/srv/stylist`, secrets in `/srv/stylist/deploy/.env.prod` (600) |
-| AI egress | only the worker, through the restricted SSH tunnel (`stylist-tunnel@156.255.1.194`, forward to tinyproxy on that server's loopback); the host's own traffic is untouched |
+| AI egress | only the worker and the API's provider checks, through `egress` (until ADR 0075 is deployed: the restricted SSH tunnel `stylist-tunnel@156.255.1.194`, down since 2026-12-20); the host's own traffic is untouched |
 | Builds | build images with `nice 15` inside `stylist.slice`, then `stylist up -d`; prune the build cache afterwards (it reached ~10 GB) |
 | cron | `/etc/cron.d/stylist-models-sync` at 03:15 |
 
@@ -97,5 +119,10 @@ Stylist's own record of changes on the shared host (Holiday's ops journal never 
 | 1405/09/24 10:35–10:44 | Child requests by the rules, real color words, free-quota skip in the Router (358faef, ADR 0062, no migration); api and worker rebuilt as the detached unit `stylist-build-0062` (8 min), web untouched. Live: «برای پسر ۵ ساله‌ام لباس میخوام» → FOR_CHILD by the rules in 0.2 s, no expert job. The APInex free-model limit of the day was used up again by 10:40 (the server used a few dozen; the rest came from other users of the same key): the first expert job got the daily-limit 429, the next ones failed in 11–18 ms without a request, and the rules answered. Routing stays `routing-stylist-2026-12-14.1` (no paid model passed its EvalRun) | available RAM 3153 MB after; holiday-tricot.com 0.42 s |
 | 1405/09/24 10:49–11:40 | Faster node images (deploy/node.Dockerfile, no service restarted): tested on the host in a throwaway context (`/tmp/stylist-dftest`, images `:dftest`, removed after) through `docker compose build` (the host has no buildx; `docker build` refuses BuildKit). Before: api and web each ran the whole build stage (install 48 s, api 58 s, web 73 s, twice), then a 48 s copy and a 111 s export. After: a code change rebuilds api in 47 s, an unchanged web in 6 s; first build with an empty cache 221 s (api) and 98 s (web); api image 1.99 GB (was 2.3 GB). Prisma CLI and the API module tree load in the new image | holiday-tricot.com 0.47–0.99 s during the builds |
 | 1405/09/25 00:04–00:13 | Buyer stylist credits, style-room polls and weather (fa41e06, `STYLIST_AI_CREDITS` default 1), Zarinpal adapter (not on: `PAYMENT_GATEWAY` stays `fake` with `DEMO_MODE`), OpenSearch in the default stack, lint fixes (923b5b9); no migration. api, web and worker rebuilt as the detached unit `stylist-build-923b5b9`, worker stopped during the build, then `stylist up -d`. Checked: `/`, `/login`, `/search`, `/account`, `/v1/health` answer 200; the poll routes are mapped; worker ready with STYLIST_PARSE and MEDIA_PROCESS; build cache pruned (24.6 GB) | available RAM 2608 → 2433 MB; disk 20 → 48 GB free; holiday-tricot.com 4.4 s once during the build, 0.46 s after |
+| 1405/09/28 14:55–15:04 | beta16-cb7af33e2ce4 (ADR 0071, no migration): safe reason codes for beta stops, bounded retry of the free review only, fenced JSON accepted by the chat adapter, refusing QC checks per attempt. Backup `/srv/rollback-beta16` (src.tgz, before.sha256) and image tags `:before-beta16`; built as the detached unit `stylist-build-beta16`, worker stopped during the build; api, web, worker and the private-beta profile recreated. Checked: source hashes in the containers, health, ai-status DISABLED, private routes 401 anonymous, APINEX probe ok, beta idle; build cache pruned (10.5 GB) | disk 77% → 67%; available RAM about 2.1 GB; holiday-tricot.com 3.7 s once after the restart, then 0.14–0.25 s |
+| 1405/09/28 15:40–15:52 | beta17-b4d93b131f7d (ADR 0071 addenda, no migration): refused try-ons shown to the owner for labelling only (`review_only`, no save, no download), labels stored next to QC codes, Persian negation fix of the taste notebook. Backup `/srv/rollback-beta17` and tags `:before-beta17`; unit `stylist-build-beta17`; same checks plus the browser replay `tools/replay/private-beta.cjs` with `REVIEW_ONLY=1` against the live site (API intercepted); cache pruned (2.1 GB) | disk 71%; holiday-tricot.com 4.4 s once, then 0.15 s |
+| 1405/09/30 | beta18-cd83d2fcff9b (ADR 0073, no migration): every beta attempt records the C2PA signer of the returned file (`signers`), stored with owner labels and shown on the owner page; no threshold, prompt or routing change. Backup `/srv/rollback-beta18` and tags `:before-beta18`; unit `stylist-build-beta18`; verified: health 200, ai-status DISABLED, private routes 401 anonymous, `private_beta.py` hash 613a8aa9c6fc in worker and beta containers, worker scope media_stylist, beta idle, browser replay with `REVIEW_ONLY=1` on 365 and 1366 px | holiday-tricot.com 200 |
+| 1405/09/30 | beta19-eb1226fe360e (ADR 0074, no migration): feature switches (`features.v2`, `/admin/features`, edit limited to SUPER_ADMIN phones in `FEATURE_ADMIN_PHONES_SHA256`), studio dress claimed by the `media_stylist` worker with `WORKER_STUDIO_DRESS=true` (`routing.studio.yaml`). Two lines appended to `.env.prod` (backup `/srv/rollback-beta19/env.prod.bak`); backup `src.tgz`, `before.sha256` and tags `:before-beta19`; unit `stylist-build-beta19`, worker stopped during the build. Verified: health 200, ai-status DISABLED and `?type=STUDIO_DRESS` available, `/v1/admin/features` and private routes 401 anonymous, worker types STYLIST_PARSE, STUDIO_DRESS, MEDIA_PROCESS, beta idle, replay `tools/replay/admin-features.cjs` on 365 and 1366 px; cache pruned | disk 73%; holiday-tricot.com 200 (7 s once after restart) |
+| 1405/09/30 | beta20-3767b26dad9d (api only, no migration): operator command `cli features:switch` with the same checks and audit record as `/admin/features`; backup `/srv/rollback-beta20` and tag `stylist-api:before-beta20`; unit `stylist-build-beta20` (migrate target builds the api image). Then, with the owner's approval, `studio.dress` ON for the holiday shop (audit SETTINGS_CHANGED via cli). Verified: health 200, ai-status DISABLED, `?type=STUDIO_DRESS` available, shop features route 401 anonymous, beta idle | no worker or web restart |
 
 The rows dated 1405/09/24 from 10:20 to 19:20 above are 1405/09/23 (14 December 2026) by the calendar; the dates were one day ahead.

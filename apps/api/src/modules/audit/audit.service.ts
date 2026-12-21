@@ -86,7 +86,17 @@ export type AuditAction =
   // ADR 0047 market radar
   | 'RADAR_REFRESH_REQUESTED'
   | 'RADAR_REFRESHED'
-  | 'RADAR_SOURCE_CHANGED';
+  | 'RADAR_SOURCE_CHANGED'
+  // ADR 0075 AI accounts and egress proxies (meta.operation says which change)
+  | 'AI_ACCOUNT_CHANGED'
+  | 'EGRESS_CHANGED'
+  // A fictional shop model registered by the operator CLI (personas:import).
+  | 'PERSONA_IMPORTED'
+  // ADR 0080: credit value, dollar rate or model price set in the console (meta.kind)
+  | 'COST_PRICING_CHANGED'
+  // ADR 0081: a SUPER_ADMIN signed in as a user (actor = the admin, target = the user)
+  | 'IMPERSONATION_STARTED'
+  | 'IMPERSONATION_ENDED';
 
 export interface AuditEntry {
   actorUserId: string | null;

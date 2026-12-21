@@ -29,7 +29,9 @@ it('requires per-image consent, rejects URLs and malformed JPEG input', async ()
   ).toBe(false);
   const image = 'data:image/jpeg;base64,/9j/AAAA';
   expect(inspectStyleBody.safeParse({ consent: false, image }).success).toBe(false);
-  expect(await inspectExample(image)).toEqual({ status: 'invalid' });
+  // A malformed image never asks for a key (no provider call).
+  const noKey = () => Promise.reject(new Error('must not select a key'));
+  expect(await inspectExample(image, noKey)).toEqual({ status: 'invalid' });
   const memory = {
     likes: [],
     avoids: [],

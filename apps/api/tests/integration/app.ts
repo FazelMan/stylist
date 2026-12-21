@@ -9,6 +9,7 @@ import { FakeSmsProvider } from '../../src/modules/auth/sms/fake-sms.provider';
 import { TokenService } from '../../src/modules/auth/token.service';
 import { UsersService } from '../../src/modules/auth/users.service';
 import { testEnv } from '../helpers/env';
+import { enableAllFeatures } from '../../src/testing';
 
 export interface TestApp {
   app: NestExpressApplication;
@@ -35,6 +36,7 @@ export async function startApp(overrides: Record<string, string> = {}): Promise<
   });
   const app = await createApp(env);
   await app.init();
+  await enableAllFeatures(app);
   const sms = app.get(FakeSmsProvider);
   const redis = app.get(RedisService).client;
   return {

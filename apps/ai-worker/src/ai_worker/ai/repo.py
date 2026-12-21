@@ -23,12 +23,12 @@ INSERT INTO generation_traces (
   id, "shopId", "jobId", attempt, adapter, "providerModel", "routerConfigVersion",
   "promptVersion", "qcConfigVersion", "workerVersion", "inputHashes", "structuredInput",
   "qcResults", "finalVerdict", "fallbackReason", "queueMs", "runMs", "providerMs",
-  "providerCost", "providerCostUnit", "outputKey", "experimentKey"
+  "providerCost", "providerCostUnit", "outputKey", "experimentKey", "accountId"
 ) VALUES (
   'gt_' || md5(random()::text || clock_timestamp()::text), %(shop)s, %(job)s, %(attempt)s,
   %(adapter)s, %(model)s, %(rcv)s, %(pv)s, %(qcv)s, %(wv)s, %(hashes)s, %(structured)s,
   %(qc)s, %(verdict)s, %(fallback)s, %(queue)s, %(run)s, %(pms)s, %(cost)s, %(unit)s,
-  %(out)s, %(exp)s
+  %(out)s, %(exp)s, %(account)s
 )
 """
 
@@ -143,6 +143,7 @@ class PgAiJobRepo:
                         "unit": t.provider_cost_unit,
                         "out": t.output_key,
                         "exp": common["experimentKey"],
+                        "account": t.account_id,
                     },
                 )
 

@@ -1,9 +1,6 @@
 import { Agent, request } from 'node:https';
 import { styleVision, visionGroups, visionKeys, type StyleVision } from '@stylist/contracts';
 import { z } from 'zod';
-import { ApinexRegistry } from '../../infra/apinex-registry';
-
-const registry = new ApinexRegistry();
 const response = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string().max(8000) }) })).min(1),
 });
@@ -100,7 +97,9 @@ async function caption(image: string, key: string, deadline: number) {
     req.end(payload);
   });
 }
-export async function inspectExample(image: string) {
+/** ADR 0075: an APInex key for a free/ model, or null when no account (nor env key) is usable. */
+export type VisionKey = () => Promise<string | null>;
+export async function inspectExample(image: string, selectKey: VisionKey) {
   const bytes = Buffer.from(image.slice(image.indexOf(',') + 1), 'base64');
   if (
     bytes.length < 100 ||
@@ -109,7 +108,7 @@ export async function inspectExample(image: string) {
   )
     return { status: 'invalid' as const };
   try {
-    const key = await registry.select(0);
+    const key = await selectKey();
     if (!key) return { status: 'unavailable' as const };
     const deadline = Date.now() + 38000;
     let best: StyleVision | null = null;

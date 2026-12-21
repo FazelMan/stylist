@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import type { ShotType } from '@stylist/contracts';
+import type { PublishStudioToWooBody, ShotType, StudioJobView } from '@stylist/contracts';
 import { DomainError } from '../../../common/domain-error';
 import { PrismaService } from '../../../infra/prisma.service';
 import { ExternalProductsService } from '../../catalog';
 import { ExternalMediaService } from '../../media';
-import { PhotoshootService } from '../../studio';
+import { PhotoshootService, StudioToolsService } from '../../studio';
 import { WooConnectionService } from './woo-connection.service';
 import { errorCode } from './woo-sync.service';
 
@@ -23,6 +23,7 @@ export class WooPushService implements OnModuleInit {
     @Inject(PhotoshootService) private readonly photoshoot: PhotoshootService,
     @Inject(ExternalProductsService) private readonly products: ExternalProductsService,
     @Inject(ExternalMediaService) private readonly media: ExternalMediaService,
+    @Inject(StudioToolsService) private readonly studio: StudioToolsService,
   ) {}
 
   onModuleInit(): void {
@@ -89,5 +90,54 @@ export class WooPushService implements OnModuleInit {
     }
     await this.photoshoot.markExternallyPublished(shopId, batchId, [], true);
     return { published, zipUrl: null };
+  }
+
+  /**
+   * ADR 0079: one approved studio image → the product's gallery on the shop's WooCommerce site.
+   * The images already there are sent back by id (nothing is removed); `asMain` puts the new one
+   * first. The output keeps the attachment id, so a repeat changes nothing and a sync does not
+   * import it back; a claim stops two clicks from sending it twice.
+   */
+  async publishStudio(
+    shopId: string,
+    jobId: string,
+    body: PublishStudioToWooBody,
+  ): Promise<StudioJobView> {
+    const conn = await this.connections.active(shopId);
+    const item = await this.studio.forExternal(shopId, jobId, body);
+    if (item.externalId !== null && !item.externalId.startsWith('pending:'))
+      return this.studio.get(shopId, jobId);
+    const externalId = (await this.products.externalIds(shopId, [item.productId])).get(
+      item.productId,
+    );
+    if (!externalId) throw new DomainError('WOO_PRODUCT_NOT_LINKED');
+    if (!(await this.studio.claimExternal(shopId, item.mediaId)))
+      throw new DomainError('WOO_PUSH_RUNNING');
+    let wooImageId: string | undefined;
+    try {
+      const client = await this.connections.client(conn);
+      const current = await client.product(externalId);
+      if (!current) throw new DomainError('WOO_PRODUCT_NOT_FOUND');
+      const added = {
+        src: item.url,
+        name: `fai-${externalId}-studio-${jobId.slice(-8)}.jpg`,
+        alt: current.name,
+      };
+      const kept = current.images.map((img) => ({ id: img.id }));
+      const res = await client.putImages(
+        externalId,
+        body.asMain ? [added, ...kept] : [...kept, added],
+      );
+      const before = new Set(current.images.map((img) => img.id));
+      wooImageId = res.images.map((img) => img.id).find((id) => !before.has(id))?.toString();
+      if (!wooImageId) throw new DomainError('WOO_PUSH_FAILED');
+    } catch (err) {
+      await this.studio.settleExternal(shopId, item.mediaId, null);
+      if (err instanceof DomainError && err.code === 'WOO_PRODUCT_NOT_FOUND') throw err;
+      this.logger.warn({ shopId, jobId, code: errorCode(err) }, 'woo studio image push failed');
+      throw new DomainError('WOO_PUSH_FAILED');
+    }
+    await this.studio.settleExternal(shopId, item.mediaId, wooImageId);
+    return this.studio.get(shopId, jobId);
   }
 }

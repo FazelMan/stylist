@@ -3,7 +3,14 @@ add the chosen head covering; without the variable nothing changes."""
 
 import pytest
 
-from ai_worker.ai.request import HEADWEAR_WORDS, AiJobInput
+from ai_worker.ai.request import (
+    HEADWEAR_WORDS,
+    MODEL_POSES,
+    AiJobInput,
+    PersonaDescription,
+    describe_person,
+    model_look,
+)
 from ai_worker.prompts import Prompts
 
 BASE = {
@@ -27,6 +34,8 @@ CONTRACT_HEADWEAR = {
     "SHAWL",
     "SPORTS_HIJAB",
     "TURBAN",
+    "LOOSE_SHAWL",
+    "BANDANA",
     "HEADBAND",
     "HAIRBAND",
     "CAP",
@@ -39,6 +48,36 @@ def test_every_headwear_has_words() -> None:
     assert set(HEADWEAR_WORDS) == CONTRACT_HEADWEAR
     for key in ("SCARF", "SHAWL", "SPORTS_HIJAB", "TURBAN"):
         assert "fully covered" in HEADWEAR_WORDS[key]
+    # «شال رها» (2026-12-20): a loose shawl with the front hair showing, never sold as full cover.
+    assert "fully covered" not in HEADWEAR_WORDS["LOOSE_SHAWL"]
+    assert "front of her hair" in HEADWEAR_WORDS["LOOSE_SHAWL"]
+    # «بندانا» (2026-12-20): tied at the nape, the neck visible: partial, never full cover.
+    assert "fully covered" not in HEADWEAR_WORDS["BANDANA"]
+    assert "knot at the nape" in HEADWEAR_WORDS["BANDANA"]
+
+
+def test_bandana_is_a_hair_choice_of_a_new_model() -> None:
+    d = PersonaDescription.model_validate(
+        {
+            "gender": "FEMALE",
+            "ageBand": "26_35",
+            "heightCm": 168,
+            "bodyShape": "AVERAGE",
+            "skinTone": "MEDIUM",
+            "hair": "BANDANA",
+        }
+    )
+    assert "bandana-style headscarf tied at the nape" in describe_person(d)
+
+
+def test_model_look_varies_across_models_and_stays_on_retries() -> None:
+    looks = {model_look("FEMALE", f"persona{i}") for i in range(40)}
+    assert {look.pose for look in looks} == set(MODEL_POSES["FEMALE"])
+    assert len({look.expression for look in looks}) == 3
+    assert model_look("FEMALE", "p1") == model_look("FEMALE", "p1")
+    man = model_look("MALE", "p1")
+    assert man.pose in MODEL_POSES["MALE"]
+    assert "makeup" not in man.styling
 
 
 @pytest.mark.parametrize("capability", ["garment_on_model", "restyle"])
@@ -52,7 +91,7 @@ def test_headwear_only_when_asked(capability: str, headwear: str) -> None:
     assert words in on
     assert words not in off
     assert off == old
-    assert version in ("garment_on_model/default@6", "restyle/default@2")
+    assert version in ("garment_on_model/default@8", "restyle/default@3")
 
 
 def test_restyle_keeps_hair_without_headwear() -> None:

@@ -1,7 +1,7 @@
 'use client';
 import { type QualityFailure, type QualityFailures, qualityEndpoints } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Input, Select, formatJalali, toFaDigits } from '@stylist/ui';
+import { Button, JalaliDateRange, Select, formatJalali, toFaDigits } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Section } from '../../../components/admin/CreditsNav';
@@ -87,20 +87,14 @@ export default function QualityPage() {
         {facet('adapter', f?.adapters ?? [], t('admin.quality.adapter'))}
         {facet('promptVersion', f?.promptVersions ?? [], t('admin.quality.promptVersion'))}
         {facet('experimentKey', f?.experimentKeys ?? [], t('admin.quality.experiment'))}
-        <Input
-          type="date"
-          label={t('admin.quality.from')}
-          value={from}
-          onChange={(e) => {
-            setFrom(e.target.value);
-          }}
-        />
-        <Input
-          type="date"
-          label={t('admin.quality.to')}
-          value={to}
-          onChange={(e) => {
-            setTo(e.target.value);
+        <JalaliDateRange
+          fromLabel={t('admin.quality.from')}
+          toLabel={t('admin.quality.to')}
+          from={from}
+          to={to}
+          onChange={(r) => {
+            setFrom(r.from);
+            setTo(r.to);
           }}
         />
       </div>

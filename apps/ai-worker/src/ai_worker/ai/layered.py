@@ -127,6 +127,7 @@ def handle_layered(job: Job, deps: Any, spec: AiJobInput, capability: str) -> st
             provider_cost=result.cost if result else None,
             provider_cost_unit=result.cost_unit if result else None,
             output_key=key if attempt.ok else None,
+            account_id=attempt.account_id,
         )
 
     def finish(status: str, code: str | None, qc: dict[str, Any], keys: list[str]) -> str:

@@ -282,7 +282,7 @@ export default function Glossary() {
           ),
       )}
       <div className="flex gap-5 underline">
-        <Link href="/admin/apinex">حساب‌ها</Link>
+        <Link href="/admin/ai-accounts">حساب‌ها</Link>
         <Link href="/admin/credits/pricing">تعرفه‌ها</Link>
       </div>
     </article>

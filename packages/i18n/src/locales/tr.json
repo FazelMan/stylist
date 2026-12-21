@@ -94,7 +94,13 @@
     "metaDescription": "{title} — {price} — {shop}",
     "orderGreeting": "Merhaba, bu ürünü istiyorum:",
     "orderColor": "renk",
-    "orderSize": "beden"
+    "orderSize": "beden",
+    "brandChart": "Markanın beden tablosu",
+    "brandChartHint": "Ölçüler santimetre cinsindendir ve markanın yazdığı gibidir; «çevre» yarısı değil, tam çevre ölçüsüdür.",
+    "chartPart": {
+      "TOP": "Üst giyim",
+      "BOTTOM": "Alt giyim"
+    }
   },
   "report": {
     "link": "İhlal bildir",

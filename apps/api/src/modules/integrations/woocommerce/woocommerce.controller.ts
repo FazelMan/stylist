@@ -14,20 +14,60 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { type ResponseOf, returnsEndpoints, wooEndpoints as ep } from '@stylist/contracts';
+import { FeaturesService } from '../../../infra/features.service';
+import {
+  type PluginSizeCharts,
+  type ResponseOf,
+  returnsEndpoints,
+  studioEndpoints,
+  wooEndpoints as ep,
+} from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
+import { DomainError } from '../../../common/domain-error';
 import { ZodBodyPipe } from '../../../common/zod-body.pipe';
+import { SizeChartImportService } from '../../catalog';
 import { ReturnsService } from '../../returns';
 import { CurrentShop, type ShopAccess, ShopRole } from '../../shops';
 import { type WooConn, WooConnectionService } from './woo-connection.service';
 import { WooPluginService } from './woo-plugin.service';
+import { IdempotencyService } from '../../../infra/idempotency.service';
+import { WooPushService } from './woo-push.service';
 import { CurrentWoo, WooSignatureGuard, wooDelivery } from './woo-signature.guard';
 import { WooSyncService } from './woo-sync.service';
 import { WooWebhookService } from './woo-webhook.service';
 
 type Req_<K extends keyof typeof ep> = z.output<(typeof ep)[K]['request']>;
 type Res<K extends keyof typeof ep> = Promise<ResponseOf<(typeof ep)[K]>>;
+
+/**
+ * ADR 0079: an approved studio image → the product's WooCommerce gallery. It lives here, not in
+ * the studio module, because only this module talks to the shop's site (rule 2).
+ */
+@Controller('v1/shops/:shopId/studio/jobs')
+export class WooStudioController {
+  constructor(
+    @Inject(WooPushService) private readonly push: WooPushService,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
+    @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+  ) {}
+
+  @Post(':jobId/publish-woo')
+  @HttpCode(200)
+  @ShopRole('EDITOR')
+  async publish(
+    @CurrentShop() a: ShopAccess,
+    @Param('jobId') jobId: string,
+    @Body(new ZodBodyPipe(studioEndpoints.publishWoo.request))
+    body: z.output<typeof studioEndpoints.publishWoo.request>,
+    @Headers('idempotency-key') key: string | undefined,
+  ): Promise<ResponseOf<typeof studioEndpoints.publishWoo>> {
+    await this.features.assertEnabled('woo', { shopId: a.shopId });
+    return this.idempotency.run(`studio.publishWoo:${a.shopId}:${jobId}`, key, body, () =>
+      this.push.publishStudio(a.shopId, jobId, body),
+    );
+  }
+}
 
 /** The seller's panel (M1.10): every member reads, OWNER connects and disconnects. */
 @Controller('v1/shops/:shopId/integrations/woocommerce')
@@ -36,6 +76,7 @@ export class WooPanelController {
     @Inject(WooConnectionService) private readonly connections: WooConnectionService,
     @Inject(WooSyncService) private readonly sync: WooSyncService,
     @Inject(WooPluginService) private readonly plugin: WooPluginService,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
   ) {}
 
   @Get()
@@ -47,7 +88,9 @@ export class WooPanelController {
   @Post('pairing')
   @HttpCode(200)
   @ShopRole('OWNER')
-  pairing(@CurrentShop() a: ShopAccess): Res<'pairing'> {
+  async pairing(@CurrentShop() a: ShopAccess): Res<'pairing'> {
+    // ADR 0074: a new connection only while the shop's WooCommerce switch is on.
+    await this.features.assertEnabled('woo', { shopId: a.shopId });
     return this.connections.pairing(a.shopId);
   }
 
@@ -60,13 +103,15 @@ export class WooPanelController {
   @Post('sync')
   @HttpCode(200)
   @ShopRole('EDITOR')
-  startSync(@CurrentShop() a: ShopAccess): Res<'sync'> {
+  async startSync(@CurrentShop() a: ShopAccess): Res<'sync'> {
+    await this.features.assertEnabled('woo', { shopId: a.shopId });
     return this.sync.startFull(a.shopId, { force: true });
   }
 
   @Get('sync-runs')
   @ShopRole('VIEWER')
-  runs(@CurrentShop() a: ShopAccess): Res<'syncRuns'> {
+  async runs(@CurrentShop() a: ShopAccess): Res<'syncRuns'> {
+    await this.sync.closeDead(a.shopId);
     return this.connections.runs(a.shopId);
   }
 
@@ -89,6 +134,7 @@ export class WooPublicController {
     @Inject(WooWebhookService) private readonly webhooks: WooWebhookService,
     @Inject(WooPluginService) private readonly plugin: WooPluginService,
     @Inject(ReturnsService) private readonly returns: ReturnsService,
+    @Inject(SizeChartImportService) private readonly sizeCharts: SizeChartImportService,
   ) {}
 
   @Post('callback')
@@ -148,6 +194,19 @@ export class WooPublicController {
   @UseGuards(WooSignatureGuard)
   pluginSync(@CurrentWoo() conn: WooConn): Res<'pluginSync'> {
     return this.sync.startFull(conn.shopId, { force: true });
+  }
+
+  /**
+   * ADR 0076: the plugin's size-chart import. The body is the file itself
+   * (application/octet-stream, at most SIZE_CHART_MAX_BYTES) and the signature covers its bytes.
+   */
+  @Post('plugin/size-charts/parse')
+  @HttpCode(200)
+  @UseGuards(WooSignatureGuard)
+  parseSizeCharts(@Req() req: Request & { rawBody?: Buffer }): PluginSizeCharts {
+    const file = req.rawBody;
+    if (!file || file.length === 0) throw new DomainError('SIZE_CHART_INVALID');
+    return this.sizeCharts.parseForPlugin(file);
   }
 
   /** M3.3 (ADR 0031): completed and refunded order lines, only with the seller's consent. */

@@ -32,10 +32,31 @@ class FAIC_Api {
 	 * @throws FAIC_Api_Error When not connected, unreachable or answered with an error.
 	 */
 	public function request( string $method, string $path, ?array $body = null, array $headers = array(), ?string $delivery = null ): array {
+		$raw = null === $body ? null : (string) wp_json_encode( $body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		return $this->send( $method, $path, $raw, 'application/json', $headers, $delivery );
+	}
+
+	/**
+	 * ADR 0076: the size-chart file as raw bytes; the platform parses it (one parser for the
+	 * panel and the plugin) and answers the tables with their flat values.
+	 *
+	 * @return array<string, mixed>
+	 * @throws FAIC_Api_Error When not connected, unreachable or answered with an error.
+	 */
+	public function parse_size_charts( string $file ): array {
+		return $this->send( 'POST', self::BASE . '/plugin/size-charts/parse', $file, 'application/octet-stream', array(), null, 30 );
+	}
+
+	/**
+	 * @param array<string, string> $headers
+	 * @return array<string, mixed>
+	 * @throws FAIC_Api_Error When not connected, unreachable or answered with an error.
+	 */
+	private function send( string $method, string $path, ?string $body, string $content_type, array $headers, ?string $delivery, int $timeout = 15 ): array {
 		if ( ! $this->settings->is_connected() ) {
 			throw new FAIC_Api_Error( 'NOT_CONNECTED', 0, __( 'افزونه هنوز به پلتفرم وصل نشده است.', 'fashion-ai-connector' ) );
 		}
-		$raw     = null === $body ? '' : (string) wp_json_encode( $body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		$raw     = $body ?? '';
 		$signed  = FAIC_Signer::headers(
 			$this->settings->connection_id(),
 			$this->settings->secret(),
@@ -46,12 +67,12 @@ class FAIC_Api {
 		);
 		$args    = array(
 			'method'      => $method,
-			'timeout'     => 15,
+			'timeout'     => $timeout,
 			'redirection' => 0,
 			'headers'     => array_merge( array( 'Accept' => 'application/json' ), $signed, $headers ),
 		);
 		if ( null !== $body ) {
-			$args['headers']['Content-Type'] = 'application/json';
+			$args['headers']['Content-Type'] = $content_type;
 			$args['body']                    = $raw;
 		}
 		$response = wp_remote_request( $this->settings->platform_url() . $path, $args );

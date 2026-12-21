@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import { ENV, type Env } from '../config/env';
 import { assertTenantScope, tenantContext } from './tenant';
@@ -24,7 +24,7 @@ export type TenantTx = Parameters<Parameters<GuardedClient['$transaction']>[0]>[
 
 /** Holds the single PrismaClient of the process. */
 @Injectable()
-export class PrismaService implements OnModuleDestroy {
+export class PrismaService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('Prisma');
   private readonly raw: PrismaClient;
   private readonly databaseUrl: string;
@@ -59,6 +59,16 @@ export class PrismaService implements OnModuleDestroy {
   unscoped(reason: string): PrismaClient {
     this.logger.debug({ reason }, 'unscoped prisma access');
     return this.raw;
+  }
+
+  /**
+   * Loads Prisma's query compiler (WebAssembly) once, at boot. Without it the first query of the
+   * process ran inside the AI key socket's first request (ADR 0075: the worker asks the moment the
+   * socket opens) and the compiler failed to link (`LinkError … function import requires a
+   * callable`, the process exited). A plain read of a platform table, no tenant data.
+   */
+  async onModuleInit(): Promise<void> {
+    await this.raw.category.findFirst({ select: { id: true } });
   }
 
   private sidePool: PrismaClient | null = null;

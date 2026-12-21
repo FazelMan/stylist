@@ -11,6 +11,7 @@ import { StudioModule } from '../../studio';
 import {
   WooPanelController,
   WooPublicController,
+  WooStudioController,
   WooWidgetController,
 } from './woocommerce.controller';
 import { WooConnectionService } from './woo-connection.service';
@@ -34,7 +35,7 @@ import { WooWebhookService } from './woo-webhook.service';
     ShopsModule,
     StudioModule,
   ],
-  controllers: [WooPanelController, WooPublicController, WooWidgetController],
+  controllers: [WooPanelController, WooPublicController, WooWidgetController, WooStudioController],
   providers: [
     WooConnectionService,
     WooSyncService,

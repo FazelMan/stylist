@@ -4,7 +4,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { WOO_HEADERS, type BatchView, type IdentityPackView } from '@stylist/contracts';
+import {
+  WOO_HEADERS,
+  type BatchView,
+  type IdentityPackView,
+  type StudioJobView,
+} from '@stylist/contracts';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -15,6 +20,7 @@ import { sign } from '../../src/modules/integrations/woocommerce/woo-signature';
 import { JobsDoneListener } from '../../src/modules/jobs';
 import { type FakeWoo, type FakeWooProduct, startFakeWoo } from '../../src/testing-woo';
 import { S3_TEST_PASSWORD, S3_TEST_USER } from '../helpers/s3';
+import { buildXlsx } from '../helpers/xlsx';
 import { drainWorker } from '../helpers/worker';
 import { type TestApp, startApp } from './app';
 
@@ -134,6 +140,21 @@ function signed(
   for (const [k, v] of Object.entries(extra.headers ?? {})) req.set(k, v);
   if (body !== undefined) req.set('content-type', 'application/json').send(raw);
   return req;
+}
+
+/** A signed plugin upload of raw file bytes (ADR 0076 size charts). */
+function signedFile(l: Pick<Linked, 'connectionId' | 'secret'>, p: string, file: Buffer) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const delivery = randomUUID();
+  const signature = sign(l.secret, { timestamp, method: 'POST', path: p, delivery, body: file });
+  return http()
+    .post(p)
+    .set(WOO_HEADERS.connection, l.connectionId)
+    .set(WOO_HEADERS.timestamp, timestamp)
+    .set(WOO_HEADERS.delivery, delivery)
+    .set(WOO_HEADERS.signature, signature)
+    .set('content-type', 'application/octet-stream')
+    .send(file);
 }
 
 const MEASURE = { length: 70, chest_flat: 52, shoulder: 44, sleeve_length: 60 };
@@ -454,6 +475,59 @@ describe('full sync', () => {
     expect(await redis.get(lock)).toBeNull();
     await woo.close();
   });
+
+  it('a run whose process died (lock no longer refreshed) is closed as INTERRUPTED and replaced', async () => {
+    const woo = await startFakeWoo();
+    const l = await connect('woo-dead', 0, woo);
+    const redis = t.app.get(RedisService).client;
+    const lock = `woo:sync:${l.connectionId}`;
+    const dead = await db.syncRun.create({
+      data: {
+        shopId: l.seller.shopId,
+        connectionId: l.connectionId,
+        type: 'FULL',
+        status: 'RUNNING',
+        counts: {},
+      },
+    });
+    // A live holder keeps its lock fresh: the running run is returned, nothing new starts.
+    await redis.set(lock, String(Date.now()), 'EX', 7200);
+    const live = await http()
+      .post(`/v1/shops/${l.seller.shopId}/integrations/woocommerce/sync`)
+      .set(bearer(l.seller.token))
+      .expect(200);
+    expect((live.body as { id: string }).id).toBe(dead.id);
+    // The holder stopped refreshing it (restart during the sync): the run is closed, a new one runs.
+    await redis.set(lock, String(Date.now() - 5 * 60_000), 'EX', 7200);
+    expect(await fullSync(l)).toMatchObject({ status: 'OK' });
+    expect(await db.syncRun.findUniqueOrThrow({ where: { id: dead.id } })).toMatchObject({
+      status: 'FAILED',
+      error: 'INTERRUPTED',
+    });
+    // With the lock gone (expired), reading the run list closes an old RUNNING run, so the
+    // panel does not keep its sync button disabled behind a dead run.
+    const orphan = await db.syncRun.create({
+      data: {
+        shopId: l.seller.shopId,
+        connectionId: l.connectionId,
+        type: 'FULL',
+        status: 'RUNNING',
+        counts: {},
+      },
+    });
+    const list = await http()
+      .get(`/v1/shops/${l.seller.shopId}/integrations/woocommerce/sync-runs`)
+      .set(bearer(l.seller.token))
+      .expect(200);
+    expect((list.body as { id: string; status: string }[])[0]).toMatchObject({
+      id: orphan.id,
+      status: 'FAILED',
+    });
+    expect(await db.syncRun.findUniqueOrThrow({ where: { id: orphan.id } })).toMatchObject({
+      error: 'INTERRUPTED',
+    });
+    await woo.close();
+  });
 });
 
 describe('webhook (Q195)', () => {
@@ -557,6 +631,97 @@ describe('plugin API and photoshoot push', () => {
     await l.woo.close();
   });
 
+  it('size charts: the platform parses the plugin file, and the table comes back by sync (ADR 0076)', async () => {
+    const woo = await startFakeWoo();
+    const l = await connect('woo-chart', 0, woo);
+    const _ = null;
+    const file = buildXlsx([
+      {
+        name: 'Sheet1',
+        grid: [
+          ['کد کار: D580', _, 'نوع کار بالا تنه: بلوز زنانه (REGULAR)', _, _],
+          ['سایز', 'A', 'B', 'C', _],
+          [_, 'دور سینه', 'قد کار', 'عرض سر شانه', _],
+          ['M', 88, 51, 36, _],
+          ['L', 96, 54, 38, _],
+        ],
+      },
+    ]);
+    const parsePath = '/v1/integrations/woocommerce/plugin/size-charts/parse';
+    const res = await signedFile(l, parsePath, file).expect(200);
+    const body = res.body as {
+      charts: {
+        code: string;
+        table: { part: string };
+        flat: { size: string; key: string; valueCm: number }[];
+      }[];
+      issues: unknown[];
+    };
+    expect(body.issues).toEqual([]);
+    expect(body.charts).toHaveLength(1);
+    expect(body.charts[0]).toMatchObject({ code: 'D580', table: { part: 'TOP' } });
+    expect(body.charts[0]?.flat).toContainEqual({ size: 'M', key: 'chest_flat', valueCm: 44 });
+    // The signature covers the file bytes: a changed file is refused; so is no signature.
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const delivery = randomUUID();
+    const signature = sign(l.secret, {
+      timestamp,
+      method: 'POST',
+      path: parsePath,
+      delivery,
+      body: file,
+    });
+    await http()
+      .post(parsePath)
+      .set(WOO_HEADERS.connection, l.connectionId)
+      .set(WOO_HEADERS.timestamp, timestamp)
+      .set(WOO_HEADERS.delivery, delivery)
+      .set(WOO_HEADERS.signature, signature)
+      .set('content-type', 'application/octet-stream')
+      .send(Buffer.concat([file, Buffer.from([0])]))
+      .expect(401);
+    await http()
+      .post(parsePath)
+      .set('content-type', 'application/octet-stream')
+      .send(file)
+      .expect(401);
+
+    // The plugin writes the table as product meta; the sync stores it on the platform product.
+    const chart = {
+      tables: [body.charts[0]?.table],
+      code: 'D580',
+      updatedAt: '2026-12-20T10:00:00.000Z',
+    };
+    woo.products.set(601, {
+      ...shirt(601, { name: 'بلوز زنانه D580' }),
+      attributes: [{ id: 2, name: 'سایز', options: ['M'] }],
+      meta_data: [
+        { key: 'fai_size_chart', value: JSON.stringify(chart) },
+        { key: 'fai_measurements', value: { chest_flat: 44, length: 51 } },
+      ],
+    });
+    // Junk in the meta is ignored, never stored.
+    woo.products.set(602, {
+      ...shirt(602),
+      attributes: [{ id: 2, name: 'سایز', options: ['M'] }],
+      meta_data: [{ key: 'fai_size_chart', value: '{"tables":"x"}' }],
+    });
+    await mapShirts(l);
+    expect((await fullSync(l))?.status).toBe('OK');
+    const synced = await db.product.findFirstOrThrow({
+      where: { shopId: l.seller.shopId, externalId: '601' },
+    });
+    expect(synced.sizeChart).toMatchObject({
+      code: 'D580',
+      tables: [{ part: 'TOP', fit: 'REGULAR' }],
+    });
+    const junk = await db.product.findFirstOrThrow({
+      where: { shopId: l.seller.shopId, externalId: '602' },
+    });
+    expect(junk.sizeChart).toBeNull();
+    await woo.close();
+  });
+
   it('photoshoot from the product page, approved images pushed to the gallery, originals kept', async () => {
     const woo = await startFakeWoo({ image: BIG });
     woo.products.set(501, {
@@ -652,6 +817,70 @@ describe('plugin API and photoshoot push', () => {
     await signed(l, 'POST', `/v1/integrations/woocommerce/plugin/photoshoot/${batchId}/publish`, {
       approve: [],
     }).expect(409);
+    await woo.close();
+  }, 180_000);
+});
+
+describe('studio image → WooCommerce gallery (ADR 0079)', () => {
+  it('an approved image joins the gallery once, after the originals; the next sync keeps it out', async () => {
+    const woo = await startFakeWoo({ image: BIG });
+    woo.products.set(511, {
+      ...shirt(511, { images: [{ id: 5111, src: `${woo.url}/img/front.jpg` }] }),
+      attributes: [{ id: 2, name: 'سایز', options: ['M'] }],
+      meta_data: [{ key: 'fai_measurements', value: MEASURE }],
+    });
+    const l = await connect('woo-studio', 500, woo);
+    await mapShirts(l);
+    await fullSync(l);
+    await drainWorker(dbUrl(), s3());
+    const product = await db.product.findFirstOrThrow({
+      where: { shopId: l.seller.shopId, externalId: '511' },
+    });
+    const base = `/v1/shops/${l.seller.shopId}/studio/jobs`;
+    const job = (
+      await http()
+        .post(base)
+        .set(bearer(l.seller.token))
+        .send({ tool: 'DRESS', productId: product.id, personaId: 'public-persona-m7' })
+        .expect(201)
+    ).body as StudioJobView;
+    await drainWorker(dbUrl(), s3());
+    await until(
+      'studio output',
+      async () =>
+        (await http().get(`${base}/${job.id}`).set(bearer(l.seller.token)).expect(200))
+          .body as StudioJobView,
+      (v) => v.output !== null,
+    );
+    const publish = (key: string) =>
+      http()
+        .post(`${base}/${job.id}/publish-woo`)
+        .set(bearer(l.seller.token))
+        .set('Idempotency-Key', key)
+        .send({});
+    // Only an approved image goes to the shop's site.
+    expect((await publish('w0').expect(409)).body).toMatchObject({
+      error: { code: 'STUDIO_NOT_APPROVED' },
+    });
+    await http()
+      .post(`${base}/${job.id}/approve`)
+      .set(bearer(l.seller.token))
+      .send({})
+      .expect(200);
+    const done = (await publish('w1').expect(200)).body as StudioJobView;
+    expect(woo.pushed.get(511)).toHaveLength(1);
+    const images = woo.products.get(511)?.images ?? [];
+    // The original first, untouched; the new image after it.
+    expect(images.map((i) => i.id)[0]).toBe(5111);
+    expect(images).toHaveLength(2);
+    expect(done.wooImageId).toBe(String(images[1]?.id));
+    // A repeat, with another key too, sends nothing again.
+    await publish('w2').expect(200);
+    expect(woo.pushed.get(511)).toHaveLength(1);
+    // The next sync does not import the pushed image back into the product.
+    const before = await db.media.count({ where: { productId: product.id } });
+    expect((await fullSync(l))?.counts.imagesImported).toBe(0);
+    expect(await db.media.count({ where: { productId: product.id } })).toBe(before);
     await woo.close();
   }, 180_000);
 });

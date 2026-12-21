@@ -24,6 +24,10 @@ function workerEnv(
     S3_BUCKET_PUBLIC: 'public-media',
     S3_BUCKET_SHOPPER: 'shopper-private',
     WORKER_POLL_INTERVAL: '0.2',
+    // As in CI and in test-critical: the QC models a developer fetched for the local bed
+    // (apps/ai-worker/models) must not judge the fake provider's images. A test that wants
+    // them passes LOCAL_MODELS_DIR in `extra`.
+    LOCAL_MODELS_DIR: path.join(workerDir, '.no-models-in-tests'),
     ...extra,
   };
 }

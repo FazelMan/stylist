@@ -1,0 +1,182 @@
+{
+ "kind": "prompt-eval-run",
+ "date": "2026-12-20",
+ "label": "actual APINEX provider calls (local bed, scripts/generate_personas_from_faces.py, route nano-banana-3); fictional personas; scored by the owner's references and by local SFace similarity, reviewed by the engineer, NOT yet by the owner",
+ "prompts": [
+  "model_create/default@4",
+  "identity_pack_create/default@3"
+ ],
+ "replaces": [
+  "model_create/default@3",
+  "identity_pack_create/default@2"
+ ],
+ "adr": "0077",
+ "approval": "owner, 2026-12-20: model generation under a 100-cent cap",
+ "manifest_sha256_prefix": "e19a096b1a2880bc",
+ "budget_cents": {
+  "cap": 100,
+  "ledger_reserved_total": 99,
+  "this_run_reserved": 36,
+  "requests": 12
+ },
+ "criteria": {
+  "C1_natural_pose": "no 'standing straight, arms at the sides' pose: 12 of 12 (hand on hip, hand in pocket, mid-step, arms crossed)",
+  "C2_warm_expression": "a visible natural smile: 12 of 12 (was 0 of 8 with @3/@2)",
+  "C3_catalogue_light_background": "white to very light grey seamless, soft light: 12 of 12",
+  "C4_bandana_as_reference": "black scarf over the crown, knot at the nape, neck visible: 6 of 6 bandana images",
+  "C5_hijab_variants": "bandana, full scarf, loose shawl and uncovered each rendered as asked: 4 of 4 kinds",
+  "C6_face_identity_with_reference": "real nano answers: f1b-2 0.635 (baseline same person 0.743); OpenAI-substituted answers 0.23-0.46 (references ignored, ADR 0073), not usable as the same person"
+ },
+ "findings": [
+  "Provider substitution: 8 of 12 answers carried an OpenAI C2PA signature; the prompt look holds on both, the face reference only on real nano answers.",
+  "New women from words alone (nb1, nu1, nl1) came out with very similar faces: a facial-feature variety list is the next prompt change (not in this run).",
+  "nm1 (new man from words) not generated: the run stopped at the 100-cent cap."
+ ],
+ "results": [
+  {
+   "id": "f1b-1",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 28433,
+   "file": "f1b-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": 0.373
+  },
+  {
+   "id": "f1b-2",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 26409,
+   "file": "f1b-2.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": 0.635
+  },
+  {
+   "id": "f2b-1",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 28072,
+   "file": "f2b-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": 0.294
+  },
+  {
+   "id": "f2b-2",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 30715,
+   "file": "f2b-2.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": 0.459
+  },
+  {
+   "id": "m1n-1",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 24946,
+   "file": "m1n-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": 0.231
+  },
+  {
+   "id": "m1n-2",
+   "prompt_version": "identity_pack_create/default@3",
+   "ms": 19400,
+   "file": "m1n-2.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": 0.256
+  },
+  {
+   "id": "nb1-1",
+   "prompt_version": "model_create/default@4",
+   "ms": 15399,
+   "file": "nb1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "nb1-2",
+   "prompt_version": "model_create/default@4",
+   "ms": 20976,
+   "file": "nb1-2.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "nu1-1",
+   "prompt_version": "model_create/default@4",
+   "ms": 27673,
+   "file": "nu1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": null
+  },
+  {
+   "id": "nl1-1",
+   "prompt_version": "model_create/default@4",
+   "ms": 16237,
+   "file": "nl1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "nl1-2",
+   "prompt_version": "model_create/default@4",
+   "ms": 28112,
+   "file": "nl1-2.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3 [c2pa:openai]",
+   "face_similarity": null
+  },
+  {
+   "id": "nc1-1",
+   "prompt_version": "model_create/default@4",
+   "ms": 18503,
+   "file": "nc1-1.png",
+   "size": [
+    1024,
+    1536
+   ],
+   "provider_model": "nano-banana-3",
+   "face_similarity": null
+  }
+ ],
+ "verdict": "PASS for the look (C1-C5); identity from a face reference unchanged and bound by provider substitution (C6)"
+}

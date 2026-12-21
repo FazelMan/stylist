@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   Body,
   Controller,
@@ -18,6 +19,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import {
   CSV_MAX_BYTES,
   type CsvImportResult,
+  SIZE_CHART_MAX_BYTES,
+  type SizeChartImportResult,
   type ProductSuggestions,
   type ProductView,
   type ResponseOf,
@@ -35,6 +38,7 @@ import { CatalogMediaService } from './catalog-media.service';
 import { CsvImportService } from './csv-import.service';
 import { EnrichmentService } from './enrichment.service';
 import { ProductsService } from './products.service';
+import { SizeChartImportService } from './size-chart-import.service';
 
 type Body<K extends keyof typeof catalogEndpoints> = z.output<
   (typeof catalogEndpoints)[K]['request']
@@ -49,6 +53,7 @@ export class ProductsController {
     @Inject(CatalogMediaService) private readonly media: CatalogMediaService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
     @Inject(EnrichmentService) private readonly enrichment: EnrichmentService,
+    @Inject(SizeChartImportService) private readonly sizeCharts: SizeChartImportService,
   ) {}
 
   @Get()
@@ -85,6 +90,43 @@ export class ProductsController {
   ): Promise<CsvImportResult> {
     if (!file) throw new DomainError('CSV_INVALID');
     return this.csv.import(access.shopId, file.buffer);
+  }
+
+  /** ADR 0076: the seller's size tables from Excel or CSV, matched by item code; writes nothing. */
+  @Post('size-charts/preview')
+  @HttpCode(200)
+  @ShopRole('EDITOR')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: SIZE_CHART_MAX_BYTES + 1, files: 1 } }),
+  )
+  previewSizeCharts(
+    @CurrentShop() access: ShopAccess,
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+  ): Promise<SizeChartImportResult> {
+    if (!file) throw new DomainError('SIZE_CHART_INVALID');
+    return this.sizeCharts.preview(access.shopId, file.buffer);
+  }
+
+  /** The same file again: the READY matches are written. A retry with the same key replays. */
+  @Post('size-charts/apply')
+  @HttpCode(200)
+  @ShopRole('EDITOR')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: SIZE_CHART_MAX_BYTES + 1, files: 1 } }),
+  )
+  applySizeCharts(
+    @CurrentShop() access: ShopAccess,
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+    @Headers('idempotency-key') key: string | undefined,
+  ): Promise<SizeChartImportResult> {
+    if (!file) throw new DomainError('SIZE_CHART_INVALID');
+    const buffer = file.buffer;
+    return this.idempotency.run(
+      `products.sizeCharts:${access.shopId}`,
+      key,
+      { sha256: createHash('sha256').update(buffer).digest('hex') },
+      () => this.sizeCharts.apply(access.shopId, buffer),
+    );
   }
 
   @Get(':productId/social-kit')

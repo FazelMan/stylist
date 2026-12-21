@@ -8,6 +8,7 @@ import {
   type StorefrontProductsQuery,
   isMerchantSource,
   isSizeVerified,
+  readSizeChart,
   sortSizes,
 } from '@stylist/contracts';
 import { Prisma } from '@stylist/db';
@@ -300,6 +301,7 @@ export class PublicCatalogService {
       measurementKeys: keys,
       measurements,
       sizeVerified: isSizeVerified(keys, activeSizes, measurements),
+      sizeChart: readSizeChart(p.sizeChart),
       attributes: p.attributes
         .filter((a) => isMerchantSource(a.source))
         .sort((a, b) => a.key.localeCompare(b.key))

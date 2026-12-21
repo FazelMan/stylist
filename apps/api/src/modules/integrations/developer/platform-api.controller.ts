@@ -132,6 +132,9 @@ export class PlatformApiController {
         qc: [],
         warnings: [],
         decision: 'PENDING',
+        wornSize: null,
+        modelSize: null,
+        wooImageId: null,
         createdAt: SANDBOX_AT,
         finishedAt: SANDBOX_AT,
       };

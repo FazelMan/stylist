@@ -73,6 +73,7 @@ def llm_traces(
                 provider_cost=result.cost if result else None,
                 provider_cost_unit=result.cost_unit if result else None,
                 output_key=output_key if attempt is final and attempt.ok else None,
+                account_id=attempt.account_id,
             )
         )
     return rows, output_key

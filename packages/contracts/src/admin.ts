@@ -342,6 +342,18 @@ export type AdminShopDetail = z.infer<typeof adminShopDetailSchema>;
 
 export const adminSuspendBody = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
 
+/** ADR 0081: sign in as a user or a shop's owner (read-only); the reason is audited. */
+export const adminImpersonateBody = z
+  .object({ reason: z.string().trim().min(5).max(300) })
+  .strict();
+export const adminImpersonateResponse = z.object({
+  accessToken: z.string().min(1),
+  expiresAt: z.string(),
+  userId: z.string(),
+  shopId: z.string().nullable(),
+});
+export type AdminImpersonateResponse = z.infer<typeof adminImpersonateResponse>;
+
 /** M3.5 (ADR 0033): White Label of a shop, SUPER_ADMIN only, audited with the reason. */
 export const SLA_TIERS = ['NONE', 'STANDARD', 'PREMIUM'] as const;
 export const adminWhiteLabelBody = z
@@ -600,6 +612,20 @@ export const adminDirectoryEndpoints = {
     path: '/v1/admin/shops/:shopId/unsuspend',
     request: adminSuspendBody,
     response: adminShopRowSchema,
+    auth: true,
+  }),
+  impersonateShop: defineEndpoint({
+    method: 'POST',
+    path: '/v1/admin/shops/:shopId/impersonate',
+    request: adminImpersonateBody,
+    response: adminImpersonateResponse,
+    auth: true,
+  }),
+  impersonateUser: defineEndpoint({
+    method: 'POST',
+    path: '/v1/admin/users/:userId/impersonate',
+    request: adminImpersonateBody,
+    response: adminImpersonateResponse,
     auth: true,
   }),
   whiteLabel: defineEndpoint({

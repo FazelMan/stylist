@@ -171,8 +171,9 @@ _HEADER = re.compile(r"^rater=(?P<rater>\S+)\s+sheet=(?P<sheet>[0-9a-f]{12})(?:\
 _LINE = re.compile(r"^(?P<i>\d+):(?P<bits>[01]{6})(?::(?P<reasons>[A-Z_,]*))?$")
 
 
-def read_labels(path: Path, keys: list[str]) -> RaterLabels:
-    """A rater's JSON file or pasted text code; `keys` is label/items.json of the same sheet."""
+def read_labels(path: Path, keys: list[str], questions: tuple[str, ...] = QUESTIONS) -> RaterLabels:
+    """A rater's JSON file or pasted text code; `keys` is label/items.json of the same sheet.
+    `questions` is the sheet's question order (the try-on sheet uses its own six)."""
     text = path.read_text(encoding="utf-8").strip()
     if text.startswith("{"):
         raw = json.loads(text)
@@ -180,7 +181,7 @@ def read_labels(path: Path, keys: list[str]) -> RaterLabels:
         for key, entry in raw["labels"].items():
             if key not in keys:
                 raise LabelError(f"{path.name}: unknown item {key}")
-            labels.answers[key] = {q: bool(entry["answers"][q]) for q in QUESTIONS}
+            labels.answers[key] = {q: bool(entry["answers"][q]) for q in questions}
             labels.reasons[key] = _reasons(entry.get("reasons", []), path)
         return labels
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -196,7 +197,7 @@ def read_labels(path: Path, keys: list[str]) -> RaterLabels:
         if index >= len(keys):
             raise LabelError(f"{path.name}: item {index} is not on this sheet")
         key = keys[index]
-        labels.answers[key] = {q: b == "1" for q, b in zip(QUESTIONS, m["bits"], strict=True)}
+        labels.answers[key] = {q: b == "1" for q, b in zip(questions, m["bits"], strict=True)}
         labels.reasons[key] = _reasons([c for c in (m["reasons"] or "").split(",") if c], path)
     return labels
 

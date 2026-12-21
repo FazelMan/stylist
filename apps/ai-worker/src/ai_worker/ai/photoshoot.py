@@ -50,12 +50,14 @@ from ai_worker.ai.photo_finish import (
 )
 from ai_worker.ai.request import (
     HEADWEAR_WORDS,
+    MODEL_STYLING,
     ROLE_WORDS,
     Headwear,
     PersonaDescription,
     PreparedRef,
     Structured,
     describe_person,
+    model_look,
     prepare_refs,
     qc_input,
 )
@@ -233,6 +235,7 @@ class _Steps:
                     provider_cost=result.cost if result else None,
                     provider_cost_unit=result.cost_unit if result else None,
                     output_key=output_key if attempt is outcome.final and attempt.ok else None,
+                    account_id=attempt.account_id,
                 )
             )
 
@@ -763,13 +766,18 @@ _LIKENESS = re.compile(
     re.IGNORECASE,
 )
 # Q182: six fixed angles, one request each; the first image is the reference of the others.
+# identity_pack_create@3 (owner request 2026-12-20): relaxed catalogue poses, a warm expression.
 PACK_POSES = (
-    "Full-length front view, standing straight, arms relaxed, neutral expression",
-    "Full-length three-quarter view from the left, body turned 45 degrees",
-    "Full-length three-quarter view from the right, body turned 45 degrees",
-    "Half-body front view, from the head to the hips, neutral expression",
-    "Full-length back view, standing straight, the back of the head and body visible",
-    "Close-up of the face, head and shoulders, front view, neutral expression",
+    "Full-length front view from head to shoes, standing relaxed with the weight on one leg, "
+    "one hand casually in a pocket, a warm natural smile",
+    "Full-length three-quarter view from the left, body turned 45 degrees, one hand resting "
+    "lightly on the hip, a soft smile",
+    "Full-length three-quarter view from the right, body turned 45 degrees, caught mid-step, "
+    "arms moving naturally, a relaxed look",
+    "Half-body front view, from the head to the hips, relaxed shoulders, a friendly confident "
+    "smile",
+    "Full-length back view, standing relaxed, the back of the head and body visible",
+    "Close-up of the face, head and shoulders, front view, a warm natural smile",
 )
 _PACK_QC_CHECKS = ("output_valid", "safety")
 
@@ -813,6 +821,7 @@ def handle_identity_pack(job: Job, deps: AiDeps) -> str:
                     "roles": ["model"] if refs else [],
                     "person": person,
                     "pose": pose,
+                    "styling": MODEL_STYLING[spec.description.gender],
                     # The merchant's free text (240 chars), after the likeness check above.
                     "notes": spec.text,
                 },
@@ -949,6 +958,8 @@ def handle_model_create(job: Job, deps: AiDeps) -> str:
     qc_in = QcInput(garment=None, person=None, structured={}, mode="studio")
     versions: dict[str, str] = {}
     person = describe_person(spec.description)
+    # model_create@4: a natural pose and expression, varied across the shop's models.
+    look = model_look(spec.description.gender, spec.persona_id)
 
     def evaluate(result: Any, route: Route) -> Evaluation:
         ev = deps.qc.evaluate(qc_in, result.images)
@@ -966,6 +977,10 @@ def handle_model_create(job: Job, deps: AiDeps) -> str:
                 "notes": spec.text,
                 "details": None,
                 "headwear": HEADWEAR_WORDS[spec.headwear] if spec.headwear else None,
+                "pose": look.pose,
+                "expression": look.expression,
+                "styling": look.styling,
+                "face": look.face,
             },
         )
         versions[route.key] = version

@@ -1,0 +1,10 @@
+{
+  "name": "@stylist/egress",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Python egress controller (ADR 0075); these scripts let turbo run its checks with the rest of the repo.",
+  "scripts": {
+    "lint": "uv run --frozen ruff check . && uv run --frozen ruff format --check .",
+    "test": "uv run --frozen pytest"
+  }
+}

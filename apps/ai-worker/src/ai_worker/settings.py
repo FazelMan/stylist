@@ -33,6 +33,20 @@ class Settings(BaseSettings):
     # while routing or QC is PROVISIONAL; "all" (the default) keeps the ADR 0014 start check.
     # ADR 0045 media; ADR 0061 media_stylist: media jobs plus the stylist expert (STYLIST_PARSE).
     scope: Literal["all", "media", "media_stylist"] = Field(default="all", alias="WORKER_SCOPE")
+    # ADR 0074: a media_stylist worker also claims STUDIO_DRESS, with routing.studio.yaml only.
+    studio_dress: bool = Field(default=False, alias="WORKER_STUDIO_DRESS")
+    # ADR 0080: the dollar-rate job reads bonbast.com every WORKER_FX_INTERVAL_HOURS (6 by owner
+    # request) for the SUPER_ADMIN cost report. None = on with a real provider, off with the fake
+    # one (tests never go online).
+    fx_refresh: bool | None = Field(default=None, alias="WORKER_FX_REFRESH")
+    fx_interval_hours: float = Field(default=6, ge=1, le=24, alias="WORKER_FX_INTERVAL_HOURS")
+
+    @property
+    def fx_refresh_on(self) -> bool:
+        if self.fx_refresh is not None:
+            return self.fx_refresh
+        return not self.fake_provider and self.node_env != "test"
+
     poll_interval: float = Field(default=1.0, gt=0, alias="WORKER_POLL_INTERVAL")
     # Job lock (docs/01 §4: 10 minutes), heartbeat and shutdown grace (M1.5; Decision Q97).
     lock_seconds: int = Field(default=600, ge=1, alias="WORKER_LOCK_SECONDS")

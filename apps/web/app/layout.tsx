@@ -2,6 +2,7 @@ import { t } from '@stylist/i18n';
 import { ToastProvider } from '@stylist/ui';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { ImpersonationBanner } from '../components/ImpersonationBanner';
 import { MobileNav } from '../components/MobileNav';
 import { PwaRegister } from '../components/PwaRegister';
 import { vazirmatn } from './fonts';
@@ -29,6 +30,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             {t('common.demoBanner')}
           </div>
         ) : null}
+        {/* ADR 0081: an admin signed in as a user sees it on every page of the tab. */}
+        <ImpersonationBanner />
         <ToastProvider>{children}</ToastProvider>
         <MobileNav />
         <PwaRegister />

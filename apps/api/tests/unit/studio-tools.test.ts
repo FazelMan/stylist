@@ -64,7 +64,7 @@ describe('automatic model (ADR 0063)', () => {
       heightCm: 172,
       bodyShape: 'AVERAGE',
       skinTone: 'MEDIUM',
-      hair: 'LONG_STRAIGHT',
+      hair: 'BANDANA',
     });
     expect(autoPersona('MALE', null, null)).toMatchObject({ heightCm: 180, hair: 'SHORT' });
   });
@@ -81,7 +81,17 @@ describe('automatic model (ADR 0063)', () => {
   it('covers the hair under a headscarf, not under a cap', () => {
     expect(autoPersona('FEMALE', null, 'SCARF').hair).toBe('COVERED');
     expect(autoPersona('FEMALE', null, 'CAP').hair).toBe('LONG_STRAIGHT');
+    // Owner request 2026-12-20: the bandana by default, the loose shawl when chosen.
+    expect(autoPersona('FEMALE', null, 'BANDANA').hair).toBe('BANDANA');
+    expect(autoPersona('FEMALE', null, 'LOOSE_SHAWL').hair).toBe('LOOSE_SHAWL');
   });
+  it('takes the build of the chosen body size (ADR 0079)', () => {
+    expect(autoPersona('FEMALE', null, null).bodyShape).toBe('AVERAGE');
+    expect(autoPersona('FEMALE', null, null, 'S').bodyShape).toBe('SLIM');
+    expect(autoPersona('MALE', null, null, 'L').bodyShape).toBe('AVERAGE');
+    expect(autoPersona('FEMALE', null, null, '2XL').bodyShape).toBe('PLUS');
+  });
+
   it('keeps the height inside the description bounds', () => {
     expect(autoPersona('FEMALE', 140, null).heightCm).toBe(168);
     expect(autoPersona('FEMALE', 175.4, null).heightCm).toBe(175);

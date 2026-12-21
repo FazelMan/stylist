@@ -11,6 +11,7 @@ import { CatalogSettingsService } from './catalog-settings.service';
 import { CategoriesController } from './categories.controller';
 import { CategoriesService } from './categories.service';
 import { CsvImportService } from './csv-import.service';
+import { SizeChartImportService } from './size-chart-import.service';
 import { EnrichmentService } from './enrichment.service';
 import { ExternalProductsService } from './external-products.service';
 import { MediaController } from './media.controller';
@@ -46,6 +47,7 @@ import { TwinService } from './twin.service';
     ProductsService,
     CatalogMediaService,
     CsvImportService,
+    SizeChartImportService,
     EnrichmentService,
     PublicCatalogService,
     SearchDocsService,
@@ -60,6 +62,7 @@ import { TwinService } from './twin.service';
     ProvenanceService,
     PublicCatalogService,
     SearchDocsService,
+    SizeChartImportService,
   ],
 })
 export class CatalogModule {}

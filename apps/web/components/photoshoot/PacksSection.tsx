@@ -6,7 +6,16 @@ import {
   photoshootEndpoints as ep,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
-import { Button, Input, Modal, Select, toFaDigits, useToast } from '@stylist/ui';
+import {
+  Button,
+  Input,
+  JalaliDatePicker,
+  Modal,
+  Select,
+  toFaDigits,
+  todayIso,
+  useToast,
+} from '@stylist/ui';
 import { useState } from 'react';
 import { authedCall, messageOf } from '../../lib/api';
 import { uploadImage } from '../../lib/catalog';
@@ -269,13 +278,12 @@ export function PacksSection({
                   }}
                 />
               </label>
-              <Input
+              <JalaliDatePicker
                 label={t('photoshoot.packs.consentExpiresAt')}
-                type="date"
-                dir="ltr"
                 value={expires}
-                onChange={(e) => {
-                  setExpires(e.target.value);
+                min={todayIso()}
+                onChange={(v) => {
+                  setExpires(v);
                 }}
               />
               <div>

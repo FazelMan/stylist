@@ -38,6 +38,21 @@ const PAGE = 50;
 const RERUN_PREFIX = 'rerun:';
 const TEHRAN_OFFSET = "interval '3 hours 30 minutes'"; // Iran has no DST since 2022 (Q124)
 
+/** ADR 0080: one provider call, as the cost report reads it. */
+export interface TraceCost {
+  jobId: string;
+  shopId: string;
+  type: string;
+  adapter: string;
+  providerModel: string;
+  /** "usd" (cost is dollars), "images" (cost counts images) or null (no cost reported). */
+  unit: string | null;
+  cost: string | null;
+  /** The call returned an image that was kept. */
+  delivered: boolean;
+  createdAt: Date;
+}
+
 export interface QualityFailureRow {
   id: string;
   jobId: string;
@@ -361,14 +376,18 @@ export class JobsConsoleService {
     });
   }
 
-  /** Provider cost, attempts and PASS attempts per Tehran day and adapter, from GenerationTrace. */
+  /**
+   * Provider cost, attempts and PASS attempts per Tehran day and adapter, from GenerationTrace.
+   * Only costs reported in dollars are summed: APINEX reports image counts and chat routes token
+   * counts, which are not dollars (their rial cost is the ADR 0080 report's).
+   */
   async costCells(from: Date, to: Date): Promise<CostCell[]> {
     const rows = await this.db.$queryRawUnsafe<
       { day: string; adapter: string; usd: string | null; attempts: bigint; passed: bigint }[]
     >(
       `SELECT to_char(("createdAt" + ${TEHRAN_OFFSET})::date, 'YYYY-MM-DD') AS day,
               adapter,
-              COALESCE(SUM("providerCost"), 0)::text AS usd,
+              COALESCE(SUM("providerCost") FILTER (WHERE lower("providerCostUnit") = 'usd'), 0)::text AS usd,
               COUNT(*) AS attempts,
               COUNT(*) FILTER (WHERE "finalVerdict" = 'PASS') AS passed
          FROM generation_traces
@@ -385,6 +404,35 @@ export class JobsConsoleService {
       attempts: Number(r.attempts),
       passed: Number(r.passed),
     }));
+  }
+
+  /**
+   * ADR 0080: every provider call of the window (optionally one shop), with its job's type, for
+   * the SUPER_ADMIN cost report. Read only; no tenant data beyond ids and counts.
+   */
+  async traceCosts(from: Date, to: Date, shopId: string | null): Promise<TraceCost[]> {
+    const rows = await this.db.$queryRaw<
+      {
+        jobId: string;
+        shopId: string;
+        type: string;
+        adapter: string;
+        providerModel: string;
+        unit: string | null;
+        cost: string | null;
+        delivered: boolean;
+        createdAt: Date;
+      }[]
+    >`
+      SELECT t."jobId", t."shopId", j.type::text AS type, t.adapter, t."providerModel",
+             t."providerCostUnit" AS unit, t."providerCost"::text AS cost,
+             (t."outputKey" IS NOT NULL) AS delivered, t."createdAt"
+        FROM generation_traces t
+        JOIN jobs j ON j.id = t."jobId" AND j."shopId" = t."shopId"
+       WHERE t."createdAt" >= ${from} AND t."createdAt" < ${to}
+         AND (${shopId}::text IS NULL OR t."shopId" = ${shopId})
+       ORDER BY t."createdAt"`;
+    return rows;
   }
 
   /**

@@ -240,7 +240,8 @@ export interface PersonaSeed {
     heightCm: number;
     bodyShape: 'SLIM' | 'AVERAGE' | 'ATHLETIC' | 'CURVY' | 'PLUS';
     skinTone: 'LIGHT' | 'MEDIUM' | 'OLIVE' | 'TAN' | 'DARK';
-    hair: 'LONG_STRAIGHT' | 'LONG_WAVY' | 'SHOULDER' | 'SHORT' | 'COVERED';
+    hair:
+      'BANDANA' | 'COVERED' | 'LOOSE_SHAWL' | 'LONG_WAVY' | 'LONG_STRAIGHT' | 'SHOULDER' | 'SHORT';
   };
   /**
    * What the model wears in the library photo (English, for the one-time photo generation in
@@ -407,5 +408,112 @@ export const PERSONA_SEED: readonly PersonaSeed[] = [
     { ageBand: '46_60', heightCm: 176, bodyShape: 'AVERAGE', skinTone: 'LIGHT', hair: 'SHORT' },
     'ورزشی',
     'burgundy quarter-zip knit pullover and navy track pants, trainers',
+  ),
+  // Catalogue models (owner request 2026-12-20, ADR 0077/0078): relaxed poses and a warm
+  // expression like the owner's reference catalogues; women in a bandana, a full headscarf, a
+  // loose shawl or uncovered. Made with model_create@5 (EvalRun model-look-v4 and the set run).
+  sport(
+    'FEMALE',
+    13,
+    { ageBand: '18_25', heightCm: 168, bodyShape: 'SLIM', skinTone: 'MEDIUM', hair: 'BANDANA' },
+    'کاتالوگی، بندانا',
+    'fitted cream ribbed long-sleeve top, straight light-blue jeans, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    15,
+    { ageBand: '26_35', heightCm: 167, bodyShape: 'AVERAGE', skinTone: 'OLIVE', hair: 'BANDANA' },
+    'کاتالوگی، بندانا',
+    'fitted cream ribbed long-sleeve top, straight light-blue jeans, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    16,
+    { ageBand: '18_25', heightCm: 172, bodyShape: 'SLIM', skinTone: 'LIGHT', hair: 'BANDANA' },
+    'کاتالوگی، بندانا',
+    'fitted cream ribbed long-sleeve top, straight light-blue jeans, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    17,
+    { ageBand: '26_35', heightCm: 168, bodyShape: 'AVERAGE', skinTone: 'MEDIUM', hair: 'COVERED' },
+    'کاتالوگی، با حجاب',
+    'fitted cream ribbed long-sleeve top, straight light-blue jeans, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    19,
+    { ageBand: '46_60', heightCm: 162, bodyShape: 'AVERAGE', skinTone: 'LIGHT', hair: 'COVERED' },
+    'کاتالوگی، با حجاب',
+    'fitted cream ribbed long-sleeve top, straight light-blue jeans, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    20,
+    {
+      ageBand: '18_25',
+      heightCm: 166,
+      bodyShape: 'AVERAGE',
+      skinTone: 'MEDIUM',
+      hair: 'LOOSE_SHAWL',
+    },
+    'کاتالوگی، شال رها',
+    'fitted cream ribbed long-sleeve top, straight light-blue jeans, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    21,
+    { ageBand: '36_45', heightCm: 164, bodyShape: 'CURVY', skinTone: 'OLIVE', hair: 'LOOSE_SHAWL' },
+    'کاتالوگی، شال رها',
+    'fitted cream ribbed long-sleeve top, straight light-blue jeans, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    22,
+    { ageBand: '18_25', heightCm: 171, bodyShape: 'SLIM', skinTone: 'LIGHT', hair: 'LONG_WAVY' },
+    'کاتالوگی',
+    'fitted cream ribbed long-sleeve top, straight light-blue jeans, white sneakers',
+  ),
+  sport(
+    'FEMALE',
+    23,
+    { ageBand: '26_35', heightCm: 167, bodyShape: 'AVERAGE', skinTone: 'OLIVE', hair: 'SHOULDER' },
+    'کاتالوگی',
+    'fitted cream ribbed long-sleeve top, straight light-blue jeans, white sneakers',
+  ),
+  sport(
+    'MALE',
+    13,
+    { ageBand: '26_35', heightCm: 182, bodyShape: 'AVERAGE', skinTone: 'OLIVE', hair: 'SHORT' },
+    'کاتالوگی',
+    'plain white t-shirt, straight navy chinos, white sneakers',
+  ),
+  sport(
+    'MALE',
+    14,
+    { ageBand: '26_35', heightCm: 185, bodyShape: 'ATHLETIC', skinTone: 'MEDIUM', hair: 'SHORT' },
+    'کاتالوگی',
+    'plain white t-shirt, straight navy chinos, white sneakers',
+  ),
+  sport(
+    'MALE',
+    15,
+    { ageBand: '36_45', heightCm: 178, bodyShape: 'AVERAGE', skinTone: 'LIGHT', hair: 'SHORT' },
+    'کاتالوگی',
+    'plain light-blue long-sleeve shirt, straight navy chinos, white sneakers',
+  ),
+  sport(
+    'MALE',
+    16,
+    { ageBand: '26_35', heightCm: 181, bodyShape: 'SLIM', skinTone: 'TAN', hair: 'SHORT' },
+    'کاتالوگی',
+    'open camel overshirt jacket over a white t-shirt, navy chinos, white sneakers',
+  ),
+  sport(
+    'MALE',
+    18,
+    { ageBand: '46_60', heightCm: 176, bodyShape: 'PLUS', skinTone: 'OLIVE', hair: 'SHORT' },
+    'کاتالوگی',
+    'plain white t-shirt, straight navy chinos, white sneakers',
   ),
 ];

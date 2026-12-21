@@ -1,3 +1,4 @@
+import { AiAccountsService } from '../../infra/ai-accounts/ai-accounts.service';
 import { inspectExample } from './style-vision';
 import { StorefrontService } from './storefront.service';
 import { createHash } from 'node:crypto';
@@ -54,6 +55,7 @@ export class BuyerController {
     @Inject(BuyerService) private readonly buyer: BuyerService,
     @Inject(StorefrontService) private readonly store: StorefrontService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+    @Inject(AiAccountsService) private readonly aiAccounts: AiAccountsService,
   ) {}
 
   @Post('style-memory/inspect')
@@ -65,7 +67,11 @@ export class BuyerController {
   ) {
     await this.store.rateLimit(auth.sub, 'style-vision', 8, 3600);
     await this.store.rateLimit('global', 'style-vision-total', 120, 3600);
-    return inspectExample(body.image);
+    return inspectExample(body.image, async () => {
+      const got = await this.aiAccounts.select({ provider: 'apinex', tier: 'free', cents: 0 });
+      if (got === 'exhausted') return null;
+      return got === 'none' ? (process.env.APINEX_API_KEY?.trim() ?? null) : got.key;
+    });
   }
 
   @Get('style-memory')

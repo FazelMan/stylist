@@ -119,6 +119,19 @@ describe('FakeGateway (decision Q117)', () => {
   });
 });
 
+describe('CreditsService.get inside a transaction', () => {
+  it("reads the wallet on the caller's transaction, never a second pool connection", async () => {
+    const row = { id: 'acc', ownerType: 'SHOP', balance: 394, reserved: 0, frozen: false };
+    const unscoped = vi.fn(() => {
+      throw new Error('main pool used inside a transaction');
+    });
+    const credits = new CreditsService({ unscoped } as unknown as PrismaService, null as never);
+    const tx = { $queryRaw: vi.fn(() => Promise.resolve([row])) } as unknown as TenantTx;
+    expect(await credits.get('acc', tx)).toBe(row);
+    expect(unscoped).not.toHaveBeenCalled();
+  });
+});
+
 describe('CreditsService.costFor (decision Q27)', () => {
   const service = (pct: number) => {
     const credits = new CreditsService(null as unknown as PrismaService, null as never);

@@ -11,7 +11,14 @@ from typing import Any, Protocol
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from ai_worker.apinex_pool import PoolUnavailableError, select_key
+from ai_worker.apinex_pool import (
+    NoPoolError,
+    Outcome,
+    PoolExhaustedError,
+    PoolUnavailableError,
+    report,
+    select_account,
+)
 from ai_worker.router.config import ProviderConfig
 from ai_worker.router.types import (
     FREE_QUOTA_EXHAUSTED,
@@ -22,6 +29,9 @@ from ai_worker.router.types import (
     GenerationResult,
     Route,
 )
+
+# ADR 0075: at most this many accounts are tried for one call, each only after a definite refusal.
+MAX_POOL_TRIES = 8
 
 # Error codes providers use for a content-policy refusal (OpenAI-style and OpenRouter moderation).
 REFUSAL_CODES = frozenset(
@@ -47,6 +57,8 @@ class HttpAdapter:
         self.provider = provider
         self._api_key = api_key
         self._client = client
+        # ADR 0075: the console account the last call used (read by the Router for the trace).
+        self.last_account_id: str | None = None
 
     def _headers(self) -> dict[str, str]:
         headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
@@ -64,25 +76,64 @@ class HttpAdapter:
         """POSTs JSON, or multipart form fields + files when `files` is given; returns (parsed
         JSON body, elapsed ms) or raises AdapterError."""
         url = self.provider.base_url.rstrip("/") + path
-        if (
+        self.last_account_id = None
+        if not (
             self.provider_name == "apinex"
             and os.getenv("APINEX_SOCKET")
             and not os.getenv("APINEX_PIN_JOB")
         ):
-            if self.provider.base_url.rstrip("/") != "https://api.apinex.bond/v1":
-                raise AdapterError(ErrorKind.PROVIDER_ERROR, "invalid origin")
-            # Image aliases marked free/ are billable too.
-            cents = 0 if route.model.startswith("free/") else 1
-            if path.startswith("/images/"):
-                cents = 5 * route.candidates
+            return self._exchange(url, path, body, route, headers, files)
+        if self.provider.base_url.rstrip("/") != "https://api.apinex.bond/v1":
+            raise AdapterError(ErrorKind.PROVIDER_ERROR, "invalid origin")
+        # Image aliases marked free/ are billable too.
+        free = route.model.startswith("free/") and not path.startswith("/images/")
+        cents = 0 if route.model.startswith("free/") else 1
+        if path.startswith("/images/"):
+            cents = 5 * route.candidates
+        exclude: list[str] = []
+        refused: AdapterError | None = None
+        for _ in range(MAX_POOL_TRIES):
             try:
-                token = select_key(cents)
+                chosen = select_account(cents, tier="free" if free else "paid", exclude=exclude)
+            except NoPoolError:
+                return self._exchange(url, path, body, route, headers, files)
+            except PoolExhaustedError:
+                if refused is not None:
+                    raise refused from None
+                raise AdapterError(ErrorKind.PROVIDER_ERROR, "pool exhausted") from None
             except PoolUnavailableError:
                 raise AdapterError(ErrorKind.PROVIDER_ERROR, "pool unavailable") from None
             if "x-api-key" in headers:
-                headers = {**headers, "x-api-key": token}
+                keyed = {**headers, "x-api-key": chosen.key}
             else:
-                headers = {**headers, "Authorization": f"Bearer {token}"}
+                keyed = {**headers, "Authorization": f"Bearer {chosen.key}"}
+            self.last_account_id = chosen.account_id
+            try:
+                answer = self._exchange(url, path, body, route, keyed, files)
+            except AdapterError as err:
+                outcome = refusal_outcome(err)
+                if chosen.account_id is None or outcome is None:
+                    raise
+                # Refused before any generation: free to try the next account.
+                report(chosen.account_id, outcome)
+                exclude.append(chosen.account_id)
+                refused = err
+                continue
+            if chosen.account_id is not None:
+                report(chosen.account_id, "ok")
+            return answer
+        raise refused or AdapterError(ErrorKind.PROVIDER_ERROR, "pool exhausted")
+
+    def _exchange(
+        self,
+        url: str,
+        path: str,
+        body: dict[str, Any],
+        route: Route,
+        headers: Mapping[str, str],
+        files: list[tuple[str, tuple[str, bytes, str]]] | None,
+    ) -> tuple[Any, int]:
+        """One HTTP call, classified into AdapterError."""
         started = time.monotonic()
         try:
             if files is None:
@@ -146,6 +197,19 @@ class HttpAdapter:
                 raise AdapterError(ErrorKind.PROVIDER_ERROR, "MODEL_UNAVAILABLE")
             raise AdapterError(ErrorKind.PROVIDER_ERROR, str(resp.status_code))
         return data, elapsed
+
+
+def refusal_outcome(err: AdapterError) -> Outcome | None:
+    """A refusal the provider gives before generating anything (so another account may take the
+    same call); None for anything ambiguous (timeouts, 5xx, transport errors), never retried."""
+    if err.kind is ErrorKind.RATE_LIMITED:
+        return "free_quota" if err.detail == FREE_QUOTA_EXHAUSTED else "rate"
+    if err.kind is ErrorKind.PROVIDER_ERROR:
+        if err.detail == "402":
+            return "payment"
+        if err.detail in ("401", "403"):
+            return "auth"
+    return None
 
 
 def parse[M: BaseModel](model: type[M], data: Any) -> M:

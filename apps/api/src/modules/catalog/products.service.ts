@@ -11,6 +11,7 @@ import {
   measurementWarnings,
   productListQuery,
   putMeasurementsBody,
+  readSizeChart,
   sizeRank,
   sizeSystemOf,
   updateProductBody,
@@ -197,6 +198,7 @@ export class ProductsService {
             minPriceRial: min === null ? null : min.toString(),
             thumbUrl: first ? await this.media.thumbUrl(first) : null,
             healthScore: category ? this.health(p, category, own, weights).score : 0,
+            hasSizeChart: p.sizeChart !== null,
             updatedAt: p.updatedAt.toISOString(),
           };
         }),
@@ -495,6 +497,7 @@ export class ProductsService {
       hiddenMeasurementKeys: hidden,
       measurementWarnings: measurementWarnings(cells),
       sizeVerified: isSizeVerified(category.measurementKeys, activeSizes, visible),
+      sizeChart: readSizeChart(p.sizeChart),
       attributes: p.attributes.map((a) => ({
         key: a.key,
         value: a.value,

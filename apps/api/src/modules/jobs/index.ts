@@ -30,5 +30,6 @@ export {
   type ConsoleJobDetail,
   type ConsoleJobRow,
   type CostCell,
+  type TraceCost,
   type ReviewCandidate,
 } from './jobs-console.service';

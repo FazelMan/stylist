@@ -12,6 +12,7 @@ import {
   studioPoseSchema,
   studioSceneSchema,
 } from './jobs';
+import { MODEL_BODY_SIZES } from './model-fit';
 
 // Simple studio tools (docs/phases/phase-1-mvp.md M1.7 ب).
 
@@ -80,6 +81,15 @@ export const createStudioJobBody = z.discriminatedUnion('tool', [
       details: text,
       hijabOnly,
       headwear,
+      /** The pose library (owner request 2026-12-20, ADR 0078); null = standing naturally. */
+      pose: studioPoseSchema.nullable().default(null),
+      /**
+       * ADR 0079: the product size the model wears; null = «مدل سایز … پوشیده», else the size
+       * that suits the model.
+       */
+      size: z.string().trim().min(1).max(12).nullable().default(null),
+      /** ADR 0079: the model's own body size; null = from the model's build (AVERAGE = M). */
+      modelSize: z.enum(MODEL_BODY_SIZES).nullable().default(null),
     })
     .strict(),
   z
@@ -163,6 +173,10 @@ export const STUDIO_ISSUES = [
   'BATCH_RUNNING',
   /** No model chosen and the shop has no usable «Persona برند». */
   'BRAND_PERSONA_MISSING',
+  /** The pose does not suit the garment (opening a jacket needs outerwear, ADR 0078). */
+  'POSE_NOT_FOR_GARMENT',
+  /** ADR 0079: the chosen size is not one of the product's sizes. */
+  'SIZE_NOT_IN_PRODUCT',
 ] as const;
 export const studioIssueCode = z.enum(STUDIO_ISSUES);
 export type StudioIssueCode = z.infer<typeof studioIssueCode>;
@@ -207,6 +221,11 @@ export const studioJobViewSchema = z.object({
   qc: z.array(qcCheckSummarySchema),
   warnings: z.array(z.enum(STUDIO_WARNINGS)),
   decision: studioDecisionSchema,
+  /** ADR 0079: the size the model wears and the model's body size (DRESS with a product). */
+  wornSize: z.string().nullable(),
+  modelSize: z.enum(MODEL_BODY_SIZES).nullable(),
+  /** ADR 0079: the WooCommerce attachment id once the image went to the product gallery there. */
+  wooImageId: z.string().nullable(),
   createdAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(),
 });
@@ -220,6 +239,19 @@ export const approveStudioJobBody = z
   })
   .strict();
 export type ApproveStudioJobBody = z.infer<typeof approveStudioJobBody>;
+
+/**
+ * ADR 0079: an approved studio image → the product's gallery on the shop's WooCommerce site.
+ * Nothing there is removed; `asMain` puts it first (the product's main image).
+ */
+export const publishStudioToWooBody = z
+  .object({
+    /** The product whose WooCommerce gallery gets it; null = the job's product. */
+    productId: id.nullable().default(null),
+    asMain: z.boolean().default(false),
+  })
+  .strict();
+export type PublishStudioToWooBody = z.infer<typeof publishStudioToWooBody>;
 
 export const rejectStudioJobBody = z
   .object({ reason: feedbackReason, comment: feedbackComment.nullable().default(null) })
@@ -396,6 +428,14 @@ export const studioEndpoints = {
     method: 'POST',
     path: `${shop}/studio/jobs/:jobId/approve`,
     request: approveStudioJobBody,
+    response: studioJobViewSchema,
+    auth: true,
+  }),
+  /** ADR 0079: accepts Idempotency-Key; a repeat after success changes nothing. */
+  publishWoo: defineEndpoint({
+    method: 'POST',
+    path: `${shop}/studio/jobs/:jobId/publish-woo`,
+    request: publishStudioToWooBody,
     response: studioJobViewSchema,
     auth: true,
   }),

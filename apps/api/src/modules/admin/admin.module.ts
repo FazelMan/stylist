@@ -1,6 +1,7 @@
-import { ApinexController } from './apinex.controller';
 import { PrivateBetaController, PrivateOwnerGuard } from './private-beta.controller';
 import { Module } from '@nestjs/common';
+import { AdminCostsController } from './admin-costs.controller';
+import { CostPricingService } from './cost-pricing.service';
 import { AnalyticsModule } from '../analytics';
 import { AuditModule } from '../audit';
 import { CatalogModule } from '../catalog';
@@ -15,9 +16,13 @@ import { StorefrontModule } from '../storefront';
 import { WooCommerceModule } from '../integrations/woocommerce';
 import { TryonModule } from '../tryon';
 import { AdminAuthService } from './admin-auth.service';
+import { AiAccountsController } from './ai-accounts.controller';
+import { EgressController } from './egress/egress.controller';
+import { EgressService } from './egress/egress.service';
 import { AdminBatchService } from './admin-batch.service';
 import { AdminConsoleService } from './admin-console.service';
 import { AdminCreditsController } from './admin-credits.controller';
+import { AdminFeaturesController } from './admin-features.controller';
 import { AdminDirectoryController } from './admin-directory.controller';
 import { AdminOpsController, ReportsController } from './admin-ops.controller';
 import { AdminReferralsController } from './admin-referrals.controller';
@@ -49,16 +54,21 @@ import { OpsScheduler } from './ops.scheduler';
     WooCommerceModule,
   ],
   controllers: [
-    ApinexController,
+    AdminCostsController,
+    AiAccountsController,
+    EgressController,
     PrivateBetaController,
     AdminAuthController,
     AdminCreditsController,
     AdminDirectoryController,
+    AdminFeaturesController,
     AdminOpsController,
     AdminReferralsController,
     ReportsController,
   ],
   providers: [
+    CostPricingService,
+    EgressService,
     PrivateOwnerGuard,
     AdminQualityService,
     OpsScheduler,

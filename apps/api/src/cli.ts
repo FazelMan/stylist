@@ -46,8 +46,11 @@ import { NestFactory } from '@nestjs/core';
 import {
   channelInputSchema,
   currencySchema,
+  featureChangeBody,
   featuresSchema,
+  maskKey,
   marketSchema,
+  personaDescriptionSchema,
   phoneSchema,
   putFeedBody,
   seasonKeySchema,
@@ -55,10 +58,19 @@ import {
 } from '@stylist/contracts';
 import { z } from 'zod';
 import { AppModule } from './app.module';
-import { loadEnv } from './config/env';
+import { type Env, loadEnv } from './config/env';
+import { DomainError } from './common/domain-error';
+import { AiAccountsService } from './infra/ai-accounts/ai-accounts.service';
+import { ApinexRegistry } from './infra/apinex-registry';
 import { FEATURES_KEY, FeaturesService } from './infra/features.service';
 import { SettingsService } from './infra/settings.service';
 import { AdminAuthService, type PlatformRoleName } from './modules/admin';
+import {
+  applyChange,
+  assertFeatureTarget,
+  featureEditor,
+  switchOf,
+} from './modules/admin/admin-features.controller';
 import { AuditService } from './modules/audit';
 import { PasswordService, UsersService } from './modules/auth';
 import { base32 } from './modules/admin/totp';
@@ -70,6 +82,7 @@ import { StylistExpertService } from './modules/stylist';
 import { ClosetService } from './modules/closet';
 import { FeedsService } from './modules/integrations/feeds';
 import { ChannelsService, ShopsService } from './modules/shops';
+import { PersonaService } from './modules/studio';
 
 const ROLES: readonly PlatformRoleName[] = ['USER', 'SUPPORT', 'SUPER_ADMIN'];
 const USAGE = `usage:
@@ -95,7 +108,43 @@ const USAGE = `usage:
   cli stylist:expert --on|--off --reason <text> --phone <SUPER_ADMIN phone>
   cli feeds:import-file --slug <slug> --name <name> --site <url> --file <feed.json|xml|csv> --categories <map.json> [--currency IRR|IRT] [--channel TYPE:value] [--publish] --reason <text> --phone <SUPER_ADMIN phone>
   cli features:set --flag <tryon|photoshoot|woo|storefrontReports|publicSearch> --on|--off --reason <text> --phone <SUPER_ADMIN phone>
+  cli ai-accounts:import-legacy --phone <SUPER_ADMIN phone>   (ADR 0075: env key and pool files into Vault)
+  cli personas:import --shop <id> --name <name> --file <photo.webp> --description <json> --reason <text> --phone <SUPER_ADMIN phone>   (a fictional, AI-made model)
+  cli features:switch --feature <key> [--shop <id> | --user <id>] --on|--off|--default --reason <text> --phone <SUPER_ADMIN phone>
 `;
+
+/**
+ * ADR 0075: copies the pre-Vault APInex keys (APINEX_API_KEY and the encrypted pool files) into
+ * AI accounts. The old files stay (rollback); a key already imported is skipped. Only masked
+ * keys are printed.
+ */
+async function importLegacyAccounts(app: INestApplicationContext, actorId: string): Promise<void> {
+  const accounts = app.get(AiAccountsService);
+  const audit = app.get(AuditService);
+  const legacy = await new ApinexRegistry().legacyKeys();
+  let n = 0;
+  for (const [i, entry] of legacy.entries()) {
+    const name = entry.primary ? 'APInex (env)' : `APInex ${String(i + 1)}`;
+    try {
+      const account = await accounts.add({ provider: 'apinex', name, key: entry.key }, actorId);
+      if (entry.paused) await accounts.update(account.id, { enabled: false }, actorId);
+      await audit.record({
+        actorUserId: actorId,
+        shopId: null,
+        action: 'AI_ACCOUNT_CHANGED',
+        targetType: 'AiAccount',
+        targetId: account.id,
+        meta: { operation: 'import-legacy', via: 'cli', name },
+      });
+      n += 1;
+      process.stdout.write(`imported ${account.maskedKey} (${account.health})\n`);
+    } catch (err) {
+      const code = err instanceof DomainError ? err.code : 'ERROR';
+      process.stdout.write(`skipped ${maskKey(entry.key)}: ${code}\n`);
+    }
+  }
+  process.stdout.write(`${String(n)} of ${String(legacy.length)} legacy keys imported\n`);
+}
 
 async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
@@ -124,12 +173,16 @@ async function main(argv: string[]): Promise<void> {
       out: { type: 'string' },
       month: { type: 'string' },
       flag: { type: 'string' },
+      feature: { type: 'string' },
+      user: { type: 'string' },
+      default: { type: 'boolean' },
       slug: { type: 'string' },
       name: { type: 'string' },
       site: { type: 'string' },
       file: { type: 'string' },
       categories: { type: 'string' },
       channel: { type: 'string' },
+      description: { type: 'string' },
     },
   });
   const rawPhone = values.phone ?? process.env.ADMIN_PHONE;
@@ -217,8 +270,9 @@ async function main(argv: string[]): Promise<void> {
       const before = await features.get();
       const flag = values.flag ?? '';
       if (!Object.hasOwn(before, flag)) throw new Error(USAGE);
-      const after = featuresSchema.parse({ ...before, [flag]: values.on === true });
-      await app.get(SettingsService).set(FEATURES_KEY, after);
+      const after = await features.setLegacy(
+        featuresSchema.parse({ ...before, [flag]: values.on === true }),
+      );
       await app.get(AuditService).record({
         actorUserId: user.id,
         shopId: null,
@@ -228,6 +282,10 @@ async function main(argv: string[]): Promise<void> {
         meta: { before, after, reason, via: 'cli' },
       });
       process.stdout.write(`${flag} is now ${values.on ? 'ON' : 'OFF'}\n`);
+    } else if (command === 'features:switch') {
+      // The console's /admin/features for a server without a TOTP step-up (ADR 0074): same
+      // validation, same phone list, same audit record.
+      await switchFeature(app, user.id, user.phone, env, values);
     } else if (command === 'tryon:multi') {
       if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
         throw new Error('only a SUPER_ADMIN may change the layered try-on');
@@ -333,6 +391,35 @@ async function main(argv: string[]): Promise<void> {
       } else {
         throw new Error(USAGE);
       }
+    } else if (command === 'personas:import') {
+      // A fictional model's full-length photo for one shop (owner request 2026-12-20): AI-made
+      // and checked by the operator. A real person's photo never goes this way (consent form).
+      if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
+        throw new Error('only a SUPER_ADMIN may import shop models');
+      }
+      const shopId = values.shop?.[0];
+      const reason = (values.reason ?? '').trim();
+      if (!shopId || !values.name || !values.file || !values.description || reason.length < 3) {
+        throw new Error(USAGE);
+      }
+      const description = personaDescriptionSchema.parse(JSON.parse(values.description));
+      const persona = await app
+        .get(PersonaService)
+        .importSynthetic(shopId, values.name.trim(), description, readFileSync(values.file));
+      await app.get(AuditService).record({
+        actorUserId: user.id,
+        shopId,
+        action: 'PERSONA_IMPORTED',
+        targetType: 'ModelPersona',
+        targetId: persona.id,
+        meta: { via: 'cli', reason, name: persona.name },
+      });
+      process.stdout.write(`persona ${persona.id} (${persona.name}) is ${persona.status}\n`);
+    } else if (command === 'ai-accounts:import-legacy') {
+      if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
+        throw new Error('only a SUPER_ADMIN may import AI accounts');
+      }
+      await importLegacyAccounts(app, user.id);
     } else if (command === 'stylist:expert') {
       if ((await admin.role(user.id)) !== 'SUPER_ADMIN') {
         throw new Error('only a SUPER_ADMIN may switch the stylist expert');
@@ -453,6 +540,66 @@ const categoryMapFile = z.record(
   z.string().trim().min(1).max(300),
   z.string().trim().min(1).max(60),
 );
+
+async function switchFeature(
+  app: INestApplicationContext,
+  userId: string,
+  phone: string | null,
+  env: Env,
+  values: {
+    feature?: string;
+    shop?: string[];
+    user?: string;
+    on?: boolean;
+    off?: boolean;
+    default?: boolean;
+    reason?: string;
+  },
+): Promise<void> {
+  const reason = (values.reason ?? '').trim();
+  const modes = [values.on, values.off, values.default].filter((v) => v === true).length;
+  const shopId = values.shop?.[0];
+  if (modes !== 1 || reason.length < 3 || (values.shop?.length ?? 0) > 1) throw new Error(USAGE);
+  if (shopId !== undefined && values.user !== undefined) throw new Error(USAGE);
+  const role = await app.get(AdminAuthService).role(userId);
+  if (!featureEditor(env, role, phone)) {
+    throw new Error('only a SUPER_ADMIN listed in FEATURE_ADMIN_PHONES_SHA256 may switch features');
+  }
+  const body = featureChangeBody.parse({
+    feature: values.feature,
+    target:
+      shopId !== undefined
+        ? { kind: 'SHOP', id: shopId }
+        : values.user !== undefined
+          ? { kind: 'USER', id: values.user }
+          : { kind: 'GLOBAL' },
+    enabled: values.default ? null : values.on === true,
+  });
+  assertFeatureTarget(body);
+  if (body.target.kind === 'SHOP') await app.get(ShopsService).byId(body.target.id);
+  if (body.target.kind === 'USER') await app.get(UsersService).adminGet(body.target.id);
+  const features = app.get(FeaturesService);
+  const before = await features.state();
+  await features.save(applyChange(before, body));
+  await app.get(AuditService).record({
+    actorUserId: userId,
+    shopId: body.target.kind === 'SHOP' ? body.target.id : null,
+    action: 'SETTINGS_CHANGED',
+    targetType: 'Setting',
+    targetId: FEATURES_KEY,
+    meta: {
+      feature: body.feature,
+      target: body.target.kind,
+      id: body.target.kind === 'GLOBAL' ? null : body.target.id,
+      before: switchOf(before, body),
+      after: body.enabled,
+      reason,
+      via: 'cli',
+    },
+  });
+  const state = body.enabled === null ? 'DEFAULT' : body.enabled ? 'ON' : 'OFF';
+  process.stdout.write(`${body.feature} for ${body.target.kind} is now ${state}\n`);
+}
 
 async function importFeedFile(
   app: INestApplicationContext,

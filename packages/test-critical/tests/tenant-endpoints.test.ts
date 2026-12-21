@@ -23,6 +23,8 @@ const NOT_SHOP_SCOPED = new Set([
   'POST /v1/auth/refresh',
   'POST /v1/auth/logout',
   'GET /v1/me',
+  // ADR 0081: ends the calling token's own impersonation session; no shop data.
+  'POST /v1/auth/impersonation/end',
   'GET /v1/dev/sms-outbox',
   'POST /v1/shops',
   'GET /v1/shops/mine',
@@ -97,6 +99,8 @@ const NOT_SHOP_SCOPED = new Set([
   'PUT /v1/integrations/woocommerce/plugin/categories',
   'POST /v1/integrations/woocommerce/plugin/sync',
   'POST /v1/integrations/woocommerce/plugin/sales-events', // M3.3: signed plugin call
+  // ADR 0076: signed plugin call that only parses the uploaded size-chart file; reads no shop data.
+  'POST /v1/integrations/woocommerce/plugin/size-charts/parse',
   'POST /v1/integrations/woocommerce/plugin/photoshoot',
   'GET /v1/integrations/woocommerce/plugin/photoshoot/:batchId',
   'POST /v1/integrations/woocommerce/plugin/photoshoot/:batchId/publish',

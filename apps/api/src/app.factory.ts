@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { SIZE_CHART_MAX_BYTES } from '@stylist/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { Logger } from 'nestjs-pino';
@@ -28,6 +29,9 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
     // The WooCommerce plugin signs the exact body bytes (M1.10, Q193).
     rawBody: true,
   });
+  // ADR 0076: the plugin sends a size-chart file as raw bytes (signed like any plugin body); the
+  // limit is the file cap plus room. Only this content type, so JSON keeps its default limit.
+  app.useBodyParser('raw', { type: 'application/octet-stream', limit: SIZE_CHART_MAX_BYTES + 1024 });
   const logger = app.get(Logger);
   app.useLogger(logger);
   const warning = proxyWarning(env);

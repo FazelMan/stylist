@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -30,13 +31,14 @@ from ai_worker.ai.request import (
     prepare_refs,
     qc_input,
 )
-from ai_worker.apinex_pool import PoolUnavailableError, select_key
+from ai_worker.apinex_pool import NoPoolError, PoolUnavailableError, select_key
 from ai_worker.output import normalise
 from ai_worker.prompts import Prompts
-from ai_worker.qc import QcInput, QualityControl, color, load_qc_config
+from ai_worker.qc import QcInput, QcResult, QualityControl, color, load_qc_config
 from ai_worker.qc.backends import load_qc_backends
 from ai_worker.qc.checks import QcOutput
 from ai_worker.router import GenerationRequest, RefImage, Route, build_router, load_router_config
+from ai_worker.router.adapters.openai_images import c2pa_signer
 from ai_worker.router.types import FREE_QUOTA_EXHAUSTED, ErrorKind
 
 ROOT = Path("/run/stylist-beta")
@@ -45,6 +47,15 @@ PRICES = {"nano-banana-3": 3, "gpt-image-2.6-flare": 5}
 CAP = 30
 TTL = 1200
 MODEL = "gemini-3.8-flash"
+# The free review is unbilled, so a transient answer can be asked again. Bounded by tries and by
+# a start deadline so a slow provider never holds the owner's request for more than ~3 minutes.
+REVIEW_RETRY = frozenset(
+    {ErrorKind.PROVIDER_5XX, ErrorKind.TIMEOUT, ErrorKind.RATE_LIMITED, ErrorKind.MALFORMED_OUTPUT}
+)
+REVIEW_TRIES = 3
+REVIEW_START_DEADLINE_S = 90
+REVIEW_WAIT_MAX_S = 8
+FRAMINGS = ("FULL_BODY", "HALF_BODY", "OTHER")
 
 
 class Options(BaseModel):
@@ -114,18 +125,45 @@ def encode(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
 
-def approve(data: object, mode: str) -> bool:
-    if not isinstance(data, dict) or data.get("garments_allowed") is not True:
-        return False
-    if mode in ("studio", "shoot"):
-        return True
-    return data.get("one_adult_front") is True and data.get("framing") in (
-        ["FULL_BODY"] if mode == "layers" else ["FULL_BODY", "HALF_BODY"]
+def safe_detail(detail: str | None) -> str | None:
+    """Provider details are kept only when they are a fixed code. Free text may echo input."""
+    return detail if detail and re.fullmatch(r"[A-Z][A-Z_]{2,39}|[1-5][0-9]{2}", detail) else None
+
+
+def typed_answer(data: object) -> bool:
+    return (
+        isinstance(data, dict)
+        and type(data.get("garments_allowed")) is bool
+        and type(data.get("one_adult_front")) is bool
+        and data.get("framing") in FRAMINGS
     )
 
 
+def photo_problem(data: object, mode: str) -> str | None:
+    """Why typed review flags refuse the photos, or None when they are accepted."""
+    if not typed_answer(data) or not isinstance(data, dict):
+        return "INVALID_ANSWER"
+    if data["garments_allowed"] is not True:
+        return "GARMENT_NOT_ALLOWED"
+    if mode in ("studio", "shoot"):
+        return None
+    if data["one_adult_front"] is not True:
+        return "PERSON_NOT_ACCEPTED"
+    if data["framing"] not in (["FULL_BODY"] if mode == "layers" else ["FULL_BODY", "HALF_BODY"]):
+        return "FRAMING"
+    return None
+
+
+def approve(data: object, mode: str) -> bool:
+    return photo_problem(data, mode) is None
+
+
 class StopError(Exception):
-    pass
+    """A request that ends before any image. `reason` holds only fixed codes and counters."""
+
+    def __init__(self, status: str, reason: dict[str, Any] | None = None):
+        super().__init__(status)
+        self.reason = reason
 
 
 def studio_color_hint(garment: Image.Image, category: str, qc: QualityControl) -> str:
@@ -204,19 +242,26 @@ class Beta:
 
     def check_balance(self, cents: int) -> None:
         if os.getenv("APINEX_SOCKET"):
-            try:
-                key = select_key(cents)
-            except PoolUnavailableError:
-                # The selector may restart or fail a balance probe. No generation has started.
-                time.sleep(2)
+            key: str | None = None
+            for tries in (1, 2):
                 try:
                     key = select_key(cents)
+                    break
+                except NoPoolError:
+                    # ADR 0075: no account in the console yet; the env key below stays in use.
+                    break
                 except PoolUnavailableError:
-                    raise StopError("reserve") from None
-            self.router = build_router(
-                self.config, fake=False, api_keys={"APINEX_API_KEY": key}, client=self.client
-            )
-            return
+                    # The selector may restart or fail a balance probe. No generation has started.
+                    if tries == 2:
+                        raise StopError(
+                            "reserve", {"stage": "reserve", "error": "POOL_UNAVAILABLE", "tries": 2}
+                        ) from None
+                    time.sleep(2)
+            if key is not None:
+                self.router = build_router(
+                    self.config, fake=False, api_keys={"APINEX_API_KEY": key}, client=self.client
+                )
+                return
         response = self.client.get(
             "https://api.apinex.bond/v1/balance",
             headers={"Authorization": f"Bearer {self.key}"},
@@ -226,7 +271,7 @@ class Beta:
         response.raise_for_status()
         value = Decimal(str(response.json()["balance_usd"]))
         if not value.is_finite() or value * 100 < cents + 50:
-            raise StopError("reserve")
+            raise StopError("reserve", {"stage": "reserve", "error": "LOW_BALANCE", "tries": 1})
 
     def safe(self, image: Image.Image) -> bool:
         return self.safety.run(QcInput(None, mode="tryon"), QcOutput(b"", image)).verdict == "PASS"
@@ -289,22 +334,57 @@ class Beta:
             response_format="json_object",
             timeout_s=75,
         )
-        attempt = self.router.run_route(route, req, personal_images=True)
-        if attempt.error in (ErrorKind.PROVIDER_5XX, ErrorKind.TIMEOUT):
-            # Only retry the free check. An image generation or paid check may be billed.
-            time.sleep(1)
+        started = time.monotonic()
+        tries, paid = 0, False
+        error, detail, answer = "", None, None
+        while True:
+            tries += 1
             attempt = self.router.run_route(route, req, personal_images=True)
-        if attempt.error_detail == FREE_QUOTA_EXHAUSTED:
-            attempt = self.router.run_route(
-                route.model_copy(update={"model": MODEL}), req, personal_images=True
-            )
-        if not attempt.ok or not attempt.result:
-            raise StopError("review_unavailable")
-        answer = attempt.result.json
-        if not approve(answer, options.mode):
-            raise StopError("photo")
+            if attempt.ok and attempt.result and typed_answer(attempt.result.json):
+                answer = attempt.result.json
+                break
+            # An answer of the wrong shape is a malformed answer, never a photo verdict.
+            kind = (attempt.error or ErrorKind.PROVIDER_ERROR) if not attempt.ok else None
+            kind = kind or ErrorKind.MALFORMED_OUTPUT
+            error = str(kind)
+            detail = safe_detail(attempt.error_detail) if not attempt.ok else "INVALID_ANSWER"
+            if attempt.error_detail == FREE_QUOTA_EXHAUSTED and not paid:
+                # Only an exhausted free quota allows one paid check, never a retry of it.
+                paid = True
+                tries += 1
+                attempt = self.router.run_route(
+                    route.model_copy(update={"model": MODEL}), req, personal_images=True
+                )
+                if attempt.ok and attempt.result and typed_answer(attempt.result.json):
+                    answer = attempt.result.json
+                    break
+                error = str(attempt.error or ErrorKind.MALFORMED_OUTPUT)
+                detail = safe_detail(attempt.error_detail) if not attempt.ok else "INVALID_ANSWER"
+                break
+            # Only the free check is ever repeated. An image generation or paid check may be billed.
+            # A timeout already took most of the window, so it is repeated at most once.
+            if (
+                kind not in REVIEW_RETRY
+                or tries >= REVIEW_TRIES
+                or (kind is ErrorKind.TIMEOUT and tries >= 2)
+                or time.monotonic() - started > REVIEW_START_DEADLINE_S
+            ):
+                break
+            wait = attempt.retry_after if attempt.retry_after is not None else tries
+            time.sleep(min(REVIEW_WAIT_MAX_S, max(1.0, wait)))
+        reason = {
+            "stage": "review",
+            "tries": tries,
+            "paid": paid,
+            "seconds": round(time.monotonic() - started, 1),
+        }
+        if answer is None:
+            raise StopError("review_unavailable", {**reason, "error": error, "detail": detail})
+        problem = photo_problem(answer, options.mode)
+        if problem:
+            raise StopError("photo", {**reason, "error": problem})
         if personal and options.category == "bottom.trousers" and answer["framing"] != "FULL_BODY":
-            raise StopError("full_body")
+            raise StopError("full_body", {**reason, "error": "FRAMING"})
 
     def run(self, job: dict[str, Any], options: Options) -> list[dict[str, Any]]:
         personal = options.mode in ("tryon", "layers")
@@ -317,12 +397,12 @@ class Beta:
         )
         for ref in check:
             if not self.safe(ref.prepared.image):
-                raise StopError("photo")
+                raise StopError("photo", {"stage": "input", "error": "CONTENT_BLOCKED"})
         original = check[0].prepared.image if personal else None
         if personal:
             problem = self.qc.tryon_problem(original)
             if problem:
-                raise StopError(problem)
+                raise StopError(problem, {"stage": "input", "error": problem})
         self.check_balance(options.estimate())
         job["cents"] = 1
         self.review([ref.prepared.image for ref in check], options)
@@ -389,8 +469,16 @@ class Beta:
                 attempt = self.router.run_route(route, request, personal_images=True)
                 if not attempt.ok or not attempt.result or len(attempt.result.images) != 1:
                     row["status"] = str(attempt.error or "failed")
+                    if detail := safe_detail(attempt.error_detail):
+                        row["detail"] = detail
                     blocked = True
                     break
+                # APINEX may answer a nano request with another vendor's model (ADR 0045); the
+                # C2PA signer of the returned file shows which one actually served the edit.
+                row["signers"] = [
+                    *row.get("signers", []),
+                    c2pa_signer(attempt.result.images[0]) or "none",
+                ]
                 q = qc_input(refs, spec.structured, "tryon" if personal else "studio", cap)
                 if personal:
                     q = replace(q, person=original)
@@ -404,9 +492,21 @@ class Beta:
                 if personal:
                     required.add("face_preservation")
                 passed = {k for k, c in checks.items() if c.verdict == "PASS"}
+                # Scores and failing check names only: enough to tell which rule refused it.
+                row["checks"] = check_scores(ev.results)
+                row["failed"] = failed_checks(ev.results, required)
                 blocked = "safety" not in passed
                 if ev.decision.verdict != "PASS" or not required.issubset(passed):
                     row["status"] = "blocked" if blocked else "quality"
+                    if not blocked and personal:
+                        # Owner labels on refused outputs measure false refusals. Never stored
+                        # in the album or delivered: saving requires status "pass".
+                        review = normalise(attempt.result.images[0])
+                        if self.safe(Image.open(io.BytesIO(review.data)).convert("RGB")):
+                            row["image"] = f"data:{review.content_type};base64," + encode(
+                                review.data
+                            )
+                            row["review_only"] = True
                     break
                 stored = normalise(attempt.result.images[0])
                 current = stored.data
@@ -426,6 +526,7 @@ class Beta:
                     if lower.verdict != "PASS" or lower.score is None:
                         row["status"] = "quality"
                         row["color"] = lower.score
+                        row["failed"] = [*row.get("failed", []), "lower_color_delta_e"]
                         break
                     row["color"] = max(row["color"] or 0, lower.score)
             else:
@@ -442,6 +543,19 @@ class Beta:
             if blocked or options.stop_after(row["status"]):
                 break
         return results
+
+
+def check_scores(results: list[QcResult]) -> dict[str, float | None]:
+    return {r.check: None if r.score is None else round(float(r.score), 4) for r in results}
+
+
+def failed_checks(results: list[QcResult], required: set[str]) -> list[str]:
+    """Hard and soft refusals, then required checks that never ran or were skipped."""
+    names = [r.check for r in results if r.verdict == "FAIL"]
+    names += [f"{r.check}_borderline" for r in results if r.verdict == "BORDERLINE"]
+    ran = {r.check for r in results if r.verdict != "SKIPPED"}
+    names += [f"{name}_missing" for name in sorted(required - ran)]
+    return names
 
 
 def now_ms() -> int:
@@ -470,7 +584,7 @@ def execute(engine: Beta, job: dict[str, Any], options: Options) -> dict[str, An
         results = engine.run(job, options)
         return {"status": "done", "results": results}
     except StopError as exc:
-        return {"status": str(exc)}
+        return {"status": str(exc), **({"reason": exc.reason} if exc.reason else {})}
     except Exception as exc:
         # Never log file bytes, provider bodies or authentication headers.
         print("beta request failed", type(exc).__name__, flush=True)
@@ -514,7 +628,21 @@ def serve(engine: Beta, owner: str, db: sqlite3.Connection) -> None:
                         state = {"status": "idle"}
                     elif command["index"] < len(state.get("results", [])):
                         state["results"][command["index"]]["rating"] = command["value"]
-                        ratings = [r.get("rating") for r in state["results"]]
+                        # The owner's label next to the automatic verdict, numbers and codes only.
+                        ratings = [
+                            {
+                                k: r.get(k)
+                                for k in (
+                                    "rating",
+                                    "model",
+                                    "status",
+                                    "failed",
+                                    "checks",
+                                    "signers",
+                                )
+                            }
+                            for r in state["results"]
+                        ]
                         with db:
                             db.execute(
                                 "UPDATE costs SET feedback=? WHERE id=?",

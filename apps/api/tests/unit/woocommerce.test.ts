@@ -236,6 +236,74 @@ describe('category suggestion (Q198)', () => {
     expect(suggestCategory('شلوار جين', cats)).toBe('bottom.jeans');
     expect(suggestCategory('کفش', cats)).toBeNull();
   });
+
+  // The platform's categories and the category names of a real Iranian WooCommerce shop.
+  const platform = [
+    ['acc.bag', 'کیف'],
+    ['acc.hat', 'کلاه'],
+    ['acc.other', 'سایر اکسسوری‌ها'],
+    ['acc.scarf', 'شال و روسری'],
+    ['acc.shoes', 'کفش'],
+    ['bottom.jeans', 'شلوار جین'],
+    ['bottom.shorts', 'شلوارک'],
+    ['bottom.skirt', 'دامن'],
+    ['bottom.trousers', 'شلوار'],
+    ['kids.bottom', 'پایین‌تنه کودک'],
+    ['kids.one_piece', 'یک‌تکه کودک'],
+    ['kids.outerwear', 'رویی کودک'],
+    ['kids.set', 'ست کودک'],
+    ['kids.top', 'بالاتنه کودک'],
+    ['one.dress', 'پیراهن زنانه یک‌تکه'],
+    ['one.jumpsuit', 'سرهمی'],
+    ['outer.coat', 'پالتو'],
+    ['outer.jacket', 'کت و کاپشن'],
+    ['outer.manteau', 'مانتو'],
+    ['restricted.sleepwear', 'لباس خواب'],
+    ['restricted.swimwear', 'مایو'],
+    ['restricted.underwear', 'لباس زیر'],
+    ['set.full', 'ست'],
+    ['top.blouse', 'بلوز'],
+    ['top.crop', 'نیم‌تنه'],
+    ['top.knit', 'بافت'],
+    ['top.shirt', 'پیراهن'],
+    ['top.sweatshirt', 'سویشرت و هودی'],
+    ['top.tshirt', 'تیشرت'],
+  ].map(([id, nameFa]) => ({ id: id ?? '', nameFa: nameFa ?? '', isLeaf: true }));
+
+  it('needs a garment word: sections and audiences alone suggest nothing', () => {
+    for (const section of [
+      'لباس زنانه',
+      'لباس مردانه',
+      'لباس اسپرت',
+      'لباس ورزشی زنانه',
+      'محصولات جدید',
+    ]) {
+      expect(suggestCategory(section, platform), section).toBeNull();
+    }
+    expect(suggestCategory('کتانی زنانه', platform)).toBe('acc.shoes');
+    expect(suggestCategory('پولوشرت مردانه', platform)).toBe('top.tshirt');
+    expect(suggestCategory('تیشرت زنانه', platform)).toBe('top.tshirt');
+    expect(suggestCategory('شلوار زنانه', platform)).toBe('bottom.trousers');
+    expect(suggestCategory('سویشرت زنانه', platform)).toBe('top.sweatshirt');
+    expect(suggestCategory('هودی مردانه', platform)).toBe('top.sweatshirt');
+    expect(suggestCategory('پیراهن مردانه', platform)).toBe('top.shirt');
+    expect(suggestCategory('پیراهن زنانه', platform)).toBe('one.dress');
+    expect(suggestCategory('تونیک زنانه', platform)).toBe('top.blouse');
+  });
+
+  it('keeps restricted categories to their own words', () => {
+    expect(suggestCategory('لباس زیر مردانه', platform)).toBe('restricted.underwear');
+    expect(suggestCategory('مایو زنانه', platform)).toBe('restricted.swimwear');
+    expect(suggestCategory('لباس خواب', platform)).toBe('restricted.sleepwear');
+  });
+
+  it("suggests only kids leaves for a children's category", () => {
+    expect(suggestCategory('شلوار بچگانه', platform)).toBe('kids.bottom');
+    expect(suggestCategory('تیشرت پسرانه', platform)).toBe('kids.top');
+    expect(suggestCategory('ست دخترانه', platform)).toBe('kids.set');
+    expect(suggestCategory('لباس بچه گانه', platform)).toBeNull();
+    expect(suggestCategory('لباس خواب کودک', platform)).toBeNull();
+  });
 });
 
 describe('site URL (SSRF, docs/04)', () => {

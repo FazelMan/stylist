@@ -46,17 +46,7 @@ class FAIC_Measurements {
 	 * @return array<string, string>
 	 */
 	public static function keys_from( array $data, array $woo_term_ids ): array {
-		$maps = array();
-		foreach ( (array) ( $data['maps'] ?? array() ) as $m ) {
-			$maps[ (string) $m['wooCategoryId'] ] = (string) $m['categoryId'];
-		}
-		$category = null;
-		foreach ( $woo_term_ids as $term_id ) {
-			if ( isset( $maps[ (string) $term_id ] ) ) {
-				$category = $maps[ (string) $term_id ];
-				break;
-			}
-		}
+		$category = self::mapped_category( $data, $woo_term_ids );
 		if ( null === $category ) {
 			return array();
 		}
@@ -96,6 +86,25 @@ class FAIC_Measurements {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The platform category mapped to the first of the product's WooCommerce categories that has one.
+	 *
+	 * @param array<string, mixed> $data         Plugin categories response.
+	 * @param array<int|string>    $woo_term_ids The product's WooCommerce category ids.
+	 */
+	public static function mapped_category( array $data, array $woo_term_ids ): ?string {
+		$maps = array();
+		foreach ( (array) ( $data['maps'] ?? array() ) as $m ) {
+			$maps[ (string) $m['wooCategoryId'] ] = (string) $m['categoryId'];
+		}
+		foreach ( $woo_term_ids as $term_id ) {
+			if ( isset( $maps[ (string) $term_id ] ) ) {
+				return $maps[ (string) $term_id ];
+			}
+		}
+		return null;
 	}
 
 	/** Persian and Arabic-Indic digits → Latin. */

@@ -30,9 +30,14 @@ from ai_worker.ai.photoshoot import (
     handle_model_create,
     handle_photoshoot_shot,
 )
-from ai_worker.ai.readiness import assert_production_ready, assert_stylist_ready
+from ai_worker.ai.readiness import (
+    assert_production_ready,
+    assert_studio_ready,
+    assert_stylist_ready,
+)
 from ai_worker.ai.repo import PgAiJobRepo
 from ai_worker.ai.stylist_parse import handle_stylist_parse
+from ai_worker.fx import start_rate_job
 from ai_worker.log import log
 from ai_worker.media.job import PgMediaRepo, handle_media_process
 from ai_worker.prompts import Prompts
@@ -66,14 +71,18 @@ JOB_TYPES = MEDIA_JOB_TYPES + AI_JOB_TYPES
 
 # ADR 0061: the routing file of the stylist expert, read alone by a media_stylist worker.
 STYLIST_ROUTING = "routing.stylist.yaml"
+# ADR 0074: garment-on-model routes, read alone for STUDIO_DRESS by a media_stylist worker.
+STUDIO_ROUTING = "routing.studio.yaml"
+STUDIO_JOB_TYPES = ["STUDIO_DRESS"]
 
 
-def job_types(scope: str) -> list[str]:
-    """Job types a worker of this scope claims (ADR 0045, ADR 0061)."""
+def job_types(scope: str, studio_dress: bool = False) -> list[str]:
+    """Job types a worker of this scope claims (ADR 0045, ADR 0061, ADR 0074)."""
     if scope == "media":
         return list(MEDIA_JOB_TYPES)
     if scope == "media_stylist":
-        return list(STYLIST_JOB_TYPES) + list(MEDIA_JOB_TYPES)
+        studio = list(STUDIO_JOB_TYPES) if studio_dress else []
+        return list(STYLIST_JOB_TYPES) + studio + list(MEDIA_JOB_TYPES)
     return list(JOB_TYPES)
 
 
@@ -204,9 +213,12 @@ def run(settings: Settings, drain: bool) -> int:
         psycopg.connect(dsn, autocommit=True) as hb_conn,
         httpx.Client() as http,
     ):
+        if settings.fx_refresh_on:
+            start_rate_job(dsn, stop, settings.fx_interval_hours)
         media_only = settings.scope == "media"
         stylist_only = settings.scope == "media_stylist"
-        types = job_types(settings.scope)
+        studio_dress = stylist_only and settings.studio_dress
+        types = job_types(settings.scope, studio_dress)
 
         def stylist_config() -> Any:
             # Only the providers' switches apply; the console's routing overrides are for the
@@ -223,9 +235,20 @@ def run(settings: Settings, drain: bool) -> int:
                 ),
             )
 
+        def studio_config() -> Any:
+            overrides = load_overrides(conn)
+            return load_router_config(
+                cfg_dir,
+                providers_override=overrides["providers_override"],
+                personal_images_domestic_only=overrides["personal_images_domestic_only"],
+                routing_file=STUDIO_ROUTING,
+            )
+
         try:
             if stylist_only:
                 assert_stylist_ready(settings.node_env, stylist_config(), settings.api_keys)
+            if studio_dress:
+                assert_studio_ready(settings.node_env, studio_config(), settings.api_keys)
             else:
                 startup = load_router_config(cfg_dir, **load_overrides(conn))
                 if not media_only:  # ADR 0045: a media-only worker never calls a model
@@ -280,6 +303,17 @@ def run(settings: Settings, drain: bool) -> int:
 
         stylist_ai = replace(ai, router_for=stylist_router)
 
+        def studio_router() -> Router:
+            """ADR 0074: garment_on_model from routing.studio.yaml, read again for every job so the
+            console's provider switches act at once."""
+            config = studio_config()
+            assert_studio_ready(settings.node_env, config, settings.api_keys)
+            return build_router(
+                config, fake=settings.fake_provider, api_keys=settings.api_keys, client=http
+            )
+
+        studio_ai = replace(ai, router_for=studio_router)
+
         def handle(job: Job) -> str:
             with tracing.job_span(job.id, job.type, job.traceparent):
                 if job.type in MEDIA_JOB_TYPES:
@@ -296,6 +330,8 @@ def run(settings: Settings, drain: bool) -> int:
                     return handle_photo_check(job, ai)
                 if job.type == "STYLIST_PARSE":
                     return handle_stylist_parse(job, stylist_ai)
+                if job.type == "STUDIO_DRESS" and studio_dress:
+                    return handle_ai_job(job, studio_ai)
                 return handle_ai_job(job, ai)
 
         log(

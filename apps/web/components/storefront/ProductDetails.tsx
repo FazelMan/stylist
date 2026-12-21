@@ -3,6 +3,7 @@ import { type MessageKey, t } from '@stylist/i18n';
 import type { Locale } from '@stylist/contracts';
 import { toFaDigits as faDigits } from '@stylist/ui';
 import { digitsFor, tlFor } from '../../lib/market';
+import { SizeChartView } from '../SizeChartView';
 
 function label(key: MessageKey, fallback: string): string {
   try {
@@ -56,7 +57,9 @@ export function SizeTable({ product, locale = 'fa' }: { product: PublicProduct; 
         ) : null}
       </div>
       {keys.length === 0 ? (
-        <p className="text-sm text-gray-600">{tl('storefront.noSizeTable')}</p>
+        product.sizeChart ? null : (
+          <p className="text-sm text-gray-600">{tl('storefront.noSizeTable')}</p>
+        )
       ) : (
         <div className="overflow-x-auto rounded-lg border border-gray-200">
           <table className="w-full min-w-max text-sm" data-testid="size-table">
@@ -92,6 +95,13 @@ export function SizeTable({ product, locale = 'fa' }: { product: PublicProduct; 
           </table>
         </div>
       )}
+      {product.sizeChart ? (
+        <div className="flex flex-col gap-1.5">
+          <h3 className="text-sm font-bold">{tl('storefront.brandChart')}</h3>
+          <p className="text-xs text-gray-600">{tl('storefront.brandChartHint')}</p>
+          <SizeChartView chart={product.sizeChart} tl={tl} digits={toFaDigits} />
+        </div>
+      ) : null}
     </section>
   );
 }

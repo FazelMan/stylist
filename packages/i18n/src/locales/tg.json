@@ -94,7 +94,13 @@
     "metaDescription": "{title} — {price} — {shop}",
     "orderGreeting": "Салом, ин маҳсулотро мехоҳам:",
     "orderColor": "ранг",
-    "orderSize": "андоза"
+    "orderSize": "андоза",
+    "brandChart": "Ҷадвали андозаи бренд",
+    "brandChartHint": "Андозаҳо бо сантиметр, ҳамон тавре ки бренд навиштааст; «давр» яъне тамоми давра, на нисфи он.",
+    "chartPart": {
+      "TOP": "Болотана",
+      "BOTTOM": "Поёнтана"
+    }
   },
   "report": {
     "link": "Шикоят",

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { FeaturesService } from '../../infra/features.service';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type TryonPersona,
@@ -91,6 +92,7 @@ export class TryonService {
     @Inject(CreditsService) private readonly credits: CreditsService,
     @Inject(FeedbackService) private readonly feedback: FeedbackService,
     @Inject(REDIS) private readonly redis: RedisLike,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
   ) {}
 
   private get ttl(): number {
@@ -118,13 +120,20 @@ export class TryonService {
     const category = await this.categories.get(product.categoryId).catch(() => null);
     if (!category?.consumerTryOnAllowed || isKidsProduct(product)) return 'TRYON_NOT_ALLOWED';
     if (!shop.tryOnEnabled || product.status !== 'ACTIVE') return 'TRYON_UNAVAILABLE';
+    // ADR 0074: the platform switch for this shop (off by default while try-on is NOT_READY).
+    if (!(await this.features.enabled('tryon', { shopId: shop.id }, tx))) {
+      return 'TRYON_UNAVAILABLE';
+    }
     // M1.12: with AI down no try-on starts; the storefront and orders work as usual.
     if (!opts.skipAi && !(await this.jobs.aiStatus()).available) return 'TRYON_UNAVAILABLE';
     if ((await this.jobs.tryonsSince(tx, shop.id, jalaliMonthStart())) >= shop.tryOnMonthlyCap) {
       return 'TRYON_UNAVAILABLE';
     }
     if (opts.buyer) return null;
-    const wallet = await this.credits.get(await this.credits.accountFor({ shopId: shop.id }, tx));
+    const wallet = await this.credits.get(
+      await this.credits.accountFor({ shopId: shop.id }, tx),
+      tx,
+    );
     const cost = await this.jobs.shopCost(tx, shop.id, 'CONSUMER_TRYON');
     if (wallet.frozen || wallet.balance - wallet.reserved < cost) return 'TRYON_UNAVAILABLE';
     return null;
@@ -339,6 +348,11 @@ export class TryonService {
     const shop = await this.activeShop(body.shopSlug);
     const buyer = body.buyerMaxCredits !== undefined;
     if (buyer && !userId) throw new DomainError('TRYON_LOGIN_REQUIRED');
+    // ADR 0074: a user switch can turn try-on off for one buyer; the shop must still offer it
+    // (its own switch, checked in the blocker).
+    if (userId && !(await this.features.enabled('tryon', { shopId: shop.id, userId }))) {
+      throw new DomainError('FEATURE_DISABLED', { feature: 'tryon' });
+    }
     if (buyer && !idempotencyKey)
       throw new DomainError('VALIDATION_FAILED', { fields: ['Idempotency-Key'] });
     const perSession = await this.settings.get('tryon.dailyPerSession', limitSchema, 10);
@@ -601,6 +615,8 @@ export class TryonService {
         inseamCm: inseam?.valueCm ?? null,
         sleeveCm: measured('sleeve_length')?.valueCm ?? null,
         legOpeningCm: measured('leg_opening_flat')?.valueCm ?? null,
+        // ADR 0079 is the studio's; a try-on keeps the shopper's own body (never re-shaped).
+        wornFit: null,
       },
     };
   }

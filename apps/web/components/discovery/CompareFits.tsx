@@ -37,7 +37,13 @@ export function PreviewToggle({ job }: { job: TryonJobView }) {
   if (!state || !job.resultUrl) return null;
   const active = state.items.some((x) => x.id === job.id);
   return (
-    <Button variant="secondary" aria-pressed={active} onClick={() => { state.toggle(job); }}>
+    <Button
+      variant="secondary"
+      aria-pressed={active}
+      onClick={() => {
+        state.toggle(job);
+      }}
+    >
       {t(active ? 'fitting.removePreview' : 'fitting.addPreview')}
     </Button>
   );
@@ -67,7 +73,12 @@ export function PreviewStrip() {
               <br />
               {[item.colorName, item.size].filter(Boolean).join(' · ')}
             </figcaption>
-            <button className="min-h-11 text-xs text-brand-700" onClick={() => { state.toggle(item); }}>
+            <button
+              className="min-h-11 text-xs text-brand-700"
+              onClick={() => {
+                state.toggle(item);
+              }}
+            >
               {t('fitting.removePreview')}
             </button>
           </figure>

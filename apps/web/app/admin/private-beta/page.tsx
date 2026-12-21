@@ -55,6 +55,59 @@ const errors: Record<string, string> = {
   CONTENT_REFUSED: 'مدل ساخت این تصویر را نپذیرفت.',
   blocked: 'تصویر تأیید نشد.',
 };
+// Fixed codes of the worker (ai_worker.private_beta): why a request or an attempt stopped.
+const stages: Record<string, string> = {
+  input: 'بررسی محلی عکس',
+  reserve: 'انتخاب حساب و موجودی',
+  review: 'بررسی اولیهٔ رایگان',
+};
+const codes: Record<string, string> = {
+  POOL_UNAVAILABLE: 'سرویس انتخاب حساب پاسخ نداد',
+  LOW_BALANCE: 'موجودی حساب کمتر از حد مجاز',
+  TIMEOUT: 'پایان مهلت پاسخ',
+  PROVIDER_5XX: 'خطای موقت سرویس',
+  RATE_LIMITED: 'محدودیت تعداد درخواست',
+  MALFORMED_OUTPUT: 'پاسخ ساختار معتبر نداشت',
+  CONTENT_REFUSED: 'سرویس درخواست را نپذیرفت',
+  PROVIDER_ERROR: 'خطای سرویس',
+  INVALID_ANSWER: 'پاسخ ناقص',
+  FREE_QUOTA_EXHAUSTED: 'سهمیهٔ رایگان تمام شد',
+  ACCOUNT_LIMIT: 'محدودیت حساب',
+  GARMENT_NOT_ALLOWED: 'لباس با دستهٔ انتخابی یا قوانین سازگار نبود',
+  PERSON_NOT_ACCEPTED: 'شخص بزرگسال، تنها و روبه‌رو تشخیص داده نشد',
+  FRAMING: 'کادر عکس کافی نبود',
+  CONTENT_BLOCKED: 'کنترل ایمنی عکس را رد کرد',
+};
+const checkNames: Record<string, string> = {
+  face_preservation: 'شباهت چهره',
+  face_appearance: 'ظاهر چهره',
+  color_delta_e: 'رنگ لباس',
+  lower_color_delta_e: 'رنگ شلوار پس از لایهٔ دوم',
+  garment_similarity: 'شباهت لباس',
+  garment_change: 'تعویض لباس',
+  outfit_context: 'حفظ بقیهٔ پوشش و قاب',
+  output_valid: 'اندازه و قالب خروجی',
+  safety: 'ایمنی',
+  top_length: 'قد بالاتنه',
+  leg_shape: 'فرم پاچه',
+  logo_text: 'نوشته و لوگو',
+};
+const signerNames: Record<string, string> = {
+  openai: 'OpenAI',
+  google: 'Google',
+  bytedance: 'ByteDance',
+  unknown: 'نامشخص',
+  none: 'بدون امضا',
+};
+const checkLabel = (code: string) => {
+  const [, name = code, suffix] = /^(.*?)(_borderline|_missing)?$/.exec(code) ?? [];
+  const base = checkNames[name] ?? name;
+  return suffix === '_borderline'
+    ? `${base} (مرزی)`
+    : suffix === '_missing'
+      ? `${base} (اجرا نشد)`
+      : base;
+};
 type Field = 'person' | 'garment' | 'upper';
 type Photo = { file: Blob; preview: string; product?: string };
 type Look = { title: string; url: string; slot: string };
@@ -143,12 +196,15 @@ function PrivatePreview({
   label,
   portrait = false,
   full = false,
+  locked = false,
 }: {
   image: string;
   label: string;
   before?: string | undefined;
   portrait?: boolean;
   full?: boolean;
+  /** A refused output for labelling only: viewable, never downloadable. */
+  locked?: boolean;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
   const localUrl = useRef('');
@@ -210,7 +266,7 @@ function PrivatePreview({
           <button type="button" className={pill} onClick={() => modal.current?.close()}>
             بستن
           </button>
-          {download && (
+          {download && !locked && (
             <a
               className="rounded-full bg-[#542536] px-5 py-3 text-sm text-white"
               href={download}
@@ -703,6 +759,21 @@ export default function PrivateBeta() {
               </button>
             </div>
             {state.status !== 'done' && <p>{errors[state.status] ?? 'پردازش انجام نشد.'}</p>}
+            {state.reason && (
+              <p className="text-xs leading-6 text-neutral-600">
+                مرحله: {stages[state.reason.stage] ?? state.reason.stage} · علت:{' '}
+                {codes[state.reason.error] ?? <bdi dir="ltr">{state.reason.error}</bdi>}
+                {state.reason.detail && (
+                  <>
+                    {' '}
+                    (<bdi dir="ltr">{state.reason.detail}</bdi>)
+                  </>
+                )}
+                {state.reason.tries !== undefined && <> · {fa(state.reason.tries)} تلاش</>}
+                {state.reason.seconds !== undefined && <> · {fa(state.reason.seconds)} ثانیه</>}
+                {state.reason.paid && <> · بررسی پولی</>}
+              </p>
+            )}
             <div
               className={
                 state.results?.length === 2 ? 'grid gap-4 sm:grid-cols-2' : 'mx-auto max-w-md'
@@ -720,10 +791,14 @@ export default function PrivateBeta() {
                           role="status"
                           className="rounded-xl bg-amber-50 p-3 leading-7 text-amber-950"
                         >
-                          {row.status === 'detail'
-                            ? 'پیش‌نمایش تأییدنشده · احتمال تغییر طرح یا دوخت لباس وجود دارد.'
-                            : 'پیش‌نمایش تأییدنشده · سرویس بررسی جزئیات پاسخ معتبر نداد.'}{' '}
-                          قبل از انتشار با مرجع مقایسه کن. این عکس در آلبوم ذخیره نمی‌شود.
+                          {row.review_only
+                            ? 'کنترل خودکار این تصویر را رد کرد. فقط برای داوری تو نمایش داده می‌شود: با دکمه‌های بازخورد بگو چهره یا لباس واقعاً ایراد دارد یا رد اشتباه بوده.'
+                            : row.status === 'detail'
+                              ? 'پیش‌نمایش تأییدنشده · احتمال تغییر طرح یا دوخت لباس وجود دارد.'
+                              : 'پیش‌نمایش تأییدنشده · سرویس بررسی جزئیات پاسخ معتبر نداد.'}{' '}
+                          {row.review_only
+                            ? 'این عکس تحویل یا ذخیره نمی‌شود.'
+                            : 'قبل از انتشار با مرجع مقایسه کن. این عکس در آلبوم ذخیره نمی‌شود.'}
                         </p>
                       )}
                       <PrivatePreview
@@ -734,12 +809,17 @@ export default function PrivateBeta() {
                         image={row.image}
                         label="نتیجهٔ ساخته‌شده با هوش مصنوعی"
                         full
+                        locked={row.review_only}
                       />
                       <p>
                         ساخته‌شده با هوش مصنوعی ·{' '}
                         {reference && reference.id === state.id
-                          ? 'برای مقایسهٔ قبل و بعد و دانلود روی عکس بزن.'
-                          : 'برای بزرگ‌نمایی و دانلود روی عکس بزن.'}
+                          ? row.review_only
+                            ? 'برای مقایسهٔ قبل و بعد روی عکس بزن.'
+                            : 'برای مقایسهٔ قبل و بعد و دانلود روی عکس بزن.'
+                          : row.review_only
+                            ? 'برای بزرگ‌نمایی روی عکس بزن.'
+                            : 'برای بزرگ‌نمایی و دانلود روی عکس بزن.'}
                       </p>
                     </>
                   ) : (
@@ -754,6 +834,24 @@ export default function PrivateBeta() {
                     </p>
                   )}
                   {row.color !== null && <p>اختلاف رنگ (کمتر بهتر) ‌ {fa(row.color)}</p>}
+                  {!!row.failed?.length && (
+                    <p className="text-xs leading-6 text-neutral-600">
+                      کنترل‌های ردکننده: {row.failed.map(checkLabel).join('، ')}
+                    </p>
+                  )}
+                  {!!row.signers?.length && (
+                    <p className="text-xs leading-6 text-neutral-600">
+                      امضای منشأ فایل: {row.signers.map((s) => signerNames[s] ?? s).join('، ')}
+                      {row.model === 'nano-banana-3' && row.signers.includes('openai') && (
+                        <> · سرویس به‌جای مدل درخواستی مدل دیگری را اجرا کرده است</>
+                      )}
+                    </p>
+                  )}
+                  {row.detail && (
+                    <p className="text-xs text-neutral-600">
+                      کد سرویس: <bdi dir="ltr">{row.detail}</bdi>
+                    </p>
+                  )}
                   {row.image && (
                     <div className="flex flex-wrap gap-1">
                       <button

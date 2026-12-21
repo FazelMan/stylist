@@ -25,14 +25,25 @@ const SELECT = {
   phash: true,
   createdAt: true,
   shotType: true,
+  externalId: true,
 } as const;
 
-export type StudioMediaRow = MediaRow & { shotType: ShotType | null };
+/** `externalId`: the shop site's attachment id once an output went there (ADR 0079). */
+export type StudioMediaRow = MediaRow & { shotType: ShotType | null; externalId: string | null };
+
+/** ADR 0079: an output being pushed to an external gallery carries `pending:<epoch ms>`. */
+export const EXTERNAL_PENDING = 'pending:';
+/** A claim older than this is a crashed push; the next request may take it over. */
+const EXTERNAL_CLAIM_MS = 120_000;
 type DecidableStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 /** Width and height of a WebP file (lossy VP8, lossless VP8L or extended VP8X), or null. */
 export function webpSize(b: Buffer): { width: number; height: number } | null {
-  if (b.length < 30 || b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WEBP')
+  if (
+    b.length < 30 ||
+    b.toString('ascii', 0, 4) !== 'RIFF' ||
+    b.toString('ascii', 8, 12) !== 'WEBP'
+  )
     return null;
   const chunk = b.toString('ascii', 12, 16);
   if (chunk === 'VP8 ') {
@@ -109,6 +120,34 @@ export class StudioMediaService {
     });
   }
 
+  /**
+   * Photo of a shop's own fictional model made outside a job of this shop (operator CLI,
+   * `personas:import`): AI-made (rule 8), approved, private to the shop. Same file → same row.
+   */
+  async personaImage(tx: TenantTx, shopId: string, bytes: Buffer): Promise<StudioMediaRow | null> {
+    const size = webpSize(bytes);
+    if (!size) return null;
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const key = `shops/${shopId}/personas/own/${sha256.slice(0, 32)}.webp`;
+    const [found] = await this.byKeys(tx, shopId, [key]);
+    if (found) return found;
+    await this.storage.put(key, bytes, 'image/webp');
+    return tx.media.create({
+      data: {
+        shopId,
+        kind: 'GENERATED',
+        status: 'APPROVED',
+        storageKey: key,
+        width: size.width,
+        height: size.height,
+        bytes: bytes.length,
+        sha256,
+        aiGenerated: true,
+      },
+      select: SELECT,
+    });
+  }
+
   /** Generated outputs of jobs, best first (the worker's rank is the position). */
   async outputsOf(
     tx: TenantTx,
@@ -157,6 +196,46 @@ export class StudioMediaService {
       data: { status },
     });
     return count;
+  }
+
+  /**
+   * ADR 0079: claims a generated output for one push to the shop's external gallery, so two
+   * clicks never send it twice. False when it is already there or another push holds it.
+   */
+  async claimExternal(tx: TenantTx, shopId: string, id: string): Promise<boolean> {
+    const now = Date.now();
+    const { count } = await tx.media.updateMany({
+      where: {
+        shopId,
+        id,
+        kind: 'GENERATED',
+        OR: [
+          { externalId: null },
+          // Epoch milliseconds have 13 digits until 2286, so the strings compare as numbers.
+          {
+            externalId: {
+              startsWith: EXTERNAL_PENDING,
+              lt: `${EXTERNAL_PENDING}${String(now - EXTERNAL_CLAIM_MS)}`,
+            },
+          },
+        ],
+      },
+      data: { externalId: `${EXTERNAL_PENDING}${String(now)}` },
+    });
+    return count === 1;
+  }
+
+  /** Ends a claim: the attachment id on success, null (free again) on failure. */
+  async settleExternal(
+    tx: TenantTx,
+    shopId: string,
+    id: string,
+    externalId: string | null,
+  ): Promise<void> {
+    await tx.media.updateMany({
+      where: { shopId, id, kind: 'GENERATED', externalId: { startsWith: EXTERNAL_PENDING } },
+      data: { externalId },
+    });
   }
 
   /** Marks generated rows as published (their copy is now a product image). */

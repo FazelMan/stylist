@@ -13,6 +13,7 @@ import {
   SIZE_SYSTEMS,
   sizeSchema,
 } from './catalog';
+import { productSizeChartSchema, sizeChartImportResultSchema } from './size-chart';
 import { defineEndpoint, noBody } from './endpoint';
 import { csvImportResultSchema } from './csv';
 
@@ -208,6 +209,8 @@ export const productSchema = z.object({
     z.object({ key: z.string(), smallerSize: z.string(), largerSize: z.string() }),
   ),
   sizeVerified: z.boolean(),
+  /** ADR 0076: the seller's size table as imported; null = no chart yet (the panel warns). */
+  sizeChart: productSizeChartSchema.nullable(),
   attributes: z.array(attributeSchema),
   media: z.array(mediaSchema),
   health: healthSchema,
@@ -224,6 +227,8 @@ export const productListItemSchema = z.object({
   minPriceRial: z.string().nullable(),
   thumbUrl: z.string().nullable(),
   healthScore: z.number().int(),
+  /** ADR 0076: false for a garment the seller has not given a size table yet (panel warning). */
+  hasSizeChart: z.boolean(),
   updatedAt: z.string(),
 });
 export type ProductListItem = z.infer<typeof productListItemSchema>;
@@ -319,6 +324,22 @@ export const catalogEndpoints = {
     path: `${shopPath}/products/import-csv`,
     request: noBody,
     response: csvImportResultSchema,
+    auth: true,
+  }),
+  /** ADR 0076: multipart `file` (.xlsx or .csv); nothing is written. */
+  previewSizeCharts: defineEndpoint({
+    method: 'POST',
+    path: `${shopPath}/products/size-charts/preview`,
+    request: noBody,
+    response: sizeChartImportResultSchema,
+    auth: true,
+  }),
+  /** The same file again; writes the READY matches. Accepts `Idempotency-Key`. */
+  applySizeCharts: defineEndpoint({
+    method: 'POST',
+    path: `${shopPath}/products/size-charts/apply`,
+    request: noBody,
+    response: sizeChartImportResultSchema,
     auth: true,
   }),
   uploadUrl: defineEndpoint({
