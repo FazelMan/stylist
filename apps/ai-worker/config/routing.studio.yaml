@@ -8,7 +8,9 @@
 # admin turned on, every output goes through QC, and a shop publishes an image only after approving
 # it.
 #
-# CANDIDATE, not released: no EvalRun of this route order passed yet (ADR 0084). Measured on
+# garment_on_model is RELEASED by the owner's exemption of 2026-12-22 (ADR 0084): its EvalRuns kept
+# garment, person and head covering in 5 of 5 outputs, but a chosen pose may not be followed. The
+# other tools are candidates, no EvalRun of them passed: their switches stay off. Measured on
 # 2026-12-22 (EvalRuns studio-beta26 to studio-beta29): APINEX swaps models by itself. 20 of the 21
 # answers to nano-banana-3 signed by OpenAI ignored the photos, 5 of the 6 unsigned ones were
 # right, so `reject_signers` refuses the signed ones whatever QC says. gpt-image-2.6-flare with the
