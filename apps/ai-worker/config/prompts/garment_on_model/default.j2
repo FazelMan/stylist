@@ -1,4 +1,4 @@
-{# version: garment_on_model/default@9 #}
+{# version: garment_on_model/default@10 #}
 {# docs/03 §3 and §3.1: roles of the images, structured garment data, fixed negative sentence. #}
 {# @2: the dressing sentence names the images actually sent (a job may have no person image). #}
 {# @3 (M1.7 ب): a persona without an image is described in words; 2:3 full-length output. #}
@@ -16,6 +16,8 @@
 {# Without measurements the hem follows the garment image, as in @7. #}
 {# @9 (2026-12-22, ADR 0084): @8 took the shawl off both shawl models of the EvalRun; without a #}
 {# chosen head covering, what the person wears on the head stays. #}
+{# @10 (2026-12-22, ADR 0084): @9 copied the pose of the person image where the merchant had chosen #}
+{# another one, so the chosen pose is also said right after the dressing sentence. #}
 {% set described = person | default(none) %}
 {% set chosen_pose = pose | default(none) %}
 {% set hem_phrase = hem_phrase | default(none) %}
@@ -28,6 +30,8 @@
 {% if person_img and garment %}Dress the person of Image {{ person_img }} in the garment of Image {{ garment }}.
 {% elif garment and described %}Show the garment of Image {{ garment }} worn by a fictional fashion model: {{ described }}.
 {% elif garment %}Show the garment of Image {{ garment }} worn by a realistic fictional fashion model.
+{% endif %}
+{% if person_img and chosen_pose %}Photograph them in this pose: {{ chosen_pose }}. Take the pose from these words, not from Image {{ person_img }}, even where the two differ.
 {% endif %}
 {% if garment %}From Image {{ garment }} take only the garment itself: ignore any person, face, hair, pose, other clothing and background shown there.
 {% endif %}

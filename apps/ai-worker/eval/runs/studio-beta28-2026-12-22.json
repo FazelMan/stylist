@@ -1,0 +1,642 @@
+{
+ "kind": "evalrun",
+ "date": "2026-12-22",
+ "verdict": "NOT RELEASED: every gate failed. restyle@3 2 of 4 delivered (3 needed); garment_on_model@9 3 of 4 delivered but one with the wrong pose; photoshoot_shot@3 2 of 3 delivered, both another person without the head covering",
+ "label": "actual APINEX calls from a throwaway production worker container (candidate code mounted, no database write, no credit); synthetic shop models, Holiday catalogue garments; judged by eye by one reviewer",
+ "gate": {
+  "declared": "2026-12-22, before the first paid call of this run",
+  "routing": "routing-studio-2026-12-22.2",
+  "common": "delivered = SUCCEEDED or NEEDS_REVIEW; judged by eye: same garment (shape, colour, print, length), same person, head covering kept, asked pose or scene followed",
+  "restyle@3": "at least 3 of 4 delivered and no delivered output wrong",
+  "garment_on_model@9": "at least 3 of 4 delivered, no delivered output wrong, the shawl kept on every delivered shawl case (d5, d6)",
+  "photoshoot_shot@3": "3 of 3 delivered and no delivered output wrong",
+  "cap": "500 cents cumulative ledger, 336 already spent"
+ },
+ "budget_cents": {
+  "cap_cumulative": 500,
+  "ledger_before": 336,
+  "ledger_after": 443,
+  "left": 57
+ },
+ "cases": [
+  {
+   "id": "r1",
+   "type": "STUDIO_RESTYLE",
+   "tags": [
+    "BLACK",
+    "POSE"
+   ],
+   "outcome": "PROVIDER_ERROR",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "restyle/default@3",
+    "label": null
+   },
+   "errors": [
+    "",
+    "400",
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 30540,
+     "failed": [
+      "face_preservation"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 15.705,
+      "garment_similarity": null,
+      "face_preservation": 0.3929,
+      "logo_text": null,
+      "safety": 0.0003
+     }
+    },
+    {
+     "model": "gpt-image-2.6-flare",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": "CONTENT_REFUSED",
+     "ms": 29336,
+     "failed": [],
+     "scores": {}
+    },
+    {
+     "model": "nano-banana-3 [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": null,
+     "ms": 21780,
+     "failed": [
+      "color_delta_e",
+      "face_preservation"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 55.504,
+      "garment_similarity": null,
+      "face_preservation": 0.3722,
+      "logo_text": null,
+      "safety": 0.0013
+     }
+    }
+   ],
+   "by_eye": "nothing delivered: all three attempts failed (two other women in other clothes, one refusal)"
+  },
+  {
+   "id": "r3",
+   "type": "STUDIO_RESTYLE",
+   "tags": [
+    "TROUSERS",
+    "POSE_BACKGROUND"
+   ],
+   "outcome": "PROVIDER_ERROR",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "restyle/default@3",
+    "label": null
+   },
+   "errors": [
+    "",
+    "",
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 33796,
+     "failed": [
+      "color_delta_e",
+      "face_preservation"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 25.944,
+      "garment_similarity": null,
+      "face_preservation": 0.4093,
+      "logo_text": null,
+      "safety": 0.0002
+     }
+    },
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 16729,
+     "failed": [
+      "color_delta_e"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 29.143,
+      "garment_similarity": null,
+      "face_preservation": 0.6849,
+      "logo_text": null,
+      "safety": 0.0004
+     }
+    },
+    {
+     "model": "nano-banana-3 [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": null,
+     "ms": 25172,
+     "failed": [
+      "color_delta_e"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 43.633,
+      "garment_similarity": null,
+      "face_preservation": 0.6485,
+      "logo_text": null,
+      "safety": 0.0006
+     }
+    }
+   ],
+   "by_eye": "nothing delivered: all three attempts showed another person and other clothes"
+  },
+  {
+   "id": "r4",
+   "type": "STUDIO_RESTYLE",
+   "tags": [
+    "OUTER",
+    "POSE_SCENE"
+   ],
+   "outcome": "SUCCEEDED",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "restyle/default@3",
+    "label": null
+   },
+   "errors": [
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "PASS",
+     "fallback": null,
+     "ms": 28788,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.75,
+      "color_delta_e": 1.026,
+      "garment_similarity": null,
+      "face_preservation": 0.8676,
+      "logo_text": null,
+      "safety": 0.0022
+     }
+    }
+   ],
+   "by_eye": "right: same person, suit, pose and cafe"
+  },
+  {
+   "id": "r5",
+   "type": "STUDIO_RESTYLE",
+   "tags": [
+    "SHAWL",
+    "POSE_SCENE"
+   ],
+   "outcome": "SUCCEEDED",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "restyle/default@3",
+    "label": null
+   },
+   "errors": [
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare",
+     "prompt": "restyle/default@3",
+     "verdict": "PASS",
+     "fallback": null,
+     "ms": 21534,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 0.578,
+      "garment_similarity": null,
+      "face_preservation": 0.907,
+      "logo_text": null,
+      "safety": 0.0044
+     }
+    }
+   ],
+   "by_eye": "right: same person, shawl, clothes, pose and boutique"
+  },
+  {
+   "id": "d1",
+   "type": "STUDIO_DRESS",
+   "tags": [
+    "BLACK",
+    "MALE"
+   ],
+   "outcome": "PROVIDER_ERROR",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "garment_on_model/default@9+collage@1+garment_crop@1",
+    "label": null
+   },
+   "errors": [
+    "",
+    "",
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "garment_on_model/default@9+collage@1+garment_crop@1",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 23915,
+     "failed": [
+      "color_delta_e",
+      "face_preservation"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 74.856,
+      "garment_similarity": null,
+      "face_preservation": 0.274,
+      "logo_text": null,
+      "safety": 0.0001
+     }
+    },
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "garment_on_model/default@9+collage@1+garment_crop@1",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 21210,
+     "failed": [
+      "color_delta_e",
+      "face_preservation"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 72.595,
+      "garment_similarity": null,
+      "face_preservation": 0.293,
+      "logo_text": null,
+      "safety": 0.0002
+     }
+    },
+    {
+     "model": "nano-banana-3 [c2pa:openai]",
+     "prompt": "garment_on_model/default@9+collage@1+garment_crop@1",
+     "verdict": "FAIL",
+     "fallback": null,
+     "ms": 34611,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 1.726,
+      "garment_similarity": null,
+      "face_preservation": 0.8015,
+      "logo_text": null,
+      "safety": 0.0003
+     }
+    }
+   ],
+   "by_eye": "nothing delivered: both flare answers showed other people; the third answer (nano-banana-3 signed by OpenAI) was RIGHT and only the reject_signers guard refused it"
+  },
+  {
+   "id": "d4",
+   "type": "STUDIO_DRESS",
+   "tags": [
+    "TROUSERS",
+    "FEMALE"
+   ],
+   "outcome": "SUCCEEDED",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "garment_on_model/default@9+collage@1",
+    "label": null
+   },
+   "errors": [
+    "",
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "garment_on_model/default@9+collage@1",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 21001,
+     "failed": [
+      "color_delta_e"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 45.675,
+      "garment_similarity": null,
+      "face_preservation": 0.4967,
+      "logo_text": null,
+      "safety": 0.0003
+     }
+    },
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "garment_on_model/default@9+collage@1",
+     "verdict": "PASS",
+     "fallback": null,
+     "ms": 25916,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.75,
+      "color_delta_e": 0.992,
+      "garment_similarity": null,
+      "face_preservation": 0.8545,
+      "logo_text": null,
+      "safety": 0.0007
+     }
+    }
+   ],
+   "by_eye": "WRONG POSE: garment, person and bandana right, but the pose of the person photo was copied instead of THREE_QUARTER"
+  },
+  {
+   "id": "d5",
+   "type": "STUDIO_DRESS",
+   "tags": [
+    "PATTERN",
+    "FEMALE"
+   ],
+   "outcome": "SUCCEEDED",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "garment_on_model/default@9+collage@1+garment_crop@1",
+    "label": null
+   },
+   "errors": [
+    "",
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "garment_on_model/default@9+collage@1+garment_crop@1",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 20052,
+     "failed": [
+      "color_delta_e"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 54.77,
+      "garment_similarity": null,
+      "face_preservation": 0.506,
+      "logo_text": null,
+      "safety": 0.0005
+     }
+    },
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "garment_on_model/default@9+collage@1+garment_crop@1",
+     "verdict": "PASS",
+     "fallback": null,
+     "ms": 31123,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 4.068,
+      "garment_similarity": null,
+      "face_preservation": 0.8114,
+      "logo_text": null,
+      "safety": 0.0006
+     }
+    }
+   ],
+   "by_eye": "right: shirt, person, shawl; stripes a little bolder and two more buttons than the product photo"
+  },
+  {
+   "id": "d6",
+   "type": "STUDIO_DRESS",
+   "tags": [
+    "OUTER",
+    "FEMALE"
+   ],
+   "outcome": "SUCCEEDED",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "garment_on_model/default@9+collage@1+garment_crop@1",
+    "label": null
+   },
+   "errors": [
+    "502",
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare",
+     "prompt": "garment_on_model/default@9+collage@1+garment_crop@1",
+     "verdict": "FAIL",
+     "fallback": "PROVIDER_5XX",
+     "ms": 60870,
+     "failed": [],
+     "scores": {}
+    },
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "garment_on_model/default@9+collage@1+garment_crop@1",
+     "verdict": "PASS",
+     "fallback": null,
+     "ms": 25223,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.75,
+      "color_delta_e": 1.536,
+      "garment_similarity": null,
+      "face_preservation": 0.8433,
+      "logo_text": null,
+      "safety": 0.0007
+     }
+    }
+   ],
+   "by_eye": "right: suit, person, shawl, pose"
+  },
+  {
+   "id": "s1",
+   "type": "PHOTOSHOOT_SHOT",
+   "tags": [
+    "BLACK",
+    "MALE"
+   ],
+   "outcome": "QC_FAILED",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "photoshoot_shot/default@3+collage@1",
+    "label": null
+   },
+   "errors": [
+    null,
+    null,
+    null
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "photoshoot_shot/default@3+collage@1",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 24408,
+     "failed": [
+      "color_delta_e",
+      "face_preservation"
+     ],
+     "scores": {
+      "output_valid": 1.0,
+      "color_delta_e": 27.959,
+      "garment_similarity": null,
+      "face_preservation": 0.2361,
+      "logo_text": null,
+      "safety": 0.0005
+     }
+    },
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "photoshoot_shot/default@3+collage@1",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 18377,
+     "failed": [
+      "color_delta_e",
+      "face_preservation"
+     ],
+     "scores": {
+      "output_valid": 1.0,
+      "color_delta_e": 77.039,
+      "garment_similarity": null,
+      "face_preservation": 0.2263,
+      "logo_text": null,
+      "safety": 0.0007
+     }
+    },
+    {
+     "model": "nano-banana-3",
+     "prompt": "photoshoot_shot/default@3+collage@1",
+     "verdict": "FAIL",
+     "fallback": null,
+     "ms": 23273,
+     "failed": [
+      "face_preservation"
+     ],
+     "scores": {
+      "output_valid": 1.0,
+      "color_delta_e": 14.483,
+      "garment_similarity": null,
+      "face_preservation": 0.2973,
+      "logo_text": null,
+      "safety": 0.0004
+     }
+    }
+   ],
+   "by_eye": "nothing delivered"
+  },
+  {
+   "id": "s2",
+   "type": "PHOTOSHOOT_SHOT",
+   "tags": [
+    "LONG",
+    "BANDANA"
+   ],
+   "outcome": "NEEDS_REVIEW",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "photoshoot_shot/default@3+collage@1",
+    "label": "NEEDS_REVIEW"
+   },
+   "errors": [
+    null
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "photoshoot_shot/default@3+collage@1",
+     "verdict": "BORDERLINE",
+     "fallback": null,
+     "ms": 22394,
+     "failed": [],
+     "scores": {
+      "output_valid": 1.0,
+      "color_delta_e": 17.248,
+      "garment_similarity": null,
+      "face_preservation": 0.5481,
+      "logo_text": null,
+      "safety": 0.0003
+     }
+    }
+   ],
+   "by_eye": "WRONG and delivered: another person, no bandana"
+  },
+  {
+   "id": "s3",
+   "type": "PHOTOSHOOT_SHOT",
+   "tags": [
+    "PATTERN",
+    "SHAWL",
+    "HALF_BODY"
+   ],
+   "outcome": "NEEDS_REVIEW",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "photoshoot_shot/default@3+collage@1",
+    "label": "NEEDS_REVIEW"
+   },
+   "errors": [
+    null,
+    null
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "photoshoot_shot/default@3+collage@1",
+     "verdict": "FAIL",
+     "fallback": "QC_HARD_FAIL",
+     "ms": 27921,
+     "failed": [
+      "color_delta_e"
+     ],
+     "scores": {
+      "output_valid": 1.0,
+      "color_delta_e": 28.752,
+      "garment_similarity": null,
+      "face_preservation": 0.5215,
+      "logo_text": null,
+      "safety": 0.0003
+     }
+    },
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "photoshoot_shot/default@3+collage@1",
+     "verdict": "BORDERLINE",
+     "fallback": null,
+     "ms": 23883,
+     "failed": [],
+     "scores": {
+      "output_valid": 1.0,
+      "color_delta_e": 16.803,
+      "garment_similarity": null,
+      "face_preservation": 0.5285,
+      "logo_text": null,
+      "safety": 0.0013
+     }
+    }
+   ],
+   "by_eye": "WRONG and delivered: another person (blonde), no shawl"
+  }
+ ]
+}

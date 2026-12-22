@@ -78,7 +78,7 @@ def test_garment_on_model_takes_the_pose_and_the_styling() -> None:
         "grok-imagine-2",
         {**BASE, "pose": pose, "complement": complement_for("TOP", None)},
     )
-    assert version == "garment_on_model/default@9"
+    assert version == "garment_on_model/default@10"
     assert pose in styled
     assert "standing naturally and facing the camera" not in styled
     assert "Style the rest of the outfit like a fashion catalogue" in styled
@@ -91,6 +91,22 @@ def test_garment_on_model_takes_the_pose_and_the_styling() -> None:
     )
     assert "half-body from the head to the mid-thigh" in half
     assert "from head to shoes" not in half
+
+
+def test_a_chosen_pose_wins_over_the_pose_of_the_person_photo() -> None:
+    """@9 copied the pose of the person image (EvalRun studio-beta28, case d4)."""
+    prompts = Prompts()
+    pose = POSE_WORDS["THREE_QUARTER"]
+    base = {**BASE, "roles": ["person", "garment"]}
+    posed, _ = prompts.render("garment_on_model", "nano-banana-3", {**base, "pose": pose})
+    assert f"Photograph them in this pose: {pose}." in posed
+    assert "not from Image 1" in posed
+    assert posed.index("this pose") < posed.index("take only the garment itself")
+    unposed, _ = prompts.render("garment_on_model", "nano-banana-3", base)
+    assert "in this pose" not in unposed
+    garment_only = {**BASE, "roles": ["garment"], "pose": pose}
+    alone, _ = prompts.render("garment_on_model", "nano-banana-3", garment_only)
+    assert "in this pose" not in alone and pose in alone
 
 
 def test_new_models_get_distinct_faces() -> None:

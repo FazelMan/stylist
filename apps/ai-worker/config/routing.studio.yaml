@@ -9,11 +9,12 @@
 # it.
 #
 # CANDIDATE, not released: no EvalRun of this route order passed yet (ADR 0084). Measured on
-# 2026-12-22 (EvalRuns studio-beta26 and studio-beta27): APINEX swaps models by itself. All 18
-# answers to nano-banana-3 signed by OpenAI ignored the photos, all 5 unsigned ones were right, so
-# `reject_signers` refuses the signed ones whatever QC says. gpt-image-2.6-flare with the photo in a
-# JSON body (`json_image`) was right in 2 of 2 restyles that failed as multipart. The rack was wrong
-# in 5 of 5 answers of both models: WORKER_STUDIO_RACK stays off.
+# 2026-12-22 (EvalRuns studio-beta26 to studio-beta29): APINEX swaps models by itself. 20 of the 21
+# answers to nano-banana-3 signed by OpenAI ignored the photos, 5 of the 6 unsigned ones were
+# right, so `reject_signers` refuses the signed ones whatever QC says. gpt-image-2.6-flare with the
+# photo in a JSON body (`json_image`) showed the right person and garment in 7 of 19 answers; QC
+# refused most of the wrong ones. The rack was wrong in 5 of 5 answers of both models:
+# WORKER_STUDIO_RACK stays off.
 # One image per request (APINEX refuses n > 1). List prices: nano 3 cents, flare 5.
 version: routing-studio-2026-12-22.2
 status: PROVISIONAL

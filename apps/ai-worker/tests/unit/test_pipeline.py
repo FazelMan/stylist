@@ -136,7 +136,7 @@ def test_prompt_is_built_from_structured_data() -> None:
             "details": None,
         },
     )
-    assert version == "garment_on_model/default@9"
+    assert version == "garment_on_model/default@10"
     assert text.startswith("Image 1 is the person. Image 2 is the garment.")
     assert "Keep exact garment silhouette: ANKLE, REGULAR, WIDE." in text
     assert "Garment total length 102 cm on a 170 cm model." in text
@@ -233,7 +233,7 @@ def test_prompt_describes_a_persona_without_an_image() -> None:
             "person": "a woman around thirty, 167 cm tall, slim build",
         },
     )
-    assert version == "garment_on_model/default@9"
+    assert version == "garment_on_model/default@10"
     assert "worn by a fictional fashion model: a woman around thirty, 167 cm tall" in text
     assert "Not a real person." in text and "Dress the person" not in text
 

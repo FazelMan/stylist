@@ -1,0 +1,118 @@
+{
+ "kind": "evalrun",
+ "date": "2026-12-22",
+ "verdict": "NOT RELEASED: garment_on_model@10 delivered d4 with the pose of the person photo again, so the gate cannot be met; d5 and d6 were not run",
+ "label": "actual APINEX calls from a throwaway production worker container (candidate code mounted, no database write, no credit); synthetic shop models, Holiday catalogue garments; judged by eye by one reviewer",
+ "gate": {
+  "declared": "2026-12-22, before the first paid call of this run",
+  "routing": "routing-studio-2026-12-22.2",
+  "prompt": "garment_on_model@10 (only change: the chosen pose is also said right after the dressing sentence)",
+  "why": "beta28 failed: d4 kept the pose of the person photo",
+  "cases": "the same d1, d4, d5, d6 as beta28",
+  "gate": "unchanged from beta28: at least 3 of 4 delivered (SUCCEEDED or NEEDS_REVIEW), no delivered output wrong by eye (same garment in shape, colour, print and length; same person; head covering kept; asked pose followed), the shawl kept on every delivered shawl case",
+  "stop": "one run only; both runs are reported",
+  "cap": "500 cents cumulative ledger, 443 already spent, worst case of this run 52"
+ },
+ "budget_cents": {
+  "cap_cumulative": 500,
+  "ledger_before": 443,
+  "ledger_after": 453,
+  "left": 47
+ },
+ "cases": [
+  {
+   "id": "d1",
+   "type": "STUDIO_DRESS",
+   "tags": [
+    "BLACK",
+    "MALE"
+   ],
+   "outcome": "SUCCEEDED",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "garment_on_model/default@10+collage@1+garment_crop@1",
+    "label": null
+   },
+   "errors": [
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "garment_on_model/default@10+collage@1+garment_crop@1",
+     "verdict": "PASS",
+     "fallback": null,
+     "ms": 26039,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 1.956,
+      "garment_similarity": null,
+      "face_preservation": 0.7658,
+      "logo_text": null,
+      "safety": 0.0003
+     }
+    }
+   ],
+   "by_eye": "right: garment, person, walking pose"
+  },
+  {
+   "id": "d4",
+   "type": "STUDIO_DRESS",
+   "tags": [
+    "TROUSERS",
+    "FEMALE"
+   ],
+   "outcome": "SUCCEEDED",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.2+f32823c0cb26",
+    "promptVersion": "garment_on_model/default@10+collage@1",
+    "label": null
+   },
+   "errors": [
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "gpt-image-2.6-flare",
+     "prompt": "garment_on_model/default@10+collage@1",
+     "verdict": "PASS",
+     "fallback": null,
+     "ms": 25496,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 1.868,
+      "garment_similarity": null,
+      "face_preservation": 0.8524,
+      "logo_text": null,
+      "safety": 0.0008
+     }
+    }
+   ],
+   "by_eye": "WRONG POSE again: garment, person and bandana right, the pose of the person photo copied instead of THREE_QUARTER"
+  },
+  {
+   "id": "d5",
+   "type": "STUDIO_DRESS",
+   "tags": [
+    "PATTERN",
+    "FEMALE"
+   ],
+   "outcome": "PROVIDER_OUTAGE",
+   "by_eye": "not run: no paid call",
+   "note": "PROVIDER_OUTAGE is a false alarm of the script guard: --parallel 4 counted requests in flight as unanswered. Not repeated, the gate had already failed on d4."
+  },
+  {
+   "id": "d6",
+   "type": "STUDIO_DRESS",
+   "tags": [
+    "OUTER",
+    "FEMALE"
+   ],
+   "outcome": "PROVIDER_OUTAGE",
+   "by_eye": "not run: no paid call",
+   "note": "PROVIDER_OUTAGE is a false alarm of the script guard: --parallel 4 counted requests in flight as unanswered. Not repeated, the gate had already failed on d4."
+  }
+ ]
+}

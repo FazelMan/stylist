@@ -91,7 +91,7 @@ def test_headwear_only_when_asked(capability: str, headwear: str) -> None:
     assert words in on
     assert words not in off
     assert off == old
-    assert version in ("garment_on_model/default@9", "restyle/default@3")
+    assert version in ("garment_on_model/default@10", "restyle/default@3")
 
 
 def test_restyle_keeps_hair_without_headwear() -> None:
