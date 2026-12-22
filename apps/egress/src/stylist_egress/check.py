@@ -16,6 +16,10 @@ TARGETS: tuple[tuple[str, str], ...] = (
 LIVENESS = "https://www.gstatic.com/generate_204"
 # A filtering page or a dead upstream answers with these; anything else reached the site.
 BLOCKED = frozenset({403, 502, 504})
+# APInex's own firewall answers 403 to every request without a valid key, from any address (measured
+# 2026-12-22: 403 without and 200 with a key, through the same proxies). The check has no key, and
+# TLS proves the answer came from the site, so there a 403 means the way is open.
+KEYLESS_403 = frozenset({"apinex"})
 TIMEOUT_S = 8.0
 
 
@@ -68,7 +72,8 @@ def _once(client: httpx.Client, key: str, url: str) -> TargetResult:
     except httpx.HTTPError as err:
         return TargetResult(key, False, None, None, type(err).__name__)
     ms = round((time.monotonic() - started) * 1000)
-    ok = resp.status_code not in BLOCKED
+    keyless = resp.status_code == 403 and key in KEYLESS_403
+    ok = keyless or resp.status_code not in BLOCKED
     return TargetResult(key, ok, resp.status_code, ms, None if ok else f"HTTP {resp.status_code}")
 
 

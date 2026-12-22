@@ -21,7 +21,10 @@ export const EGRESS_TYPES = [
 export const egressTypeSchema = z.enum(EGRESS_TYPES);
 export type EgressType = z.infer<typeof egressTypeSchema>;
 
-/** Sites every proxy is checked against (any HTTP answer but 403/502/504 counts as open). */
+/**
+ * Sites every proxy is checked against (any HTTP answer but 403/502/504 counts as open; for APInex
+ * a 403 too, because it refuses every request without a key and the check sends none).
+ */
 export const EGRESS_TARGETS = [
   { key: 'apinex', url: 'https://api.apinex.bond/v1/models', title: 'APInex' },
   { key: 'openrouter', url: 'https://openrouter.ai/api/v1/models', title: 'OpenRouter' },
