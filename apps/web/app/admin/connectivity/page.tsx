@@ -229,6 +229,17 @@ function Status({ data, busy, run }: { data: EgressOverview; busy: boolean; run:
   );
 }
 
+/** The name inside a pasted SSH client account JSON, when it has one. */
+function nameInJson(link: string): string {
+  if (!link.trimStart().startsWith('{')) return '';
+  try {
+    const o = JSON.parse(link) as { name?: unknown };
+    return typeof o.name === 'string' ? o.name.trim().slice(0, 60) : '';
+  } catch {
+    return '';
+  }
+}
+
 function AddForm({ busy, run }: { busy: boolean; run: Run }) {
   const { call } = useAdmin();
   return (
@@ -271,6 +282,12 @@ function AddForm({ busy, run }: { busy: boolean; run: Run }) {
           maxLength={8000}
           className="rounded-xl border px-3 py-2 font-mono text-xs"
           disabled={busy}
+          onChange={(e) => {
+            const input = e.currentTarget.form?.elements.namedItem('name');
+            if (input instanceof HTMLInputElement && !input.value) {
+              input.value = nameInJson(e.currentTarget.value);
+            }
+          }}
         />
       </label>
       <label className="flex items-center gap-2 text-sm">

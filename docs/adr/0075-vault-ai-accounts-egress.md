@@ -72,7 +72,7 @@
 - **تحلیل لینک در API (TypeScript):** هنگام ذخیره انجام می‌شود و لینک نادرست با 400 رد می‌شود. انواع پشتیبانی‌شده:
   - vless، vmess، trojan، ss، hysteria2، tuic
   - WireGuard: فایل wg-quick یا لینک
-  - ssh با رمز یا کلید
+  - ssh با رمز یا کلید، و JSON برنامه‌های SSH Client با نوع SSH-Direct (۲۰۲۶-۱۲-۲۲)
   - socks و http
   - JSON خام outbound
   

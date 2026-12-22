@@ -409,18 +409,51 @@ function ssh(text: string): ParsedProxy {
   ) {
     throw new LinkError('SSH_KEY');
   }
-  if (!pass && !key) throw new LinkError('SSH_AUTH');
   const hostKey = q.get('hostkey');
+  return sshMember({ host, port, user, pass, key, hostKey: hostKey ? decode(hostKey) : '' });
+}
+
+function sshMember(a: {
+  host: string;
+  port: number;
+  user: string;
+  pass: string;
+  key: string;
+  hostKey: string;
+}): ParsedProxy {
+  if (!a.pass && !a.key) throw new LinkError('SSH_AUTH');
   const config = compact({
     type: 'ssh',
-    server: host,
-    server_port: port,
-    user,
-    password: pass || undefined,
-    private_key: key || undefined,
-    host_key: hostKey ? [decode(hostKey)] : undefined,
+    server: a.host,
+    server_port: a.port,
+    user: a.user,
+    password: a.pass || undefined,
+    private_key: a.key || undefined,
+    host_key: a.hostKey ? [a.hostKey] : undefined,
   });
-  return { type: 'ssh', host, port, kind: 'outbound', config };
+  return { type: 'ssh', host: a.host, port: a.port, kind: 'outbound', config };
+}
+
+/**
+ * The account JSON of SSH client apps: `{"host","port","username","password","proto":
+ * "SSH-Direct","udpPort","name"}`. Only a plain SSH connection: SSH over TLS, websocket or a
+ * payload needs a layer sing-box does not have. `udpPort` (a UDP gateway on the server) and
+ * `name` are not used here: the app's traffic is TCP, the panel has its own name field.
+ */
+function sshClientJson(o: Obj): ParsedProxy {
+  const text = (k: string) => (typeof o[k] === 'string' ? o[k] : '');
+  const proto = o.proto === undefined ? 'SSH-DIRECT' : text('proto').toUpperCase();
+  if (proto !== 'SSH-DIRECT' && proto !== 'SSH') throw new LinkError('SSH_PROTO');
+  const user = text('username');
+  if (!user) throw new LinkError('SSH_USER');
+  return sshMember({
+    host: checkHost(text('host').trim()),
+    port: checkPort((o.port as string | number | undefined) ?? 22),
+    user,
+    pass: text('password'),
+    key: '',
+    hostKey: '',
+  });
 }
 
 function socks(link: string): ParsedProxy {
@@ -463,7 +496,7 @@ const JSON_TYPES = new Set<string>([
   'http',
 ]);
 
-/** A sing-box outbound (or WireGuard endpoint) object pasted as JSON. */
+/** A sing-box outbound (or WireGuard endpoint) or an SSH client account, pasted as JSON. */
 function json(text: string): ParsedProxy {
   let o: unknown;
   try {
@@ -472,6 +505,8 @@ function json(text: string): ParsedProxy {
     throw new LinkError('JSON');
   }
   if (typeof o !== 'object' || o === null || Array.isArray(o)) throw new LinkError('JSON');
+  // No sing-box `type`, but a host and a user name: the export of an SSH client app.
+  if (!('type' in o) && 'host' in o && 'username' in o) return sshClientJson(o);
   const { detour, ...config } = o as Obj;
   delete config.tag;
   // A detour would chain through a member the panel does not know.

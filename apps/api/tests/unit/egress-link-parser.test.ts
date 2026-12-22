@@ -188,6 +188,39 @@ PersistentKeepalive = 25`;
     });
   });
 
+  it('reads the account JSON of an SSH client app (SSH-Direct)', () => {
+    const account = {
+      host: '203.0.113.9',
+      port: 22,
+      username: 'first.last-ab1',
+      password: 'made:up@pw',
+      udpPort: 0,
+      proto: 'SSH-Direct',
+      name: 'first.last-ab1',
+    };
+    expect(parseLink(JSON.stringify(account))).toEqual({
+      type: 'ssh',
+      host: '203.0.113.9',
+      port: 22,
+      kind: 'outbound',
+      config: {
+        type: 'ssh',
+        server: '203.0.113.9',
+        server_port: 22,
+        user: 'first.last-ab1',
+        password: 'made:up@pw',
+      },
+    });
+    const without = (over: object) => reason(JSON.stringify({ ...account, ...over }));
+    expect(without({ port: '2222' })).toBe('PARSED');
+    expect(without({ proto: undefined, port: undefined })).toBe('PARSED');
+    expect(without({ proto: 'SSH-TLS' })).toBe('SSH_PROTO');
+    expect(without({ username: '' })).toBe('SSH_USER');
+    expect(without({ password: '' })).toBe('SSH_AUTH');
+    expect(without({ host: '127.0.0.1' })).toBe('HOST');
+    expect(without({ port: 0 })).toBe('PORT');
+  });
+
   it('accepts sing-box JSON without tag or detour', () => {
     const p = parseLink(
       JSON.stringify({
