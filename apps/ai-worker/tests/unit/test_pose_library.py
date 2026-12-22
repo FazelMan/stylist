@@ -78,7 +78,7 @@ def test_garment_on_model_takes_the_pose_and_the_styling() -> None:
         "grok-imagine-2",
         {**BASE, "pose": pose, "complement": complement_for("TOP", None)},
     )
-    assert version == "garment_on_model/default@8"
+    assert version == "garment_on_model/default@9"
     assert pose in styled
     assert "standing naturally and facing the camera" not in styled
     assert "Style the rest of the outfit like a fashion catalogue" in styled

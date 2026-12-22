@@ -121,7 +121,7 @@ def test_dress_describes_a_persona_without_a_photo() -> None:
     prompt = seen[0].prompt
     assert "worn by a fictional fashion model: a woman around thirty" in prompt
     assert "hair covered by a plain headscarf" in prompt
-    assert repo.finished[0].qc["promptVersion"].startswith("garment_on_model/default@8")
+    assert repo.finished[0].qc["promptVersion"].startswith("garment_on_model/default@9")
 
 
 def test_product_shot_uses_the_chosen_background() -> None:

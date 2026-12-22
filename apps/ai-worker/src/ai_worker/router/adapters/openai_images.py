@@ -21,6 +21,7 @@ ignored the reference. The vendor named in the answer's C2PA data is added to `p
 (trace, rule 11), e.g. "grok-imagine-2 [c2pa:openai]"; QC still decides whether the image is
 used."""
 
+import base64
 import time
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
@@ -83,6 +84,7 @@ class OpenAIImagesAdapter(HttpAdapter):
             cost=Decimal(len(images)),
             cost_unit="images",
             provider_model=_with_signer(provider_model or route.model, images),
+            signers=_signers(images),
         )
 
     def _try(
@@ -109,7 +111,11 @@ class OpenAIImagesAdapter(HttpAdapter):
             body["user"] = req.user_ref
         if req.seed is not None:
             body["seed"] = req.seed + i
-        if req.images:
+        if route.json_image and len(req.images) == 1:
+            img = req.images[0]
+            body["image"] = f"data:{img.mime};base64,{base64.b64encode(img.data).decode()}"
+            data, elapsed = self._post("/images/edits", body, route, self._headers())
+        elif req.images:
             files = [
                 ("image", (f"ref{n}{_ext(img.mime)}", img.data, img.mime))
                 for n, img in enumerate(req.images, start=1)
@@ -137,8 +143,12 @@ def c2pa_signer(data: bytes) -> str | None:
     return next((name for marker, name in _C2PA_SIGNERS if marker in data), "unknown")
 
 
+def _signers(images: list[bytes]) -> tuple[str, ...]:
+    return tuple(sorted({s for s in (c2pa_signer(img) for img in images) if s}))
+
+
 def _with_signer(model: str, images: list[bytes]) -> str:
-    signers = sorted({s for s in (c2pa_signer(img) for img in images) if s})
+    signers = _signers(images)
     return f"{model} [c2pa:{','.join(signers)}]" if signers else model
 
 

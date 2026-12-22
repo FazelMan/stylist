@@ -91,7 +91,7 @@ def test_headwear_only_when_asked(capability: str, headwear: str) -> None:
     assert words in on
     assert words not in off
     assert off == old
-    assert version in ("garment_on_model/default@8", "restyle/default@3")
+    assert version in ("garment_on_model/default@9", "restyle/default@3")
 
 
 def test_restyle_keeps_hair_without_headwear() -> None:
@@ -116,3 +116,12 @@ def test_job_input_accepts_headwear() -> None:
     assert AiJobInput.model_validate(base).headwear is None
     with pytest.raises(ValueError):
         AiJobInput.model_validate({**base, "headwear": "HELMET"})
+
+
+def test_the_models_own_head_covering_stays_when_none_is_chosen() -> None:
+    """@9 (ADR 0084): @8 took the shawl off both shawl models of the EvalRun."""
+    base = {**BASE, "roles": ["model", "garment"]}
+    kept, _ = Prompts().render("garment_on_model", "x", {**base, "headwear": None})
+    assert "wears on the head" in kept and "keep it" in kept
+    chosen, _ = Prompts().render("garment_on_model", "x", {**base, "headwear": "A red cap."})
+    assert "A red cap." in chosen and "wears on the head" not in chosen

@@ -22,7 +22,7 @@ type Batches = ResponseOf<typeof ep.batchList>;
 /** Virtual photoshoot (M1.7 الف): brand model, Brand Kit, collections. */
 export default function PhotoshootPage() {
   const shop = useShop();
-  const ai = useAiStatus();
+  const ai = useAiStatus('PHOTOSHOOT_SHOT');
   const toast = useToast();
   const readOnly = shop.role === 'VIEWER';
   const [packs, setPacks] = useState<IdentityPackView[] | null>(null);

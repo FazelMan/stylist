@@ -18,6 +18,8 @@ class ErrorKind(StrEnum):
     MALFORMED_OUTPUT = "MALFORMED_OUTPUT"
     PROVIDER_ERROR = "PROVIDER_ERROR"
     QC_HARD_FAIL = "QC_HARD_FAIL"
+    # ADR 0084: another vendor's model answered (its C2PA signature is in Route.reject_signers).
+    MODEL_SUBSTITUTED = "MODEL_SUBSTITUTED"
 
 
 class AdapterError(Exception):
@@ -55,11 +57,20 @@ class Route(BaseModel):
     # sends one side-by-side collage of the references instead (ai/collage.py). A markup mask
     # belongs to one reference, so the two options exclude each other.
     compose_refs: bool = False
+    # ADR 0084: C2PA signers that prove another model answered (APInex serves nano-banana-3 from an
+    # OpenAI model at times, which ignores the references). Such an answer is never used.
+    reject_signers: tuple[str, ...] = ()
+    # ADR 0084: the one input image goes inside a JSON body (a data URI, APInex image docs) instead
+    # of a multipart file part: gpt-image-2.6-flare kept the photo in 2 of 2 restyles that way, and
+    # in 0 of 2 of the same cases as multipart. Needs compose_refs, which makes it one image.
+    json_image: bool = False
 
     @model_validator(mode="after")
     def _mask_or_collage(self) -> "Route":
         if self.compose_refs and self.use_markup_mask:
             raise ValueError("compose_refs and use_markup_mask exclude each other")
+        if self.json_image and not self.compose_refs:
+            raise ValueError("json_image needs compose_refs")
         return self
 
     @property
@@ -109,4 +120,6 @@ class GenerationResult:
     cost: Decimal | None = None
     cost_unit: str | None = None
     provider_model: str | None = None
+    # Vendors named in the C2PA manifests of the images (openai_images adapter).
+    signers: tuple[str, ...] = ()
     meta: dict[str, Any] = field(default_factory=dict)

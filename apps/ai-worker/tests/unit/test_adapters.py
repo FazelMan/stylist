@@ -661,3 +661,32 @@ def test_c2pa_signer() -> None:
     assert c2pa_signer(PNG) is None
     assert c2pa_signer(b"..c2pa..Google LLC..") == "google"
     assert c2pa_signer(b"..c2pa..") == "unknown"
+
+
+def test_openai_images_json_image_is_a_data_uri_in_the_body(client: httpx.Client) -> None:
+    """ADR 0084: with `json_image` the one composed photo goes inside the JSON body."""
+    route = Route(
+        provider="apinex",
+        protocol="openai_images",
+        model="flare",
+        compose_refs=True,
+        json_image=True,
+    )
+    with respx.mock() as mock:
+        mock.post("https://apinex.test/v1/images/edits").mock(
+            return_value=httpx.Response(200, json={"data": [{"b64_json": B64}]})
+        )
+        adapter = OpenAIImagesAdapter("apinex", APINEX, "ax-key", client)
+        result = adapter.run(GenerationRequest(prompt="p", images=REFS[1:2]), route)
+        request = mock.calls.last.request
+        assert request.headers["content-type"] == "application/json"
+        body = json.loads(request.content)
+        # Several images do not fit the documented single field: multipart as before.
+        adapter.run(GenerationRequest(prompt="p", images=REFS[:2]), route)
+        second = mock.calls.last.request
+    assert body["image"] == "data:image/png;base64," + base64.b64encode(b"garment-bytes").decode()
+    assert body["model"] == "flare" and body["size"] == "1024x1536"
+    assert result.signers == ()
+    assert second.headers["content-type"].startswith("multipart/form-data")
+    with pytest.raises(ValueError, match="json_image needs compose_refs"):
+        Route(provider="apinex", protocol="openai_images", model="flare", json_image=True)

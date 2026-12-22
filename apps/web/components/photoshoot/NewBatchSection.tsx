@@ -49,7 +49,7 @@ export function NewBatchSection({
   const packId = chosenPack || (brand?.id ?? locked[0]?.id ?? '');
   const [result, setResult] = useState<PreflightResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const ai = useAiStatus();
+  const ai = useAiStatus('PHOTOSHOOT_SHOT');
   // One key per collection: a double click or retry never reserves twice.
   const [key, setKey] = useState(() => crypto.randomUUID());
 

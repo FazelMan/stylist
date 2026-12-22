@@ -16,6 +16,7 @@ export type FeatureTarget = z.infer<typeof featureTarget>;
 export const FEATURE_KEYS = [
   'studio.dress',
   'studio.restyle',
+  'studio.rack',
   'studio.tools',
   'photoshoot',
   'tryon',
@@ -44,12 +45,15 @@ export interface FeatureInfo {
 }
 
 /**
- * ADR 0074, ADR 0082: DRESS and RESTYLE have their own switches (BETA); every other studio tool
- * shares `studio.tools`.
+ * ADR 0074, ADR 0082, ADR 0084: DRESS, RESTYLE and RACK have their own switches; every other studio
+ * tool shares `studio.tools`.
  */
-export function studioFeature(tool: string): 'studio.dress' | 'studio.restyle' | 'studio.tools' {
+export function studioFeature(
+  tool: string,
+): 'studio.dress' | 'studio.restyle' | 'studio.rack' | 'studio.tools' {
   if (tool === 'DRESS') return 'studio.dress';
   if (tool === 'RESTYLE') return 'studio.restyle';
+  if (tool === 'RACK') return 'studio.rack';
   return 'studio.tools';
 }
 
@@ -75,10 +79,25 @@ export const FEATURES: readonly FeatureInfo[] = [
     readiness: 'BETA',
     enforced: true,
     detail:
-      'فروشنده عکس مدلِ لباس‌پوشیده را می‌دهد و همان مدل با همان لباس را در ژست یا پس‌زمینهٔ دیگر می‌گیرد. مسیر مثل لباس روی مدل: nano-banana-3، یک تلاش دیگر nano، سپس gpt-image-2.6-flare؛ کنترل کیفیت خودکار چهره، رنگ و ایمنی؛ تصویر فقط بعد از تأیید فروشنده منتشر می‌شود. اعتبار فقط بعد از تحویل موفق کم می‌شود.',
+      'فروشنده عکس مدلِ لباس‌پوشیده را می‌دهد و همان مدل با همان لباس را در ژست یا پس‌زمینهٔ دیگر می‌گیرد. مسیر: دو تلاش gpt-image-2.6-flare، سپس nano-banana-3؛ کنترل کیفیت خودکار چهره، رنگ و ایمنی؛ تصویر فقط بعد از تأیید فروشنده منتشر می‌شود. اعتبار فقط بعد از تحویل موفق کم می‌شود.',
     missing: [
+      'سنجش مسیر تازه (flare با روش JSON) کامل نشده است',
       'داوری انسانی دو نفره روی خروجی‌ها انجام نشده است',
       'طرح، لوگو و دوخت با کنترل خودکار سنجیده نمی‌شوند',
+    ],
+  },
+  {
+    key: 'studio.rack',
+    title: 'چیدمان روی رگال (استودیو)',
+    targets: ['SHOP'],
+    readiness: 'NOT_READY',
+    enforced: true,
+    detail:
+      'فروشنده ۲ تا ۵ محصول را انتخاب می‌کند و عکس آن‌ها را کنار هم روی یک رگال می‌گیرد. تصویر فقط بعد از تأیید فروشنده منتشر می‌شود. اعتبار فقط بعد از تحویل موفق کم می‌شود.',
+    missing: [
+      'در سنجش ۲۲ دسامبر ۲۰۲۶ هر ۵ پاسخ APInex لباس‌های دیگری نشان داد',
+      'کنترل خودکار رنگ و شکل چند لباس را با عکس اصلی مقایسه نمی‌کند؛ فروشنده باید عکس را ببیند',
+      'داوری انسانی دو نفره روی خروجی‌ها انجام نشده است',
     ],
   },
   {
@@ -88,7 +107,7 @@ export const FEATURES: readonly FeatureInfo[] = [
     readiness: 'NOT_READY',
     enforced: true,
     detail:
-      'عکس محصول، ساخت مدل، رگال، جداسازی لباس و کارهای دسته‌ای این ابزارها. کد و تست با سرویس آزمایشی کامل است.',
+      'عکس محصول، ساخت مدل، جداسازی لباس و کارهای دسته‌ای این ابزارها. کد و تست با سرویس آزمایشی کامل است.',
     missing: [
       'مسیر مدل‌ها روی grok-imagine-2 است که در سنجش‌ها اغلب مرجع را نادیده گرفت',
       'worker سرور این کارها را برنمی‌دارد',
@@ -100,8 +119,12 @@ export const FEATURES: readonly FeatureInfo[] = [
     targets: ['SHOP'],
     readiness: 'NOT_READY',
     enforced: true,
-    detail: 'مجموعهٔ عکس برند با مدل ثابت و نماهای مختلف، تأیید و انتشار گروهی.',
-    missing: ['پایلوت Holiday انجام نشده است', 'worker سرور این کارها را برنمی‌دارد'],
+    detail:
+      'مجموعهٔ عکس برند با مدل ثابت و نماهای مختلف، تأیید و انتشار گروهی. اول باید مدل برند ساخته و قفل شود و مشخصات بافت و سایز تن مدل برای هر محصول ثبت باشد.',
+    missing: [
+      'سنجش با تماس واقعی و پایلوت Holiday انجام نشده است',
+      'داوری انسانی دو نفره روی خروجی‌ها انجام نشده است',
+    ],
   },
   {
     key: 'tryon',

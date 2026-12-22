@@ -262,7 +262,7 @@ def test_shot_job_outputs_ranked_with_trace_per_step() -> None:
     ps = fin.qc["photoshoot"]
     assert ps["geometry"] and "thigh" in ps["geometry"]
     assert ps["colorCorrection"] and "deltaEAfter" in ps["colorCorrection"][0]
-    assert fin.qc["promptVersion"].startswith("photoshoot_shot/default@2")
+    assert fin.qc["promptVersion"].startswith("photoshoot_shot/default@3")
     assert fin.trace_common["structuredInput"]["shotType"] == "FRONT_FULL"
     # One Router call (the free route; candidates are requests inside the adapter).
     assert fake.calls == ["apinex:grok-imagine-2"]

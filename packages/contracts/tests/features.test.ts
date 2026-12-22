@@ -54,20 +54,27 @@ describe('feature registry (ADR 0074)', () => {
 });
 
 describe('studio switches (ADR 0074, ADR 0082)', () => {
-  it('DRESS and RESTYLE have their own switch, every other tool shares one', () => {
+  it('DRESS, RESTYLE and RACK have their own switch, every other tool shares one', () => {
     expect(studioFeature('DRESS')).toBe('studio.dress');
     expect(studioFeature('RESTYLE')).toBe('studio.restyle');
-    for (const tool of ['MODEL_CREATE', 'PRODUCT_SHOT', 'GARMENT_EXTRACT', 'RACK']) {
+    expect(studioFeature('RACK')).toBe('studio.rack');
+    for (const tool of ['MODEL_CREATE', 'PRODUCT_SHOT', 'GARMENT_EXTRACT']) {
       expect(studioFeature(tool)).toBe('studio.tools');
     }
-    // A new BETA switch starts off for every shop.
-    expect(resolveFeature(empty, 'studio.restyle', { shopId: 's1' })).toBe(false);
+    // A switch that is not READY starts off for every shop.
+    for (const key of ['studio.restyle', 'studio.rack', 'photoshoot'] as const) {
+      expect(resolveFeature(empty, key, { shopId: 's1' })).toBe(false);
+    }
   });
 
   it('ai-status answers alone only for the switched studio types', () => {
     expect(aiStatusStudioType('STUDIO_DRESS')).toBe('STUDIO_DRESS');
     expect(aiStatusStudioType('STUDIO_RESTYLE')).toBe('STUDIO_RESTYLE');
-    expect(aiStatusStudioType('STUDIO_RACK')).toBeUndefined();
+    expect(aiStatusStudioType('STUDIO_RACK')).toBe('STUDIO_RACK');
+    expect(aiStatusStudioType('PHOTOSHOOT_SHOT')).toBe('PHOTOSHOOT_SHOT');
+    expect(aiStatusStudioType('IDENTITY_PACK_CREATE')).toBe('IDENTITY_PACK_CREATE');
+    expect(aiStatusStudioType('CONSUMER_TRYON')).toBeUndefined();
+    expect(aiStatusStudioType('STUDIO_MODEL_CREATE')).toBeUndefined();
     expect(aiStatusStudioType(undefined)).toBeUndefined();
   });
 });

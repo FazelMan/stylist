@@ -51,8 +51,14 @@ def assert_stylist_ready(node_env: str, router: RouterConfig, api_keys: dict[str
         raise ConfigError("PROVIDER_KEY_MISSING", ", ".join(keys))
 
 
-# ADR 0074, ADR 0082: the studio job types a media_stylist worker may claim, and their routes.
-STUDIO_CAPABILITIES = {"STUDIO_DRESS": "garment_on_model", "STUDIO_RESTYLE": "restyle"}
+# ADR 0074, ADR 0082, ADR 0084: the job types a media_stylist worker may claim, and their routes.
+STUDIO_CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "STUDIO_DRESS": ("garment_on_model",),
+    "STUDIO_RESTYLE": ("restyle",),
+    "STUDIO_RACK": ("rack_layout",),
+    "PHOTOSHOOT_SHOT": ("photoshoot_shot", "photoshoot_detail_fix"),
+    "IDENTITY_PACK_CREATE": ("identity_pack_create",),
+}
 
 
 def assert_studio_ready(
@@ -63,15 +69,15 @@ def assert_studio_ready(
 ) -> None:
     """ADR 0074, ADR 0082: the studio routing file holds the studio capabilities only, and one
     route list for every switched job type. It may be PROVISIONAL in production: the owner's
-    exemption is the worker switch (WORKER_STUDIO_DRESS, WORKER_STUDIO_RESTYLE) plus the per-shop
-    switch in the API. Its provider keys must be set."""
+    exemption is the worker switch of the type (WORKER_STUDIO_*, WORKER_PHOTOSHOOT) plus the
+    per-shop switch in the API. Its provider keys must be set."""
     caps = set(router.routing.capabilities)
     unknown = [t for t in job_types if t not in STUDIO_CAPABILITIES]
     if unknown:
         raise ConfigError("CONFIG_INVALID", f"not a studio job type: {unknown}")
-    if not caps <= set(STUDIO_CAPABILITIES.values()):
+    if not caps <= {c for needed in STUDIO_CAPABILITIES.values() for c in needed}:
         raise ConfigError("CONFIG_INVALID", f"studio routing holds {sorted(caps)}")
-    missing = sorted({STUDIO_CAPABILITIES[t] for t in job_types} - caps)
+    missing = sorted({c for t in job_types for c in STUDIO_CAPABILITIES[t]} - caps)
     if missing:
         raise ConfigError("CONFIG_INVALID", f"studio routing lacks {missing}")
     if node_env != "production":

@@ -656,3 +656,66 @@ def test_apinex_tryon_override_budget(override: dict[str, object]) -> None:
     routes[1].update(override)
     with pytest.raises(ConfigError):
         load_router_config(routing_override={"capabilities": {"consumer_tryon": routes}})
+
+
+# ---------- ADR 0084: another vendor's model answered ----------
+
+
+class _Signed:
+    """Answers each call with the next set of C2PA signers and keeps the models asked."""
+
+    name = "signed"
+
+    def __init__(self, signers: list[tuple[str, ...]]) -> None:
+        self.signers, self.seen = signers, list[str]()
+
+    def run(self, req: GenerationRequest, route: Route) -> GenerationResult:
+        self.seen.append(route.model)
+        return GenerationResult(images=(b"x",), signers=self.signers[len(self.seen) - 1])
+
+
+class _Passes:
+    hard_fail = False
+
+
+def _guarded(tmp_path: Path, signers: list[tuple[str, ...]]):  # type: ignore[no-untyped-def]
+    from ai_worker.router.router import Router
+
+    nano = {**AX, "protocol": "openai_images", "model": "nano", "reject_signers": ["openai"]}
+    flare = {**AX, "protocol": "openai_images", "model": "flare"}
+    policy = ROUTING["fallback_policy"]
+    routing = {
+        **ROUTING,
+        "capabilities": {"restyle": [nano, nano, flare]},
+        "fallback_policy": {**policy, "on": [*policy["on"], "MODEL_SUBSTITUTED"]},  # type: ignore[index,dict-item]
+    }
+    adapter = _Signed(signers)
+    config = load_router_config(write_config(tmp_path, routing))
+    out = Router(config, lambda _: adapter).run(
+        "restyle",
+        GenerationRequest(prompt="p"),
+        personal_images=False,
+        job_key="job-1",
+        evaluate=lambda result, route: _Passes(),
+    )
+    return out, adapter
+
+
+def test_a_substituted_answer_is_refused_even_when_qc_passes(tmp_path: Path) -> None:
+    out, _ = _guarded(tmp_path, [("openai",), ()])
+    assert [a.error for a in out.attempts] == [ErrorKind.MODEL_SUBSTITUTED, None]
+    assert out.attempts[0].fallback_reason == "MODEL_SUBSTITUTED"
+    assert out.succeeded
+    # The QC scores of the refused answer stay in the trace.
+    assert out.attempts[0].evaluation is not None and out.attempts[0].result is not None
+
+
+def test_only_the_route_that_names_a_signer_refuses_it(tmp_path: Path) -> None:
+    out, adapter = _guarded(tmp_path, [("openai",), ("openai",), ("openai",)])
+    assert adapter.seen == ["nano", "nano", "flare"]
+    assert out.succeeded and out.final is not None and out.final.route.model == "flare"
+
+
+def test_an_unsigned_answer_is_used(tmp_path: Path) -> None:
+    out, adapter = _guarded(tmp_path, [()])
+    assert out.succeeded and adapter.seen == ["nano"]

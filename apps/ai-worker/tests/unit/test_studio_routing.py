@@ -1,5 +1,5 @@
-"""ADR 0074, ADR 0082: a media_stylist worker may also claim STUDIO_DRESS and STUDIO_RESTYLE,
-each behind its own switch, with routing.studio.yaml only."""
+"""ADR 0074, ADR 0082, ADR 0084: a media_stylist worker may also claim the dress, restyle, rack and
+photoshoot jobs, each behind its own switch, with routing.studio.yaml only."""
 
 import pytest
 
@@ -10,15 +10,26 @@ from ai_worker.router import ConfigError, load_router_config
 STUDIO = "routing.studio.yaml"
 
 
-def test_studio_routes_are_the_measured_beta_path() -> None:
+def test_studio_routes_are_the_adr_0084_candidate() -> None:
     cfg = load_router_config(routing_file=STUDIO)
-    assert set(cfg.routing.capabilities) == {"garment_on_model", "restyle"}
-    for cap in ("garment_on_model", "restyle"):
-        routes = cfg.routing.capabilities[cap]
-        models = [r.model for r in routes]
-        assert models == ["nano-banana-3", "nano-banana-3", "gpt-image-2.6-flare"]
-        assert all(r.provider == "apinex" and r.compose_refs and r.candidates == 1 for r in routes)
+    nano, flare = "nano-banana-3", "gpt-image-2.6-flare"
+    assert {cap: [r.model for r in rs] for cap, rs in cfg.routing.capabilities.items()} == {
+        "garment_on_model": [flare, flare, nano],
+        "restyle": [flare, flare, nano],
+        "photoshoot_shot": [flare, flare, nano],
+        # Nothing in QC compares these with their references: only a known nano answer.
+        "rack_layout": [nano, nano, nano],
+        "identity_pack_create": [nano, nano, nano],
+        "photoshoot_detail_fix": [flare],
+    }
+    for routes in cfg.routing.capabilities.values():
+        for r in routes:
+            assert r.provider == "apinex" and r.compose_refs and r.candidates == 1
+            # ADR 0084: an OpenAI answer under the nano name is another model; flare is OpenAI's.
+            assert r.reject_signers == (("openai",) if r.model == nano else ())
+            assert r.json_image == (r.model == flare)
     assert cfg.routing.fallback_policy.max_total_attempts == 3
+    assert "MODEL_SUBSTITUTED" in cfg.routing.fallback_policy.on
     # Not benchmarked by an EvalRun yet: it must say so (rule 12).
     assert cfg.routing.status == "PROVISIONAL"
 
@@ -34,7 +45,12 @@ def test_studio_readiness_needs_keys_in_production_only() -> None:
         assert_studio_ready("development", load_router_config(), {})
     assert_studio_ready("development", cfg, {}, ["STUDIO_DRESS", "STUDIO_RESTYLE"])
     with pytest.raises(ConfigError, match="CONFIG_INVALID"):
-        assert_studio_ready("development", cfg, {}, ["STUDIO_RACK"])
+        assert_studio_ready("development", cfg, {}, ["STUDIO_PRODUCT_SHOT"])
+    with pytest.raises(ConfigError, match="CONFIG_INVALID"):
+        assert_studio_ready("development", cfg, {}, ["CONSUMER_TRYON"])
+    assert_studio_ready(
+        "development", cfg, {}, ["STUDIO_RACK", "PHOTOSHOOT_SHOT", "IDENTITY_PACK_CREATE"]
+    )
 
 
 def test_studio_readiness_needs_a_route_for_every_switched_type() -> None:
@@ -47,6 +63,13 @@ def test_studio_readiness_needs_a_route_for_every_switched_type() -> None:
     assert_studio_ready("development", dress_only, {}, ["STUDIO_DRESS"])
     with pytest.raises(ConfigError, match="lacks"):
         assert_studio_ready("development", dress_only, {}, ["STUDIO_RESTYLE"])
+    # A shot needs its detail pass too: the handler calls both capabilities.
+    del caps["photoshoot_detail_fix"]
+    no_detail = cfg.model_copy(
+        update={"routing": cfg.routing.model_copy(update={"capabilities": caps})}
+    )
+    with pytest.raises(ConfigError, match="photoshoot_detail_fix"):
+        assert_studio_ready("development", no_detail, {}, ["PHOTOSHOOT_SHOT"])
 
 
 def test_only_the_switches_add_studio_types_to_a_media_stylist_worker() -> None:
@@ -67,6 +90,13 @@ def test_only_the_switches_add_studio_types_to_a_media_stylist_worker() -> None:
         "STUDIO_RESTYLE",
         *MEDIA_JOB_TYPES,
     ]
+    assert studio_job_types(False, False, rack=True) == ["STUDIO_RACK"]
+    # The photoshoot switch covers the brand model it needs.
+    assert studio_job_types(False, False, photoshoot=True) == [
+        "IDENTITY_PACK_CREATE",
+        "PHOTOSHOOT_SHOT",
+    ]
     # Never another image tool, whatever is passed.
-    assert "STUDIO_RACK" not in job_types("media_stylist", ["STUDIO_RACK"])
+    for other in ("STUDIO_PRODUCT_SHOT", "STUDIO_MODEL_CREATE", "CONSUMER_TRYON"):
+        assert other not in job_types("media_stylist", [other])
     assert job_types("media", both) == MEDIA_JOB_TYPES

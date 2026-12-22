@@ -231,6 +231,10 @@ class Router:
                 attempt.evaluation = evaluate(attempt.result, route)
                 if attempt.evaluation.hard_fail:
                     attempt.error = ErrorKind.QC_HARD_FAIL
+            # ADR 0084: whatever QC says, another vendor's model did not do this job. The QC scores
+            # stay in the trace, so the rule itself can be checked later.
+            if set(route.reject_signers) & set(attempt.result.signers):
+                attempt.error = ErrorKind.MODEL_SUBSTITUTED
         except AdapterError as err:
             attempt.error = err.kind
             attempt.error_detail = err.detail

@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     studio_dress: bool = Field(default=False, alias="WORKER_STUDIO_DRESS")
     # ADR 0082: and STUDIO_RESTYLE («تغییر ژست و پس‌زمینه»), from the same file.
     studio_restyle: bool = Field(default=False, alias="WORKER_STUDIO_RESTYLE")
+    # ADR 0084: STUDIO_RACK («چیدمان روی رگال»), and the virtual photoshoot (PHOTOSHOOT_SHOT with
+    # IDENTITY_PACK_CREATE, the brand model it needs), from the same file.
+    studio_rack: bool = Field(default=False, alias="WORKER_STUDIO_RACK")
+    photoshoot: bool = Field(default=False, alias="WORKER_PHOTOSHOOT")
     # ADR 0080: the dollar-rate job reads bonbast.com every WORKER_FX_INTERVAL_HOURS (6 by owner
     # request) for the SUPER_ADMIN cost report. None = on with a real provider, off with the fake
     # one (tests never go online).

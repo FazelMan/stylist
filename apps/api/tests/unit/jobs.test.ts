@@ -546,6 +546,22 @@ describe('JobsService.aiStatus (M1.12 «AI در دسترس نیست»)', () => {
     await expect(dressOnly.aiStatus(new Date(), 'STUDIO_RESTYLE')).resolves.toEqual(off);
   });
 
+  it('the rack and the photoshoot have their own switch; the shopper try-on has none (ADR 0084)', async () => {
+    const off = { available: false, reason: 'DISABLED' };
+    const up = { available: true, reason: null };
+    const scope = { WORKER_SCOPE: 'media_stylist' };
+    const rack = withLatest([], false, { ...scope, WORKER_STUDIO_RACK: 'true' });
+    await expect(rack.aiStatus(new Date(), 'STUDIO_RACK')).resolves.toEqual(up);
+    await expect(rack.aiStatus(new Date(), 'PHOTOSHOOT_SHOT')).resolves.toEqual(off);
+    const shoot = withLatest([], false, { ...scope, WORKER_PHOTOSHOOT: 'true' });
+    await expect(shoot.aiStatus(new Date(), 'PHOTOSHOOT_SHOT')).resolves.toEqual(up);
+    await expect(shoot.aiStatus(new Date(), 'IDENTITY_PACK_CREATE')).resolves.toEqual(up);
+    await expect(shoot.aiStatus(new Date(), 'STUDIO_RACK')).resolves.toEqual(off);
+    for (const type of ['CONSUMER_TRYON', 'STUDIO_MODEL_CREATE', undefined]) {
+      await expect(shoot.aiStatus(new Date(), type)).resolves.toEqual(off);
+    }
+  });
+
   it('the platform switch turns AI off', async () => {
     await expect(withLatest([], true).aiStatus()).resolves.toEqual({
       available: false,

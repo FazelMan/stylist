@@ -60,7 +60,7 @@ function ShotImage({
 /** Review grid (docs/08 §2 step 9): product rows × shot columns, reference beside the result. */
 export default function BatchReviewPage() {
   const shop = useShop();
-  const ai = useAiStatus();
+  const ai = useAiStatus('PHOTOSHOOT_SHOT');
   const toast = useToast();
   const [failure, setFailure] = useState<string | null>(null);
   const { id } = useParams<{ id: string }>();

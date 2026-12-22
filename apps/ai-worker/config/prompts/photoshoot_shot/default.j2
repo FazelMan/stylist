@@ -1,6 +1,7 @@
-{# version: photoshoot_shot/default@2 #}
+{# version: photoshoot_shot/default@3 #}
 {# docs/08 §2 step 3: photoshoot block, structured garment data, geometry sentence, Brand Kit. #}
 {# @2: shot type, geometry plan, brand background and light, knit and thickness, regeneration hint. #}
+{# @3 (2026-12-22, ADR 0084): a head covering of the model stays, like the hair. #}
 {% for role in roles %}Image {{ loop.index }} is the {{ role }}. {% endfor %}
 {% set model = roles.index("model") + 1 if "model" in roles else none %}
 {% set garment = roles.index("garment") + 1 if "garment" in roles else none %}
@@ -10,7 +11,7 @@ Shot: {{ shot_phrase }}.
 {% if geometry %}{{ geometry }}{% endif %}
 Fabric: {{ knit }} knit, {{ thickness }} thickness{% if stretch %}, {{ stretch }} stretch{% endif %}{% if pattern %}, {{ pattern }} pattern{% endif %}; natural drape and folds for this fabric.
 Preserve color, fabric texture and pattern scale, logos, buttons, pockets and stitching exactly. Do not add or remove any garment detail.
-{% if model %}Keep the model's face, body shape, skin tone and hair exactly as in Image {{ model }}.{% endif %}
+{% if model %}Keep the model's face, body shape, skin tone, hair and any head covering exactly as in Image {{ model }}.{% endif %}
 Background: {{ background }}. Lighting: {{ lighting }}. Full garment visible, nothing cropped, {{ headroom }}% headroom above the head.
 Natural skin, realistic hands with five fingers, no text, no watermark added.
 {% if fix %}Correction requested: {{ fix }}.{% endif %}

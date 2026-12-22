@@ -77,7 +77,7 @@ def test_prompt_uses_the_geometry_of_the_worn_size() -> None:
             "fit_phrase": fit_phrase(_fit(1, ("chest", "LOOSE", 22))),
         },
     )
-    assert version == "garment_on_model/default@8"
+    assert version == "garment_on_model/default@9"
     assert f"On this model the hem falls {plan.phrase} and the garment has {sleeve.phrase}" in text
     assert "end at the same place on the body as in Image" not in text
     assert "The model wears size L of this garment" in text

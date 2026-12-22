@@ -1,4 +1,4 @@
-"""EvalRun of the studio's «لباس روی مدل» and «تغییر ژست و پس‌زمینه» (rule 12, ADR 0082).
+"""EvalRun of the studio routes: dress, restyle, rack and photoshoot shot (rule 12, ADR 0084).
 
 Runs the real job handler (preprocessing → Model Router → QC per attempt) for the cases of a
 manifest, without the database: nothing is written to the shop, no credit moves. The inputs are
@@ -13,8 +13,8 @@ look at every accepted output before the verdict.
 
     python scripts/eval_studio.py MANIFEST.json --out DIR --budget FILE --cap-cents 249 \
         [--only ID ...] [--parallel 2]
-MANIFEST: [{"id", "type": "STUDIO_DRESS"|"STUDIO_RESTYLE", "tags", "input", "keys": {mediaId: key},
-            "from": case id | null}]
+MANIFEST: [{"id", "type": a STUDIO_JOB_TYPES value except IDENTITY_PACK_CREATE, "tags", "input",
+            "keys": {mediaId: key}, "from": case id | null}]
 FAKE_PROVIDER decides fake or real, as in the worker.
 """
 
@@ -30,6 +30,7 @@ from typing import Any
 
 from ai_worker.__main__ import DEFAULT_MODELS_DIR, STUDIO_ROUTING
 from ai_worker.ai.job import AiDeps, Finish, RefRow, handle_ai_job
+from ai_worker.ai.photoshoot import handle_photoshoot_shot
 from ai_worker.prompts import Prompts
 from ai_worker.qc import QualityControl, load_qc_config
 from ai_worker.qc.backends import load_qc_backends
@@ -198,14 +199,15 @@ def run_case(case: dict[str, Any], settings: Settings, out: Path, ledger: Ledger
     job = Job(f"eval-{cid}", "eval", case["type"], case["input"], 1, 1)
     row: dict[str, Any] = {"id": cid, "type": case["type"], "tags": case.get("tags", [])}
     try:
-        row["outcome"] = handle_ai_job(job, deps)
+        shot = case["type"] == "PHOTOSHOOT_SHOT"
+        row["outcome"] = handle_photoshoot_shot(job, deps) if shot else handle_ai_job(job, deps)
     except StopRunError as stop:
         return row | {"outcome": str(stop)}
     done = repo.result
     if done is not None:
         row |= {
             "qc": {k: done.qc.get(k) for k in ("routerConfigVersion", "promptVersion", "label")},
-            "errors": [a["errorDetail"] for a in done.qc.get("attempts", [])],
+            "errors": [a.get("errorDetail") for a in done.qc.get("attempts", [])],
             "attempts": [
                 {
                     "model": t.provider_model,
@@ -217,6 +219,7 @@ def run_case(case: dict[str, Any], settings: Settings, out: Path, ledger: Ledger
                     "scores": {r["check"]: r["score"] for r in t.qc_results},
                 }
                 for t in done.traces
+                if not t.adapter.startswith("local/")  # a photoshoot's own steps
             ],
         }
     return row

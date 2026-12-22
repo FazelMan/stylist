@@ -7,6 +7,7 @@ import {
 } from '@stylist/contracts';
 import type { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
+import { FeaturesService } from '../../infra/features.service';
 import { PrismaService, type TenantTx } from '../../infra/prisma.service';
 import { type BatchJob, type FinishedJob, JobsService, isFinal } from '../jobs';
 import { GeneratedMediaService, StudioMediaService } from '../media';
@@ -63,6 +64,7 @@ export class IdentityPackService implements OnModuleInit {
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(StudioMediaService) private readonly media: StudioMediaService,
     @Inject(GeneratedMediaService) private readonly generated: GeneratedMediaService,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
   ) {}
 
   onModuleInit(): void {
@@ -89,6 +91,8 @@ export class IdentityPackService implements OnModuleInit {
     userId: string,
     body: CreateIdentityPackBody,
   ): Promise<IdentityPackView> {
+    // ADR 0084: a synthetic brand model is AI work of the photoshoot, behind the same switch.
+    if (body.kind === 'SYNTHETIC') await this.features.assertEnabled('photoshoot', { shopId });
     return this.prisma.forShop(shopId, async (tx) => {
       if (body.kind === 'SYNTHETIC') {
         const persona = await tx.modelPersona.create({

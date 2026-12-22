@@ -7,9 +7,11 @@ import {
   type ProductListItem,
   STUDIO_BATCH_MAX,
   STUDIO_BATCH_TOOLS,
+  STUDIO_TOOL_JOB,
   type StudioBatchBody,
   type StudioBatchPrecheck,
   type StudioBatchView,
+  aiStatusStudioType,
   studioEndpoints as ep,
 } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
@@ -45,8 +47,9 @@ export function StudioBatchSection({
   onCreated: () => Promise<void>;
 }) {
   const toast = useToast();
-  const ai = useAiStatus();
   const [tool, setTool] = useState<BatchTool>('PRODUCT_SHOT');
+  // ADR 0084: the status of the chosen tool; the platform's stays off on a media_stylist worker.
+  const ai = useAiStatus(aiStatusStudioType(STUDIO_TOOL_JOB[tool]));
   const [chosen, setChosen] = useState<string[]>([]);
   const [background, setBackground] = useState<'WHITE' | 'GRAY' | 'BRAND'>('WHITE');
   const [style, setStyle] = useState<GarmentExtractStyle>('GHOST');

@@ -72,14 +72,29 @@ JOB_TYPES = MEDIA_JOB_TYPES + AI_JOB_TYPES
 # ADR 0061: the routing file of the stylist expert, read alone by a media_stylist worker.
 STYLIST_ROUTING = "routing.stylist.yaml"
 # ADR 0074, ADR 0082: the studio routes a media_stylist worker reads alone for the studio job
-# types turned on by their own switch (WORKER_STUDIO_DRESS, WORKER_STUDIO_RESTYLE).
+# types turned on by their own switch (WORKER_STUDIO_DRESS, _RESTYLE, _RACK, WORKER_PHOTOSHOOT).
 STUDIO_ROUTING = "routing.studio.yaml"
-STUDIO_JOB_TYPES = ["STUDIO_DRESS", "STUDIO_RESTYLE"]
+STUDIO_JOB_TYPES = [
+    "STUDIO_DRESS",
+    "STUDIO_RESTYLE",
+    "STUDIO_RACK",
+    "IDENTITY_PACK_CREATE",
+    "PHOTOSHOOT_SHOT",
+]
 
 
-def studio_job_types(dress: bool, restyle: bool) -> list[str]:
-    """The switched studio job types, in claim order (ADR 0074, ADR 0082)."""
-    on = {"STUDIO_DRESS": dress, "STUDIO_RESTYLE": restyle}
+def studio_job_types(
+    dress: bool, restyle: bool, rack: bool = False, photoshoot: bool = False
+) -> list[str]:
+    """The switched studio job types, in claim order (ADR 0074, ADR 0082, ADR 0084). A photoshoot
+    needs its brand model, so one switch covers the shots and the pack."""
+    on = {
+        "STUDIO_DRESS": dress,
+        "STUDIO_RESTYLE": restyle,
+        "STUDIO_RACK": rack,
+        "IDENTITY_PACK_CREATE": photoshoot,
+        "PHOTOSHOOT_SHOT": photoshoot,
+    }
     return [t for t in STUDIO_JOB_TYPES if on[t]]
 
 
@@ -225,7 +240,14 @@ def run(settings: Settings, drain: bool) -> int:
         media_only = settings.scope == "media"
         stylist_only = settings.scope == "media_stylist"
         studio_types = (
-            studio_job_types(settings.studio_dress, settings.studio_restyle) if stylist_only else []
+            studio_job_types(
+                settings.studio_dress,
+                settings.studio_restyle,
+                settings.studio_rack,
+                settings.photoshoot,
+            )
+            if stylist_only
+            else []
         )
         types = job_types(settings.scope, studio_types)
 
@@ -315,10 +337,10 @@ def run(settings: Settings, drain: bool) -> int:
         stylist_ai = replace(ai, router_for=stylist_router)
 
         def studio_router() -> Router:
-            """ADR 0074: garment_on_model from routing.studio.yaml, read again for every job so the
+            """ADR 0074: the studio routes of routing.studio.yaml, read again for every job so the
             console's provider switches act at once."""
             config = studio_config()
-            assert_studio_ready(settings.node_env, config, settings.api_keys)
+            assert_studio_ready(settings.node_env, config, settings.api_keys, studio_types)
             return build_router(
                 config, fake=settings.fake_provider, api_keys=settings.api_keys, client=http
             )
@@ -332,9 +354,9 @@ def run(settings: Settings, drain: bool) -> int:
                 if job.type == "ENRICH_ATTRIBUTES":
                     return handle_enrich_job(job, ai)
                 if job.type == "PHOTOSHOOT_SHOT":
-                    return handle_photoshoot_shot(job, ai)
+                    return handle_photoshoot_shot(job, studio_ai if stylist_only else ai)
                 if job.type == "IDENTITY_PACK_CREATE":
-                    return handle_identity_pack(job, ai)
+                    return handle_identity_pack(job, studio_ai if stylist_only else ai)
                 if job.type == "STUDIO_MODEL_CREATE":
                     return handle_model_create(job, ai)
                 if job.type == "SHOPPER_PHOTO_CHECK":

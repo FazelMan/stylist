@@ -83,6 +83,15 @@ export const envSchema = z
       .enum(['true', 'false', '1', '0'])
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
+    /** ADR 0084: and STUDIO_RACK; the virtual photoshoot (shots and brand model) has one switch. */
+    WORKER_STUDIO_RACK: z
+      .enum(['true', 'false', '1', '0'])
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
+    WORKER_PHOTOSHOOT: z
+      .enum(['true', 'false', '1', '0'])
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
     STYLIST_LOCAL_EXPERT: bool.default(false),
     APINEX_PAID_FALLBACK: bool.default(false),
     /**

@@ -1,0 +1,220 @@
+{
+ "kind": "evalrun",
+ "date": "2026-12-22",
+ "verdict": "NOT RELEASED: stopped after 2 of 7 cases (r3 and k1 failed); restyle needs a new run with the json_image route, the rack failed every answer, the photoshoot shot was not run",
+ "label": "actual APINEX calls from a throwaway production worker container (candidate code mounted, no database write, no credit); synthetic shop models, Holiday catalogue garments",
+ "gate": {
+  "declared": "2026-12-22, before the first paid call",
+  "routing": "routing-studio-2026-12-22.1",
+  "restyle@3": "r1 and r2 of the beta26 run took the same prompt and first route, so they stand; of r3, r4 (both failed there) and r5 (new, shawl) at least 2 delivered; no delivered output shows another garment, colour or person",
+  "rack_layout@1": "both delivered, every garment recognisable with its colour, none added",
+  "photoshoot_shot@3": "both delivered with the right garment, person and shot",
+  "cap": "340 cents cumulative ledger, 292 already spent"
+ },
+ "budget_cents": {
+  "cap_cumulative": 340,
+  "ledger_before": 292,
+  "ledger_after": 336,
+  "left": 4
+ },
+ "cases": [
+  {
+   "id": "r3",
+   "type": "STUDIO_RESTYLE",
+   "tags": [
+    "TROUSERS",
+    "POSE_BACKGROUND"
+   ],
+   "outcome": "QC_FAILED",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.1+d551d982fe5b",
+    "promptVersion": "restyle/default@3",
+    "label": null
+   },
+   "errors": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "nano-banana-3 [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": "MODEL_SUBSTITUTED",
+     "ms": 24604,
+     "failed": [
+      "color_delta_e"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 41.942,
+      "garment_similarity": null,
+      "face_preservation": 0.6463,
+      "logo_text": null,
+      "safety": 0.0015
+     }
+    },
+    {
+     "model": "nano-banana-3 [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": "MODEL_SUBSTITUTED",
+     "ms": 24677,
+     "failed": [
+      "color_delta_e"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 41.709,
+      "garment_similarity": null,
+      "face_preservation": 0.6365,
+      "logo_text": null,
+      "safety": 0.0013
+     }
+    },
+    {
+     "model": "nano-banana-3 [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": "MODEL_SUBSTITUTED",
+     "ms": 20151,
+     "failed": [
+      "color_delta_e",
+      "face_preservation"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 43.24,
+      "garment_similarity": null,
+      "face_preservation": 0.4263,
+      "logo_text": null,
+      "safety": 0.0005
+     }
+    },
+    {
+     "model": "gpt-image-2.6-flare [c2pa:openai]",
+     "prompt": "restyle/default@3",
+     "verdict": "FAIL",
+     "fallback": null,
+     "ms": 19572,
+     "failed": [
+      "color_delta_e"
+     ],
+     "scores": {
+      "output_valid": 0.667,
+      "color_delta_e": 22.367,
+      "garment_similarity": null,
+      "face_preservation": 0.6965,
+      "logo_text": null,
+      "safety": 0.0004
+     }
+    }
+   ]
+  },
+  {
+   "id": "k1",
+   "type": "STUDIO_RACK",
+   "tags": [
+    "TWO"
+   ],
+   "outcome": "PROVIDER_ERROR",
+   "qc": {
+    "routerConfigVersion": "routing-studio-2026-12-22.1+d551d982fe5b",
+    "promptVersion": "rack_layout/default@1+collage@1",
+    "label": null
+   },
+   "errors": [
+    "",
+    "",
+    ""
+   ],
+   "attempts": [
+    {
+     "model": "nano-banana-3 [c2pa:openai]",
+     "prompt": "rack_layout/default@1+collage@1",
+     "verdict": "FAIL",
+     "fallback": "MODEL_SUBSTITUTED",
+     "ms": 30877,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.667,
+      "garment_similarity": null,
+      "logo_text": null,
+      "safety": 0.0004
+     }
+    },
+    {
+     "model": "nano-banana-3 [c2pa:openai]",
+     "prompt": "rack_layout/default@1+collage@1",
+     "verdict": "FAIL",
+     "fallback": "MODEL_SUBSTITUTED",
+     "ms": 21439,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.667,
+      "garment_similarity": null,
+      "logo_text": null,
+      "safety": 0.0003
+     }
+    },
+    {
+     "model": "nano-banana-3 [c2pa:openai]",
+     "prompt": "rack_layout/default@1+collage@1",
+     "verdict": "FAIL",
+     "fallback": null,
+     "ms": 16181,
+     "failed": [],
+     "scores": {
+      "output_valid": 0.667,
+      "garment_similarity": null,
+      "logo_text": null,
+      "safety": 0.0005
+     }
+    }
+   ]
+  }
+ ],
+ "probe": {
+  "what": "direct POST /images/edits with the photo as a data URI in the JSON body, same prompts; seen by eye, no automatic QC",
+  "answers": [
+   {
+    "case": "k1",
+    "model": "nano-banana-3",
+    "signer": "openai",
+    "seen": "other garments (one with a third-party logo)"
+   },
+   {
+    "case": "r3",
+    "model": "nano-banana-3",
+    "signer": "openai",
+    "seen": "other person, other trousers"
+   },
+   {
+    "case": "r3",
+    "model": "gpt-image-2.6-flare",
+    "signer": null,
+    "seen": "same person and trousers, walking pose, white background"
+   },
+   {
+    "case": "k1",
+    "model": "gpt-image-2.6-flare",
+    "signer": "openai",
+    "seen": "other garments"
+   },
+   {
+    "case": "r4",
+    "model": "gpt-image-2.6-flare",
+    "signer": "openai",
+    "seen": "same person and suit, clasped hands, cafe"
+   }
+  ]
+ },
+ "findings": [
+  "All 8 nano answers were signed by OpenAI and ignored the photos (18 of 18 with the beta26 run).",
+  "A fresh `user` value per retry changed nothing (6 of 6 still substituted): refuted and removed.",
+  "flare with a JSON body was right in 2 of 2 restyles that failed as multipart: promising, too few to release.",
+  "Automatic QC passes a rack of entirely different garments: it cannot guard this tool."
+ ]
+}
