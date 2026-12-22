@@ -5,3 +5,4 @@ export { SearchIndexer, type SearchDoc } from './search-indexer.service';
 export { VisualSearchService } from './visual-search.service';
 export { parseQuery } from './query-parser';
 export { canonicalText } from './canonical';
+export { childRequest } from './child-request';

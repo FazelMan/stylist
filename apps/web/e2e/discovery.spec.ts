@@ -70,6 +70,11 @@ test('a buyer searches across shops and compares the offers of one product', asy
   await page.goto(`/search?q=${encodeURIComponent(`${word} زیر یک میلیون`)}`);
   await expect(page.getByTestId('search-empty')).toBeVisible();
 
+  // A word no product has: the closest products, and the page says they are not an exact match.
+  await page.goto(`/search?q=${encodeURIComponent(`مانتو ناموجود${word} زیر دو میلیون`)}`);
+  await expect(page.getByTestId('search-closest')).toBeVisible();
+  await expect(page.getByTestId('search-hit').first()).toBeVisible();
+
   // Console: the same photo in two shops is suggested; the admin merges the pair.
   const admin = await page.context().browser()?.newContext();
   if (!admin) throw new Error('no browser');

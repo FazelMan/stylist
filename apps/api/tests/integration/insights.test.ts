@@ -156,8 +156,14 @@ describe('M2.8 seller insights', () => {
     await db.searchLog.create({
       data: { query: 'هر چیزی', filters: { category: 'top.shirt' }, resultCount: 0, tookMs: 3 },
     });
+    // Answered with the closest products only: still no product with these words.
     await db.searchLog.create({
-      data: { query: 'هر چیزی', filters: { category: 'top.shirt' }, resultCount: 0, tookMs: 3 },
+      data: {
+        query: 'هر چیزی',
+        filters: { category: 'top.shirt', closest: true },
+        resultCount: 5,
+        tookMs: 3,
+      },
     });
 
     const res = await http()

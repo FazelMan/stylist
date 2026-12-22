@@ -68,6 +68,8 @@ export function Results({
   const filtered = Boolean(
     query.category ?? query.color ?? query.size ?? query.gender ?? query.fit,
   );
+  // The order in effect: chosen here, else named in the text («ارزون‌ترین تیشرت»).
+  const sort = query.sort ?? p.sort ?? 'relevance';
   const page = res.page;
   const pageHref = (n: number) => {
     const href = searchHref(base, query, {});
@@ -84,8 +86,10 @@ export function Results({
           {(['relevance', 'price_asc', 'price_desc', 'newest'] as const).map((s) => (
             <Chip
               key={s}
-              href={searchHref(base, query, { sort: s === 'relevance' ? undefined : s })}
-              active={(query.sort ?? 'relevance') === s}
+              href={searchHref(base, query, {
+                sort: s === (p.sort ?? 'relevance') ? undefined : s,
+              })}
+              active={sort === s}
             >
               {label(`sort${s}`)}
             </Chip>
@@ -105,6 +109,18 @@ export function Results({
             </span>
           ))}
         </div>
+      ) : null}
+
+      {res.corrected.length > 0 ? (
+        <p role="status" className="px-4 text-sm text-gray-700" data-testid="search-corrected">
+          {res.corrected.map((c) => label('corrected', { from: c.from, to: c.to })).join(' ')}
+        </p>
+      ) : null}
+
+      {res.closest ? (
+        <p role="status" className="px-4 text-sm text-gray-700" data-testid="search-closest">
+          {label('closest')}
+        </p>
       ) : null}
 
       <section aria-label={label('filters')} className="flex flex-col gap-2 px-4">

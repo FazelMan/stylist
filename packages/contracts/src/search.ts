@@ -38,7 +38,8 @@ export const searchQuerySchema = z.object({
   fit: z.enum(SEARCH_FITS).optional(),
   min: priceQuery.optional(),
   max: priceQuery.optional(),
-  sort: z.enum(SEARCH_SORTS).default('relevance'),
+  /** Omitted: the order named in the text («ارزون‌ترین تیشرت», `parsed.sort`), else relevance. */
+  sort: z.enum(SEARCH_SORTS).optional(),
   page: z.coerce.number().int().min(1).max(SEARCH_MAX_PAGE).default(1),
   limit: z.coerce.number().int().min(1).max(48).default(SEARCH_PAGE_SIZE),
   /**
@@ -60,6 +61,8 @@ export const parsedQuerySchema = z.object({
   fit: z.enum(SEARCH_FITS).nullable(),
   minRial: rialString.nullable(),
   maxRial: rialString.nullable(),
+  /** The order named in the text; used when the request has no `sort` of its own. */
+  sort: z.enum(SEARCH_SORTS).nullable().default(null),
 });
 export type ParsedQuery = z.infer<typeof parsedQuerySchema>;
 
@@ -102,6 +105,16 @@ export const searchResponseSchema = z.object({
     colors: z.array(searchFacetSchema),
     sizes: z.array(searchFacetSchema),
   }),
+  /**
+   * True when no product has the other words of the query («راحتی»), so the items match only what
+   * was understood (`parsed`: category, color, size, price…). The page must say so.
+   */
+  closest: z.boolean().default(false),
+  /**
+   * Words no product has, read as the garment, color or gender they were probably meant to be
+   * («تیشرط» → «تیشرت»). The page must say so.
+   */
+  corrected: z.array(z.object({ from: z.string(), to: z.string() })).default([]),
   /** Id of this search in the anonymous search log, for the click report; null when not logged. */
   logId: z.string().nullable(),
   /** M3.7: the currency of every amount in this answer (the market's; base unit). */

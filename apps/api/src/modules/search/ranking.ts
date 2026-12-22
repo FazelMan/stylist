@@ -54,6 +54,30 @@ export const RANKING_SCRIPT = [
   'return _score * (1 + 0.5 * health / 100) * (1 + 0.5 * shop / 100) * (0.7 + 0.3 * fresh);',
 ].join(' ');
 
+export interface GarmentWord {
+  word: string;
+  /** Longer garment names that start with it and mean something else («شلوار جین» for «شلوار»). */
+  not: string[];
+}
+
+/** Titles that start with the word: «شلوار بافت» is no «بافت», «کت و شلوار» is no «شلوار». */
+function titleStarts(g: GarmentWord): unknown {
+  const starts = (phrase: string) => ({
+    intervals: {
+      title: {
+        match: {
+          query: phrase,
+          ordered: true,
+          max_gaps: 0,
+          analyzer: 'fa_index',
+          filter: { script: { source: 'interval.start == 0' } },
+        },
+      },
+    },
+  });
+  return { bool: { filter: [starts(g.word)], must_not: g.not.map(starts) } };
+}
+
 export interface SearchFilters {
   text: string;
   category: string | null;
@@ -67,6 +91,13 @@ export interface SearchFilters {
   maxRial: bigint | null;
   /** Restrict to these products (a cluster page). */
   productIds?: string[];
+  /**
+   * The shopper's own garment word. Shops file one garment in different categories («بلوز مردانه»
+   * under T-shirts), so a title that starts with it is as good as the category; with
+   * `titleWordOnly` it is required besides the category (one chosen on the page).
+   */
+  titleWord?: GarmentWord | null;
+  titleWordOnly?: boolean;
   /** M3.1: any of these category prefixes (a stylist slot). */
   categories?: string[];
   /** M3.1: adult products only (the stylist never dresses a child). */
@@ -102,7 +133,16 @@ export function buildSearchBody(
   },
 ): Record<string, unknown> {
   const filter: unknown[] = [];
-  if (f.category) filter.push({ term: { categoryPath: f.category } });
+  if (f.category) {
+    const inCategory = { term: { categoryPath: f.category } };
+    if (!f.titleWord) filter.push(inCategory);
+    else if (f.titleWordOnly) filter.push(inCategory, titleStarts(f.titleWord));
+    else {
+      filter.push({
+        bool: { should: [inCategory, titleStarts(f.titleWord)], minimum_should_match: 1 },
+      });
+    }
+  }
   if (f.gender) {
     filter.push({
       terms: { gender: f.gender === 'UNISEX' ? ['UNISEX'] : [f.gender, 'UNISEX'] },
@@ -202,6 +242,11 @@ export function fieldsOf(body: unknown): Set<string> {
     }
     if (!node || typeof node !== 'object') return;
     for (const [k, v] of Object.entries(node)) {
+      // `intervals` holds the field name, then only its own options.
+      if (k === 'intervals') {
+        for (const field of Object.keys(v as object)) out.add(field);
+        continue;
+      }
       if (parent && KEYED.has(parent) && !OPTIONS.has(k)) out.add(k);
       walk(v, k);
     }

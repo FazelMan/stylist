@@ -276,6 +276,9 @@ const LATIN: Record<string, string> = Object.fromEntries([
   ...entries('برای', 'baraye', 'barayeh', 'bara', 'vase', 'vaseh', 'vasse', 'vaase', 'for'),
   ...entries('شیک', 'shik', 'chic', 'stylish', 'fancy', 'elegant'),
   ...entries('ارزان', 'arzun', 'arzan', 'cheap', 'budget'),
+  ...entries('ارزانترین', 'arzuntarin', 'arzoontarin', 'arzantarin', 'cheapest'),
+  ...entries('گرانترین', 'geruntarin', 'geroontarin', 'gerantarin'),
+  ...entries('جدیدترین', 'jadidtarin', 'newest', 'latest'),
   ...entries(
     '',
     'i',

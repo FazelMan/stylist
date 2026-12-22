@@ -205,6 +205,124 @@ describe('Persian search (M2.1 tasks 1–4)', () => {
     expect(ids(await search({ q: 'جین زنانه' }))).toEqual([]);
   });
 
+  it('a word no product has never hides what was understood; the answer says so', async () => {
+    const r = await search({ q: 'جین راحتکی مردانه سایز L' });
+    expect(r.parsed).toMatchObject({ category: 'bottom.jeans', gender: 'MALE', size: 'L' });
+    expect(ids(r)).toEqual([P.jeans]);
+    expect(r.closest).toBe(true);
+    // Logged as shown (clicks count), and marked: still an unmet demand for the seller insights.
+    const row = await db.searchLog.findUniqueOrThrow({ where: { id: BigInt(r.logId ?? '0') } });
+    expect(row.resultCount).toBe(r.total);
+    expect(row.filters).toMatchObject({ closest: true });
+
+    // Several unknown words, and a price that still holds.
+    const cheap = await search({ q: 'مانتو که حالمو خوبتر کنه زیر یک میلیون' });
+    expect(cheap.closest).toBe(true);
+    expect(ids(cheap)).toEqual(expect.arrayContaining([P.manteau, P.manteauB]));
+    expect(ids(cheap)).not.toContain(P.expensive);
+
+    // An exact answer is not marked.
+    expect((await search({ q: 'مانتو کتان' })).closest).toBe(false);
+  });
+
+  it('never answers a request for children with adults\u2019 clothes', async () => {
+    for (const q of ['مانتو بچگانه', 'مانتو بچه', 'مانتو برای دختر ۵ ساله']) {
+      const r = await search({ q });
+      expect([ids(r), r.closest], q).toEqual([[], false]);
+    }
+  });
+
+  it('finds a product by its model code even when the garment word names another category', async () => {
+    const id = await product(a, {
+      title: 'شومیز زنانه Q7397',
+      categoryId: 'top.shirt',
+      priceRial: '9000000',
+    });
+    await sync();
+    const r = await search({ q: 'شومیز زنانه Q7397' });
+    expect([ids(r), r.closest]).toEqual([[id], false]);
+    // An unknown code: the closest products, said so.
+    expect((await search({ q: 'مانتو Q9999' })).closest).toBe(true);
+  });
+
+  it('finds a garment by the shopper\u2019s word when the shop filed it in another category', async () => {
+    const id = await product(a, {
+      title: 'بلوز مردانه آستین بلند',
+      categoryId: 'top.tshirt',
+      priceRial: '9500000',
+      gender: 'MALE',
+      color: 'زرد',
+    });
+    const plain = await product(a, {
+      title: 'تیشرت مردانه ساده',
+      categoryId: 'top.tshirt',
+      priceRial: '4500000',
+      gender: 'MALE',
+      color: 'زرد',
+    });
+    await sync();
+    const r = await search({ q: 'بلوز مردانه زرد' });
+    expect([ids(r), r.closest]).toEqual([[id], false]);
+    // Also when another shop filed its blouse as one: both are shown, neither hides the other.
+    const filed = await product(b, {
+      title: 'بلوز مردانه یقه گرد',
+      categoryId: 'top.blouse',
+      priceRial: '8800000',
+      gender: 'MALE',
+      color: 'زرد',
+    });
+    await sync();
+    expect(ids(await search({ q: 'بلوز مردانه زرد' })).sort()).toEqual([id, filed].sort());
+    // The word must start the title, and a longer garment name is another garment.
+    expect(ids(await search({ q: 'شلوار مردانه' }))).not.toContain(P.jeans);
+    // The category filter on the page keeps the shopper's word.
+    expect(ids(await search({ q: 'بلوز مردانه زرد', category: 'top.tshirt' }))).toEqual([id]);
+    // With a word no product has: still blouses, said to be the closest.
+    const loose = await search({ q: 'بلوز راحتکی مردانه زرد' });
+    expect([ids(loose).sort(), loose.closest]).toEqual([[id, filed].sort(), true]);
+
+    // A slip in the garment word is read as that garment, and the answer says so.
+    const typo = await search({ q: 'تیشرط مردانه زرد' });
+    expect(typo.corrected).toEqual([{ from: 'تیشرط', to: 'تیشرت' }]);
+    expect(typo.parsed.category).toBe('top.tshirt');
+    expect(ids(typo).sort()).toEqual([id, plain].sort());
+    expect(r.corrected).toEqual([]);
+
+    // The order named in the text; one chosen on the page wins.
+    expect(ids(await search({ q: 'ارزون‌ترین تیشرت مردانه زرد' }))).toEqual([plain, id]);
+    expect(ids(await search({ q: 'ارزون‌ترین تیشرت مردانه زرد', sort: 'price_desc' }))).toEqual([
+      id,
+      plain,
+    ]);
+    // Clothes in general: everything that passes the filters.
+    const any = await search({ q: 'لباس مردانه زرد' });
+    expect([ids(any).sort(), any.closest]).toEqual([[id, plain, filed].sort(), false]);
+  });
+
+  it('answers «لباس مجلسی» with party products, else with party garments as the closest', async () => {
+    const marked = await search({ q: 'لباس مجلسی' });
+    expect([ids(marked), marked.closest]).toEqual([[P.expensive], false]);
+    const skirt = await product(a, {
+      title: 'دامن میدی کلوش',
+      categoryId: 'bottom.skirt',
+      priceRial: '9000000',
+      color: 'بنفش',
+    });
+    await sync();
+    for (const q of ['لباس مجلسی بنفش', 'لباس مهمونی بنفش']) {
+      const r = await search({ q });
+      expect([ids(r), r.closest], q).toEqual([[skirt], true]);
+    }
+    expect((await search({ q: 'لباس مجلسی بچگانه بنفش' })).total).toBe(0);
+  });
+
+  it('stays empty when only the gender was understood, or the filters match nothing', async () => {
+    const bag = await search({ q: 'چمدانک مردانه' });
+    expect([bag.total, bag.closest]).toEqual([0, false]);
+    const none = await search({ q: 'جین راحتکی زنانه' });
+    expect(ids(none)).toEqual([]);
+  });
+
   it('sorts by price and returns facets', async () => {
     const r = await search({ q: '', category: 'outer', sort: 'price_asc' });
     const prices = r.items.map((i) => Number(i.minPriceRial));

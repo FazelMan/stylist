@@ -22,9 +22,33 @@ import { FeaturesService } from '../../infra/features.service';
 import { PrismaService } from '../../infra/prisma.service';
 import { CategoriesService } from '../catalog';
 import { OpenSearchClient, OpenSearchError } from './opensearch.client';
-import { parseQuery } from './query-parser';
+import { childRequest } from './child-request';
+import { canonicalText } from './canonical';
+import {
+  PARTY_CATEGORIES,
+  PARTY_TEXT,
+  type ParsedSearch,
+  type SpellingFix,
+  longerNames,
+  modelCodes,
+  parseQuery,
+  plainRequest,
+  spellingFixes,
+} from './query-parser';
 import { DIVERSE_PAGES, STYLIST_SHOP_DECAY, byPlace, diversify } from './diversify';
-import { buildSearchBody } from './ranking';
+import { type SearchFilters, buildSearchBody } from './ranking';
+
+/** Every filter read from the query off: «does any product have this word at all?». */
+const NO_FILTERS = {
+  category: null,
+  gender: null,
+  color: null,
+  size: null,
+  fit: null,
+  fitStrict: false,
+  minRial: null,
+  maxRial: null,
+} satisfies Partial<SearchFilters>;
 
 const sourceSchema = z.object({
   productId: z.string(),
@@ -164,7 +188,7 @@ export class SearchService {
     // M3.7: a query in another market's language: the understood words (as Persian) give the
     // filters; the other words stay as typed for the text match. Prices are read in Persian only.
     const lang = q.lang ?? MARKET_INFO[q.market].locale;
-    const parsed = (() => {
+    let parsed = ((): ParsedSearch => {
       if (lang === 'fa') return parseQuery(q.q, { categories: all });
       const t = translateQuery(q.q, lang);
       // Dari is close enough to Persian for the Persian parser to read all of it.
@@ -180,43 +204,117 @@ export class SearchService {
         maxRial: null,
       };
     })();
-    const filters = {
-      text: parsed.text,
-      category: q.category ?? parsed.category,
-      gender: q.gender ?? parsed.gender,
-      color: q.color ?? parsed.color,
-      size: q.size ?? parsed.size,
-      fit: q.fit ?? parsed.fit,
+    // A category chosen on the page that is not the text's own («بلوز مردانه», then «تیشرت»): the
+    // shopper's word still holds, so the number on the filter is the number of results.
+    const garment = (p: ParsedSearch): Pick<SearchFilters, 'titleWord' | 'titleWordOnly'> => {
+      if (p.category === null || p.categoryWord === null) return {};
+      const titleWord = {
+        word: p.categoryWord,
+        not: longerNames(p.categoryWord, p.category, { categories: all }),
+      };
+      if (q.category === undefined) return { titleWord };
+      const related =
+        `${p.category}.`.startsWith(`${q.category}.`) ||
+        `${q.category}.`.startsWith(`${p.category}.`);
+      return related ? {} : { titleWord, titleWordOnly: true };
+    };
+    const filtersOf = (p: ParsedSearch) => ({
+      text: p.text,
+      category: q.category ?? p.category,
+      gender: q.gender ?? p.gender,
+      color: q.color ?? p.color,
+      size: q.size ?? p.size,
+      fit: q.fit ?? p.fit,
       fitStrict: q.fit !== undefined,
-      minRial: q.min !== undefined ? BigInt(q.min) : parsed.minRial,
-      maxRial: q.max !== undefined ? BigInt(q.max) : parsed.maxRial,
+      minRial: q.min !== undefined ? BigInt(q.min) : p.minRial,
+      maxRial: q.max !== undefined ? BigInt(q.max) : p.maxRial,
       ...(scope.shopIds ? { shopIds: scope.shopIds } : {}),
       market: q.market,
       // ADR 0050: other shops' radar items too, but never for a platform-API key's own catalog.
       external: !scope.shopIds,
-    };
+    });
+    let filters = filtersOf(parsed);
+    let word = garment(parsed);
+    // «ارزون‌ترین تیشرت»: the order named in the text, unless the shopper chose one on the page.
+    const sort = q.sort ?? parsed.sort ?? 'relevance';
     // ADR 0057: the first pages of a relevance search come from one wider window, ordered so that
     // no shop fills them (diversify); later pages and the explicit sorts keep the plain order.
     const from = (q.page - 1) * q.limit;
-    const window = q.sort === 'relevance' ? q.limit * DIVERSE_PAGES : 0;
+    const window = sort === 'relevance' ? q.limit * DIVERSE_PAGES : 0;
     const inWindow = from + q.limit <= window;
-    const query = (relaxed: boolean) => {
-      const body = buildSearchBody(filters, {
-        sort: q.sort,
-        from: inWindow ? 0 : from,
-        size: inWindow ? window : q.limit,
-        now: new Date(),
-        facets: true,
-        relaxed,
-      });
+    const query = (relaxed: boolean, change: Partial<SearchFilters> = {}) => {
+      const body = buildSearchBody(
+        { ...filters, ...word, ...change },
+        {
+          sort,
+          from: inWindow ? 0 : from,
+          size: inWindow ? window : q.limit,
+          now: new Date(),
+          facets: true,
+          relaxed,
+        },
+      );
       (body.collapse as Record<string, unknown>).inner_hits = { name: 'offers', size: 0 };
       return this.run(body);
     };
     let res = await query(false);
+    const none = () => res.aggregations.groups.value === 0;
+    // A garment, color or gender word with a slip («تیشرط»): read as the word it is close to, but
+    // only when no product has it as typed (a fabric or a brand is never «corrected»).
+    const corrected: SpellingFix[] = [];
+    if (none() && lang === 'fa' && filters.text !== '') {
+      for (const fix of spellingFixes(filters.text, { categories: all })) {
+        const known = await query(false, { ...NO_FILTERS, text: fix.from });
+        if (known.aggregations.groups.value === 0) corrected.push(fix);
+      }
+      if (corrected.length > 0) {
+        const to = new Map(corrected.map((c) => [c.from, c.to]));
+        const text = canonicalText(q.q)
+          .split(' ')
+          .map((w) => to.get(w) ?? w)
+          .join(' ');
+        parsed = parseQuery(text, { categories: all });
+        filters = filtersOf(parsed);
+        word = garment(parsed);
+        res = await query(false);
+      }
+    }
     // A long query with one word no product uses («… برای تابستان») should not end empty: try
     // again letting any one word match; the filters the shopper asked for still hold.
-    if (res.aggregations.groups.value === 0 && filters.text.split(' ').length >= 2) {
-      res = await query(true);
+    if (none() && filters.text.split(' ').length >= 2) res = await query(true);
+    // A model code names one product: it wins over the garment word («شومیز D397» may be filed under
+    // shirts, not blouses).
+    const codes = modelCodes(filters.text);
+    if (none() && codes !== '') {
+      res = await query(false, { text: codes, category: q.category ?? null });
+    }
+    // «لباس مردانه»: clothes in general, so every product that passes the filters is an answer.
+    const child = childRequest(q.q) || filters.text.split(' ').includes('بچه');
+    const plain = child || filters.category !== null ? null : plainRequest(filters.text);
+    if (none() && plain === 'ANY') res = await query(false, { text: '' });
+    if (none() && plain === 'PARTY') res = await query(true, { text: PARTY_TEXT });
+    // Still nothing: words no product has («راحتی», «برای دانشگاه») must not hide what was
+    // understood. The filters alone, marked `closest`, and only when the text named a garment, a
+    // color or a party: «مردانه» or a price alone would list the whole shop for a bag. Never for a
+    // child's clothes: «بچگانه» is not a word to drop, adults' garments are no answer.
+    const loose: Partial<SearchFilters>[] = [];
+    if (plain === 'PARTY') {
+      const who = filters.gender === 'MALE' ? 'MALE' : 'FEMALE';
+      for (const group of PARTY_CATEGORIES[who]) loose.push({ text: '', categories: [...group] });
+      if (parsed.color !== null) loose.push({ text: '' });
+    } else if (
+      !child &&
+      (filters.text !== '' || word.titleWordOnly) &&
+      (parsed.category ?? parsed.color) !== null
+    ) {
+      if (filters.text !== '') loose.push({ text: '' });
+      if (word.titleWordOnly) loose.push({ text: '', titleWord: null });
+    }
+    let closest = false;
+    for (const change of loose) {
+      if (!none()) break;
+      res = await query(false, change);
+      closest = !none();
     }
     const total = res.aggregations.groups.value;
     const names = new Map(all.map((c) => [c.id, c.nameFa]));
@@ -230,7 +328,12 @@ export class SearchService {
     const items = hits.map((h) => this.hit(h));
     const logId =
       q.page === 1
-        ? await this.log(q.q, filters, total, Date.now() - started).catch(() => null)
+        ? await this.log(
+            q.q,
+            closest ? { ...filters, closest } : filters,
+            total,
+            Date.now() - started,
+          ).catch(() => null)
         : null;
     return {
       currency: MARKET_INFO[q.market].currency,
@@ -247,6 +350,7 @@ export class SearchService {
         fit: parsed.fit,
         minRial: parsed.minRial?.toString() ?? null,
         maxRial: parsed.maxRial?.toString() ?? null,
+        sort: parsed.sort,
       },
       facets: {
         categories: (res.aggregations.categories?.buckets ?? []).map((b) => ({
@@ -263,6 +367,8 @@ export class SearchService {
           count: res.aggregations.sizes?.buckets.find((b) => b.key === k)?.doc_count ?? 0,
         })),
       },
+      closest,
+      corrected,
       logId,
     };
   }
@@ -356,6 +462,7 @@ export class SearchService {
   /**
    * M2.8 insights: the most frequent public searches with no result in [from, to) that concern a
    * shop's market: a category filter among `categoryIds`, or query text holding one of `terms`.
+   * A search answered with the `closest` products only is still an unmet demand.
    * Only queries made at least `minCount` times (never one person's single search).
    */
   async zeroResultsFor(
@@ -370,7 +477,7 @@ export class SearchService {
     const rows = await this.db.$queryRaw<{ query: string; n: bigint }[]>`
       SELECT query, count(*) AS n
       FROM search_logs
-      WHERE "resultCount" = 0 AND at >= ${from} AND at < ${to} AND query <> ''
+      WHERE ("resultCount" = 0 OR filters->>'closest' = 'true') AND at >= ${from} AND at < ${to} AND query <> ''
         AND (filters->>'category' = ANY(${scope.categoryIds}::text[])
              OR query ILIKE ANY(${patterns}::text[]))
       GROUP BY query

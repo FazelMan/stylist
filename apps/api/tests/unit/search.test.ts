@@ -1,4 +1,6 @@
 import { normalizeFa } from '@stylist/contracts';
+import { CATEGORY_SEED } from '@stylist/db/seed-data';
+import { fa } from '@stylist/i18n';
 import { describe, expect, it } from 'vitest';
 import { baseSynonyms, indexBody, normalizeSynonymLine } from '../../src/modules/search/analysis';
 import {
@@ -6,7 +8,12 @@ import {
   hamming,
   titleSimilarity,
 } from '../../src/modules/search/clusters.service';
-import { parseQuery } from '../../src/modules/search/query-parser';
+import {
+  longerNames,
+  parseQuery,
+  plainRequest,
+  spellingFixes,
+} from '../../src/modules/search/query-parser';
 import {
   FILTER_FIELDS,
   RANKING_FIELDS,
@@ -65,6 +72,46 @@ describe('parseQuery', () => {
     expect(parse('زیر 50000 ریال').maxRial).toBe(50_000n);
   });
 
+  it('reads a range however it is said', () => {
+    const range = (q: string) => {
+      const p = parse(q);
+      return [p.minRial, p.maxRial, p.text];
+    };
+    const oneToTwo = [10_000_000n, 20_000_000n, ''];
+    expect(range('شلوار بین ۱ تا ۲ میلیون')).toEqual(oneToTwo);
+    expect(range('شلوار بین یک و دو میلیون')).toEqual(oneToTwo);
+    expect(range('شلوار از ۱ تا ۲ میلیون')).toEqual(oneToTwo);
+    expect(range('شلوار ۱ تا ۲ میلیون تومن')).toEqual(oneToTwo);
+    // The left side is thousands when it would be above the right one as millions.
+    expect(range('شلوار از ۵۰۰ تا ۱ میلیون')).toEqual([5_000_000n, 10_000_000n, '']);
+    // Two sizes are no price range.
+    expect(parse('شلوار ۳۸ تا ۴۰').minRial).toBeNull();
+  });
+
+  it('reads the order named in the text', () => {
+    for (const q of [
+      'ارزون‌ترین تیشرت',
+      'ارزان ترین تیشرت',
+      'ارزانترین تیشرت',
+      'cheapest tshirt',
+    ]) {
+      expect(parse(q), q).toMatchObject({ category: 'top.tshirt', sort: 'price_asc', text: '' });
+    }
+    expect(parse('گرون‌ترین تیشرت').sort).toBe('price_desc');
+    expect(parse('جدیدترین تیشرت')).toMatchObject({ sort: 'newest', text: '' });
+    // «ارزون» and «ارزان‌تر از» are not an order.
+    expect(parse('تیشرت ارزون').sort).toBeNull();
+    expect(parse('تیشرت ارزان‌تر از ۵۰۰ هزار')).toMatchObject({ sort: null, maxRial: 5_000_000n });
+  });
+
+  it('keeps the shopper\u2019s own word for the category', () => {
+    expect(parseQuery('بلوز مردانه', { categories: CATEGORY_SEED })).toMatchObject({
+      category: 'top.blouse',
+      categoryWord: 'بلوز',
+    });
+    expect(parse('پیراهن مردانه').categoryWord).toBeNull();
+  });
+
   it('keeps «تا» that is not a price in the text', () => {
     expect(parse('مانتو تا زانو').text).toBe('تا زانو');
   });
@@ -110,6 +157,66 @@ describe('parseQuery', () => {
   });
 });
 
+describe('spellingFixes', () => {
+  const fix = (text: string) => spellingFixes(text, { categories: CATEGORY_SEED });
+
+  it('reads a slip in a garment, color or gender word', () => {
+    for (const [from, to] of [
+      ['تیشرط', 'تیشرت'],
+      ['شلوا', 'شلوار'],
+      ['شلوراک', 'شلوارک'],
+      ['مانتوو', 'مانتو'],
+      ['صفید', 'سفید'],
+      ['مردانح', 'مردانه'],
+    ] as const) {
+      expect(fix(from), from).toEqual([{ from, to }]);
+    }
+  });
+
+  it('never guesses from short, known or unrelated words', () => {
+    // «سفیذ»: a plain wrong letter in a four-letter word is too little to go on.
+    for (const w of [
+      'سفیذ',
+      'کت',
+      'کلاس',
+      'راحتی',
+      'پشمی',
+      'کتان',
+      'مجلسی',
+      'دانشگاه',
+      'تیشرت',
+      'zara',
+    ]) {
+      expect(fix(w), w).toEqual([]);
+    }
+  });
+});
+
+describe('plainRequest', () => {
+  it('tells clothes in general from clothes for a party and from anything else', () => {
+    expect(plainRequest('لباس')).toBe('ANY');
+    expect(plainRequest('لباس مجلسی')).toBe('PARTY');
+    expect(plainRequest('پیراهن مهمونی')).toBe('PARTY');
+    expect(plainRequest('مجلسی')).toBe('PARTY');
+    for (const t of ['', 'کیف مجلسی', 'لباس کار', 'پیراهن']) expect(plainRequest(t), t).toBeNull();
+  });
+});
+
+describe('the ideas shown in the empty search field', () => {
+  // «ست» may be a matching set or any outfit: it stays text on purpose (NOT_A_FILTER).
+  const TEXT_ONLY = new Set(['ست ورزشی دخترونه']);
+  const ideas = Object.values(fa.discovery.ideas).filter((q) => !TEXT_ONLY.has(q));
+
+  it.each(ideas)('«%s» names a garment or a color, so it never ends empty over one word', (q) => {
+    const p = parseQuery(q, { categories: CATEGORY_SEED });
+    expect(p.category ?? p.color).not.toBeNull();
+  });
+
+  it('reads «دارچینی» as brown', () => {
+    expect(parse('لباسی به رنگ چای دارچینی').color).toBe('قهوه‌ای');
+  });
+});
+
 describe('ranking', () => {
   const base = {
     text: 'مانتو',
@@ -128,6 +235,21 @@ describe('ranking', () => {
     size: 24,
     now: new Date('2026-12-07T00:00:00Z'),
     facets: true,
+  });
+
+  it('a garment word matches the category or a title that starts with it', () => {
+    const opts = { sort: 'relevance', from: 0, size: 24, now: new Date(), facets: false } as const;
+    const not = longerNames('شلوار', 'bottom.trousers', { categories: CATEGORY_SEED });
+    expect(not).toEqual(expect.arrayContaining(['شلوار جین', 'شلوار لی']));
+    const f = { ...base, category: 'bottom.trousers', titleWord: { word: 'شلوار', not } };
+    const either = JSON.stringify(buildSearchBody(f, opts));
+    expect(either).toContain('"minimum_should_match":1');
+    expect(either).toContain('شلوار جین');
+    const both = buildSearchBody({ ...f, titleWordOnly: true }, opts);
+    expect(JSON.stringify(both)).not.toContain('"minimum_should_match":1');
+    // No stored field besides the title is read for it.
+    expect([...fieldsOf(both)]).toContain('title');
+    expect(fieldsOf(both).has('query')).toBe(false);
   });
 
   it('a relaxed retry lets any one word match, keeping every filter', () => {

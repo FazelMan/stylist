@@ -1,4 +1,4 @@
-import { type Gender, normalizeFa } from '@stylist/contracts';
+import { type Gender, type SearchSort, normalizeFa } from '@stylist/contracts';
 import { canonicalText } from './canonical';
 
 /**
@@ -9,12 +9,16 @@ import { canonicalText } from './canonical';
 export interface ParsedSearch {
   text: string;
   category: string | null;
+  /** The shopper's own word for the category («بلوز»): shops file one garment in different ones. */
+  categoryWord: string | null;
   gender: Gender | null;
   color: string | null;
   size: string | null;
   fit: 'SLIM' | 'REGULAR' | 'RELAXED' | 'OVERSIZED' | null;
   minRial: bigint | null;
   maxRial: bigint | null;
+  /** An order named in the text («ارزون‌ترین تیشرت»). */
+  sort: Exclude<SearchSort, 'relevance'> | null;
 }
 
 export interface ParserContext {
@@ -116,6 +120,7 @@ const COLORS: Record<string, string> = {
   صورتی: 'صورتی',
   بنفش: 'بنفش',
   'قهوه ای': 'قهوه‌ای',
+  دارچینی: 'قهوه‌ای',
   نارنجی: 'نارنجی',
   یشمی: 'یشمی',
   نخودی: 'نخودی',
@@ -169,6 +174,20 @@ const CATEGORY_ALIASES: Record<string, string> = {
 };
 /** Taxonomy names that are too broad or ambiguous to filter on. */
 const NOT_A_FILTER = new Set(['ست', 'top', 'پیراهن']);
+
+/** An order named in the text; taken out before «ارزان» and «جدید» are dropped as fillers. */
+const SORTS: Record<string, NonNullable<ParsedSearch['sort']>> = {
+  'ارزان ترین': 'price_asc',
+  ارزانترین: 'price_asc',
+  'ارزون ترین': 'price_asc',
+  ارزونترین: 'price_asc',
+  'گران ترین': 'price_desc',
+  گرانترین: 'price_desc',
+  'گرون ترین': 'price_desc',
+  گرونترین: 'price_desc',
+  'جدید ترین': 'newest',
+  جدیدترین: 'newest',
+};
 
 const SIZE_WORDS: Record<string, string> = {
   فری: 'FREE',
@@ -299,6 +318,19 @@ function toRial(a: Amount): bigint {
   return BigInt(Math.round(v * 10));
 }
 
+/**
+ * A range's two amounts in rial. A left side without its own multiplier takes the right one's
+ * («۱ تا ۲ میلیون»), unless that puts it above the right side («۵۰۰ تا ۱ میلیون» = 500,000).
+ */
+function rangeRial(a: Amount, b: Amount): [bigint, bigint] {
+  const left = { ...a, rial: b.rial };
+  if (left.multiplier === null && b.multiplier !== null && left.value * b.multiplier <= b.value) {
+    left.value *= b.multiplier;
+    left.multiplier = b.multiplier;
+  }
+  return [toRial(left), toRial(b)];
+}
+
 function matchPhrase(tokens: string[], i: number, phrase: string[]): boolean {
   return phrase.every((p, k) => tokens[i + k] === p);
 }
@@ -321,16 +353,141 @@ const MIN_WORDS = [
   ['گران', 'تر', 'از'],
 ];
 
+/** Model codes left in the text («D397»), as shops write them in their titles. */
+export function modelCodes(text: string): string {
+  return text
+    .split(' ')
+    .filter((w) => /^[a-z]{1,3}\d{2,6}$/i.test(w))
+    .join(' ');
+}
+
+/** The names a category is recognized by: the taxonomy's own, then the aliases. */
+function categoryNames(ctx: ParserContext): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const c of ctx.categories) {
+    const n = normalizeFa(c.nameFa);
+    if (!NOT_A_FILTER.has(n) && !NOT_A_FILTER.has(c.id)) names[n] = c.id;
+  }
+  for (const [k, v] of Object.entries(CATEGORY_ALIASES)) names[normalizeFa(k)] ??= v;
+  return names;
+}
+
+/** Other categories' names that start with this one («شلوار» → «شلوار جین», «شلوار لی»). */
+export function longerNames(word: string, category: string, ctx: ParserContext): string[] {
+  return Object.entries(categoryNames(ctx))
+    .filter(([name, id]) => id !== category && name.startsWith(`${word} `))
+    .map(([name]) => name);
+}
+
+/** Letters that sound the same in Persian: the usual spelling mistakes («تیشرط», «صفید»). */
+const SAME_SOUND = ['تط', 'سصث', 'زذضظ', 'هح', 'قغ', 'اآع'];
+const sounds = (word: string): string =>
+  Array.from(word)
+    .map((c) => {
+      const i = SAME_SOUND.findIndex((g) => g.includes(c));
+      return i < 0 ? c : String(i);
+    })
+    .join('');
+
+/** One letter missing, extra, wrong, or two neighbours swapped. A wrong letter needs 5 letters. */
+function oneSlip(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) {
+    const [short, long] = a.length < b.length ? [a, b] : [b, a];
+    return short.slice(i) === long.slice(i + 1);
+  }
+  if (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)) return true;
+  return a.length >= 5 && a.slice(i + 1) === b.slice(i + 1);
+}
+
+export interface SpellingFix {
+  from: string;
+  to: string;
+}
+
+/**
+ * Likely misspellings of a garment, color or gender word among the words the parser did not
+ * understand. Only candidates: the search uses one only when no product has the word as typed.
+ * Two different meanings at the same distance are no answer.
+ */
+export function spellingFixes(text: string, ctx: ParserContext): SpellingFix[] {
+  const known = new Map<string, string>();
+  const dicts: [string, Record<string, string>][] = [
+    ['category', categoryNames(ctx)],
+    ['color', COLORS],
+    ['gender', GENDERS],
+  ];
+  for (const [kind, dict] of dicts) {
+    for (const [k, v] of Object.entries(dict)) {
+      const word = normalizeFa(k);
+      if (/^[آ-ی]{4,}$/.test(word)) known.set(word, `${kind}:${v}`);
+    }
+  }
+  const out: SpellingFix[] = [];
+  for (const from of text.split(' ')) {
+    if (!/^[آ-ی]{4,}$/.test(from) || known.has(from)) continue;
+    const words = [...known.keys()];
+    const same = words.filter((w) => sounds(w) === sounds(from));
+    const near = same.length > 0 ? same : words.filter((w) => oneSlip(from, w));
+    const to = near[0];
+    if (to !== undefined && new Set(near.map((w) => known.get(w))).size === 1) {
+      out.push({ from, to });
+    }
+  }
+  return out;
+}
+
+/** Clothes in general: says nothing about which product («لباس مردانه» is every men's garment). */
+const GENERIC = new Set(['لباس', 'لباسی', 'لباسهای', 'پوشاک']);
+const PARTY = new Set([
+  'مجلسی',
+  'مهمانی',
+  'مهمونی',
+  'مهمان',
+  'پارتی',
+  'جشن',
+  'تولد',
+  'عروسی',
+  'عقد',
+  'نامزدی',
+  'شب',
+]);
+/** Words a shop puts on such a product, tried before the categories below. */
+export const PARTY_TEXT = 'مجلسی مهمانی مهمونی';
+/**
+ * [پیکربندی] What people wear to a party, when no shop marked a product for one: the first group
+ * with a result is shown (many blouses are everyday ones, so they are only the second choice).
+ */
+export const PARTY_CATEGORIES: Record<'FEMALE' | 'MALE', readonly (readonly string[])[]> = {
+  FEMALE: [['one.dress', 'set.full', 'bottom.skirt'], ['top.blouse']],
+  MALE: [['set.full', 'top.shirt']],
+};
+
+/**
+ * What a text with no garment in it asks for: any clothes («لباس»), clothes for a party («لباس
+ * مجلسی»), or null when another word says something we did not understand («کیف مجلسی»).
+ */
+export function plainRequest(text: string): 'ANY' | 'PARTY' | null {
+  const words = text.split(' ').filter((w) => w !== '' && !GENERIC.has(w));
+  if (words.length === 0) return text === '' ? null : 'ANY';
+  const rest = words.filter((w) => w !== 'پیراهن');
+  return rest.length > 0 && rest.every((w) => PARTY.has(w)) ? 'PARTY' : null;
+}
+
 export function parseQuery(raw: string, ctx: ParserContext): ParsedSearch {
   const out: ParsedSearch = {
     text: '',
     category: null,
+    categoryWord: null,
     gender: null,
     color: null,
     size: null,
     fit: null,
     minRial: null,
     maxRial: null,
+    sort: null,
   };
   // Finglish, English and spoken Persian first (owner, 1405/09/23).
   let text = ` ${canonicalText(raw)
@@ -342,14 +499,14 @@ export function parseQuery(raw: string, ctx: ParserContext): ParsedSearch {
     .trim()} `;
 
   // Multi-word dictionaries first (longest match), on the joined text.
-  const takePhrase = <T>(dict: Record<string, T>, set: (v: T) => void) => {
+  const takePhrase = <T>(dict: Record<string, T>, set: (v: T, word: string) => void) => {
     const norm = new Map(Object.entries(dict).map(([k, v]) => [normalizeFa(k), v] as const));
     const keys = [...norm.keys()].sort((a, b) => b.length - a.length);
     for (const k of keys) {
       const needle = ` ${k} `;
       const v = norm.get(k);
       if (v !== undefined && text.includes(needle)) {
-        set(v);
+        set(v, k);
         text = text.replace(needle, ' ');
         return;
       }
@@ -357,13 +514,11 @@ export function parseQuery(raw: string, ctx: ParserContext): ParsedSearch {
   };
 
   // Category: the taxonomy's own names (longest first), then aliases.
-  const names: Record<string, string> = {};
-  for (const c of ctx.categories) {
-    const n = normalizeFa(c.nameFa);
-    if (!NOT_A_FILTER.has(n) && !NOT_A_FILTER.has(c.id)) names[n] = c.id;
-  }
-  for (const [k, v] of Object.entries(CATEGORY_ALIASES)) names[normalizeFa(k)] ??= v;
-  takePhrase(names, (v) => (out.category = v));
+  takePhrase(SORTS, (v) => (out.sort = v));
+  takePhrase(categoryNames(ctx), (v, word) => {
+    out.category = v;
+    out.categoryWord = word;
+  });
   takePhrase(FITS, (v) => (out.fit = v));
   takePhrase(COLORS, (v) => (out.color = v));
   takePhrase(GENDERS, (v) => (out.gender = v));
@@ -388,21 +543,14 @@ export function parseQuery(raw: string, ctx: ParserContext): ParsedSearch {
       i += 2;
       continue;
     }
-    // Ranges: «بین A و B»، «از A تا B».
+    // Ranges: «بین A و B»، «بین A تا B»، «از A تا B».
     if (t === 'بین' || t === 'از') {
       const a = amountAt(tokens, i + 1);
-      const sep = t === 'بین' ? 'و' : 'تا';
-      if (a && tokens[a.end] === sep) {
+      const sep = a ? tokens[a.end] : undefined;
+      if (a && (sep === 'تا' || (sep === 'و' && t === 'بین'))) {
         const b = amountAt(tokens, a.end + 1);
         if (b) {
-          const left = { ...a };
-          if (left.multiplier === null && b.multiplier !== null) {
-            left.value *= b.multiplier;
-            left.multiplier = b.multiplier;
-          }
-          left.rial = b.rial;
-          out.minRial = toRial(left);
-          out.maxRial = toRial(b);
+          [out.minRial, out.maxRial] = rangeRial(a, b);
           i = b.end;
           continue;
         }
@@ -432,6 +580,15 @@ export function parseQuery(raw: string, ctx: ParserContext): ParsedSearch {
       out.minRial = toRial(bare);
       i = bare.end + 2;
       continue;
+    }
+    // «۱ تا ۲ میلیون» with no «از»: only when the right side is clearly money («سایز ۳۸ تا ۴۰»).
+    if (bare && tokens[bare.end] === 'تا') {
+      const b = amountAt(tokens, bare.end + 1);
+      if (b && (b.multiplier !== null || CURRENCIES.has(tokens[b.end - 1] ?? ''))) {
+        [out.minRial, out.maxRial] = rangeRial(bare, b);
+        i = b.end;
+        continue;
+      }
     }
     if (bare && (bare.multiplier !== null || CURRENCIES.has(tokens[bare.end - 1] ?? ''))) {
       // «مانتو ۵۰۰ تومنی»: a price with no direction is dropped from the text, not guessed.
