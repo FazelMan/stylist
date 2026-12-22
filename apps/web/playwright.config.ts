@@ -24,6 +24,9 @@ const apiEnv = {
   REDIS_URL: e2eRedisUrl(),
   NODE_ENV: 'test', // keeps the FakeSmsProvider outbox endpoint; no code logging
   COOKIE_SECURE: 'false',
+  // The developer's .env may use the real SMS service or the narrow production worker scope.
+  SMS_PROVIDER: 'fake',
+  WORKER_SCOPE: 'all',
   API_PORT: '4100',
   // E2E checks the login flow, not limits (those have integration tests); repeated local runs from
   // one IP must not hit the hourly per-IP limit.
@@ -62,6 +65,9 @@ const workerEnv = {
   ...process.env,
   NODE_ENV: 'test',
   FAKE_PROVIDER: 'true',
+  // As in CI: the fake pictures have no face, so local face models would (rightly) refuse them.
+  LOCAL_MODELS_DIR: path.join(import.meta.dirname, 'e2e', 'no-models'),
+  WORKER_SCOPE: 'all', // the same as the API above: the fake adapter makes every AI job
   WORKER_METRICS_PORT: '',
   WORKER_POLL_INTERVAL: '0.2',
 };

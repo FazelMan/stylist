@@ -133,10 +133,10 @@ def test_a_rolled_back_publication_leaves_no_public_copy_and_is_retried() -> Non
 
 
 def test_a_bad_file_is_rejected_with_its_code_and_the_upload_removed() -> None:
-    storage = FakeStorage({KEY: jpeg((300, 300))})
+    storage = FakeStorage({KEY: b"not a picture"})
     repo = FakeRepo(MEDIA)
-    assert handle_media_process(job(), repo, storage) == "IMAGE_TOO_SMALL"
-    assert repo.calls == [("reject", "m1", "IMAGE_TOO_SMALL")]
+    assert handle_media_process(job(), repo, storage) == "IMAGE_CORRUPT"
+    assert repo.calls == [("reject", "m1", "IMAGE_CORRUPT")]
     assert storage.objects == {}
 
 

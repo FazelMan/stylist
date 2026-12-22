@@ -6,7 +6,6 @@ import {
   type ApproveStudioJobBody,
   type CreateStudioJobBody,
   type FeedbackReason,
-  PHOTO_GOOD_PX,
   PHOTO_MIN_PX,
   type ProductView,
   type RegenerateStudioJobBody,
@@ -376,8 +375,8 @@ export class StudioToolsService implements OnModuleInit {
       issue('IMAGE_MISSING');
       return null;
     }
-    if (longSide(image) < PHOTO_MIN_PX) issue('IMAGE_TOO_SMALL');
-    else if (longSide(image) < PHOTO_GOOD_PX) issue('IMAGE_SMALL', 'WARNING');
+    // ADR 0085: a photo of any size is accepted; a really small one only gets a note.
+    if (longSide(image) < PHOTO_MIN_PX) issue('IMAGE_SMALL', 'WARNING');
     return { image, noReferenceAngle };
   }
 

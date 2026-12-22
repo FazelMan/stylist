@@ -57,9 +57,15 @@ def test_png_keeps_its_format_and_transparency() -> None:
     assert len(out.sha256) == 64
 
 
-def test_short_side_under_512_is_rejected() -> None:
-    assert rejected(make("JPEG", (2000, 511))) == "IMAGE_TOO_SMALL"
-    assert process_image(make("JPEG", (2000, 512))).height == 512
+@pytest.mark.parametrize(
+    "size", [(2000, 511), (300, 300), (64, 900), (6000, 90), (3000, 2), (1, 1)]
+)
+def test_any_width_and_height_is_accepted(size: tuple[int, int]) -> None:
+    """Owner request 2026-12-22 (ADR 0085): the size or shape of a photo never refuses it."""
+    out = process_image(make("JPEG", size))
+    assert (out.width, out.height) == size
+    assert out.derivatives[1200].width == min(1200, size[0])
+    assert (out.social["square"].width, out.social["story"].height) == (1080, 1920)
 
 
 def test_corrupt_and_truncated_files_are_rejected() -> None:

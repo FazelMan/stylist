@@ -199,7 +199,7 @@ export default function PersonasPage() {
               <input
                 className="sr-only"
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/*"
                 onChange={(e) => {
                   setPhoto(e.target.files?.[0] ?? null);
                 }}
@@ -213,7 +213,7 @@ export default function PersonasPage() {
               <input
                 className="sr-only"
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/*"
                 onChange={(e) => {
                   setConsent(e.target.files?.[0] ?? null);
                 }}

@@ -178,7 +178,9 @@ def handle_ai_job(job: Job, deps: AiDeps) -> str:
             return _fail(job, deps, "JOB_INPUT_INVALID", {"input": {"missing": ref.media_id}})
         raws.append((ref.role, raw))
     try:
-        prepared = prepare_refs(raws, deps.qc.config.input)
+        prepared = prepare_refs(
+            raws, deps.qc.config.input, any_photo=job.type not in PERSONAL_IMAGE_TYPES
+        )
     except InputQualityLow as low:
         # No provider call, no credit (docs/03 §2).
         return _fail(job, deps, low.code, {"input": {"reason": low.reason}})

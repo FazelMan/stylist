@@ -155,7 +155,6 @@ export type CreateStudioJobBody = z.infer<typeof createStudioJobBody>;
 export const STUDIO_ISSUES = [
   'IMAGE_MISSING',
   'IMAGE_NOT_READY',
-  'IMAGE_TOO_SMALL',
   'IMAGE_SMALL',
   'PRODUCT_NOT_FOUND',
   'GARMENT_KIND_REQUIRED',

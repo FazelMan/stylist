@@ -232,12 +232,20 @@ def test_trace_attempt_numbers_continue_after_earlier_runs() -> None:
     assert repo.finished[0].traces[0].attempt == 3
 
 
-def test_blurry_input_fails_without_provider_call() -> None:
+def test_the_studio_takes_a_blurry_photo() -> None:
+    """Owner request 2026-12-22 (ADR 0085): the merchant's photo is used as it is."""
     storage = MemStorage({"shops/shop1/p1.png": person_png(), "shops/shop1/g1.png": blurry_png()})
+    d, fake, _repo, _ = deps(storage=storage)
+    assert handle_ai_job(job(), d) == "SUCCEEDED"
+    assert len(fake.calls) == 1
+
+
+def test_a_broken_input_file_fails_without_provider_call() -> None:
+    storage = MemStorage({"shops/shop1/p1.png": person_png(), "shops/shop1/g1.png": b"no picture"})
     d, fake, repo, _ = deps(storage=storage)
     assert handle_ai_job(job(), d) == "INPUT_QUALITY_LOW"
     assert fake.calls == [] and repo.finished[0].traces == []
-    assert repo.finished[0].qc["input"]["reason"] == "blurry"
+    assert repo.finished[0].qc["input"]["reason"] == "corrupt"
 
 
 def test_missing_reference_is_invalid_input() -> None:

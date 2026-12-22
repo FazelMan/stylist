@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type APIRequestContext, expect } from '@playwright/test';
+import { allowDressing } from './console';
 import { choose, expectNoHorizontalScroll, login, test } from './helpers';
 import { type Seller, call, seller } from './storefront-setup';
 
@@ -66,6 +67,7 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
 }) => {
   test.setTimeout(300_000);
   const s = await seller(request);
+  await allowDressing(request, s);
   const { productId, front } = await activeProduct(request, s);
 
   await login(page, s.phone);
@@ -73,9 +75,9 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
   await page.goto('/dashboard/studio');
   await expect(page.getByRole('heading', { name: 'استودیو' })).toBeVisible();
 
-  // The library has 24 public models (12 everyday, 12 sport and loungewear).
+  // The library has 38 public models (24 everyday, sport and loungewear, 14 catalogue ones).
   await page.getByTestId('studio-personas-link').click();
-  await expect(page.getByTestId('persona')).toHaveCount(24);
+  await expect(page.getByTestId('persona')).toHaveCount(38);
   await expectNoHorizontalScroll(page);
   await page.goBack();
 
@@ -86,7 +88,7 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
   // The model picker shows every model's photo and searches by name or height.
   await page.getByTestId('studio-persona').click();
   const picker = page.getByRole('dialog');
-  await expect(picker.getByRole('option')).toHaveCount(24);
+  await expect(picker.getByRole('option')).toHaveCount(38);
   await expect(picker.locator('img').first()).toBeVisible();
   await picker.getByRole('searchbox').fill('مرد ۴');
   await expect(picker.getByRole('option')).toHaveCount(1);
@@ -101,13 +103,16 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
   await choose(page.getByTestId('studio-headwear'), 'HEADBAND');
   await page.getByTestId('studio-hijab').check();
   await expect(page.getByTestId('studio-headwear')).toHaveValue('');
-  await expect(page.getByTestId('studio-headwear').locator('option[value="HEADBAND"]')).toHaveCount(0);
+  await expect(page.getByTestId('studio-headwear').locator('option[value="HEADBAND"]')).toHaveCount(
+    0,
+  );
   await page.getByTestId('studio-hijab').uncheck();
   await choose(page.getByTestId('studio-headwear'), 'HAIRBAND');
   await page.getByTestId('studio-check').click();
   await expect(page.getByTestId('studio-precheck')).toContainText('۷');
   await expect(page.getByTestId('credit-available')).toContainText('۳۰');
   await expectNoHorizontalScroll(page);
+  await expect(page.getByTestId('studio-create')).toBeEnabled();
   await page.getByTestId('studio-create').click();
 
   // The page polls until the worker made the image; then approve.

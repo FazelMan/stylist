@@ -1,5 +1,5 @@
-"""Validation and derivatives of an uploaded image (docs/03 §2: Pillow, real MIME, at least 512px
-on the short side, at most 15 MB, EXIF removed). Pure: bytes in, bytes out."""
+"""Validation and derivatives of an uploaded image (docs/03 §2: Pillow, real MIME, at most 15 MB,
+EXIF removed; any width and height, ADR 0085). Pure: bytes in, bytes out."""
 
 import hashlib
 import io
@@ -17,7 +17,6 @@ from ai_worker.ai.photo_finish import (
 )
 
 MAX_BYTES = 15 * 1024 * 1024
-MIN_SHORT_SIDE = 512
 # Far above any product photo; refuses decompression bombs before decoding.
 MAX_PIXELS = 60_000_000
 DERIVATIVE_WIDTHS = (400, 1200)
@@ -109,8 +108,6 @@ def process_image(data: bytes, keep_provenance: bool = False) -> ProcessedImage:
     except (OSError, ValueError, SyntaxError):
         raise MediaRejected("IMAGE_CORRUPT") from None
     width, height = image.size
-    if min(width, height) < MIN_SHORT_SIDE:
-        raise MediaRejected("IMAGE_TOO_SMALL")
 
     extension, content_type = _FORMATS[fmt]
     extra: dict[str, bytes] = {"icc_profile": icc} if icc else {}
@@ -259,7 +256,12 @@ def smart_crop(image: Image.Image, size: tuple[int, int]) -> Image.Image:
             y = min(max(0, y), h - crop_h)
             return rgb.crop((0, y, w, y + crop_h)).resize(size, Image.Resampling.LANCZOS)
     canvas = Image.new("RGB", size, _border_color(rgb))
-    fitted = ImageOps.contain(rgb, size, Image.Resampling.LANCZOS)
+    # Not ImageOps.contain: a very long, thin picture would round to a side of 0.
+    scale = min(tw / w, th / h)
+    fitted = rgb.resize(
+        (min(tw, max(1, round(w * scale))), min(th, max(1, round(h * scale)))),
+        Image.Resampling.LANCZOS,
+    )
     canvas.paste(fitted, ((tw - fitted.width) // 2, (th - fitted.height) // 2))
     return canvas
 

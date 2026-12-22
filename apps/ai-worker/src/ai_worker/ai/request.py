@@ -511,13 +511,18 @@ class PreparedRef:
 
 
 def prepare_refs(
-    refs: Sequence[tuple[RefRole, bytes]], limits: InputThresholds
+    refs: Sequence[tuple[RefRole, bytes]], limits: InputThresholds, *, any_photo: bool = False
 ) -> list[PreparedRef]:
-    """Prepares each reference in order. Raises InputQualityLow before any provider call."""
+    """Prepares each reference in order. Raises InputQualityLow before any provider call.
+    `any_photo`: the studio tools take the merchant's photo as it is (ADR 0085)."""
     out: list[PreparedRef] = []
     for role, raw in refs:
         prepare = prepare_person_image if role in ("PERSON", "PERSONA") else prepare_garment_image
-        out.append(PreparedRef(role, prepare(raw, limits), hashlib.sha256(raw).hexdigest()))
+        out.append(
+            PreparedRef(
+                role, prepare(raw, limits, any_photo=any_photo), hashlib.sha256(raw).hexdigest()
+            )
+        )
     return out
 
 

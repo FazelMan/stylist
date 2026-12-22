@@ -4,7 +4,7 @@ import { t } from '@stylist/i18n';
 import { toFaDigits, useToast } from '@stylist/ui';
 import { useRef, useState } from 'react';
 import { authedCall, messageOf } from '../../lib/api';
-import { mediaErrorMessage, precheckImage, uploadImage } from '../../lib/catalog';
+import { mediaErrorMessage, uploadImage } from '../../lib/catalog';
 
 interface Item {
   key: string;
@@ -41,9 +41,7 @@ export function ImagesEditor({
     if (!files || files.length === 0) return;
     const jobs = Array.from(files).map(async (file, n) => {
       const key = `local-${String(Date.now())}-${String(n)}`;
-      const refused = precheckImage(file);
-      setItems((prev) => [...prev, { key, media: null, error: refused }]);
-      if (refused) return;
+      setItems((prev) => [...prev, { key, media: null, error: null }]);
       try {
         await uploadImage(shopId, product.id, file, (media) => {
           replace(key, { media });
@@ -113,7 +111,7 @@ export function ImagesEditor({
               ref={fileRef}
               type="file"
               multiple
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/*"
               className="sr-only"
               aria-label={t('images.add')}
               onChange={(e) => void add(e.target.files)}

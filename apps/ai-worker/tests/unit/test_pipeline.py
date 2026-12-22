@@ -68,6 +68,44 @@ def test_low_quality_inputs_are_rejected(data: bytes, reason: str) -> None:
     assert err.value.reason == reason and err.value.code == "INPUT_QUALITY_LOW"
 
 
+@pytest.mark.parametrize(
+    ("image", "warning"),
+    [
+        (textured().filter(ImageFilter.GaussianBlur(10)), "BLURRY"),
+        (Image.new("RGB", (800, 800), (5, 5, 5)), "DARK"),
+        (Image.new("RGB", (800, 800), (252, 252, 252)), "BRIGHT"),
+        (textured((200, 300)), "SMALL"),
+        (textured((3000, 2)), "SMALL"),
+        (Image.new("RGB", (1, 1), (90, 90, 90)), "SMALL"),
+    ],
+)
+def test_any_photo_is_used_with_a_warning(image: Image.Image, warning: str) -> None:
+    """The studio tools (ADR 0085): never refused for its size, light or sharpness."""
+    prepared = prepare_garment_image(encode(image), LIMITS, any_photo=True)
+    assert warning in prepared.warnings
+    assert min(prepared.image.size) >= LIMITS.min_short_side
+    assert prepared.blur == prepared.blur  # never NaN: the trace is JSON
+
+
+def test_any_photo_changes_nothing_for_a_photo_that_passed_before() -> None:
+    raw = encode(textured((2600, 520)))
+    assert prepare_garment_image(raw, LIMITS, any_photo=True) == prepare_garment_image(raw, LIMITS)
+
+
+def test_any_photo_still_refuses_what_is_no_photo() -> None:
+    for data in (b"GIF89a....", b"x" * (LIMITS.max_bytes + 1)):
+        with pytest.raises(InputQualityLow):
+            prepare_garment_image(data, LIMITS, any_photo=True)
+
+
+def test_a_cut_out_garment_stands_on_white() -> None:
+    cut = Image.new("RGBA", (800, 800), (0, 0, 0, 0))
+    cut.paste((200, 40, 40, 255), (200, 200, 600, 600))
+    prepared = prepare_garment_image(encode(cut), LIMITS, any_photo=True)
+    assert prepared.image.getpixel((5, 5)) == (255, 255, 255)
+    assert prepared.image.getpixel((400, 400)) == (200, 40, 40)
+
+
 def test_person_photo_skips_garment_quality_thresholds() -> None:
     from ai_worker.preprocess import prepare_person_image
 

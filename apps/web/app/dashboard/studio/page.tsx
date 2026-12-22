@@ -38,6 +38,7 @@ import { t } from '@stylist/i18n';
 import { Button, CheckList, Input, Select, Skeleton, toFaDigits, useToast } from '@stylist/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { GarmentDrop, type GarmentPhoto } from '../../../components/studio/GarmentDrop';
 import { HeadwearFields } from '../../../components/studio/HeadwearFields';
 import { ArtGrid, BackdropArt, HeadArt, PoseGallery } from '../../../components/studio/StyleArt';
 import { AUTO_PERSONA, PersonaPicker } from '../../../components/studio/PersonaPicker';
@@ -58,6 +59,8 @@ const shape = personaDescriptionSchema.shape;
 const STATUS_FILTERS = ['', 'NEEDS_REVIEW', 'RUNNING', 'SUCCEEDED', 'FAILED'] as const;
 const PLAIN = ['WHITE', 'GRAY', 'BRAND'] as const;
 type Plain = (typeof PLAIN)[number];
+// The tools that work on one garment photo: the merchant may give it here (owner, 2026-12-22).
+const PHOTO_TOOLS: readonly StudioTool[] = ['DRESS', 'PRODUCT_SHOT', 'GARMENT_EXTRACT'];
 type Backdrop = Plain | (typeof STUDIO_SCENES)[number];
 const BACKDROPS: readonly Backdrop[] = [...PLAIN, ...STUDIO_SCENES];
 // The garment kind of a catalogue category, for the poses that suit it (ADR 0078); the API
@@ -86,6 +89,7 @@ export default function StudioPage() {
   const [filter, setFilter] = useState<(typeof STATUS_FILTERS)[number]>('');
   const [productId, setProductId] = useState('');
   const [garmentKind, setGarmentKind] = useState<GarmentKind>('TOP');
+  const [garmentPhoto, setGarmentPhoto] = useState<GarmentPhoto | null>(null);
   const [personaId, setPersonaId] = useState('');
   const [details, setDetails] = useState('');
   const [background, setBackground] = useState<Plain>('WHITE');
@@ -322,14 +326,20 @@ export default function StudioPage() {
       };
     }
     if (tool === 'PRODUCT_SHOT') {
-      return { tool, productId: productId || null, colorName: null, mediaId: null, background };
+      return {
+        tool,
+        productId: productId || null,
+        colorName: null,
+        mediaId: garmentPhoto?.mediaId ?? null,
+        background,
+      };
     }
     if (tool === 'GARMENT_EXTRACT') {
       return {
         tool,
         productId: productId || null,
         colorName: null,
-        mediaId: null,
+        mediaId: garmentPhoto?.mediaId ?? null,
         garmentKind: productId ? null : garmentKind,
         style: extractStyle,
       };
@@ -353,7 +363,7 @@ export default function StudioPage() {
       tool,
       productId: productId || null,
       colorName: null,
-      mediaId: null,
+      mediaId: garmentPhoto?.mediaId ?? null,
       garmentKind: productId ? null : garmentKind,
       personaId: chosenPersona || null,
       details: details.trim() || null,
@@ -369,6 +379,20 @@ export default function StudioPage() {
     if ((tool === 'RACK' && rackIds.length < RACK_MIN) || (tool === 'RESTYLE' && !mediaId)) {
       toast.show(t(tool === 'RACK' ? 'studio.rackProducts' : 'studio.sourceImageHint'), 'error');
       return;
+    }
+    if (PHOTO_TOOLS.includes(tool)) {
+      // A refused photo must not fall back to the product's own one without a word.
+      const why = garmentPhoto
+        ? garmentPhoto.mediaId
+          ? null
+          : (garmentPhoto.error ?? t('studio.garmentPhoto.wait'))
+        : productId
+          ? null
+          : t('studio.garmentPhoto.missing');
+      if (why) {
+        toast.show(why, 'error');
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -476,6 +500,7 @@ export default function StudioPage() {
                 }
                 onClick={() => {
                   setTool(x);
+                  if (!PHOTO_TOOLS.includes(x)) setGarmentPhoto(null);
                   changed();
                 }}
                 data-testid={`studio-tool-${x}`}
@@ -544,6 +569,17 @@ export default function StudioPage() {
             </>
           ) : (
             <>
+              {PHOTO_TOOLS.includes(tool) ? (
+                <GarmentDrop
+                  shopId={shop.id}
+                  photo={garmentPhoto}
+                  hasProduct={productId !== ''}
+                  onChange={(next) => {
+                    setGarmentPhoto(next);
+                    changed();
+                  }}
+                />
+              ) : null}
               {tool === 'RACK' ? (
                 <fieldset className="flex flex-col gap-2" data-testid="studio-rack-products">
                   <legend className="text-sm font-medium">{t('studio.rackProducts')}</legend>

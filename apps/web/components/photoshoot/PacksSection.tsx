@@ -261,7 +261,7 @@ export function PacksSection({
                 {t('photoshoot.packs.photos')}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/*"
                   multiple
                   onChange={(e) => {
                     setFiles([...(e.target.files ?? [])]);
@@ -272,7 +272,7 @@ export function PacksSection({
                 {t('photoshoot.packs.consent')}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/*"
                   onChange={(e) => {
                     setConsent(e.target.files?.[0] ?? null);
                   }}
