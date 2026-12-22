@@ -8,11 +8,13 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageFilter
 
-from ai_worker.ai.job import AiDeps, Finish, RefRow, handle_ai_job
+from ai_worker.ai.job import AiDeps, Finish, RefRow, _error_code, handle_ai_job
 from ai_worker.prompts import Prompts
 from ai_worker.qc import QcOutput, QualityControl, load_qc_config
 from ai_worker.queue import Job
 from ai_worker.router import FakeAdapter, Router, build_router, job_key_hash, load_router_config
+from ai_worker.router.router import Attempt, RouterOutcome
+from ai_worker.router.types import ErrorKind, Route
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "qc"
 GARMENT = (FIXTURES / "garment_red.png").read_bytes()
@@ -209,6 +211,14 @@ def test_final_error_codes(behaviour: str, code: str) -> None:
     d, _, repo, _ = deps({"*": behaviour})
     assert handle_ai_job(job(), d) == code
     assert repo.finished[0].error_code == code
+
+
+def test_an_answer_of_another_model_is_not_reported_as_an_outage() -> None:
+    # ADR 0084: the provider answered, with a picture that was refused; it is not down.
+    route = Route(provider="apinex", protocol="openai_images", model="nano")
+    attempt = Attempt(1, route, "none", error=ErrorKind.MODEL_SUBSTITUTED)
+    outcome = RouterOutcome("garment_on_model", "v", [attempt])
+    assert _error_code(outcome) == "MODEL_SUBSTITUTED"
 
 
 def test_failed_attempts_keep_the_adapter_code_in_job_qc() -> None:

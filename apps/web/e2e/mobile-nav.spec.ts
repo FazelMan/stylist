@@ -9,6 +9,9 @@ test('mobile navigation has named touch targets and follows the active page', as
   await expect(links).toHaveCount(5);
   for (const link of await links.all()) {
     await expect(link).toHaveAccessibleName(/\S/);
+    // The name is written under the icon, whole.
+    await expect(link.locator('span')).toBeVisible();
+    expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const bounds = await link.boundingBox();
     expect(bounds?.width).toBeGreaterThanOrEqual(44);
     expect(bounds?.height).toBeGreaterThanOrEqual(44);

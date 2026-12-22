@@ -81,11 +81,10 @@ export function MobileNav({ more, admin = false }: { more?: () => void; admin?: 
           key={href}
           href={href}
           prefetch={false}
-          aria-label={t(`editorial.${label}` as const)}
-          title={t(`editorial.${label}` as const)}
           aria-current={current === href ? 'page' : undefined}
         >
           <Icon aria-hidden size={23} strokeWidth={1.85} />
+          <span>{t(`editorial.${label}` as const)}</span>
         </Link>
       ))}
       {more && (
@@ -93,11 +92,10 @@ export function MobileNav({ more, admin = false }: { more?: () => void; admin?: 
           type="button"
           onClick={more}
           aria-haspopup="dialog"
-          aria-label={t('editorial.more')}
-          title={t('editorial.more')}
           data-current={!current || undefined}
         >
           <LayoutGrid aria-hidden size={22} strokeWidth={1.85} />
+          <span>{t('editorial.more')}</span>
         </button>
       )}
     </nav>

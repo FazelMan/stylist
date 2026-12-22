@@ -126,6 +126,8 @@ def _error_code(outcome: RouterOutcome) -> str:
     return {
         ErrorKind.TIMEOUT: "PROVIDER_TIMEOUT",
         ErrorKind.CONTENT_REFUSED: "CONTENT_REFUSED",
+        # The provider answered, but with another model's picture: it is not down.
+        ErrorKind.MODEL_SUBSTITUTED: "MODEL_SUBSTITUTED",
     }.get(kind, "PROVIDER_ERROR")
 
 

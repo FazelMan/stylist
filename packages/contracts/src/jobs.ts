@@ -42,13 +42,15 @@ export const FINAL_JOB_STATUSES: readonly JobStatus[] = [
 
 /**
  * errorCode values a job can finish with (M1.5 errors + WORKER_LOST, Decision Q95, and
- * JOB_INPUT_INVALID for a reference image that no longer exists). Persian
+ * JOB_INPUT_INVALID for a reference image that no longer exists; MODEL_SUBSTITUTED: the provider
+ * answered with another model than the one asked for, ADR 0084). Persian
  * messages live in fa.json `jobErrors`.
  */
 export const JOB_ERROR_CODES = [
   'INPUT_QUALITY_LOW',
   'PROVIDER_TIMEOUT',
   'PROVIDER_ERROR',
+  'MODEL_SUBSTITUTED',
   'CONTENT_REFUSED',
   'QC_FAILED',
   'CONTENT_BLOCKED',

@@ -50,16 +50,16 @@
 }
 @media screen and (width < 48rem) {
   body:has(.mobile-tabs) {
-    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
   }
   html:has(.mobile-tabs) {
-    scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(108px + env(safe-area-inset-bottom));
   }
   .mobile-tabs {
     position: fixed;
     inset-inline: 0;
     bottom: calc(1rem + env(safe-area-inset-bottom));
-    width: min(17.25rem, calc(100% - 2rem));
+    width: min(23rem, calc(100% - 1.5rem));
     margin-inline: auto;
     z-index: 25;
     display: grid;
@@ -67,7 +67,7 @@
     place-items: center;
     padding: 4px;
     border: 1px solid rgb(255 255 255 / 90%);
-    border-radius: 999px;
+    border-radius: 1.5rem;
     background: rgb(255 254 252 / 96%);
     box-shadow:
       0 6px 20px rgb(37 23 28 / 13%),
@@ -75,12 +75,19 @@
     backdrop-filter: blur(16px);
   }
   .mobile-tabs :is(a, button) {
-    display: grid;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    color: #706c70;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    height: 56px;
+    border-radius: 1.2rem;
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: #625e62;
     touch-action: manipulation;
   }
   .mobile-tabs :is([aria-current], [data-current]) {
@@ -93,7 +100,7 @@
     fill-opacity: 0.13;
   }
   body:has(.mobile-tabs) [aria-live='polite'].fixed.bottom-4 {
-    bottom: calc(5.25rem + env(safe-area-inset-bottom));
+    bottom: calc(5.75rem + env(safe-area-inset-bottom));
     pointer-events: none;
   }
   .mobile-tabs a[href='/'][aria-current] svg {

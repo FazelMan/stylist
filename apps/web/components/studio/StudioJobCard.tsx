@@ -167,9 +167,16 @@ export function StudioJobCard({
         </ul>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
-        <span data-testid="studio-job-decision">{label(`studio.decision.${job.decision}`)}</span>
-        <span>
-          {t('credits.unit', { n: toFaDigits(String(job.costCredits)) })}
+        {/* Nothing to decide while the image is being made or when it failed. */}
+        <span data-testid="studio-job-decision">
+          {job.decision === 'PENDING' && !job.output
+            ? ''
+            : label(`studio.decision.${job.decision}`)}
+        </span>
+        <span data-testid="studio-job-cost">
+          {job.status === 'FAILED'
+            ? t('studio.notCharged')
+            : t('credits.unit', { n: toFaDigits(String(job.costCredits)) })}
           {job.refundedCredits > 0
             ? ` — ${t('studio.refunded', { count: toFaDigits(String(job.refundedCredits)) })}`
             : ''}

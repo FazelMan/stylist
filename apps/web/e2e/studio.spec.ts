@@ -165,3 +165,44 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
     }).toPass({ timeout: 90_000, intervals: [5_000] });
   }
 });
+
+test('studio: a job without an image asks for no decision and shows no charge', async ({
+  page,
+  request,
+}) => {
+  const s = await seller(request);
+  const job = {
+    id: 'job-1',
+    tool: 'DRESS',
+    status: 'FAILED',
+    errorCode: 'MODEL_SUBSTITUTED',
+    errorMessage: 'هوش مصنوعی این بار تصویر قابل‌قبولی نساخت.',
+    costCredits: 24,
+    refundedCredits: 0,
+    productId: null,
+    productTitle: null,
+    colorName: null,
+    personaId: null,
+    referenceUrl: null,
+    output: null,
+    qc: [],
+    warnings: [],
+    decision: 'PENDING',
+    wornSize: null,
+    modelSize: null,
+    wooImageId: null,
+    createdAt: '2026-12-22T19:05:44.033Z',
+    finishedAt: '2026-12-22T19:07:14.093Z',
+  };
+  await page.route(new RegExp(`/v1/shops/${s.shopId}/studio/jobs(\\?|$)`), (route) =>
+    route.fulfill({ json: [job] }),
+  );
+  await login(page, s.phone);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto('/dashboard/studio');
+  const card = page.getByTestId('studio-job');
+  await expect(card).toContainText(job.errorMessage);
+  await expect(card.getByTestId('studio-job-decision')).toHaveText('');
+  await expect(card.getByTestId('studio-job-cost')).toContainText('بدون کسر اعتبار');
+  await expect(card.getByTestId('studio-job-cost')).not.toContainText('۲۴');
+});
