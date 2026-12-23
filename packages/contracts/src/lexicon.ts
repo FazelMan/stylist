@@ -164,8 +164,9 @@ export function translateQuery(raw: string, locale: Locale): TranslatedQuery {
     .filter((w) => w.length > 0);
   const understood: string[] = [];
   const rest: string[] = [];
-  for (let i = 0; i < words.length; ) {
-    const two = i + 1 < words.length ? fold(`${words[i] ?? ''} ${words[i + 1] ?? ''}`, locale) : null;
+  for (let i = 0; i < words.length;) {
+    const two =
+      i + 1 < words.length ? fold(`${words[i] ?? ''} ${words[i + 1] ?? ''}`, locale) : null;
     const hit2 = two ? dict?.get(two) : undefined;
     if (hit2) {
       understood.push(hit2);

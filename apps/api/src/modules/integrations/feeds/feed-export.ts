@@ -219,9 +219,7 @@ export function feedCsv(items: readonly ExportItem[]): string {
     i.ageGroup,
     i.brand,
     i.productType,
-    i.details
-      .map((d) => `${d.section}:${d.name}:${d.value}`.replace(/,/g, '،'))
-      .join(','),
+    i.details.map((d) => `${d.section}:${d.name}:${d.value}`.replace(/,/g, '،')).join(','),
   ]);
   return toCsv([header, ...rows]);
 }

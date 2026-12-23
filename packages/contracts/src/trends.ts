@@ -178,9 +178,7 @@ export function cellVisible(
 ) {
   if (c.count < config.minEvents) return false;
   if (c.shops === null) return true;
-  return (
-    c.shops >= config.minShops && c.top !== null && c.top <= config.maxShopShare * c.count
-  );
+  return c.shops >= config.minShops && c.top !== null && c.top <= config.maxShopShare * c.count;
 }
 
 export const trendRowSchema = z.object({

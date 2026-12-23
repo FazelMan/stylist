@@ -154,8 +154,7 @@ export function readXlsx(buf: Buffer): XlsxSheet[] {
   const zip = new Archive(buf);
   const workbook = asNode(asNode(parser.parse(zip.text('xl/workbook.xml'))).workbook);
   const rels = asArray(
-    asNode(asNode(parser.parse(zip.text('xl/_rels/workbook.xml.rels'))).Relationships)
-      .Relationship,
+    asNode(asNode(parser.parse(zip.text('xl/_rels/workbook.xml.rels'))).Relationships).Relationship,
   );
   const targetOf = new Map(rels.map((r) => [String(r['@Id']), String(r['@Target'])]));
   const shared: string[] = zip.has('xl/sharedStrings.xml')

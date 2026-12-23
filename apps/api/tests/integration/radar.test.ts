@@ -160,11 +160,7 @@ describe('market radar (ADR 0047)', () => {
   });
 
   it('SUPPORT cannot refresh or change the list; a disabled shop cannot be refreshed', async () => {
-    await http()
-      .post('/v1/admin/radar/refresh')
-      .set(as(support))
-      .send({ sourceId })
-      .expect(403);
+    await http().post('/v1/admin/radar/refresh').set(as(support)).send({ sourceId }).expect(403);
     await http()
       .patch(`/v1/admin/radar/sources/${sourceId}`)
       .set(as(support))

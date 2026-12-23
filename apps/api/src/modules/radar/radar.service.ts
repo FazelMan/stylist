@@ -199,7 +199,7 @@ export class RadarService implements OnModuleInit {
     }
     const cats = await this.categoryMap();
     const path: { id: string; nameFa: string }[] = [];
-    for (let c = item.category ? cats.get(item.category) : undefined; c; ) {
+    for (let c = item.category ? cats.get(item.category) : undefined; c;) {
       path.unshift({ id: c.id, nameFa: c.nameFa });
       c = c.parentId ? cats.get(c.parentId) : undefined;
     }

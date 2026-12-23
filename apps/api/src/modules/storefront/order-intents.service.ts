@@ -15,9 +15,9 @@ export class OrderIntentsService {
     from: Date,
     to: Date,
   ): Promise<{ categoryId: string; colorName: string | null; shopId: string; n: number }[]> {
-    const rows = await this.prisma
-      .unscoped('trend counts across shops; only category, color, shop and count leave (M3.6)')
-      .$queryRaw<{ categoryId: string; colorName: string | null; shopId: string; n: bigint }[]>`
+    const rows = await this.prisma.unscoped(
+      'trend counts across shops; only category, color, shop and count leave (M3.6)',
+    ).$queryRaw<{ categoryId: string; colorName: string | null; shopId: string; n: bigint }[]>`
         SELECT p."categoryId", v."colorName", oi."shopId", count(*) AS n
         FROM order_intents oi
         JOIN products p ON p.id = oi."productId" AND p."shopId" = oi."shopId"

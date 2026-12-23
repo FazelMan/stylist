@@ -109,7 +109,13 @@ beforeAll(async () => {
   // One shop holds almost all of a category seen in three shops.
   for (const [i, shop] of shops.entries()) {
     const p = await db.product.create({
-      data: { shopId: shop.id, title: 'کت', categoryId: DOMINATED, gender: 'MALE', status: 'ACTIVE' },
+      data: {
+        shopId: shop.id,
+        title: 'کت',
+        categoryId: DOMINATED,
+        gender: 'MALE',
+        status: 'ACTIVE',
+      },
     });
     ids.push(p.id);
     await db.orderIntent.createMany({

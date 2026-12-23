@@ -5,8 +5,8 @@
 services:
   stylist-gw:
     image: nginx:1.27-alpine
-    restart: "no"
-    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: 'no'
+    extra_hosts: ['host.docker.internal:host-gateway']
     volumes:
       - ${BRIDGE_DIR}/gateway.conf:/etc/nginx/conf.d/default.conf:ro
       - ${BRIDGE_CERTS}:/etc/stylist-gw:ro
@@ -15,7 +15,7 @@ services:
       internal:
         aliases: [stylist-gw]
       outside:
-        priority: 100    # attached first, so the default route goes outward (Kiri)
+        priority: 100 # attached first, so the default route goes outward (Kiri)
         gw_priority: 1
 
   proxy:

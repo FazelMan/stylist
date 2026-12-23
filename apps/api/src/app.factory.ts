@@ -31,7 +31,10 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
   });
   // ADR 0076: the plugin sends a size-chart file as raw bytes (signed like any plugin body); the
   // limit is the file cap plus room. Only this content type, so JSON keeps its default limit.
-  app.useBodyParser('raw', { type: 'application/octet-stream', limit: SIZE_CHART_MAX_BYTES + 1024 });
+  app.useBodyParser('raw', {
+    type: 'application/octet-stream',
+    limit: SIZE_CHART_MAX_BYTES + 1024,
+  });
   const logger = app.get(Logger);
   app.useLogger(logger);
   const warning = proxyWarning(env);

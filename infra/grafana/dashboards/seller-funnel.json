@@ -1,10 +1,7 @@
 {
   "uid": "seller-funnel",
   "title": "قیف فروشنده",
-  "tags": [
-    "stylist",
-    "M1.13"
-  ],
+  "tags": ["stylist", "M1.13"],
   "timezone": "Asia/Tehran",
   "schemaVersion": 41,
   "version": 1,

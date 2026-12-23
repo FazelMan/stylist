@@ -40,7 +40,10 @@ const result = z.object({
   failed: z.array(z.string().max(60)).max(20).optional(),
   checks: z.record(z.string().max(60), z.number().nullable()).optional(),
   // C2PA vendor of each returned edit; 'none' means the file carried no manifest (ADR 0073).
-  signers: z.array(z.enum(['openai', 'google', 'bytedance', 'unknown', 'none'])).max(2).optional(),
+  signers: z
+    .array(z.enum(['openai', 'google', 'bytedance', 'unknown', 'none']))
+    .max(2)
+    .optional(),
 });
 const reason = z.object({
   stage: z.enum(['input', 'reserve', 'review']),

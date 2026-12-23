@@ -39,7 +39,11 @@ export class FeedExportService {
 
   private urls(slug: string): FeedExportView['urls'] {
     const base = `${this.site}/v1/public/feeds/${slug}`;
-    return { google: `${base}/google.xml`, json: `${base}/products.json`, csv: `${base}/products.csv` };
+    return {
+      google: `${base}/google.xml`,
+      json: `${base}/products.json`,
+      csv: `${base}/products.csv`,
+    };
   }
 
   async view(shopId: string): Promise<FeedExportView> {

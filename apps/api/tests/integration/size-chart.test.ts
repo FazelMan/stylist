@@ -206,7 +206,10 @@ describe('size chart import (ADR 0076)', () => {
     expect(await measurementsOf(s.shopId, top.id)).toContain('M chest_flat 54 MERCHANT_DECLARED');
 
     const view = (
-      await http().get(`${productsPath(s)}/${bottom.id}`).set(bearer(s.token)).expect(200)
+      await http()
+        .get(`${productsPath(s)}/${bottom.id}`)
+        .set(bearer(s.token))
+        .expect(200)
     ).body as ProductView;
     expect(view.sizeChart).toMatchObject({
       code: 'D274',
@@ -268,7 +271,8 @@ describe('size chart import (ADR 0076)', () => {
   it('a long CSV (code, size, one column per measurement) works the same way', async () => {
     const s = await newSeller('chart-csv');
     const top = await product(s, 'بلوز زنانه A548', 'top.blouse', ['M', 'L']);
-    const csv = '\uFEFFکد کار,سایز,دور سینه,قد کار,عرض سر شانه\r\nA548,M,96,58,46\r\nA548,L,100,60,47\r\n';
+    const csv =
+      '\uFEFFکد کار,سایز,دور سینه,قد کار,عرض سر شانه\r\nA548,M,96,58,46\r\nA548,L,100,60,47\r\n';
     const res = await http()
       .post(`${productsPath(s)}/size-charts/apply`)
       .set(bearer(s.token))

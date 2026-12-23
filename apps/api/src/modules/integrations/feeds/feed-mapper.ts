@@ -145,7 +145,10 @@ export function parseMaterial(raw: string): { name: string; pct: number | null }
 export function attributeValue(key: AttributeKey, raw: string): unknown {
   if (key === 'material') return parseMaterial(raw);
   const candidates: unknown[] = [];
-  const upper = raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  const upper = raw
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_');
   if (key === 'pattern') candidates.push(PATTERNS[norm(raw).replace(/‌/g, ' ')] ?? upper);
   else if (key === 'occasion' || key === 'style_tags') {
     const list = raw
@@ -193,7 +196,8 @@ function plainText(html: string | null, max: number): string | null {
   return t === '' ? null : t.slice(0, max);
 }
 
-const imageId = (url: string) => `feed:${createHash('sha256').update(url).digest('hex').slice(0, 32)}`;
+const imageId = (url: string) =>
+  `feed:${createHash('sha256').update(url).digest('hex').slice(0, 32)}`;
 
 /** Every item of the feed, grouped and mapped; items of an invalid group are counted. */
 export function mapFeed(
@@ -243,8 +247,7 @@ function mapGroup(
       colorName: (item.color ?? SINGLE_COLOR).trim().slice(0, 30),
       size: (item.size ?? FREE_SIZE).trim().slice(0, 12),
       priceRial: price === null ? null : String(price),
-      compareAtRial:
-        regular !== null && sale !== null && sale < regular ? String(regular) : null,
+      compareAtRial: regular !== null && sale !== null && sale < regular ? String(regular) : null,
       isAvailable: availabilityOf(item.availability),
       sku: item.gtin?.slice(0, 64) ?? item.id.slice(0, 64),
     });
@@ -315,7 +318,9 @@ function mapGroup(
     kids,
     attributes,
   };
-  const feedCategory = (first.productType ?? first.googleProductCategory ?? '').trim().slice(0, 300);
+  const feedCategory = (first.productType ?? first.googleProductCategory ?? '')
+    .trim()
+    .slice(0, 300);
   const hash = createHash('sha256')
     .update(
       JSON.stringify({ product, feedCategory, images: images.map((i) => i.url) }, (_k, val) =>

@@ -108,7 +108,9 @@ export class SizeChartImportService {
     const parsed = parseSizeCharts(SizeChartImportService.sheetsOf(file));
     const codes = [...new Set(parsed.charts.map((c) => c.code))];
     const candidates = await this.candidates(shopId, codes);
-    const matches = parsed.charts.map((chart) => this.matchChart(chart, candidates.get(chart.code)));
+    const matches = parsed.charts.map((chart) =>
+      this.matchChart(chart, candidates.get(chart.code)),
+    );
 
     let updated = 0;
     if (apply) {
@@ -210,7 +212,9 @@ export class SizeChartImportService {
       const sizesMissing = tableSizes.filter((s) => !product.sizes.has(s));
       const matched = new Set(sizesMatched);
       const measurements = fits
-        ? flatMeasurements(chart.table).filter((m) => matched.has(m.size) && product.keys.has(m.key))
+        ? flatMeasurements(chart.table).filter(
+            (m) => matched.has(m.size) && product.keys.has(m.key),
+          )
         : [];
       const state = !fits ? 'PART_MISMATCH' : sizesMatched.length === 0 ? 'NO_SIZES' : 'READY';
       return {

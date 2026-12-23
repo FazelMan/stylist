@@ -1,4 +1,10 @@
-import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import { ENV, type Env } from '../config/env';
 import { assertTenantScope, tenantContext } from './tenant';

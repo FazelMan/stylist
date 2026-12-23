@@ -265,7 +265,8 @@ export class TrendsService {
         payload: report,
       },
     });
-    if (count === 0) return this.view(await this.db.trendReport.findUniqueOrThrow({ where: { season } }));
+    if (count === 0)
+      return this.view(await this.db.trendReport.findUniqueOrThrow({ where: { season } }));
     await this.audit.record({
       actorUserId,
       shopId: null,

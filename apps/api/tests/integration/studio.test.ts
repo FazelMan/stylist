@@ -677,7 +677,7 @@ describe('more rules (spec review)', () => {
     await db.job.update({ where: { id: job.id }, data: { status: 'FAILED' } });
   });
 
-  it('dress by the model\'s body size: the worn size, its fit and lengths go to the job (ADR 0079)', async () => {
+  it("dress by the model's body size: the worn size, its fit and lengths go to the job (ADR 0079)", async () => {
     const s = await newSeller('studio-fit');
     const p = await product(s);
     const sizes = ['S', 'M', 'L', 'XL'];

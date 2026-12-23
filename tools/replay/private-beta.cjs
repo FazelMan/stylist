@@ -12,7 +12,14 @@ const stopped = {
   ...base,
   id: '00000000-0000-4000-8000-000000000001',
   status: 'review_unavailable',
-  reason: { stage: 'review', error: 'RATE_LIMITED', detail: '429', tries: 3, seconds: 9.4, paid: false },
+  reason: {
+    stage: 'review',
+    error: 'RATE_LIMITED',
+    detail: '429',
+    tries: 3,
+    seconds: 9.4,
+    paid: false,
+  },
 };
 const refused = {
   ...base,

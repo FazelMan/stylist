@@ -12,12 +12,7 @@ import { t } from '@stylist/i18n';
 import type { z } from 'zod';
 import { suggestCategory } from '../../../common/category-suggest';
 import { DomainError } from '../../../common/domain-error';
-import {
-  SafeFetchError,
-  type SafeResponse,
-  checkUrl,
-  safeFetch,
-} from '../../../common/safe-fetch';
+import { SafeFetchError, type SafeResponse, checkUrl, safeFetch } from '../../../common/safe-fetch';
 import { ENV, type Env } from '../../../config/env';
 import { PrismaService } from '../../../infra/prisma.service';
 import { REDIS, type RedisLike } from '../../../infra/redis.service';
@@ -288,10 +283,7 @@ export class FeedsService {
    * Starts a run in the background and returns it. `force` (the panel's button) ignores the
    * cache headers and reads the whole feed again.
    */
-  async start(
-    shopId: string,
-    opts: { force: boolean; file?: FeedFile },
-  ): Promise<FeedRunView> {
+  async start(shopId: string, opts: { force: boolean; file?: FeedFile }): Promise<FeedRunView> {
     const feed = await this.mustRow(shopId);
     const lock = `feed:run:${feed.id}`;
     if ((await this.redis.set(lock, '1', 'EX', LOCK_SECONDS, 'NX')) === null) {

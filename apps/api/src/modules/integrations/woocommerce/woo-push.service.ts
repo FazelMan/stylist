@@ -129,7 +129,10 @@ export class WooPushService implements OnModuleInit {
         body.asMain ? [added, ...kept] : [...kept, added],
       );
       const before = new Set(current.images.map((img) => img.id));
-      wooImageId = res.images.map((img) => img.id).find((id) => !before.has(id))?.toString();
+      wooImageId = res.images
+        .map((img) => img.id)
+        .find((id) => !before.has(id))
+        ?.toString();
       if (!wooImageId) throw new DomainError('WOO_PUSH_FAILED');
     } catch (err) {
       await this.studio.settleExternal(shopId, item.mediaId, null);

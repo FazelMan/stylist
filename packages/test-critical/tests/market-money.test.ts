@@ -76,7 +76,10 @@ describe('money across markets', () => {
       body: JSON.stringify({ checkoutEnabled: true }),
     });
     expect(checkout.status).toBe(403);
-    const account = await db.creditAccount.findFirst({ where: { shopId: id }, select: { id: true } });
+    const account = await db.creditAccount.findFirst({
+      where: { shopId: id },
+      select: { id: true },
+    });
     expect(await db.payment.count({ where: { accountId: account?.id ?? 'none' } })).toBe(0);
   });
 

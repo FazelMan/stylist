@@ -46,10 +46,7 @@ export const publicShopSchema = z.object({
    * M3.5 (ADR 0033): a White Label storefront names no platform and links the brand's own terms
    * and privacy pages; null = the platform's.
    */
-  whiteLabel: z
-    .object({ termsUrl: z.string(), privacyUrl: z.string() })
-    .nullable()
-    .default(null),
+  whiteLabel: z.object({ termsUrl: z.string(), privacyUrl: z.string() }).nullable().default(null),
   /**
    * M3.7 (ADR 0035): the shop's market fixes the storefront language and the currency of every
    * amount (its base unit). `display` lists the currencies a visitor may see prices in, with the

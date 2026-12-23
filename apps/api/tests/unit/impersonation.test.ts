@@ -27,7 +27,13 @@ function setup() {
 
 const start = (s: ReturnType<typeof setup>, userId = 'buyer', now = new Date()) =>
   s.service.start(
-    { adminId: 'admin', userId, shopId: null, reason: 'بررسی گزارش خطا', client: { ip: '1.2.3.4' } },
+    {
+      adminId: 'admin',
+      userId,
+      shopId: null,
+      reason: 'بررسی گزارش خطا',
+      client: { ip: '1.2.3.4' },
+    },
     now,
   );
 
@@ -69,13 +75,11 @@ describe('ImpersonationService (ADR 0081)', () => {
   it('allows reads, blocks every change and the user’s private data', async () => {
     const claims = await s.tokens.verify((await start(s)).accessToken);
     await expect(s.service.enforce(claims, 'GET', '/v1/me')).resolves.toBeDefined();
-    await expect(
-      s.service.enforce(claims, 'GET', '/v1/shops/x/products'),
-    ).resolves.toBeDefined();
+    await expect(s.service.enforce(claims, 'GET', '/v1/shops/x/products')).resolves.toBeDefined();
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-      await expect(
-        s.service.enforce(claims, method, '/v1/shops/x/products'),
-      ).rejects.toMatchObject({ code: 'IMPERSONATION_READ_ONLY' });
+      await expect(s.service.enforce(claims, method, '/v1/shops/x/products')).rejects.toMatchObject(
+        { code: 'IMPERSONATION_READ_ONLY' },
+      );
     }
     for (const path of ['/v1/me/tryon-history', '/v1/me/closet/abc', '/v1/me/family']) {
       await expect(s.service.enforce(claims, 'GET', path)).rejects.toMatchObject({

@@ -136,8 +136,7 @@ export class SearchDocsService {
         maxPriceRial: prices.reduce((a, b) => (b > a ? b : a)),
         image: this.image(first),
         phashes: published.flatMap((m) => (m.phash ? [m.phash] : [])),
-        imageVector:
-          published.map((m) => vectors.get(m.id)).find((v) => v !== undefined) ?? null,
+        imageVector: published.map((m) => vectors.get(m.id)).find((v) => v !== undefined) ?? null,
         healthScore: health.score,
         createdAt: p.createdAt,
         updatedAt: p.updatedAt,

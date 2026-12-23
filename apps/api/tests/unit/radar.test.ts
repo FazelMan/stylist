@@ -158,7 +158,9 @@ describe('sitemaps', () => {
   it('an index lists its children; a urlset its pages with lastmod', () => {
     const index = parseSitemap(fixture('celebon.sitemap-index.xml'));
     expect(index?.kind).toBe('index');
-    expect(index?.entries.map((e) => e.loc)).toContain('https://www.celebon.ir/product-sitemap1.xml');
+    expect(index?.entries.map((e) => e.loc)).toContain(
+      'https://www.celebon.ir/product-sitemap1.xml',
+    );
     const pages = parseSitemap(fixture('lcman.sitemap-1.xml'));
     expect(pages?.kind).toBe('urlset');
     expect(pages?.entries).toHaveLength(6);
@@ -181,7 +183,10 @@ describe('sitemaps', () => {
 
 describe('JSON-LD of real product pages', () => {
   it('celebon: Rank Math @graph, «خرید … | site» title, gender and category fields', () => {
-    const p = productFromHtml(fixture('celebon.product.html'), 'https://www.celebon.ir/product/mens-cover-4280/');
+    const p = productFromHtml(
+      fixture('celebon.product.html'),
+      'https://www.celebon.ir/product/mens-cover-4280/',
+    );
     expect(p).toMatchObject({
       title: 'کاور مردانه کد 4280',
       price: { amount: 9048000n, currency: 'IRR' },
@@ -192,14 +197,20 @@ describe('JSON-LD of real product pages', () => {
   });
 
   it('lc-man writes toman under «IRR»: the shop unit makes it rial', () => {
-    const p = productFromHtml(fixture('lcman.product.html'), 'https://www.lc-man.com/product/142904/x');
+    const p = productFromHtml(
+      fixture('lcman.product.html'),
+      'https://www.lc-man.com/product/142904/x',
+    );
     expect(p?.price).toEqual({ amount: 2800000n, currency: 'IRR' });
     expect(toRial(p?.price ?? null, TOMAN)).toBe(28000000n);
     expect(p?.title).toBe('کمربند چرم فلوتر قلاب دودی براق 3/1');
   });
 
   it('serge: offers as a list, in stock', () => {
-    const p = productFromHtml(fixture('serge.product.html'), 'https://www.sergestyle.com/product/x');
+    const p = productFromHtml(
+      fixture('serge.product.html'),
+      'https://www.sergestyle.com/product/x',
+    );
     expect(p).toMatchObject({
       title: 'شلوار تریکو زنانه سرژه',
       price: { amount: 4989000n, currency: 'IRR' },
@@ -228,7 +239,12 @@ describe('JSON-LD of real product pages', () => {
   });
 
   it('a page without Product JSON-LD: null', () => {
-    expect(productFromHtml('<html><script type="application/ld+json">{"@type":"WebSite"}</script></html>', 'https://x.ir/')).toBeNull();
+    expect(
+      productFromHtml(
+        '<html><script type="application/ld+json">{"@type":"WebSite"}</script></html>',
+        'https://x.ir/',
+      ),
+    ).toBeNull();
   });
 
   it('ProductGroup variants give colors, sizes, the cheapest price and stock', () => {
@@ -236,8 +252,29 @@ describe('JSON-LD of real product pages', () => {
       '@type': 'ProductGroup',
       name: 'مانتو کتان',
       hasVariant: [
-        { '@type': 'Product', color: 'مشکی', size: 'L', offers: { price: '25000000', priceCurrency: 'IRR', availability: 'https://schema.org/OutOfStock' } },
-        { '@type': 'Product', color: 'کرم', size: 'XL', offers: { price: '23000000', priceCurrency: 'IRR', availability: 'https://schema.org/InStock', priceSpecification: [{ priceType: 'https://schema.org/StrikethroughPrice', price: '30000000' }] } },
+        {
+          '@type': 'Product',
+          color: 'مشکی',
+          size: 'L',
+          offers: {
+            price: '25000000',
+            priceCurrency: 'IRR',
+            availability: 'https://schema.org/OutOfStock',
+          },
+        },
+        {
+          '@type': 'Product',
+          color: 'کرم',
+          size: 'XL',
+          offers: {
+            price: '23000000',
+            priceCurrency: 'IRR',
+            availability: 'https://schema.org/InStock',
+            priceSpecification: [
+              { priceType: 'https://schema.org/StrikethroughPrice', price: '30000000' },
+            ],
+          },
+        },
       ],
     })}</script>`;
     const p = productFromHtml(html, 'https://x.ir/p/1');
@@ -256,7 +293,9 @@ describe('JSON-LD of real product pages', () => {
   });
 
   it('a bot challenge page is recognised (never worked around)', () => {
-    expect(isBotChallenge(200, '<section class="error-section error-section--waiting">')).toBe(true);
+    expect(isBotChallenge(200, '<section class="error-section error-section--waiting">')).toBe(
+      true,
+    );
     expect(isBotChallenge(200, fixture('celebon.product.html'))).toBe(false);
   });
 });
@@ -284,7 +323,10 @@ describe('WooCommerce Store API (narianco)', () => {
 
 describe('toItem: one vocabulary with the question', () => {
   it('celebon cover: men from the shop’s gender field', () => {
-    const raw = productFromHtml(fixture('celebon.product.html'), 'https://www.celebon.ir/product/mens-cover-4280/');
+    const raw = productFromHtml(
+      fixture('celebon.product.html'),
+      'https://www.celebon.ir/product/mens-cover-4280/',
+    );
     if (!raw) throw new Error('no product');
     const item = toItem(raw, RIAL, CATEGORY_SEED);
     expect(item).toMatchObject({ gender: 'MALE', priceRial: 9048000n, inStock: false });
@@ -310,7 +352,10 @@ describe('toItem: one vocabulary with the question', () => {
   });
 
   it('a shop without trustworthy prices stores none', () => {
-    const raw = productFromHtml(fixture('patanjameh.product.html'), 'https://patanjameh.ir/product/gi-1/pi-2');
+    const raw = productFromHtml(
+      fixture('patanjameh.product.html'),
+      'https://patanjameh.ir/product/gi-1/pi-2',
+    );
     if (!raw) throw new Error('no product');
     expect(toItem(raw, { ...RIAL, noPrice: true }, CATEGORY_SEED).priceRial).toBeNull();
   });
@@ -360,7 +405,9 @@ describe('polite crawl', () => {
   });
 
   it('a missing page makes the run PARTIAL, not silent', async () => {
-    const site = celebonSite({ 'https://www.celebon.ir/product/men-hoodie-4415/': { status: 500 } });
+    const site = celebonSite({
+      'https://www.celebon.ir/product/men-hoodie-4415/': { status: 500 },
+    });
     const r = await crawl(site.client('celebon.ir'), CELEBON);
     expect(r).toMatchObject({ status: 'PARTIAL', failedPages: 1 });
     expect(r.products).toHaveLength(4);
@@ -382,9 +429,15 @@ describe('polite crawl', () => {
   });
 
   it('a bot challenge stops the shop (salian)', async () => {
-    const challenge = '<html><section class="error-section error-section--waiting"></section></html>';
-    const site = fakeSite({ 'https://www.salian.com/robots.txt': { status: 200, body: challenge } });
-    const r = await crawl(site.client('salian.com'), { ...CELEBON, baseUrl: 'https://www.salian.com' });
+    const challenge =
+      '<html><section class="error-section error-section--waiting"></section></html>';
+    const site = fakeSite({
+      'https://www.salian.com/robots.txt': { status: 200, body: challenge },
+    });
+    const r = await crawl(site.client('salian.com'), {
+      ...CELEBON,
+      baseUrl: 'https://www.salian.com',
+    });
     expect(r).toMatchObject({ status: 'FAILED', errorCode: 'BOT_CHALLENGE' });
   });
 
@@ -395,7 +448,10 @@ describe('polite crawl', () => {
         headers: { location: 'https://www.celebon.ir/robots.txt' },
       },
       'https://www.celebon.ir/robots.txt': { body: 'User-agent: *\nAllow: /\n' },
-      'https://www.celebon.ir/elsewhere': { status: 302, headers: { location: 'https://evil.example/' } },
+      'https://www.celebon.ir/elsewhere': {
+        status: 302,
+        headers: { location: 'https://evil.example/' },
+      },
     });
     const client = site.client('celebon.ir');
     expect((await client.get('https://celebon.ir/robots.txt', 1000)).url).toBe(
@@ -505,13 +561,45 @@ function item(p: Partial<StoredItem> & { title: string; shopName: string }): Sto
 }
 
 const ITEMS: StoredItem[] = [
-  item({ shopName: 'lcman', title: 'شلوار جین مردانه راسته آبی', gender: 'MALE', priceRial: 32_000_000n }),
-  item({ shopName: 'lcman', title: 'شلوار جین مردانه اسلیم مشکی', gender: 'MALE', priceRial: 29_500_000n, inStock: false }),
-  item({ shopName: 'celebon', title: 'شلوار جین مردانه کد 4511', priceRial: 18_900_000n, regularRial: 27_000_000n }),
+  item({
+    shopName: 'lcman',
+    title: 'شلوار جین مردانه راسته آبی',
+    gender: 'MALE',
+    priceRial: 32_000_000n,
+  }),
+  item({
+    shopName: 'lcman',
+    title: 'شلوار جین مردانه اسلیم مشکی',
+    gender: 'MALE',
+    priceRial: 29_500_000n,
+    inStock: false,
+  }),
+  item({
+    shopName: 'celebon',
+    title: 'شلوار جین مردانه کد 4511',
+    priceRial: 18_900_000n,
+    regularRial: 27_000_000n,
+  }),
   item({ shopName: 'celebon', title: 'شلوار جین زنانه بگ', priceRial: 15_000_000n }),
-  item({ shopName: 'serge', title: 'مانتو کتان زنانه مشکی', gender: 'FEMALE', priceRial: 17_900_000n, sizes: ['L', 'XL'] }),
-  item({ shopName: 'nillmary', title: 'مانتو بلند مشکی NILL', gender: 'FEMALE', priceRial: 31_000_000n }),
-  item({ shopName: 'narianco', title: 'مانتو جلوباز کرم', gender: 'FEMALE', priceRial: 19_500_000n }),
+  item({
+    shopName: 'serge',
+    title: 'مانتو کتان زنانه مشکی',
+    gender: 'FEMALE',
+    priceRial: 17_900_000n,
+    sizes: ['L', 'XL'],
+  }),
+  item({
+    shopName: 'nillmary',
+    title: 'مانتو بلند مشکی NILL',
+    gender: 'FEMALE',
+    priceRial: 31_000_000n,
+  }),
+  item({
+    shopName: 'narianco',
+    title: 'مانتو جلوباز کرم',
+    gender: 'FEMALE',
+    priceRial: 19_500_000n,
+  }),
   item({ shopName: 'bodyspinner', title: 'هودی دورس مردانه', priceRial: 98_890_000n }),
   item({ shopName: 'celebon', title: 'هودی مردانه کد 4415', priceRial: 21_000_000n }),
   item({ shopName: 'sarak', title: 'هودی چاپدار زنانه', priceRial: null }),
@@ -520,14 +608,22 @@ const ITEMS: StoredItem[] = [
 describe('answering a question (rules only)', () => {
   it('«ارزون‌ترین شلوار جین مردانه»: men’s jeans of every shop, cheapest first', () => {
     const a = answer('ارزون‌ترین شلوار جین مردانه', ITEMS, CATEGORY_SEED);
-    expect(a.understood).toMatchObject({ category: 'bottom.jeans', gender: 'MALE', intents: ['CHEAPEST'] });
+    expect(a.understood).toMatchObject({
+      category: 'bottom.jeans',
+      gender: 'MALE',
+      intents: ['CHEAPEST'],
+    });
     expect(a.sort).toBe('PRICE_ASC');
     expect(a.items.map((i) => i.title)).toEqual([
       'شلوار جین مردانه کد 4511',
       'شلوار جین مردانه اسلیم مشکی',
       'شلوار جین مردانه راسته آبی',
     ]);
-    expect(a.items[0]).toMatchObject({ priceRial: '18900000', discountPercent: 30, shopName: 'celebon' });
+    expect(a.items[0]).toMatchObject({
+      priceRial: '18900000',
+      discountPercent: 30,
+      shopName: 'celebon',
+    });
   });
 
   it('«مانتو مشکی زیر ۲ میلیون کی داره؟»: price cap in toman, colour, grouped by shop', () => {

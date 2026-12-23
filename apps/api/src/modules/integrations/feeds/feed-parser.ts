@@ -62,7 +62,11 @@ export function detectFormat(
   if (ct.includes('json')) return 'JSON';
   if (ct.includes('xml')) return 'XML';
   if (ct.includes('csv')) return 'CSV';
-  const head = body.subarray(0, 512).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  const head = body
+    .subarray(0, 512)
+    .toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .trimStart();
   if (head.startsWith('<')) return 'XML';
   if (head.startsWith('[') || head.startsWith('{')) return 'JSON';
   if (/^[\w:"]+[,\t]/.test(head)) return 'CSV';
@@ -74,7 +78,11 @@ export function parseFeed(body: Buffer, format: FeedFormat): ParsedFeed {
   let records: Record<string, unknown>[];
   try {
     records =
-      format === 'XML' ? xmlRecords(text) : format === 'JSON' ? jsonRecords(text) : csvRecords(text);
+      format === 'XML'
+        ? xmlRecords(text)
+        : format === 'JSON'
+          ? jsonRecords(text)
+          : csvRecords(text);
   } catch (err) {
     if (err instanceof FeedParseError) throw err;
     throw new FeedParseError('FEED_PARSE_FAILED');

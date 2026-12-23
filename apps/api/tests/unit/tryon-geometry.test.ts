@@ -11,10 +11,7 @@ interface Case {
   plan: { hemCm: number; share: number; landmark: string } | null;
 }
 const fixture = JSON.parse(
-  readFileSync(
-    join(__dirname, '../../../ai-worker/tests/fixtures/hem_plan_parity.json'),
-    'utf8',
-  ),
+  readFileSync(join(__dirname, '../../../ai-worker/tests/fixtures/hem_plan_parity.json'), 'utf8'),
 ) as {
   version: string;
   cases: Case[];

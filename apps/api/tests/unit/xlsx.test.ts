@@ -9,11 +9,25 @@ const _ = null;
 describe('readXlsx', () => {
   it('reads every sheet: text, numbers and holes, compressed or stored', () => {
     const file = buildXlsx([
-      { name: 'جدول', grid: [['سایز', 'دور سینه'], ['M', 88], [_, 96.5]] },
+      {
+        name: 'جدول',
+        grid: [
+          ['سایز', 'دور سینه'],
+          ['M', 88],
+          [_, 96.5],
+        ],
+      },
       { name: 'Sheet2', grid: [[_, _, 'x']] },
     ]);
     expect(readXlsx(file)).toEqual([
-      { name: 'جدول', grid: [['سایز', 'دور سینه'], ['M', 88], [null, 96.5]] },
+      {
+        name: 'جدول',
+        grid: [
+          ['سایز', 'دور سینه'],
+          ['M', 88],
+          [null, 96.5],
+        ],
+      },
       { name: 'Sheet2', grid: [[null, null, 'x']] },
     ]);
   });
@@ -44,7 +58,13 @@ describe('readXlsx', () => {
       },
     ]);
     expect(readXlsx(file)).toEqual([
-      { name: 'S', grid: [[null, null, null], ['کد کار: D274', null, 'M']] },
+      {
+        name: 'S',
+        grid: [
+          [null, null, null],
+          ['کد کار: D274', null, 'M'],
+        ],
+      },
     ]);
   });
 

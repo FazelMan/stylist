@@ -11,7 +11,12 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { aiStatusStudioType, type AiStatus, type JobView, type ShopRoleName } from '@stylist/contracts';
+import {
+  aiStatusStudioType,
+  type AiStatus,
+  type JobView,
+  type ShopRoleName,
+} from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import { DomainError } from '../../common/domain-error';
 import { ENV, type Env } from '../../config/env';

@@ -63,7 +63,11 @@ describe('M4.6 family and couple styling', () => {
       .send({ phone: reza.phone.replace('+98', '0'), relation: 'PARTNER' })
       .expect(201);
     const link = sent.body as FamilyLink;
-    expect(link).toMatchObject({ status: 'PENDING', direction: 'OUTGOING', other: `…${reza.phone.slice(-4)}` });
+    expect(link).toMatchObject({
+      status: 'PENDING',
+      direction: 'OUTGOING',
+      other: `…${reza.phone.slice(-4)}`,
+    });
 
     // Not yet accepted: no looks for either, and nobody but Reza accepts.
     expect(code(await coordinate(sara, link.id).expect(404))).toBe('FAMILY_LINK_NOT_FOUND');

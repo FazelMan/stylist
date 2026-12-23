@@ -311,7 +311,9 @@ describe('M1.8 task 2: proposals, panel suggestions and merchant feedback', () =
       .send({ jobId: job.id, field: 'title', accept: true })
       .expect(200);
     expect((accepted.body as ProductSuggestions).title).toBeNull();
-    expect((await db.product.findUniqueOrThrow({ where: { id: productId } })).title).toBe(FAKE_TEXT);
+    expect((await db.product.findUniqueOrThrow({ where: { id: productId } })).title).toBe(
+      FAKE_TEXT,
+    );
 
     const dismissed = await http()
       .post(`/v1/shops/${s.shopId}/products/${productId}/suggestions/decision`)

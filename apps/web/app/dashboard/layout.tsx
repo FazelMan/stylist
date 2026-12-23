@@ -25,13 +25,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { NotificationBell } from '../../components/NotificationBell';
 import { CreditBadge } from '../../components/credits/CreditBadge';
-import {
-  api,
-  authedCall,
-  endImpersonation,
-  impersonation,
-  setAccessToken,
-} from '../../lib/api';
+import { api, authedCall, endImpersonation, impersonation, setAccessToken } from '../../lib/api';
 import { useWallet } from '../../lib/credits';
 import { DashboardContext, type DashboardContextValue } from '../../lib/dashboard-context';
 

@@ -47,9 +47,9 @@ describe('family and couple styling (M4.6)', () => {
   });
 
   it('accepts an Iranian mobile only and masks it for the inviter', () => {
-    expect(familyInviteBody.safeParse({ phone: '+989121234567', relation: 'PARTNER' }).success).toBe(
-      true,
-    );
+    expect(
+      familyInviteBody.safeParse({ phone: '+989121234567', relation: 'PARTNER' }).success,
+    ).toBe(true);
     expect(familyInviteBody.safeParse({ phone: '123', relation: 'PARTNER' }).success).toBe(false);
     expect(familyInviteBody.safeParse({ phone: '+989121234567', relation: 'FRIEND' }).success).toBe(
       false,

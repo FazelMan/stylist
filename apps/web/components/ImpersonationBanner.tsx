@@ -62,9 +62,7 @@ export function ImpersonationBanner() {
       data-testid="impersonation-banner"
       className="sticky top-0 z-[60] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-red-700 px-3 py-2 text-center text-sm text-white shadow print:hidden"
     >
-      <span className="font-semibold">
-        {t('admin.impersonate.banner', { name: state.label })}
-      </span>
+      <span className="font-semibold">{t('admin.impersonate.banner', { name: state.label })}</span>
       {left !== null ? (
         <span className="tabular-nums opacity-90" data-testid="impersonation-left">
           {left > 0

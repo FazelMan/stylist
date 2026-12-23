@@ -13,3 +13,6 @@ apps/wp-plugin/**/vendor/
 apps/wp-plugin/**/*.php
 apps/wp-plugin/**/composer.lock
 apps/wp-plugin/**/tests/smoke/out/
+# Recorded data, kept byte for byte as it was captured (store pages, feeds, benchmark runs)
+apps/api/tests/fixtures/
+tools/benchmark/results/

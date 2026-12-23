@@ -70,7 +70,10 @@ export class BrandKitService {
     });
     return {
       hijabOnly: row?.hijabOnly ?? false,
-      headwear: headwearSchema.nullable().catch(null).parse(row?.headwear ?? null),
+      headwear: headwearSchema
+        .nullable()
+        .catch(null)
+        .parse(row?.headwear ?? null),
     };
   }
 

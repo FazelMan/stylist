@@ -16,7 +16,9 @@ const failed = new Counter('jobs_failed');
 const FINAL = ['SUCCEEDED', 'NEEDS_REVIEW', 'FAILED', 'CANCELED'];
 
 export const options = {
-  scenarios: { jobs: { executor: 'per-vu-iterations', vus: 50, iterations: 1, maxDuration: '20m' } },
+  scenarios: {
+    jobs: { executor: 'per-vu-iterations', vus: 50, iterations: 1, maxDuration: '20m' },
+  },
   thresholds: {
     http_req_failed: ['rate<0.01'],
     'http_req_duration{kind:create}': ['p(95)<1000'],

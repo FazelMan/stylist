@@ -110,7 +110,10 @@ export const costGroupSchema = z.enum(COST_GROUPS);
 export type CostGroup = z.infer<typeof costGroupSchema>;
 const rialString = z.string().regex(/^-?\d+$/);
 /** A positive rial amount typed in the console (at most 13 digits). */
-const rialInput = z.string().trim().regex(/^[1-9]\d{0,12}$/);
+const rialInput = z
+  .string()
+  .trim()
+  .regex(/^[1-9]\d{0,12}$/);
 
 export const costRowSchema = z.object({
   key: z.string(),

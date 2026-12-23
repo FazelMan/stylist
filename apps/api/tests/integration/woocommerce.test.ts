@@ -862,11 +862,7 @@ describe('studio image → WooCommerce gallery (ADR 0079)', () => {
     expect((await publish('w0').expect(409)).body).toMatchObject({
       error: { code: 'STUDIO_NOT_APPROVED' },
     });
-    await http()
-      .post(`${base}/${job.id}/approve`)
-      .set(bearer(l.seller.token))
-      .send({})
-      .expect(200);
+    await http().post(`${base}/${job.id}/approve`).set(bearer(l.seller.token)).send({}).expect(200);
     const done = (await publish('w1').expect(200)).body as StudioJobView;
     expect(woo.pushed.get(511)).toHaveLength(1);
     const images = woo.products.get(511)?.images ?? [];

@@ -111,11 +111,7 @@ export class ImpersonationService {
    * live in Redis, the admin still SUPER_ADMIN, and the request a read outside the user's private
    * data (or the end call itself).
    */
-  async enforce(
-    claims: AccessClaims,
-    method: string,
-    path: string,
-  ): Promise<ImpersonationSession> {
+  async enforce(claims: AccessClaims, method: string, path: string): Promise<ImpersonationSession> {
     const session = await this.session(claims);
     if (!session) throw new DomainError('IMPERSONATION_EXPIRED');
     if (method === 'POST' && path === IMPERSONATION_END_PATH) return session;
