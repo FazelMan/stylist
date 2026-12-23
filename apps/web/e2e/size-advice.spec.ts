@@ -101,9 +101,7 @@ test('size advice: body measurements, garment reference, order with the advice',
   // Clearing removes the profile from the device.
   await sheet.getByTestId('size-advice-clear').click();
   await expect(sheet.getByText(t('sizing.cleared'))).toBeVisible();
-  expect(
-    await page.evaluate((k) => localStorage.getItem(k), SIZE_PROFILE_STORAGE_KEY),
-  ).toBeNull();
+  expect(await page.evaluate((k) => localStorage.getItem(k), SIZE_PROFILE_STORAGE_KEY)).toBeNull();
 
   // ADR 0022: no request ever carried a body measurement.
   expect(sent.filter((r) => r.includes(CHEST) || r.includes('chestCm'))).toEqual([]);

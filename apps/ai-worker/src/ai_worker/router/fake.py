@@ -59,6 +59,15 @@ def _garment_crop(image: Image.Image) -> Image.Image:
     return image.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
 
 
+def _without_board(panel: Image.Image) -> Image.Image:
+    """The product photo of a panel, without the white board above and below it (tryon_board
+    centres a smaller swatch); else that white would count as part of the garment."""
+    rows = np.nonzero((np.asarray(panel).min(axis=-1) < 248).any(axis=1))[0]
+    if rows.size == 0:
+        return panel
+    return panel.crop((0, int(rows[0]), panel.width, int(rows[-1]) + 1))
+
+
 def fake_image(req: GenerationRequest) -> bytes:
     """A stand-in for a dressed photo: the garment (else the first reference) cut from its
     background and stretched over the torso area of a grey 2:3 canvas, as PNG."""
@@ -74,7 +83,7 @@ def fake_image(req: GenerationRequest) -> bytes:
         # A collage (compose_refs): the garment panel, as a real model would read it.
         box = next((p for p in ref.panels if p[0] == "GARMENT"), None)
         if box is not None:
-            whole = whole.crop((box[1], 0, box[2], whole.height))
+            whole = _without_board(whole.crop((box[1], 0, box[2], whole.height)))
         garment = _garment_crop(whole)
         w, h = CANVAS
         box = (int(w * 0.2), int(h * 0.22), int(w * 0.8), int(h * 0.8))

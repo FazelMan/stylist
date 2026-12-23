@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type APIRequestContext, expect } from '@playwright/test';
+import { allowFeatures } from './console';
 import { choose, expectNoHorizontalScroll, login, test } from './helpers';
 import { type Seller, call, seller } from './storefront-setup';
 
@@ -76,6 +77,7 @@ test('virtual photoshoot: brand model, preflight, collection, review, publish', 
 }) => {
   test.setTimeout(360_000);
   const s = await seller(request);
+  await allowFeatures(request, s, 'photoshoot');
   const { productId, front } = await productWithFront(request, s);
 
   await login(page, s.phone);

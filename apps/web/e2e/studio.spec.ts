@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type APIRequestContext, expect } from '@playwright/test';
-import { allowDressing } from './console';
+import { allowFeatures } from './console';
 import { choose, expectNoHorizontalScroll, login, test } from './helpers';
 import { type Seller, call, seller } from './storefront-setup';
 
@@ -67,7 +67,7 @@ test('studio: dress a product on a model, approve, see it on the storefront', as
 }) => {
   test.setTimeout(300_000);
   const s = await seller(request);
-  await allowDressing(request, s);
+  await allowFeatures(request, s, 'studio.dress');
   const { productId, front } = await activeProduct(request, s);
 
   await login(page, s.phone);

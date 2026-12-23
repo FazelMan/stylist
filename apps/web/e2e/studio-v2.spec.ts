@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { t } from '@stylist/i18n';
+import { allowFeatures } from './console';
 import { choose, expectNoHorizontalScroll, login, test } from './helpers';
 import { activeProduct, fixture, seller } from './storefront-setup';
 
@@ -16,6 +17,7 @@ test('studio v2: extraction, restyle, rack, a collection batch with approve all,
 }) => {
   test.setTimeout(360_000);
   const s = await seller(request);
+  await allowFeatures(request, s, 'studio.tools', 'studio.restyle', 'studio.rack');
   const a = await activeProduct(
     request,
     s,

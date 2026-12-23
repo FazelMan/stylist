@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import { SIZE_PROFILE_STORAGE_KEY } from '@stylist/contracts';
+import { allowFeatures } from './console';
 import { expectNoHorizontalScroll, test } from './helpers';
 import { activeProduct, call, seller } from './storefront-setup';
 
@@ -17,6 +18,7 @@ test('size-aware try-on: height and size, the measured-length label and numeric 
 }) => {
   test.setTimeout(300_000);
   const s = await seller(request);
+  await allowFeatures(request, s, 'tryon');
   const productId = await activeProduct(
     request,
     s,

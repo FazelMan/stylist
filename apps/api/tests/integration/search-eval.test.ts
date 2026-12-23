@@ -5,15 +5,16 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { SearchResponse } from '@stylist/contracts';
+import { createPrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { SearchIndexer } from '../../src/modules/search';
 import { OpenSearchClient } from '../../src/modules/search/opensearch.client';
 import { type CorpusItem, type Truth, corpus } from '../search-eval/corpus';
 import { grade, ndcgAt } from '../search-eval/judge';
 import { QUERIES } from '../search-eval/queries';
 import { type TestApp, startApp } from './app';
+import { emptySearchIndex } from './search-isolation';
 
 /** Documents in the CI corpus (the 500k benchmark lives in tests/search-eval/bench.ts). */
 const SIZE = 3000;
@@ -34,9 +35,10 @@ beforeAll(async () => {
     OPENSEARCH_URL: inject('opensearchUrl'),
     OPENSEARCH_INDEX_PREFIX: 'itest-eval',
   });
-  const indexer = t.app.get(SearchIndexer);
+  const db = createPrismaClient(inject('databaseUrl'));
+  const indexer = await emptySearchIndex(t.app, db);
+  await db.$disconnect();
   const os = t.app.get(OpenSearchClient);
-  await indexer.ensureIndex();
   for (const item of corpus(SIZE)) {
     items.push(item);
     truth.set(item.doc.productId, item.truth);

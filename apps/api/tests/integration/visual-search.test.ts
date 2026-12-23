@@ -13,11 +13,12 @@ import type {
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { SearchIndexer } from '../../src/modules/search';
+import type { SearchIndexer } from '../../src/modules/search';
 import { garmentImage } from '../helpers/png';
 import { S3_TEST_PASSWORD, S3_TEST_USER } from '../helpers/s3';
 import { drainWorker } from '../helpers/worker';
 import { type TestApp, startApp } from './app';
+import { emptySearchIndex } from './search-isolation';
 
 const SHOPPER_BUCKET = 'shopper-private';
 const RED = garmentImage([200, 30, 40]);
@@ -151,8 +152,7 @@ beforeAll(async () => {
     forcePathStyle: true,
     credentials: { accessKeyId: S3_TEST_USER, secretAccessKey: S3_TEST_PASSWORD },
   });
-  indexer = t.app.get(SearchIndexer);
-  await indexer.ensureIndex();
+  indexer = await emptySearchIndex(t.app, db);
   const s1 = await seller('vis-one');
   const s2 = await seller('vis-two');
   A = await product(s1, {

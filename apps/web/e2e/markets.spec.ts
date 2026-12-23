@@ -11,8 +11,8 @@ test('a Turkish storefront: language, direction, lira, and an approximate toman 
   page,
   request,
 }) => {
-  // Each CLI call starts the API application once.
-  test.setTimeout(120_000);
+  // Each CLI call starts the API application once; the API keeps settings for up to 60 s.
+  test.setTimeout(200_000);
   const s = await seller(request);
   setRole(s.phone.local, 'SUPER_ADMIN');
   const cli = (args: string[]) =>
@@ -43,7 +43,12 @@ test('a Turkish storefront: language, direction, lira, and an approximate toman 
   // Iranian-only for now: the buyer wishlist (OTP account) and the online cart.
   await expect(page.getByTestId('add-to-cart')).toHaveCount(0);
 
-  // The visitor's display currency: always «≈», with the note that the order is in lira.
+  // The visitor's display currency: always «≈», with the note that the order is in lira. An API that
+  // read the rates just before the change offers it only after its settings cache expires.
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByTestId('display-currency')).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 70_000, intervals: [2_000] });
   await page.getByTestId('display-currency').selectOption('IRR');
   await expect(page.getByTestId('price-approx')).toHaveText('≈ 3.749.750 tümen');
   await expect(page.getByTestId('approx-note')).toContainText('Sipariş TL üzerindendir');

@@ -138,6 +138,7 @@ test('the owner edits shop details in settings and they persist', async ({ page 
   await expect(page.getByLabel('شهر')).toHaveValue('اصفهان');
   await expect(page.getByLabel('معرفی کوتاه')).toHaveValue('پوشاک زنانه');
   await expectNoHorizontalScroll(page);
-  await page.getByRole('link', { name: 'پنل فروشنده' }).click();
+  // The side menu, or the bottom bar on a phone (its name for the same page is shorter).
+  await page.locator('a[href="/dashboard"]:visible').first().click();
   await expect(page.getByTestId('shop-card')).toContainText('نام جدید فروشگاه');
 });

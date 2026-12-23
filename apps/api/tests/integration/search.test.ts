@@ -9,8 +9,11 @@ import type {
 import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { SearchIndexer } from '../../src/modules/search';
+import { FEATURES_KEY } from '../../src/infra/features.service';
+import { SettingsService } from '../../src/infra/settings.service';
+import type { SearchIndexer } from '../../src/modules/search';
 import { type TestApp, startApp } from './app';
+import { emptySearchIndex } from './search-isolation';
 
 let t: TestApp;
 let db: PrismaClient;
@@ -122,8 +125,7 @@ beforeAll(async () => {
     PUBLIC_MEDIA_BASE_URL: 'https://media.stylist.test/public-media',
   });
   db = createPrismaClient(inject('databaseUrl'));
-  indexer = t.app.get(SearchIndexer);
-  await indexer.ensureIndex();
+  indexer = await emptySearchIndex(t.app, db);
 
   a = await seller('srch-a');
   b = await seller('srch-b');
@@ -546,37 +548,23 @@ describe('feature flag and admin', () => {
   });
 
   it('public search is a 404 while the flag is off', async () => {
-    await db.setting.upsert({
-      where: { key: 'features' },
-      create: {
-        key: 'features',
-        value: {
-          tryon: true,
-          photoshoot: true,
-          woo: true,
-          storefrontReports: true,
-          publicSearch: false,
-        },
-      },
-      update: {
-        value: {
-          tryon: true,
-          photoshoot: true,
-          woo: true,
-          storefrontReports: true,
-          publicSearch: false,
-        },
-      },
-    });
     const app2 = await startApp({
       OPENSEARCH_URL: inject('opensearchUrl'),
       OPENSEARCH_INDEX_PREFIX: 'itest-search',
     });
+    // startApp switches every feature on; the switch goes off after it, as an admin would do.
+    const setPublicSearch = async (on: boolean) => {
+      await db.$executeRaw`
+        UPDATE settings SET value = jsonb_set(value, '{global,publicSearch}', to_jsonb(${on}::boolean))
+        WHERE key = ${FEATURES_KEY}`;
+      app2.app.get(SettingsService).invalidate(FEATURES_KEY);
+    };
     try {
+      await setPublicSearch(false);
       const res = await request(app2.app.getHttpServer()).get('/v1/public/search?q=x').expect(404);
       expect(res.body).toMatchObject({ error: { code: 'SEARCH_DISABLED' } });
     } finally {
-      await db.setting.delete({ where: { key: 'features' } });
+      await setPublicSearch(true);
       await app2.app.close();
     }
   });

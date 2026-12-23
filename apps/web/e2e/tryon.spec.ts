@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect } from '@playwright/test';
+import { allowFeatures } from './console';
 import { API, expectNoHorizontalScroll, login, test } from './helpers';
 import { activeProduct, call, seller } from './storefront-setup';
 
@@ -18,6 +19,7 @@ test('shopper try-on on the storefront: consent, photo, result, survey, delete',
 }) => {
   test.setTimeout(300_000);
   const s = await seller(request);
+  await allowFeatures(request, s, 'tryon');
   const productId = await activeProduct(
     request,
     s,
@@ -109,6 +111,7 @@ test('«مدل شبیه من»: a try-on without any photo; off and forbidden pr
 }) => {
   test.setTimeout(240_000);
   const s = await seller(request);
+  await allowFeatures(request, s, 'tryon');
   const productId = await activeProduct(
     request,
     s,

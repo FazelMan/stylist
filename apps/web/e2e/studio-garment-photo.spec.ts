@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
-import { allowDressing } from './console';
+import { allowFeatures } from './console';
 import { expectNoHorizontalScroll, login, test } from './helpers';
 import { png } from './png';
 import { seller } from './storefront-setup';
@@ -44,7 +44,7 @@ test('studio: give the garment photo by drag and drop or from the computer', asy
 }) => {
   test.setTimeout(240_000);
   const s = await seller(request);
-  await allowDressing(request, s);
+  await allowFeatures(request, s, 'studio.dress');
   await login(page, s.phone);
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto('/dashboard/studio');

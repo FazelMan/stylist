@@ -122,7 +122,8 @@ function script(name: string, routes: Record<string, string>): string {
   return file;
 }
 
-// The first two garment_on_model routes of config/routing.yaml (APInex only since P0.3, ADR 0018).
+// garment_on_model in config/routing.yaml: GEMINI, GPT, then GEMINI once more (APInex only since
+// P0.3, ADR 0018).
 const GEMINI = 'apinex:grok-imagine-2';
 const GPT = 'apinex:free/grok-imagine-2';
 
@@ -160,6 +161,7 @@ describe('100 concurrent jobs, 4 workers (acceptance 1)', () => {
       ids.push(...(await Promise.all(Array.from({ length: 10 }, () => createJob(s)))));
     }
     const callLog = path.join(scratch, 'hundred.jsonl');
+    const start = new Date();
     const env = { FAKE_PROVIDER_CALL_LOG: callLog };
     await Promise.all(Array.from({ length: 4 }, () => drainWorker(dbUrl(), s3(), env)));
 
@@ -178,7 +180,10 @@ describe('100 concurrent jobs, 4 workers (acceptance 1)', () => {
       where: { jobId: { in: ids }, finalVerdict: 'PASS', outputKey: { not: null } },
     });
     expect(passed).toBe(100);
-    expect(readFileSync(callLog, 'utf8').trim().split('\n')).toHaveLength(100);
+    // One provider call per trace. The queue is shared with the other integration files: a job one
+    // of them left behind is drained here too, with its own trace.
+    const traced = await db.generationTrace.count({ where: { createdAt: { gte: start } } });
+    expect(readFileSync(callLog, 'utf8').trim().split('\n')).toHaveLength(traced);
 
     const media = await until(
       'generated media',
@@ -381,8 +386,12 @@ describe('fallback end to end (acceptance 3)', () => {
       FAKE_PROVIDER_SCRIPT: script('fb-all', { [GEMINI]: 'timeout', [GPT]: 'refused' }),
     });
     const done = await job(id);
-    expect(done).toMatchObject({ status: 'FAILED', errorCode: 'CONTENT_REFUSED', outputKeys: [] });
-    expect(await traces(id)).toHaveLength(2);
+    expect(done).toMatchObject({ status: 'FAILED', errorCode: 'PROVIDER_TIMEOUT', outputKeys: [] });
+    expect((await traces(id)).map((r) => r.fallbackReason)).toEqual([
+      'TIMEOUT',
+      'CONTENT_REFUSED',
+      null,
+    ]);
     // A failed job is not charged: its reservation is released.
     const kinds = await until(
       'release',

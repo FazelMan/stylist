@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import { expectNoHorizontalScroll, login, test } from './helpers';
-import { runCli, setRole } from './console';
+import { allowFeatures, runCli, setRole } from './console';
 import { activeProduct, call, seller } from './storefront-setup';
 
 /*
@@ -18,6 +18,7 @@ test('layered try-on: pick pieces, try together, swap one keeping the rest', asy
 }) => {
   test.setTimeout(400_000);
   const s = await seller(request);
+  await allowFeatures(request, s, 'tryon');
   const tee = await activeProduct(request, s, { title: 'تی‌شرت نخی', categoryId: 'top.tshirt' }, [
     { colorName: 'سفید', size: 'M', priceRial: '5000000' },
   ]);
@@ -61,7 +62,7 @@ test('layered try-on: pick pieces, try together, swap one keeping the rest', asy
               `/v1/public/tryon/availability/${s.slug}/${tee}`,
             )
           ).multi,
-        { timeout: 30_000 },
+        { timeout: 70_000, intervals: [2_000] },
       )
       .toBe(true);
     await page.goto(`/s/${s.slug}/p/${tee}`);

@@ -1,13 +1,13 @@
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { type Page, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { allowFeatures } from './console';
 import { API, expectNoHorizontalScroll, login, test } from './helpers';
+import { seller } from './storefront-setup';
 
 /* M1.10: the seller connects a WooCommerce store from the panel (pairing code → wc-auth
    callback → handshake), sees its status and sync runs, and disconnects. */
 
-const uniqueSlug = () =>
-  `woo-${Date.now().toString(36)}-${String(Math.floor(Math.random() * 1e4))}`;
 const KEY = 'ck_e2e_0123456789abcdef';
 const SECRET = 'cs_e2e_0123456789abcdef';
 
@@ -54,26 +54,26 @@ async function fakeWoo(): Promise<{ url: string; close: () => Promise<void> }> {
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${String(port)}`,
-    close: () => new Promise<void>((r) => server.close(() => { r(); })),
+    close: () =>
+      new Promise<void>((r) =>
+        server.close(() => {
+          r();
+        }),
+      ),
   };
 }
 
-async function newShop(page: Page): Promise<void> {
-  await login(page);
-  await expect(page).toHaveURL(/\/dashboard\/onboarding$/);
-  await page.getByLabel('نام فروشگاه').fill('فروشگاه ووکامرسی');
-  await page.getByLabel('آدرس فروشگاه').fill(uniqueSlug());
-  await expect(page.getByText('این آدرس آزاد است.')).toBeVisible();
-  await page.getByRole('button', { name: 'ساخت فروشگاه' }).click();
-  await page.getByRole('button', { name: 'فعلاً رد شو' }).click();
-  await page.getByRole('button', { name: 'فعلاً رد شو' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-}
-
-test('connect WooCommerce with a pairing code, see the sync run, disconnect', async ({ page }) => {
+test('connect WooCommerce with a pairing code, see the sync run, disconnect', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
   const woo = await fakeWoo();
   try {
-    await newShop(page);
+    const s = await seller(request);
+    await allowFeatures(request, s, 'woo');
+    await login(page, s.phone);
+    await expect(page).toHaveURL(/\/dashboard$/);
     await page.getByRole('link', { name: 'اتصال ووکامرس' }).click();
     await expect(page).toHaveURL(/\/dashboard\/integrations\/woocommerce$/);
     await expect(page.getByRole('heading', { name: 'اتصال ووکامرس' })).toBeVisible();

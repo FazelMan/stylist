@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { createPrismaClient } from '@stylist/db';
 import { t } from '@stylist/i18n';
-import { runCli, setRole } from './console';
+import { allowFeatures, runCli, setRole } from './console';
 import { expectNoHorizontalScroll, login, test } from './helpers';
 import { activeProduct, call, seller } from './storefront-setup';
 
@@ -28,6 +28,7 @@ test('legal pages are public drafts marked for legal review, linked from login',
 
 test('panel guide and the AI-unavailable banner in the studio', async ({ page, request }) => {
   const s = await seller(request);
+  await allowFeatures(request, s, 'studio.dress');
   await login(page, s.phone);
   await expect(page).toHaveURL(/\/dashboard$/);
 
@@ -38,7 +39,7 @@ test('panel guide and the AI-unavailable banner in the studio', async ({ page, r
   await expectNoHorizontalScroll(page);
 
   // The providers are down: the studio says so and the create button stays disabled.
-  await page.route('**/v1/public/ai-status', (route) =>
+  await page.route('**/v1/public/ai-status?*', (route) =>
     route.fulfill({ json: { available: false, reason: 'PROVIDERS_DOWN' } }),
   );
   await page.goto('/dashboard/studio');

@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { type APIRequestContext, type Page, expect } from '@playwright/test';
-import { login } from './helpers';
+import type { FeatureKey } from '@stylist/contracts';
+import { login, test } from './helpers';
 import { type Seller, call } from './storefront-setup';
 
 /* Console sign-in for E2E (M1.11, ADR 0083): operator CLI role; no TOTP for a non-owner admin. */
@@ -16,7 +17,13 @@ export function runCli(args: string[], env: Record<string, string> = {}): string
     'node',
     [path.resolve(import.meta.dirname, '../../api/dist/cli.js'), ...args],
     {
-      env: { ...process.env, REDIS_URL: redis.toString(), NODE_ENV: 'test', SMS_PROVIDER: 'fake', ...env },
+      env: {
+        ...process.env,
+        REDIS_URL: redis.toString(),
+        NODE_ENV: 'test',
+        SMS_PROVIDER: 'fake',
+        ...env,
+      },
       stdio: 'pipe',
     },
   ).toString();
@@ -66,34 +73,42 @@ async function oneAtATime(name: string, run: () => void): Promise<void> {
 }
 
 /**
- * `studio.dress` is off by default (ADR 0074): the operator switches it on for this shop only. The
- * API keeps settings for up to 60 s, so wait until it sees the change.
+ * Features that are not READY are off by default (ADR 0074): the operator switches them on for this
+ * shop only. The API keeps settings for up to 60 s, so wait until it sees the change; that wait is
+ * added to the test's own time limit.
  */
-export async function allowDressing(request: APIRequestContext, s: Seller): Promise<void> {
+export async function allowFeatures(
+  request: APIRequestContext,
+  s: Seller,
+  ...keys: FeatureKey[]
+): Promise<void> {
+  test.setTimeout(test.info().timeout + 90_000);
   setRole(s.phone.local, 'SUPER_ADMIN');
   await oneAtATime('features-switch', () => {
-    runCli(
-      [
-        'features:switch',
-        ...['--feature', 'studio.dress', '--shop', s.shopId, '--on'],
-        ...['--reason', 'E2E', '--phone', s.phone.local],
-      ],
-      // The developer's own owner list never decides an E2E run.
-      { FEATURE_ADMIN_PHONES_SHA256: '' },
-    );
+    for (const key of keys) {
+      runCli(
+        [
+          'features:switch',
+          ...['--feature', key, '--shop', s.shopId, '--on'],
+          ...['--reason', 'E2E', '--phone', s.phone.local],
+        ],
+        // The developer's own owner list never decides an E2E run.
+        { FEATURE_ADMIN_PHONES_SHA256: '' },
+      );
+    }
   });
   await expect
     .poll(
-      async () =>
-        (
-          await call<{ features: Record<string, boolean> }>(
-            request,
-            s.token,
-            'GET',
-            `/v1/shops/${s.shopId}/features`,
-          )
-        ).features['studio.dress'],
+      async () => {
+        const { features } = await call<{ features: Partial<Record<FeatureKey, boolean>> }>(
+          request,
+          s.token,
+          'GET',
+          `/v1/shops/${s.shopId}/features`,
+        );
+        return keys.filter((key) => !features[key]);
+      },
       { timeout: 70_000, intervals: [2_000] },
     )
-    .toBe(true);
+    .toEqual([]);
 }

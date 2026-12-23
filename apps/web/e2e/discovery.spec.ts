@@ -38,18 +38,27 @@ test('a buyer searches across shops and compares the offers of one product', asy
   const word = tag();
   const a = await published(request);
   const b = await published(request);
-  const pa = await activeProduct(request, a, { title: `مانتو لینن ${word}`, categoryId: 'outer.manteau' }, [
-    { colorName: 'آبی', size: 'M', priceRial: '12500000' },
-  ]);
-  const pb = await activeProduct(request, b, { title: `مانتوی لینن ${word}`, categoryId: 'outer.manteau' }, [
-    { colorName: 'آبی', size: 'M', priceRial: '11900000' },
-  ]);
+  const pa = await activeProduct(
+    request,
+    a,
+    { title: `مانتو لینن ${word}`, categoryId: 'outer.manteau' },
+    [{ colorName: 'آبی', size: 'M', priceRial: '12500000' }],
+  );
+  const pb = await activeProduct(
+    request,
+    b,
+    { title: `مانتوی لینن ${word}`, categoryId: 'outer.manteau' },
+    [{ colorName: 'آبی', size: 'M', priceRial: '11900000' }],
+  );
   await indexed(request, word, 2);
 
   // Home: the search box and the main categories.
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByTestId('home-categories')).toContainText('رویی');
+  // The page is cached for a minute, so right after the build it may still show the empty catalog.
+  await expect(async () => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByTestId('home-categories')).toContainText('رویی', { timeout: 2_000 });
+  }).toPass({ timeout: 90_000, intervals: [2_000] });
   await expectNoHorizontalScroll(page);
 
   // Search in Persian with a price ceiling in words.

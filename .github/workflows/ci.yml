@@ -32,21 +32,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # docs/04: dependency audit in CI (high and critical fail the build).
       - run: pnpm audit --audit-level high
+      # CVE-2026-137940 (moderate): Pillow's ImageMath divide/modulo can crash; no fixed Pillow exists
+      # yet and nothing here uses ImageMath. Remove the exception with the first fixed release.
       - name: pip-audit (ai-worker)
         working-directory: apps/ai-worker
         run: |
           uv export --frozen --format requirements-txt --no-emit-project > "$RUNNER_TEMP/requirements.txt"
-          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements.txt" --disable-pip
+          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements.txt" --disable-pip --ignore-vuln CVE-2026-137940
       - name: pip-audit (models-sync)
         working-directory: tools/models-sync
         run: |
           uv export --frozen --format requirements-txt --no-emit-project --no-emit-package stylist-ai-worker > "$RUNNER_TEMP/requirements-sync.txt"
-          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements-sync.txt" --disable-pip
+          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements-sync.txt" --disable-pip --ignore-vuln CVE-2026-137940
       - name: pip-audit (benchmark)
         working-directory: tools/benchmark
         run: |
           uv export --frozen --format requirements-txt --no-emit-project --no-emit-package stylist-ai-worker > "$RUNNER_TEMP/requirements-bench.txt"
-          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements-bench.txt" --disable-pip
+          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements-bench.txt" --disable-pip --ignore-vuln CVE-2026-137940
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck

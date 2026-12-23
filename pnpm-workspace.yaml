@@ -18,3 +18,5 @@ allowBuilds:
 overrides:
   # GHSA-7589-6fvf-x4pw (high, ReDoS) via prisma > @prisma/config; same 3.x major as prisma's pin.
   effect: 3.22.6
+  # GHSA-f763-mv98-7rv9 (high, SQL injection) via prisma; unused here (PostgreSQL only).
+  mysql2: 3.26.1
