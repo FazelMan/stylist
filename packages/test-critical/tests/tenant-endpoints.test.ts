@@ -129,6 +129,11 @@ const NOT_SHOP_SCOPED = new Set([
   'GET /v1/public/visual-search/:id',
   'GET /v1/public/visual-search/:id/results',
   'GET /v1/public/products/:productId/similar',
+  // Voice search (ADR 0086): no login; a platform table without shop or person, emptied within
+  // seconds. Deletion of the recording is checked by voice-recording-deletion.test.ts.
+  'GET /v1/public/voice-search',
+  'POST /v1/public/voice-search',
+  'POST /v1/public/voice-search/feedback',
   // M2.4 «با چی ست کنم؟»: a storefront read by shop slug (same tenant transaction as the product
   // page), and a feedback write with ids and codes only.
   'GET /v1/public/shops/:slug/products/:productId/outfits',

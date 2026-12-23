@@ -194,6 +194,20 @@ const SIZE_WORDS: Record<string, string> = {
   free: 'FREE',
   فریسایز: 'FREE',
 };
+/** Sizes as they are said (voice search, ADR 0086); read only after «سایز». Longest first. */
+const SPOKEN_SIZES: readonly [string[], string][] = [
+  [['دو', 'ایکس', 'لارج'], '2XL'],
+  [['سه', 'ایکس', 'لارج'], '3XL'],
+  [['ایکس', 'لارج'], 'XL'],
+  [['ایکس', 'اسمال'], 'XS'],
+  [['لارج'], 'L'],
+  [['مدیوم'], 'M'],
+  [['اسمال'], 'S'],
+  [['ال'], 'L'],
+  [['ایل'], 'L'],
+  [['ام'], 'M'],
+  [['اس'], 'S'],
+];
 const SIZE_RE = /^(xxs|xs|s|m|l|xl|xxl|xxxl|[2-5]xl|\d{2,3})$/i;
 /** Letter sizes understood without the word «سایز» («تیشرت L»). */
 const LETTER_SIZE_RE = /^(xxs|xs|s|m|l|xl|xxl|xxxl|[2-5]xl)$/i;
@@ -308,6 +322,16 @@ function amountAt(tokens: string[], i: number): Amount | null {
     j++;
   }
   return { value: total + current, multiplier, rial, end: j };
+}
+
+/** A size said in words, starting at token i: «سی و هشت»، «ایکس لارج». */
+function spokenSizeAt(tokens: string[], i: number): { size: string; end: number } | null {
+  const letters = SPOKEN_SIZES.find(([words]) => matchPhrase(tokens, i, words));
+  if (letters) return { size: letters[1], end: i + letters[0].length };
+  const n = amountAt(tokens, i);
+  if (!n || n.multiplier !== null || !Number.isInteger(n.value)) return null;
+  if (n.value < NUMERIC_SIZE.min || n.value > NUMERIC_SIZE.max) return null;
+  return { size: String(n.value), end: n.end };
 }
 
 /** Toman by default; a bare small number is thousands of toman («تا ۵۰۰ تومن» = 500,000). */
@@ -536,6 +560,12 @@ export function parseQuery(raw: string, ctx: ParserContext): ParsedSearch {
       const s = tokens[i + 1] ?? '';
       out.size = SIZE_WORDS[s] ?? s.toUpperCase();
       i += 2;
+      continue;
+    }
+    const spoken = t === 'سایز' ? spokenSizeAt(tokens, i + 1) : null;
+    if (spoken) {
+      out.size = spoken.size;
+      i = spoken.end;
       continue;
     }
     if (SIZE_WORDS[t] && tokens[i + 1] === 'سایز') {

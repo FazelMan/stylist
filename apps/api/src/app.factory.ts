@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { SIZE_CHART_MAX_BYTES } from '@stylist/contracts';
+import { SIZE_CHART_MAX_BYTES, VOICE_CONTENT_TYPE, VOICE_MAX_BYTES } from '@stylist/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { Logger } from 'nestjs-pino';
@@ -35,6 +35,8 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
     type: 'application/octet-stream',
     limit: SIZE_CHART_MAX_BYTES + 1024,
   });
+  // ADR 0086: a voice search is the WAV file itself.
+  app.useBodyParser('raw', { type: VOICE_CONTENT_TYPE, limit: VOICE_MAX_BYTES });
   const logger = app.get(Logger);
   app.useLogger(logger);
   const warning = proxyWarning(env);

@@ -17,12 +17,15 @@ import { SearchIndexer } from './search-indexer.service';
 import { SearchService } from './search.service';
 import { SynonymsService } from './synonyms.service';
 import { VisualSearchController } from './visual-search.controller';
+import { VoiceSearchController } from './voice-search.controller';
+import { VoiceSearchService } from './voice-search.service';
 import { VISUAL_STORAGE, VisualSearchService } from './visual-search.service';
 
 /**
  * Public search across shops (M2.1, ADR 0020). Reads products only through the catalog, shops,
  * media and admin public services (CLAUDE.md rule 2); owns the outbox, clusters and search log,
- * and visual search (M2.2): `visual_searches` and the `v/` photos of shopper-private.
+ * visual search (M2.2): `visual_searches` and the `v/` photos of shopper-private, and voice search
+ * (ADR 0086): `voice_searches`.
  */
 @Module({
   imports: [
@@ -34,7 +37,12 @@ import { VISUAL_STORAGE, VisualSearchService } from './visual-search.service';
     MediaModule,
     ShopsModule,
   ],
-  controllers: [SearchController, SearchAdminController, VisualSearchController],
+  controllers: [
+    SearchController,
+    SearchAdminController,
+    VisualSearchController,
+    VoiceSearchController,
+  ],
   providers: [
     OpenSearchClient,
     SynonymsService,
@@ -44,6 +52,7 @@ import { VISUAL_STORAGE, VisualSearchService } from './visual-search.service';
     ClustersService,
     SearchAdminService,
     VisualSearchService,
+    VoiceSearchService,
     {
       // Buyer photos of visual search (`v/` in shopper-private, rule 7; ADR 0021).
       provide: VISUAL_STORAGE,

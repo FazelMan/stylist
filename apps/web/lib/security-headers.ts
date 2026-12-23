@@ -38,7 +38,8 @@ export function securityHeaders(opts: {
     'Content-Security-Policy': csp,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+    // The microphone only for voice search (ADR 0086), never on a page framed by another site.
+    'Permissions-Policy': `camera=(), microphone=(${opts.frameAncestors === "'none'" ? 'self' : ''}), geolocation=(), payment=()`,
   };
   if (opts.frameAncestors === "'none'") headers['X-Frame-Options'] = 'DENY';
   if (opts.hsts) headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';

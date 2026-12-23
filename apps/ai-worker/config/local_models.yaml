@@ -39,3 +39,15 @@ models:
     files:
       model: {path: face_recognition_sface_2021dec.onnx, sha256: 0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79, bytes: 38696353}
     url: https://huggingface.co/opencv/face_recognition_sface/resolve/{revision}/{path}
+  # ADR 0086: speech to text of voice search (Persian, English, language detection, silence). Used
+  # only by the separate tinyasr process; its library is built by tinyasr/build.sh.
+  tinyasr:
+    adr: docs/adr/0086-voice-search-tinyasr.md
+    license: GPL-3.0-or-later (dkaraush/tinyasr, code and models; Silero VAD is MIT)
+    revision: 39021c5372df3d311c9968583c60331e03ab097b
+    files:
+      fa: {path: models/fa.tzf.gz, sha256: aaec798b1752cac92070a21f76ade1eb5773d118990345006f92891978a81514, bytes: 35815700}
+      en_fa: {path: models/en-fa.tzf.gz, sha256: 026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411, bytes: 30111631}
+      lid: {path: models/tinylid.bin.gz, sha256: 3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79, bytes: 3878012}
+      vad: {path: models/silero_vad.onnx.gz, sha256: 4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13, bytes: 1936861}
+    url: https://raw.githubusercontent.com/dkaraush/tinyasr/{revision}/{path}

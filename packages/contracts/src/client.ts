@@ -30,6 +30,8 @@ export interface CallOptions {
   headers?: Record<string, string>;
   /** Sent as is (multipart upload) instead of the JSON body. */
   formData?: FormData;
+  /** One file sent as the whole body, with its own content type. */
+  file?: Blob;
 }
 
 export interface ApiClient {
@@ -74,12 +76,14 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         ...callOptions.headers,
       };
       if (parsedBody !== undefined) headers['content-type'] = 'application/json';
+      if (callOptions.file) headers['content-type'] = callOptions.file.type;
       const token = options.getAccessToken?.();
       if (endpoint.auth && token) headers.authorization = `Bearer ${token}`;
 
       const url = buildPath(endpoint.path, callOptions.params, callOptions.query);
       const payload =
         callOptions.formData ??
+        callOptions.file ??
         (parsedBody !== undefined ? JSON.stringify(parsedBody, bigintAsString) : undefined);
       const res = await doFetch(`${options.baseUrl}${url}`, {
         method: endpoint.method,

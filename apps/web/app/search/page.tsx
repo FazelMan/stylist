@@ -1,8 +1,10 @@
+import { voiceLanguage } from '@stylist/contracts';
 import { t } from '@stylist/i18n';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { LegalLinks } from '../../components/LegalLinks';
 import { Results } from '../../components/discovery/Results';
+import { VoiceHeard } from '../../components/discovery/VoiceHeard';
 import { SiteHeader } from '../../components/discovery/SiteHeader';
 import { type SearchParams, getSearch, readSearch } from '../../lib/discovery';
 
@@ -23,7 +25,10 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 
 /** Search across shops (M2.1 task 7). */
 export default async function SearchPage({ searchParams }: Props) {
-  const query = readSearch(await searchParams);
+  const params = await searchParams;
+  const query = readSearch(params);
+  // Set by the microphone (ADR 0086); filters and pages leave it out.
+  const voice = voiceLanguage.safeParse(params.voice);
   const res = await getSearch(query);
   if (!res.ok && res.reason !== 'down') notFound();
   return (
@@ -33,6 +38,7 @@ export default async function SearchPage({ searchParams }: Props) {
         <h1 className="px-4 text-lg font-bold" dir="auto">
           {query.q ? t('discovery.resultsFor', { q: query.q }) : t('discovery.resultsAll')}
         </h1>
+        {voice.success && query.q && <VoiceHeard key={query.q} q={query.q} language={voice.data} />}
         {res.ok ? (
           <Results res={res.data} base="/search" query={query} />
         ) : (

@@ -62,9 +62,12 @@ from ai_worker.router.embedding import (
     embedder_from,
     load_labels,
 )
+from ai_worker.router.speech import SpeechError, SpeechMissingError, recognizer_from
 from ai_worker.settings import Settings, load_settings
 from ai_worker.storage import S3Storage
 from ai_worker.visual import PgVisualRepo, embed_products, handle_query, sweep
+from ai_worker.voice import PgVoiceRepo, publish_model, start_voice_thread
+from ai_worker.voice import drain as drain_voice
 
 JOB_TYPES = MEDIA_JOB_TYPES + AI_JOB_TYPES
 
@@ -295,11 +298,27 @@ def run(settings: Settings, drain: bool) -> int:
         except EmbedderMissingError as err:
             log("ai-worker refuses to start", code="EMBEDDING_MODEL_MISSING", detail=str(err))
             return EXIT_CONFIG
+        try:
+            # Local tinyasr on CPU in every scope, like the embedder (ADR 0086).
+            speech = recognizer_from(models_dir, settings.speech_backend, settings.fake_provider)
+        except (SpeechMissingError, SpeechError) as err:
+            if settings.speech_backend == "tinyasr":
+                log("ai-worker refuses to start", code="SPEECH_MODEL_MISSING", detail=str(err))
+                return EXIT_CONFIG
+            log("voice search off", detail=str(err))
+            speech = None
         labels = load_labels()
         visual = PgVisualRepo(conn)
         radar_thumbs = PgRadarThumbRepo(conn)
         shopper_storage = S3Storage(settings, settings.s3_bucket_shopper)
         visual.publish_model(embedder.model_id if embedder else None)
+        publish_model(conn, speech.model_id if speech else None)
+        if speech is not None:
+            if drain:
+                drain_voice(PgVoiceRepo(conn), speech)
+                speech.close()
+            else:
+                start_voice_thread(dsn, speech, stop)
         tracing.setup(settings.git_sha)
         metrics.serve(settings.metrics_port)
 
@@ -374,6 +393,7 @@ def run(settings: Settings, drain: bool) -> int:
             scope=settings.scope,
             types=types,
             embedding=embedder.model_id if embedder else None,
+            speech=speech.model_id if speech else None,
         )
         while not stop.is_set():
             sweep_expired(conn)

@@ -26,6 +26,7 @@ export const FEATURE_KEYS = [
   'stylist',
   'styleMemory',
   'visualSearch',
+  'voiceSearch',
 ] as const;
 export const featureKey = z.enum(FEATURE_KEYS);
 export type FeatureKey = z.infer<typeof featureKey>;
@@ -195,6 +196,16 @@ export const FEATURES: readonly FeatureInfo[] = [
     enforced: false,
     detail: 'جستجوی محصول مشابه با عکس، با مدل محلی و بدون سرویس خارجی.',
     missing: ['همراه جستجوی عمومی خاموش می‌شود؛ کلید جدا هنوز متصل نیست'],
+  },
+  {
+    key: 'voiceSearch',
+    title: 'جستجوی صوتی',
+    targets: [],
+    readiness: 'BETA',
+    enforced: true,
+    detail:
+      'خریدار جستجو را به فارسی یا انگلیسی می‌گوید و متن آن جستجو می‌شود. مدل محلی روی سرور خودمان، بدون سرویس خارجی؛ صدا ذخیره نمی‌شود. فقط کلید سراسری دارد.',
+    missing: ['دقت با صدای واقعی خریداران اندازه‌گیری نشده است؛ فقط با صدای ساختگی سنجیده شده'],
   },
 ];
 

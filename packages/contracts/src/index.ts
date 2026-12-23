@@ -29,6 +29,7 @@ export * from './tryon-geometry';
 export * from './platform-api';
 export * from './search';
 export * from './visual';
+export * from './voice';
 export * from './sizing';
 export * from './model-fit';
 export * from './dev';

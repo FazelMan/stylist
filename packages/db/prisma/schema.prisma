@@ -773,7 +773,7 @@ model Feedback {
   shopId        String?
   jobId         String?
   productId     String?
-  target        String // TRYON_RESULT | STUDIO_RESULT | ATTRIBUTE | SIZE_FIT | STYLIST | NPS | GENERAL | VISUAL_SEARCH
+  target        String // TRYON_RESULT | STUDIO_RESULT | ATTRIBUTE | SIZE_FIT | STYLIST | NPS | GENERAL | VISUAL_SEARCH | VOICE_SEARCH
   rating        Int?
   reasons       String[]
   comment       String? // sanitized
@@ -1398,6 +1398,30 @@ model VisualSearch {
   @@index([status, createdAt])
   @@index([expiresAt])
   @@map("visual_searches")
+}
+
+// ---------- voice search (ADR 0086) ----------
+enum VoiceSearchStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+// Platform table without shop or person. UNLOGGED (migration): recordings never reach the WAL. The
+// worker clears `audio` when it claims the row; the API deletes the row once it has the answer.
+model VoiceSearch {
+  id        String            @id @default(cuid())
+  status    VoiceSearchStatus @default(QUEUED)
+  audio     Bytes?
+  text      String?
+  language  String? // fa | en
+  errorCode String?
+  createdAt DateTime          @default(now())
+  expiresAt DateTime
+
+  @@index([status, createdAt])
+  @@map("voice_searches")
 }
 
 // ---------- M2.6 storefront v2 (ADR 0025) ----------

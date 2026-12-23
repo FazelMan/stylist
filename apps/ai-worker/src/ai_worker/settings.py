@@ -78,6 +78,11 @@ class Settings(BaseSettings):
     embedding_backend: Literal["auto", "siglip", "fake", "off"] = Field(
         default="auto", alias="EMBEDDING_BACKEND"
     )
+    # Speech to text for voice search (ADR 0086), with the same values: tinyasr = its library and
+    # model files (required), fake, off, auto.
+    speech_backend: Literal["auto", "tinyasr", "fake", "off"] = Field(
+        default="auto", alias="SPEECH_BACKEND"
+    )
     # Product images embedded per idle loop turn.
     embedding_batch: int = Field(default=8, ge=1, le=64, alias="EMBEDDING_BATCH")
 
@@ -95,6 +100,8 @@ class Settings(BaseSettings):
             raise ValueError("FAKE_PROVIDER must be off when NODE_ENV=production")
         if self.node_env == "production" and self.embedding_backend == "fake":
             raise ValueError("EMBEDDING_BACKEND=fake is not allowed when NODE_ENV=production")
+        if self.node_env == "production" and self.speech_backend == "fake":
+            raise ValueError("SPEECH_BACKEND=fake is not allowed when NODE_ENV=production")
         if self.heartbeat_seconds >= self.lock_seconds:
             raise ValueError("WORKER_HEARTBEAT_SECONDS must be shorter than WORKER_LOCK_SECONDS")
         return self

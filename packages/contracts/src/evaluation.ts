@@ -21,6 +21,10 @@ export const FEEDBACK_REASONS = [
   'GARMENT_MISSED',
   'CATEGORY_WRONG',
   'NOT_CHEAPER',
+  // voice search (ADR 0086)
+  'WORDS_WRONG',
+  'LANGUAGE_WRONG',
+  'SPEECH_CUT',
   // «با چی ست کنم؟» (M2.4)
   'COLORS_CLASH',
   'STYLE_MISMATCH',
@@ -48,6 +52,7 @@ export const FEEDBACK_TARGETS = [
   'NPS',
   'GENERAL',
   'VISUAL_SEARCH',
+  'VOICE_SEARCH',
 ] as const;
 export type FeedbackTarget = (typeof FEEDBACK_TARGETS)[number];
 

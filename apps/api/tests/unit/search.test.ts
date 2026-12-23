@@ -129,6 +129,12 @@ describe('parseQuery', () => {
     expect(parse('سیاه').color).toBe('مشکی');
     expect(parse('سایز ۳۸').size).toBe('38');
     expect(parse('فری سایز').size).toBe('FREE');
+    // As voice search writes them (ADR 0086); a price after the size stays a price.
+    expect(parse('شلوار سایز سی و هشت').size).toBe('38');
+    expect(parse('تیشرت سایز ایکس لارج').size).toBe('XL');
+    expect(parse('شلوار سایز ال')).toMatchObject({ size: 'L', text: '' });
+    expect(parse('سایز چهل زیر دو میلیون')).toMatchObject({ size: '40', maxRial: 20_000_000n });
+    expect(parse('سایز پنج').size).toBeNull();
   });
 
   it('leaves ambiguous words as text (پیراهن, ست)', () => {

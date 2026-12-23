@@ -1,16 +1,16 @@
 import { t } from '@stylist/i18n';
 import Link from 'next/link';
-import { SearchInput } from './SearchInput';
+import { SearchField } from './SearchField';
 
 /** Plain GET form to /search (works without JavaScript; the idea placeholder needs it). */
 export function SearchBox({ q = '' }: { q?: string }) {
   return (
-    <form action="/search" method="get" role="search" className="flex gap-2">
+    <form action="/search" method="get" role="search" className="flex flex-wrap gap-2">
       <label htmlFor="discovery-q" className="sr-only">
         {t('discovery.searchLabel')}
       </label>
       {/* A new query (client navigation) starts a fresh field. */}
-      <SearchInput key={q} q={q} />
+      <SearchField key={q} q={q} />
       <button
         type="submit"
         className="h-11 shrink-0 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
