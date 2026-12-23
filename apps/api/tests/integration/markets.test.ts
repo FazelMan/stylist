@@ -8,9 +8,10 @@ import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { MarketsService } from '../../src/modules/markets';
-import { SearchIndexer } from '../../src/modules/search';
+import type { SearchIndexer } from '../../src/modules/search';
 import { ShopsService } from '../../src/modules/shops';
 import { type TestApp, startApp } from './app';
+import { emptySearchIndex } from './search-isolation';
 
 let t: TestApp;
 let db: PrismaClient;
@@ -109,8 +110,7 @@ beforeAll(async () => {
     PUBLIC_MEDIA_BASE_URL: 'https://media.stylist.test/public-media',
   });
   db = createPrismaClient(inject('databaseUrl'));
-  indexer = t.app.get(SearchIndexer);
-  await indexer.ensureIndex();
+  indexer = await emptySearchIndex(t.app, db);
   admin = await t.login(nextPhone());
   tr = await seller(`mkt-tr-${stamp}`);
   iq = await seller(`mkt-iq-${stamp}`);

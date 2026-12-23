@@ -7,14 +7,15 @@ import { OpenSearchClient } from '../../src/modules/search/opensearch.client';
 /**
  * An empty search index for a file that judges ranking or the first page. The integration files
  * share one database and one outbox, in an order that changes from run to run, so the products of
- * the files before this one would fill the results. Their shops are suspended (each file makes its
- * own), the outbox is drained and the index emptied, radar items included.
+ * the files before this one would fill the results. Their public shops are suspended (each file
+ * makes its own; the platform tenant stays DRAFT), the outbox is drained and the index emptied,
+ * radar items included.
  */
 export async function emptySearchIndex(
   app: NestExpressApplication,
   db: PrismaClient,
 ): Promise<SearchIndexer> {
-  await db.shop.updateMany({ data: { status: 'SUSPENDED' } });
+  await db.shop.updateMany({ where: { status: 'ACTIVE' }, data: { status: 'SUSPENDED' } });
   const indexer = app.get(SearchIndexer);
   const os = app.get(OpenSearchClient);
   await indexer.ensureIndex();

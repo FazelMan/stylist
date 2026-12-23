@@ -8,8 +8,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { SettingsService } from '../../src/infra/settings.service';
 import { CreditsService } from '../../src/modules/credits';
-import { SearchIndexer } from '../../src/modules/search';
+import type { SearchIndexer } from '../../src/modules/search';
 import { type TestApp, startApp } from './app';
+import { emptySearchIndex } from './search-isolation';
 
 let t: TestApp;
 let db: PrismaClient;
@@ -101,8 +102,7 @@ beforeAll(async () => {
     create: { key: 'stylist.config', value: config },
     update: { value: config },
   });
-  indexer = t.app.get(SearchIndexer);
-  await indexer.ensureIndex();
+  indexer = await emptySearchIndex(t.app, db);
   const a = await seller('styl-a');
   const b = await seller('styl-b');
   P.shirtA = await product(a, 'پیراهن مردانه آکسفورد', 'top.shirt', [

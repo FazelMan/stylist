@@ -23,8 +23,9 @@ import { radarImageId, radarItemId } from '../../src/modules/radar/public';
 import { RadarService } from '../../src/modules/radar/radar.service';
 import { RadarReportService } from '../../src/modules/radar/report.service';
 import { RadarStatsService } from '../../src/modules/radar/stats.service';
-import { SearchIndexer, SearchService } from '../../src/modules/search';
+import { type SearchIndexer, SearchService } from '../../src/modules/search';
 import { type TestApp, startApp } from './app';
+import { emptySearchIndex } from './search-isolation';
 
 const FIX = path.join(__dirname, '../fixtures/radar');
 const host = `radar-pub-${Date.now().toString(36)}.ir`;
@@ -79,8 +80,9 @@ beforeAll(async () => {
     OPENSEARCH_INDEX_PREFIX: 'itest-radar-pub',
   });
   db = createPrismaClient(inject('databaseUrl'));
-  indexer = t.app.get(SearchIndexer);
-  await indexer.ensureIndex();
+  indexer = await emptySearchIndex(t.app, db);
+  // radar.test.ts may have met this same photo before (one row per photo address).
+  await db.radarImage.deleteMany({ where: { id: radarImageId(IMG) } });
   radar = new RadarService(
     t.app.get<Env>(ENV),
     t.app.get(PrismaService),

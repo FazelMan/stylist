@@ -11,9 +11,9 @@ import { createPrismaClient, type PrismaClient } from '@stylist/db';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { SettingsService } from '../../src/infra/settings.service';
-import { SearchIndexer } from '../../src/modules/search';
 import { StylistExpertService } from '../../src/modules/stylist';
 import { type TestApp, startApp } from './app';
+import { emptySearchIndex } from './search-isolation';
 
 let oldPrices: Record<string, number> = {};
 let t: TestApp;
@@ -86,7 +86,7 @@ beforeAll(async () => {
   const settings = t.app.get(SettingsService);
   oldPrices = ((await settings.raw('credits.costs')) as Record<string, number> | undefined) ?? {};
   await settings.set('credits.costs', { ...oldPrices, STYLIST_PARSE: 0 });
-  await t.app.get(SearchIndexer).ensureIndex();
+  await emptySearchIndex(t.app, db);
   const config = { shippingRial: '600000', lambda: 0.15, retrieve: 30, perMinutePerIp: 120 };
   await db.setting.upsert({
     where: { key: 'stylist.config' },
