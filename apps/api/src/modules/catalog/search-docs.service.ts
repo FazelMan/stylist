@@ -5,6 +5,7 @@ import {
   type PublicImage,
   computeHealth,
   isMerchantSource,
+  normalizeFa,
   sortSizes,
 } from '@stylist/contracts';
 import type { TenantTx } from '../../infra/prisma.service';
@@ -56,6 +57,33 @@ export class SearchDocsService {
     @Inject(CatalogSettingsService) private readonly settings: CatalogSettingsService,
     @Inject(ProductMediaService) private readonly media: ProductMediaService,
   ) {}
+
+  /**
+   * The published photo of each product in one of `colors` (a shopper who asks for black must not
+   * see the beige one). Products of any shop, by id: the search already chose public ones. A photo
+   * named exactly so wins over one that only contains the word («مشکی» before «مشکی-زرد»).
+   */
+  async photosInColor(
+    productIds: readonly string[],
+    colors: readonly string[],
+  ): Promise<Map<string, PublicImage>> {
+    const out = new Map<string, PublicImage>();
+    if (productIds.length === 0 || colors.length === 0) return out;
+    const rows = await this.media.publishedWithColor(productIds);
+    const plain = (c: string) =>
+      normalizeFa(c)
+        .replace(/[\u200c-]/g, ' ')
+        .trim();
+    const wanted = colors.map(plain);
+    const exact = rows.filter((m) => wanted.includes(plain(m.colorName ?? '')));
+    const partly = rows.filter((m) =>
+      wanted.some((c) => ` ${plain(m.colorName ?? '')} `.includes(` ${c} `)),
+    );
+    for (const m of [...exact, ...partly]) {
+      if (m.productId && !out.has(m.productId)) out.set(m.productId, this.image(m));
+    }
+    return out;
+  }
 
   async documents(
     tx: TenantTx,

@@ -301,9 +301,7 @@ describe('Persian search (M2.1 tasks 1–4)', () => {
     expect([ids(any).sort(), any.closest]).toEqual([[id, plain, filed].sort(), false]);
   });
 
-  it('answers «لباس مجلسی» with party products, else with party garments as the closest', async () => {
-    const marked = await search({ q: 'لباس مجلسی' });
-    expect([ids(marked), marked.closest]).toEqual([[P.expensive], false]);
+  it('answers «لباس مجلسی» with marked products first, then party garments; the page says so', async () => {
     const skirt = await product(a, {
       title: 'دامن میدی کلوش',
       categoryId: 'bottom.skirt',
@@ -311,11 +309,88 @@ describe('Persian search (M2.1 tasks 1–4)', () => {
       color: 'بنفش',
     });
     await sync();
+    const r = await search({ q: 'لباس مجلسی' });
+    expect(ids(r).slice(0, 2)).toEqual([P.expensive, skirt]);
+    expect(r.look).toEqual({ id: 'PARTY', word: 'مجلسی' });
     for (const q of ['لباس مجلسی بنفش', 'لباس مهمونی بنفش']) {
-      const r = await search({ q });
-      expect([ids(r), r.closest], q).toEqual([[skirt], true]);
+      expect(ids(await search({ q })), q).toEqual([skirt]);
     }
     expect((await search({ q: 'لباس مجلسی بچگانه بنفش' })).total).toBe(0);
+  });
+
+  // Owner, 1405/10/02: «یه استایل واسه مراسم خاکسپاری آقا» showed white suits and shorts.
+  it('dresses a funeral in plain black, for the person asked about (ADR 0087)', async () => {
+    const make = (title: string, categoryId: string, gender: 'MALE' | 'FEMALE', color: string) =>
+      product(a, { title, categoryId, gender, color, priceRial: '9100000' });
+    const shirt = await make('پیراهن آستین بلند ساده سوگ', 'top.shirt', 'MALE', 'مشکی');
+    const pants = await make('شلوار پارچه‌ای راسته', 'bottom.trousers', 'MALE', 'مشکی');
+    const wrong = [
+      await make('پیراهن آستین بلند سفید', 'top.shirt', 'MALE', 'سفید'),
+      await make('پیراهن آستین بلند دورنگ', 'top.shirt', 'MALE', 'مشکی-زرد'),
+      await make('کت و شلوار دامادی', 'set.full', 'MALE', 'مشکی'),
+      await make('شلوارک جیب‌دار', 'bottom.shorts', 'MALE', 'مشکی'),
+      await make('هودی چاپی', 'top.sweatshirt', 'MALE', 'مشکی'),
+    ];
+    const manteau = await make('مانتو بلند ساده', 'outer.manteau', 'FEMALE', 'مشکی');
+    await sync();
+    const man = await search({ q: 'یه استایل واسه مراسم خاکسپاری آقا' });
+    expect(ids(man).sort()).toEqual([shirt, pants].sort());
+    expect([man.look, man.closest, man.parsed.gender]).toEqual([
+      { id: 'MOURNING', word: 'خاکسپاری' },
+      false,
+      'MALE',
+    ]);
+    const woman = ids(await search({ q: 'یه استایل واسه مراسم خاکسپاری خانم' }));
+    expect(woman).toContain(manteau);
+    for (const id of [shirt, pants, ...wrong]) expect(woman).not.toContain(id);
+    const both = ids(await search({ q: 'لباس ختم' })).sort();
+    expect(both).toEqual([shirt, pants, ...woman].sort());
+    // Pages of one list, and the shopper's own filters.
+    const pages = both.map((_, i) => search({ q: 'لباس ختم', limit: '1', page: String(i + 1) }));
+    expect((await Promise.all(pages)).flatMap(ids).sort()).toEqual(both);
+    expect(ids(await search({ q: 'لباس ختم مردانه', category: 'top.shirt' }))).toEqual([shirt]);
+    expect((await search({ q: 'لباس ختم زیر ۱۰۰ هزار تومن' })).total).toBe(0);
+    // A garment named with the occasion stays that garment.
+    expect(ids(await search({ q: 'شلوار ختم مردانه' }))).toEqual([pants]);
+    // Never adults' clothes for a child.
+    expect((await search({ q: 'لباس ختم بچگانه' })).total).toBe(0);
+    await db.product.updateMany({ where: { id: { in: wrong } }, data: { status: 'ARCHIVED' } });
+    await sync();
+  });
+
+  it('shows the photo in the color asked for, when the shop has one', async () => {
+    const id = await product(a, {
+      title: 'شومیز دو رنگ عکس‌دار',
+      categoryId: 'top.blouse',
+      priceRial: '9200000',
+      color: 'بنفش',
+    });
+    const first = await db.media.findFirstOrThrow({ where: { productId: id } });
+    await db.media.update({ where: { id: first.id }, data: { colorName: 'بنفش' } });
+    const second = await db.media.create({
+      data: {
+        ...first,
+        id: undefined,
+        embedding: undefined,
+        colorName: 'نارنجی',
+        position: 5,
+        storageKey: `${first.storageKey}-2`,
+      },
+    });
+    const variant = await db.variant.findFirstOrThrow({ where: { productId: id } });
+    await db.variant.create({
+      data: {
+        ...variant,
+        id: undefined,
+        colorName: 'نارنجی',
+        sku: variant.sku ? `${variant.sku}-2` : null,
+      },
+    });
+    await sync();
+    const photo = async (q: string) =>
+      (await search({ q })).items.find((i) => i.productId === id)?.image?.id;
+    expect(await photo('شومیز نارنجی')).toBe(second.id);
+    expect(await photo('شومیز بنفش')).toBe(first.id);
   });
 
   it('stays empty when only the gender was understood, or the filters match nothing', async () => {

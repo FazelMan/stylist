@@ -5,6 +5,7 @@ import {
   type ClusterOffer,
   type Gender,
   type PublicCluster,
+  type PublicImage,
   type SearchClickBody,
   type SearchHit,
   type SearchHome,
@@ -20,23 +21,44 @@ import { z } from 'zod';
 import { DomainError } from '../../common/domain-error';
 import { FeaturesService } from '../../infra/features.service';
 import { PrismaService } from '../../infra/prisma.service';
-import { CategoriesService } from '../catalog';
+import { CategoriesService, SearchDocsService } from '../catalog';
 import { OpenSearchClient, OpenSearchError } from './opensearch.client';
 import { childRequest } from './child-request';
 import { canonicalText } from './canonical';
 import {
-  PARTY_CATEGORIES,
-  PARTY_TEXT,
   type ParsedSearch,
   type SpellingFix,
   longerNames,
   modelCodes,
   parseQuery,
-  plainRequest,
   spellingFixes,
 } from './query-parser';
 import { DIVERSE_PAGES, STYLIST_SHOP_DECAY, byPlace, diversify } from './diversify';
-import { type SearchFilters, buildSearchBody } from './ranking';
+import { type LookFilter, MARKED, type SearchFilters, buildSearchBody } from './ranking';
+import {
+  LOOKS,
+  type Look,
+  NOT_CLOTHES,
+  PLUS_SIZES,
+  type StyleRequest,
+  avoidOf,
+  inTurn,
+  namedPieces,
+  onlyNamed,
+  pairOf,
+  piecesOf,
+  placeOf,
+  readStyle,
+  withoutHost,
+} from './style-looks';
+
+/**
+ * [پیکربندی] A garment named with an occasion («مانتو اداری»): with this many products that have
+ * both words, the shops' own words are the answer; with fewer, our rules for the occasion help.
+ */
+const ENOUGH_LITERAL = 8;
+/** ADR 0087: every page of an occasion search is cut from one ordered list (20 pages of 24). */
+const LOOK_WINDOW = 480;
 
 /** Every filter read from the query off: «does any product have this word at all?». */
 const NO_FILTERS = {
@@ -73,6 +95,7 @@ type Source = z.infer<typeof sourceSchema>;
 const hitSchema = z.object({
   _score: z.number().nullable().optional(),
   _source: sourceSchema,
+  matched_queries: z.array(z.string()).optional(),
   inner_hits: z
     .object({ offers: z.object({ hits: z.object({ total: z.object({ value: z.number() }) }) }) })
     .optional(),
@@ -121,6 +144,24 @@ export function externalFields(
   };
 }
 
+/**
+ * The product's own name of the color asked for, when its photo may show another one: several
+ * colors, none named in the title, and no photo said to be in it. The card says so.
+ */
+export function unseenColor(
+  s: Pick<Source, 'title' | 'colors' | 'image'>,
+  wanted: readonly string[],
+): string | null {
+  const plain = (c: string) => ` ${normalizeFa(c).replace(/[-_]/g, ' ')} `;
+  const asked = wanted.map(plain);
+  if (s.colors.length < 2 || asked.some((c) => plain(s.title).includes(c))) return null;
+  return (
+    s.colors.find((c) => asked.includes(plain(c))) ??
+    s.colors.find((c) => asked.some((w) => plain(c).includes(w))) ??
+    null
+  );
+}
+
 /** Digit runs that could be a phone or card number, and e-mail addresses, never reach the log. */
 export function scrubQuery(q: string): string {
   return normalizeFa(q)
@@ -140,6 +181,7 @@ export class SearchService {
     @Inject(FeaturesService) private readonly features: FeaturesService,
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(SearchDocsService) private readonly docs: SearchDocsService,
   ) {}
 
   private get db() {
@@ -163,7 +205,20 @@ export class SearchService {
     }
   }
 
-  private hit(h: z.infer<typeof hitSchema>): SearchHit {
+  /** The platform products' own photos in the color asked for; a failure leaves the main photo. */
+  private photos(
+    hits: readonly z.infer<typeof hitSchema>[],
+    colors: readonly string[],
+  ): Promise<Map<string, PublicImage>> {
+    const ids = hits.filter((h) => h._source.kind !== 'EXTERNAL').map((h) => h._source.productId);
+    return this.docs.photosInColor(ids, colors).catch(() => new Map<string, PublicImage>());
+  }
+
+  private hit(
+    h: z.infer<typeof hitSchema>,
+    photos: ReadonlyMap<string, PublicImage> = new Map(),
+    wanted: readonly string[] = [],
+  ): SearchHit {
     const s = h._source;
     return {
       productId: s.productId,
@@ -174,8 +229,9 @@ export class SearchService {
       shopName: s.shopName,
       minPriceRial: String(s.minPrice),
       priceVaries: s.minPrice !== s.maxPrice,
-      image: s.image,
+      image: photos.get(s.productId) ?? s.image,
       colors: s.colors,
+      alsoInColor: photos.has(s.productId) ? null : unseenColor(s, wanted),
       ...externalFields(s),
     };
   }
@@ -188,8 +244,11 @@ export class SearchService {
     // M3.7: a query in another market's language: the understood words (as Persian) give the
     // filters; the other words stay as typed for the text match. Prices are read in Persian only.
     const lang = q.lang ?? MARKET_INFO[q.market].locale;
+    // «با شلوار کرم چی بپوشم»: what goes with it, not that garment again.
+    const pair = lang === 'fa' ? this.pair(q.q, all) : null;
+    const asked = pair?.rest ?? withoutHost(q.q);
     let parsed = ((): ParsedSearch => {
-      if (lang === 'fa') return parseQuery(q.q, { categories: all });
+      if (lang === 'fa') return parseQuery(asked, { categories: all });
       const t = translateQuery(q.q, lang);
       // Dari is close enough to Persian for the Persian parser to read all of it.
       if (lang === 'fa-AF') {
@@ -218,7 +277,7 @@ export class SearchService {
         `${q.category}.`.startsWith(`${p.category}.`);
       return related ? {} : { titleWord, titleWordOnly: true };
     };
-    const filtersOf = (p: ParsedSearch) => ({
+    const filtersOf = (p: ParsedSearch): SearchFilters => ({
       text: p.text,
       category: q.category ?? p.category,
       gender: q.gender ?? p.gender,
@@ -257,6 +316,37 @@ export class SearchService {
       (body.collapse as Record<string, unknown>).inner_hits = { name: 'offers', size: 0 };
       return this.run(body);
     };
+    // ADR 0087: an occasion or a style («یه استایل واسه مراسم خاکسپاری آقا»). Never for a child.
+    const child = childRequest(q.q) || filters.text.split(' ').includes('بچه');
+    const style = child || lang !== 'fa' ? null : readStyle(asked, parsed.text);
+    if (style && parsed.gender === null && (style.look || style.style || style.clothes)) {
+      parsed = { ...parsed, gender: style.gender };
+      filters = filtersOf(parsed);
+    }
+    // «استایل با شلوار جین»: jeans; «استایل» itself is on no title.
+    if (style?.style && style.look === null) {
+      parsed = { ...parsed, text: style.rest };
+      filters = filtersOf(parsed);
+    }
+    if (style?.plus && parsed.size === null) {
+      parsed = { ...parsed, text: style.rest };
+      filters = { ...filtersOf(parsed), largeSizes: PLUS_SIZES, notStarts: NOT_CLOTHES };
+    }
+    if (style?.look && filters.gender === null && style.gender !== null) {
+      filters = { ...filters, gender: style.gender };
+    }
+    const styled = style ? await this.styled(q, style, parsed, filters, word, pair) : null;
+    if (styled) {
+      return this.answer(q, all, styled.res, {
+        parsed: { ...parsed, text: style?.rest ?? '' },
+        items: styled.items,
+        closest: styled.closest,
+        corrected: style?.corrected ? [style.corrected] : [],
+        look: styled.look,
+        filters: { ...filters, text: style?.rest ?? '' },
+        started,
+      });
+    }
     let res = await query(false);
     const none = () => res.aggregations.groups.value === 0;
     // A garment, color or gender word with a slip («تیشرط»): read as the word it is close to, but
@@ -281,7 +371,11 @@ export class SearchService {
     }
     // A long query with one word no product uses («… برای تابستان») should not end empty: try
     // again letting any one word match; the filters the shopper asked for still hold.
-    if (none() && filters.text.split(' ').length >= 2) res = await query(true);
+    let closest = false;
+    if (none() && !child && filters.text.split(' ').length >= 2) {
+      res = await query(true);
+      closest = !none();
+    }
     // A model code names one product: it wins over the garment word («شومیز D397» may be filed under
     // shirts, not blouses).
     const codes = modelCodes(filters.text);
@@ -289,20 +383,15 @@ export class SearchService {
       res = await query(false, { text: codes, category: q.category ?? null });
     }
     // «لباس مردانه»: clothes in general, so every product that passes the filters is an answer.
-    const child = childRequest(q.q) || filters.text.split(' ').includes('بچه');
-    const plain = child || filters.category !== null ? null : plainRequest(filters.text);
-    if (none() && plain === 'ANY') res = await query(false, { text: '' });
-    if (none() && plain === 'PARTY') res = await query(true, { text: PARTY_TEXT });
+    if (none() && style?.clothes && filters.category === null) {
+      res = await query(false, { text: style.rest, notStarts: NOT_CLOTHES });
+    }
     // Still nothing: words no product has («راحتی», «برای دانشگاه») must not hide what was
-    // understood. The filters alone, marked `closest`, and only when the text named a garment, a
-    // color or a party: «مردانه» or a price alone would list the whole shop for a bag. Never for a
+    // understood. The filters alone, marked `closest`, and only when the text named a garment or a
+    // color: «مردانه» or a price alone would list the whole shop for a bag. Never for a
     // child's clothes: «بچگانه» is not a word to drop, adults' garments are no answer.
     const loose: Partial<SearchFilters>[] = [];
-    if (plain === 'PARTY') {
-      const who = filters.gender === 'MALE' ? 'MALE' : 'FEMALE';
-      for (const group of PARTY_CATEGORIES[who]) loose.push({ text: '', categories: [...group] });
-      if (parsed.color !== null) loose.push({ text: '' });
-    } else if (
+    if (
       !child &&
       (filters.text !== '' || word.titleWordOnly) &&
       (parsed.category ?? parsed.color) !== null
@@ -310,14 +399,11 @@ export class SearchService {
       if (filters.text !== '') loose.push({ text: '' });
       if (word.titleWordOnly) loose.push({ text: '', titleWord: null });
     }
-    let closest = false;
     for (const change of loose) {
       if (!none()) break;
       res = await query(false, change);
       closest = !none();
     }
-    const total = res.aggregations.groups.value;
-    const names = new Map(all.map((c) => [c.id, c.nameFa]));
     const hits = inWindow
       ? diversify(
           res.hits.hits,
@@ -325,19 +411,64 @@ export class SearchService {
           (h, i) => h._score ?? byPlace(res.hits.hits.length)(h, i),
         ).slice(from, from + q.limit)
       : res.hits.hits;
-    const items = hits.map((h) => this.hit(h));
+    const wanted = filters.color === null ? [] : [filters.color];
+    const photos = await this.photos(hits, wanted);
+    return this.answer(q, all, res, {
+      parsed,
+      items: hits.map((h) => this.hit(h, photos, wanted)),
+      closest,
+      corrected,
+      look: null,
+      filters,
+      started,
+    });
+  }
+
+  /** The garment they already have, where it is worn, and the request without it. */
+  private pair(
+    raw: string,
+    categories: Awaited<ReturnType<CategoriesService['all']>>,
+  ): { garment: string; place: string; rest: string } | null {
+    const found = pairOf(raw);
+    if (!found) return null;
+    const own = parseQuery(found.garment, { categories });
+    const place = placeOf(found.garment, own.category);
+    if (place === null) return null;
+    const hers = /^(?:outer\.manteau|bottom\.skirt|one\.)/.test(own.category ?? '');
+    const who = own.gender === 'MALE' ? ' مردانه' : own.gender === 'FEMALE' || hers ? ' زنانه' : '';
+    return { garment: found.garment, place, rest: `${found.rest}${who}` };
+  }
+
+  /** The response of a search, with its log row (first page only). */
+  private async answer(
+    q: SearchQuery,
+    all: Awaited<ReturnType<CategoriesService['all']>>,
+    res: z.infer<typeof searchResult>,
+    a: Pick<SearchResponse, 'items' | 'closest' | 'corrected' | 'look'> & {
+      parsed: ParsedSearch;
+      filters: SearchFilters;
+      started: number;
+    },
+  ): Promise<SearchResponse> {
+    const { parsed } = a;
+    const total = res.aggregations.groups.value;
+    const names = new Map(all.map((c) => [c.id, c.nameFa]));
     const logId =
       q.page === 1
         ? await this.log(
             q.q,
-            closest ? { ...filters, closest } : filters,
+            {
+              ...a.filters,
+              ...(a.closest ? { closest: true } : {}),
+              ...(a.look ? { look: a.look.id } : {}),
+            },
             total,
-            Date.now() - started,
+            Date.now() - a.started,
           ).catch(() => null)
         : null;
     return {
       currency: MARKET_INFO[q.market].currency,
-      items,
+      items: a.items,
       total,
       page: q.page,
       pageCount: Math.min(20, Math.ceil(total / q.limit)),
@@ -353,13 +484,13 @@ export class SearchService {
         sort: parsed.sort,
       },
       facets: {
-        categories: (res.aggregations.categories?.buckets ?? []).map((b) => ({
-          value: b.key,
-          nameFa: names.get(b.key) ?? b.key,
-          count: b.doc_count,
-        })),
+        // Radar items without a category have no chip of their own.
+        categories: (res.aggregations.categories?.buckets ?? [])
+          .filter((b) => b.key !== '')
+          .map((b) => ({ value: b.key, nameFa: names.get(b.key) ?? b.key, count: b.doc_count })),
+        // The index keeps Arabic letters («مشكي»); a shopper reads and filters by Persian ones.
         colors: (res.aggregations.colors?.buckets ?? []).map((b) => ({
-          value: b.key,
+          value: normalizeFa(b.key),
           count: b.doc_count,
         })),
         sizes: sortSizes((res.aggregations.sizes?.buckets ?? []).map((b) => b.key)).map((k) => ({
@@ -367,10 +498,222 @@ export class SearchService {
           count: res.aggregations.sizes?.buckets.find((b) => b.key === k)?.doc_count ?? 0,
         })),
       },
-      closest,
-      corrected,
+      closest: a.closest,
+      corrected: a.corrected,
+      look: a.look,
       logId,
     };
+  }
+
+  /**
+   * ADR 0087: the answer to an occasion or a style, or null when the plain search answers better.
+   * The garments, colors and unwanted words come from `LOOKS`; every filter the shopper asked for
+   * (gender, size, price, color) still holds.
+   */
+  private async styled(
+    q: SearchQuery,
+    style: StyleRequest,
+    parsed: ParsedSearch,
+    filters: SearchFilters,
+    word: Pick<SearchFilters, 'titleWord' | 'titleWordOnly'>,
+    pair: { garment: string; place: string } | null,
+  ): Promise<{
+    res: z.infer<typeof searchResult>;
+    items: SearchHit[];
+    closest: boolean;
+    look: SearchResponse['look'];
+  } | null> {
+    // «استایل مردانه» with no occasion is an everyday one; «لباس مردانه» is every garment.
+    const named = parsed.category !== null;
+    const id = style.look ?? (pair ? 'PAIR' : style.style && !named ? 'EVERYDAY' : null);
+    if (id === null) return null;
+    const look: Look = LOOKS[id];
+    // A dress says who it is for.
+    const dress = parsed.category?.startsWith('one') === true;
+    const gender = filters.gender ?? (dress ? 'FEMALE' : null);
+    const pieces = piecesOf(id, gender === 'UNISEX' ? null : gender, pair?.place ?? null);
+    if (!named && pieces.length === 0) return null;
+    const sort = q.sort ?? parsed.sort ?? 'relevance';
+    const now = new Date();
+
+    const base: LookFilter = {
+      pieces: named ? null : pieces,
+      avoid: avoidOf(style, q.q),
+      plain: look.plain === true,
+      // Their own color instead of ours; the same one stays exact («مشکی», not «مشکی-زرد»).
+      colors:
+        filters.color === null
+          ? (look.colors ?? [])
+          : look.colors?.includes(filters.color)
+            ? [filters.color]
+            : [],
+      marks: look.marks ?? [],
+      attribute: look.attribute ?? null,
+      marksCount: look.modifier !== true,
+    };
+    const page = { sort, from: 0, now, facets: true };
+    const run = (change: Partial<SearchFilters>) =>
+      this.run(
+        buildSearchBody(
+          { ...filters, ...word, notStarts: NOT_CLOTHES, ...change },
+          { ...page, size: LOOK_WINDOW },
+        ),
+      );
+    const count = (r: z.infer<typeof searchResult>) => r.aggregations.groups.value;
+
+    // The shops' own words first, when the shopper named a product («مانتو اداری», «ست اسپرت»).
+    // A color rule («ختم») always holds, so it never takes this way.
+    // «کت اداری»: a garment of the look with no category of its own («کت» also stems to «کتان»).
+    const jacket = named || style.rest === 'ست' ? [] : onlyNamed(pieces, style.rest);
+    const product =
+      jacket.length === 0 && (named || (!style.style && !style.clothes && style.rest !== ''));
+    let literal = 0;
+    if (product && base.colors.length === 0) {
+      literal = count(
+        await this.run(
+          buildSearchBody({ ...filters, ...word }, { ...page, size: 0, facets: false }),
+        ),
+      );
+      if (literal >= ENOUGH_LITERAL) return null;
+    }
+
+    const text = style.rest;
+    const approximate = look.approximate === true;
+    const tries: { change: Partial<SearchFilters> & { look: LookFilter }; closest: boolean }[] = [];
+    // A category holds more than what fits («شلوار اداری» is no jogger): its fitting garments first.
+    const fitting = named ? namedPieces(pieces, parsed.categoryWord, parsed.category) : [];
+    if (fitting.length > 0) {
+      tries.push({ change: { text, look: { ...base, pieces: fitting } }, closest: approximate });
+    }
+    if (jacket.length > 0) {
+      tries.push({
+        change: { text: '', look: { ...base, pieces: jacket, marksCount: false } },
+        closest: approximate,
+      });
+    }
+    tries.push({ change: { text, look: base }, closest: approximate });
+    // «جوراب ورزشی»: other shops do sell what was named, so the plain search shows it. A word no
+    // product has at all («مرتب»، «بوهو») is left out instead, and the page says so.
+    const loose =
+      text === '' ||
+      text === 'ست' ||
+      named ||
+      !product ||
+      count(
+        await this.run(
+          buildSearchBody({ ...filters, ...NO_FILTERS, text }, { ...page, size: 0, facets: false }),
+        ),
+      ) === 0;
+    if (loose && text !== '') {
+      if (fitting.length > 0) {
+        tries.push({ change: { text: '', look: { ...base, pieces: fitting } }, closest: true });
+      }
+      tries.push({ change: { text: '', look: base }, closest: true });
+    }
+    if (loose && base.colors.length > 0 && look.colorsNext) {
+      const colors = look.colorsNext;
+      tries.push({ change: { text: '', look: { ...base, colors } }, closest: true });
+    }
+    // Dresses filed under no category at all («پیراهن زنانه برای عروسی»).
+    if (dress) {
+      tries.push({
+        change: {
+          text: '',
+          category: q.category ?? null,
+          titleWord: null,
+          look: { ...base, pieces },
+        },
+        closest: true,
+      });
+    }
+    let found: {
+      res: z.infer<typeof searchResult>;
+      closest: boolean;
+      look: LookFilter;
+    } | null = null;
+    for (const t of tries) {
+      const res = await run(t.change);
+      if (count(res) > 0 && count(res) >= literal) {
+        found = { res, closest: t.closest, look: t.change.look };
+        break;
+      }
+    }
+    if (!found) return null;
+
+    const hits = found.res.hits.hits;
+    const colors = filters.color ? [filters.color] : found.look.colors;
+    const wanted = colors.map((c) => normalizeFa(c));
+    const photos = await this.photos(hits, colors);
+    const used = found.look.pieces ?? [];
+    const pieceOf = (h: (typeof hits)[number]) =>
+      used.find((p) => h.matched_queries?.includes(p.id))?.id ?? h._source.categoryId;
+    /** Its photo surely shows the color: the title says it, or there is no other color. */
+    const sure = (h: (typeof hits)[number]) =>
+      wanted.length === 0 ||
+      (h._source.colors.some((c) => wanted.includes(normalizeFa(c))) &&
+        (h._source.colors.length === 1 ||
+          photos.has(h._source.productId) ||
+          wanted.some((c) => normalizeFa(h._source.title).includes(c))));
+    /** Its photo surely shows another one (the shop named the photo's color). */
+    const other = (h: (typeof hits)[number]) => (h._source.image?.colorName ?? null) !== null;
+    const tierOf = (h: (typeof hits)[number]) => {
+      if (!sure(h)) return other(h) ? 3 : 2;
+      return base.marksCount && h.matched_queries?.includes(MARKED) ? 0 : 1;
+    };
+    const ordered =
+      sort === 'relevance'
+        ? inTurn(
+            diversify(
+              hits,
+              (h) => `${pieceOf(h)}|${h._source.shopSlug}`,
+              (h, i) => h._score ?? byPlace(hits.length)(h, i),
+              STYLIST_SHOP_DECAY,
+            ),
+            pieceOf,
+            used.map((p) => p.id),
+            tierOf,
+            // «لباس مجلسی»: what shops call so, dresses first; «استایل» is a whole outfit.
+            style.clothes && !style.style ? [0] : [],
+          )
+        : hits;
+    const from = (q.page - 1) * q.limit;
+    return {
+      res: found.res,
+      items: (await this.withOffers(ordered.slice(from, from + q.limit))).map((h) =>
+        this.hit(h, photos, wanted),
+      ),
+      closest: found.closest,
+      look: pair
+        ? { id: 'PAIR', word: pair.garment }
+        : style.look && style.word
+          ? { id: style.look, word: style.word }
+          : null,
+    };
+  }
+
+  /** The number of shops of each clustered product on the page (one more query only if any). */
+  private async withOffers<T extends z.infer<typeof hitSchema>>(hits: T[]): Promise<T[]> {
+    const clusters = hits.map((h) => h._source.clusterId).filter((c) => c !== null);
+    if (clusters.length === 0) return hits;
+    const res = await this.os.request(
+      'POST',
+      `/${this.os.alias}/_search`,
+      z.object({
+        aggregations: z.object({ clusters: z.object({ buckets: z.array(bucket) }) }),
+      }),
+      {
+        size: 0,
+        query: { terms: { clusterId: clusters } },
+        aggs: { clusters: { terms: { field: 'clusterId', size: clusters.length } } },
+      },
+    );
+    const counts = new Map(res?.aggregations.clusters.buckets.map((b) => [b.key, b.doc_count]));
+    return hits.map((h) => ({
+      ...h,
+      inner_hits: {
+        offers: { hits: { total: { value: counts.get(h._source.clusterId ?? '') ?? 1 } } },
+      },
+    }));
   }
 
   /**

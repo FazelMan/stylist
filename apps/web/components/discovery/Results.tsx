@@ -117,6 +117,12 @@ export function Results({
         </p>
       ) : null}
 
+      {res.look ? (
+        <p role="status" className="px-4 text-sm text-gray-700" data-testid="search-look">
+          {label('look', { word: res.look.word, rule: label(`lookRules.${res.look.id}`) })}
+        </p>
+      ) : null}
+
       {res.closest ? (
         <p role="status" className="px-4 text-sm text-gray-700" data-testid="search-closest">
           {label('closest')}

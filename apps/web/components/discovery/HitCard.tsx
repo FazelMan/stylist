@@ -43,6 +43,16 @@ export function externalHref(hit: SearchHit, logId: string | null, position: num
     : path;
 }
 
+/** The color asked for exists, though the photo shows another one. */
+function AlsoInColor({ hit }: { hit: SearchHit }) {
+  if (hit.alsoInColor === null) return null;
+  return (
+    <span className="text-xs text-gray-700" data-testid="search-hit-color">
+      {t('discovery.alsoInColor', { color: hit.alsoInColor })}
+    </span>
+  );
+}
+
 /**
  * ADR 0057: an item of a brand that is not on the platform (market radar). The same card as a
  * shop's product; it opens the item's page here, which sends the shopper to the brand's site to
@@ -90,6 +100,7 @@ function ExternalCard({
         <span className="line-clamp-2 text-sm font-medium" dir="auto">
           {hit.title}
         </span>
+        <AlsoInColor hit={hit} />
         <span className="flex min-w-0 items-center gap-1 text-xs text-gray-500">
           <span className="truncate" dir="auto">
             {hit.shopName}
@@ -169,6 +180,7 @@ export function HitCard({
         <span className="line-clamp-2 text-sm font-medium" dir="auto">
           {hit.title}
         </span>
+        <AlsoInColor hit={hit} />
         <span className="flex min-w-0 items-center gap-1 text-xs text-gray-500">
           <span className="truncate" dir="auto">
             {hit.shopName}

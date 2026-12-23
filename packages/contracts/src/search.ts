@@ -51,6 +51,48 @@ export const searchQuerySchema = z.object({
 });
 export type SearchQuery = z.output<typeof searchQuerySchema>;
 
+/**
+ * An occasion or a style the text asks clothes for (ADR 0087). The garments of each are the
+ * platform's own choice by rules, so the page says so and never presents it as the shop's word.
+ */
+export const SEARCH_LOOKS = [
+  'GIFT',
+  'MOURNING',
+  'GROOM',
+  'YALDA',
+  'VALENTINE',
+  'ENGAGEMENT',
+  'WEDDING',
+  'GATHERING',
+  'PARTY',
+  'GRADUATION',
+  'OFFICE',
+  'FORMAL',
+  'PILGRIMAGE',
+  'MATERNITY',
+  'MOUNTAIN',
+  'SPORT',
+  'UNIVERSITY',
+  'BEACH',
+  'RAIN',
+  'TRAVEL',
+  'HOME',
+  'NOWRUZ',
+  'DATE',
+  'STREET',
+  'CLASSIC',
+  'MINIMAL',
+  'MODEST',
+  'SUMMER',
+  'WINTER',
+  'AUTUMN',
+  'SPRING',
+  'CEREMONY',
+  'EVERYDAY',
+  'PAIR',
+] as const;
+export type SearchLookId = (typeof SEARCH_LOOKS)[number];
+
 /** What the rule parser understood from the free text (shown as removable chips). */
 export const parsedQuerySchema = z.object({
   text: z.string(),
@@ -79,6 +121,11 @@ export const searchHitSchema = z.object({
   priceVaries: z.boolean(),
   image: publicImageSchema.nullable(),
   colors: z.array(z.string()),
+  /**
+   * The color asked for, when the product has it but its photo may show another one: the card says
+   * «رنگ مشکی هم دارد» instead of letting a beige photo answer «مشکی».
+   */
+  alsoInColor: z.string().nullable().default(null),
   /**
    * ADR 0050: PRODUCT = a shop on the platform (verified: buy, try on, full page); EXTERNAL = an
    * item the market radar read from another shop's public site (a link to that page only).
@@ -115,6 +162,11 @@ export const searchResponseSchema = z.object({
    * («تیشرط» → «تیشرت»). The page must say so.
    */
   corrected: z.array(z.object({ from: z.string(), to: z.string() })).default([]),
+  /** The occasion or style understood, with the shopper's own word («خاکسپاری»). */
+  look: z
+    .object({ id: z.enum(SEARCH_LOOKS), word: z.string() })
+    .nullable()
+    .default(null),
   /** Id of this search in the anonymous search log, for the click report; null when not logged. */
   logId: z.string().nullable(),
   /** M3.7: the currency of every amount in this answer (the market's; base unit). */

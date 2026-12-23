@@ -335,6 +335,7 @@ export class VisualSearchService {
         priceVaries: s.minPrice !== s.maxPrice,
         image: s.image,
         colors: s.colors,
+        alsoInColor: null,
         ...externalFields({}),
       }));
     } catch (err) {

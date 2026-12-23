@@ -403,6 +403,14 @@ export function longerNames(word: string, category: string, ctx: ParserContext):
     .map(([name]) => name);
 }
 
+/** The one word of `words` that `from` was probably meant to be; null when none or several are. */
+export function nearestWord(from: string, words: readonly string[]): string | null {
+  if (!/^[آ-ی]{4,}$/.test(from)) return null;
+  const same = words.filter((w) => sounds(w) === sounds(from));
+  const near = same.length > 0 ? same : words.filter((w) => oneSlip(from, w));
+  return near.length === 1 ? (near[0] ?? null) : null;
+}
+
 /** Letters that sound the same in Persian: the usual spelling mistakes («تیشرط», «صفید»). */
 const SAME_SOUND = ['تط', 'سصث', 'زذضظ', 'هح', 'قغ', 'اآع'];
 const sounds = (word: string): string =>
@@ -461,43 +469,6 @@ export function spellingFixes(text: string, ctx: ParserContext): SpellingFix[] {
     }
   }
   return out;
-}
-
-/** Clothes in general: says nothing about which product («لباس مردانه» is every men's garment). */
-const GENERIC = new Set(['لباس', 'لباسی', 'لباسهای', 'پوشاک']);
-const PARTY = new Set([
-  'مجلسی',
-  'مهمانی',
-  'مهمونی',
-  'مهمان',
-  'پارتی',
-  'جشن',
-  'تولد',
-  'عروسی',
-  'عقد',
-  'نامزدی',
-  'شب',
-]);
-/** Words a shop puts on such a product, tried before the categories below. */
-export const PARTY_TEXT = 'مجلسی مهمانی مهمونی';
-/**
- * [پیکربندی] What people wear to a party, when no shop marked a product for one: the first group
- * with a result is shown (many blouses are everyday ones, so they are only the second choice).
- */
-export const PARTY_CATEGORIES: Record<'FEMALE' | 'MALE', readonly (readonly string[])[]> = {
-  FEMALE: [['one.dress', 'set.full', 'bottom.skirt'], ['top.blouse']],
-  MALE: [['set.full', 'top.shirt']],
-};
-
-/**
- * What a text with no garment in it asks for: any clothes («لباس»), clothes for a party («لباس
- * مجلسی»), or null when another word says something we did not understand («کیف مجلسی»).
- */
-export function plainRequest(text: string): 'ANY' | 'PARTY' | null {
-  const words = text.split(' ').filter((w) => w !== '' && !GENERIC.has(w));
-  if (words.length === 0) return text === '' ? null : 'ANY';
-  const rest = words.filter((w) => w !== 'پیراهن');
-  return rest.length > 0 && rest.every((w) => PARTY.has(w)) ? 'PARTY' : null;
 }
 
 export function parseQuery(raw: string, ctx: ParserContext): ParsedSearch {

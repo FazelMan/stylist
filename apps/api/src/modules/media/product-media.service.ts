@@ -127,6 +127,21 @@ export class ProductMediaService {
     return { ...signed, expiresAt };
   }
 
+  /** Published photos of these products (of any shop) that name their color, in display order. */
+  publishedWithColor(productIds: readonly string[]): Promise<MediaRow[]> {
+    return this.prisma
+      .unscoped('public search: published photos of public products by color (ADR 0087)')
+      .media.findMany({
+        where: {
+          productId: { in: [...productIds] },
+          status: 'PUBLISHED',
+          colorName: { not: null },
+          product: { status: 'ACTIVE' },
+        },
+        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+      });
+  }
+
   find(tx: TenantTx, shopId: string, mediaId: string): Promise<MediaRow | null> {
     return tx.media.findUnique({ where: { id_shopId: { id: mediaId, shopId } }, select: SELECT });
   }

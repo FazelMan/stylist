@@ -29,7 +29,11 @@ export function canonicalText(raw: string): string {
   const out = s
     .split(/\s+/)
     .filter(Boolean)
-    .map((token) => (/^[a-z]+$/.test(token) ? latinWord(token) : (PERSIAN[token] ?? token)))
+    .map((token, i, all) => {
+      // «شلوار جین مام استایل» is a cut of jeans, not a request for an outfit.
+      if (token === 'استایل' && all[i - 1] === 'مام') return token;
+      return /^[a-z]+$/.test(token) ? latinWord(token) : (PERSIAN[token] ?? token);
+    })
     .filter((token) => token !== '');
   return out.join(' ').replace(/\s+/g, ' ').trim();
 }
@@ -106,6 +110,7 @@ const LATIN: Record<string, string> = Object.fromEntries([
   ...entries('کفش', 'kafsh', 'shoes', 'shoe', 'heels', 'loafers'),
   ...entries('کتونی', 'kotoni', 'katani', 'sneakers', 'sneaker', 'trainers'),
   ...entries('ست', 'set', 'outfit', 'outfits', 'look', 'combo'),
+  ...entries('ست', 'style', 'estile', 'estail', 'estayl', 'estyle', 'estil', 'tip'),
   ...entries('لباس', 'lebas', 'lebaas', 'clothes', 'clothing', 'wear'),
   // Gender.
   ...entries(
@@ -178,6 +183,25 @@ const LATIN: Record<string, string> = Object.fromEntries([
   ),
   ...entries('یونیسکس', 'unisex'),
   // Occasions.
+  ...entries('ختم', 'khatm', 'funeral', 'mourning', 'memorial', 'aza', 'azadari', 'khaksepari'),
+  ...entries('محرم', 'moharram', 'muharram'),
+  ...entries('خواستگاری', 'khastegari', 'khasegari', 'proposal'),
+  ...entries('یلدا', 'yalda'),
+  ...entries('عید', 'eid', 'eyd', 'nowruz', 'norooz', 'noruz', 'norouz'),
+  ...entries('دورهمی', 'dorehami', 'gathering'),
+  ...entries('قرار', 'date', 'gharar'),
+  ...entries('کافه', 'cafe', 'kafe'),
+  ...entries('کوه', 'kooh', 'kuh', 'hiking', 'mountain'),
+  ...entries('ساحل', 'beach', 'sahel'),
+  ...entries('فارغ التحصیلی', 'graduation'),
+  ...entries('خونه', 'home', 'khune', 'khoone', 'loungewear'),
+  ...entries('تابستانی', 'summer', 'tabestan', 'tabestani', 'tabestuni', 'tabestooni'),
+  ...entries('زمستانی', 'winter', 'zemestan', 'zemestani', 'zemestuni', 'zemestooni'),
+  ...entries('پاییزی', 'autumn', 'fall', 'paeez', 'paiiz', 'paeezi', 'paizi'),
+  ...entries('بهاری', 'spring', 'bahar', 'bahari'),
+  ...entries('کلاسیک', 'classic', 'kelasik', 'vintage'),
+  ...entries('مینیمال', 'minimal', 'minimalist'),
+  ...entries('خیابونی', 'street', 'streetwear', 'khiabuni', 'khiaboni'),
   ...entries(
     'مهمانی',
     'mehmuni',
@@ -281,6 +305,9 @@ const LATIN: Record<string, string> = Object.fromEntries([
   ...entries('جدیدترین', 'jadidtarin', 'newest', 'latest'),
   ...entries(
     '',
+    'guest',
+    'of',
+    'in',
     'i',
     'im',
     'me',

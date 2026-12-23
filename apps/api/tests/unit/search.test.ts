@@ -8,12 +8,7 @@ import {
   hamming,
   titleSimilarity,
 } from '../../src/modules/search/clusters.service';
-import {
-  longerNames,
-  parseQuery,
-  plainRequest,
-  spellingFixes,
-} from '../../src/modules/search/query-parser';
+import { longerNames, parseQuery, spellingFixes } from '../../src/modules/search/query-parser';
 import {
   FILTER_FIELDS,
   RANKING_FIELDS,
@@ -195,16 +190,6 @@ describe('spellingFixes', () => {
     ]) {
       expect(fix(w), w).toEqual([]);
     }
-  });
-});
-
-describe('plainRequest', () => {
-  it('tells clothes in general from clothes for a party and from anything else', () => {
-    expect(plainRequest('لباس')).toBe('ANY');
-    expect(plainRequest('لباس مجلسی')).toBe('PARTY');
-    expect(plainRequest('پیراهن مهمونی')).toBe('PARTY');
-    expect(plainRequest('مجلسی')).toBe('PARTY');
-    for (const t of ['', 'کیف مجلسی', 'لباس کار', 'پیراهن']) expect(plainRequest(t), t).toBeNull();
   });
 });
 

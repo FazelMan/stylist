@@ -1,4 +1,5 @@
 import type { Gender, SearchSort } from '@stylist/contracts';
+import type { Piece } from './style-looks';
 
 /**
  * The only stored fields that change a result's position (M2.1 task 5): data freshness, shop score
@@ -34,6 +35,8 @@ export const FILTER_FIELDS = [
   'productId',
   'collapseKey',
   'clusterId',
+  // ADR 0087: garments and unwanted words of an occasion, read from the title.
+  'title',
   // M3.5: a platform-API key's own shop (a filter only).
   'shopId',
   // M3.7: one market per search (amounts of two currencies are never compared).
@@ -78,6 +81,83 @@ function titleStarts(g: GarmentWord): unknown {
   return { bool: { filter: [starts(g.word)], must_not: g.not.map(starts) } };
 }
 
+/** The title has these words together, as written (no synonyms: «مجلسی» is not «ماکسی» here). */
+const titleHas = (phrase: string) => ({
+  match_phrase: { title: { query: phrase, analyzer: 'fa_index' } },
+});
+
+/** ADR 0087: the garments of an occasion or a style. */
+export interface LookFilter {
+  /** Any of these garments; null = the category the shopper named. */
+  pieces: readonly Piece[] | null;
+  /** Title words that rule a product out. */
+  avoid: readonly string[];
+  /** No pattern, when the seller filled in the «pattern» attribute. */
+  plain: boolean;
+  /** Exactly one of these colors («مشکی», never «مشکی-زرد»). Empty: any. */
+  colors: readonly string[];
+  /** Title words by which the shop itself marks such a product. */
+  marks: readonly string[];
+  /** The seller's «occasion» attribute that means the same: raises a garment, adds none. */
+  attribute: string | null;
+  /** A marked product counts even when it is none of the garments. */
+  marksCount: boolean;
+}
+export const MARKED = 'marked';
+
+function lookQuery(l: LookFilter): { filter: unknown[]; mustNot: unknown[]; should: unknown[] } {
+  const marks = l.marks.map(titleHas);
+  const marked = { bool: { _name: MARKED, should: marks, minimum_should_match: 1 } };
+  const pieces = (l.pieces ?? []).map((p) => ({
+    bool: {
+      _name: p.id,
+      filter: [
+        { terms: { gender: [p.gender, 'UNISEX'] } },
+        {
+          bool: {
+            should: [
+              ...p.starts.map((word) => titleStarts({ word, not: [] })),
+              ...(p.categories ? [{ terms: { categoryId: p.categories } }] : []),
+            ],
+            minimum_should_match: 1,
+          },
+        },
+        ...(p.any ? [{ bool: { should: p.any.map(titleHas), minimum_should_match: 1 } }] : []),
+      ],
+      must_not: [
+        ...(p.not ?? []).map(titleHas),
+        ...(p.notCategories ? [{ terms: { categoryId: p.notCategories } }] : []),
+      ],
+    },
+  }));
+  const counted = l.marksCount && marks.length > 0;
+  return {
+    filter: [
+      ...(l.pieces
+        ? [{ bool: { should: [...pieces, ...(counted ? [marked] : [])], minimum_should_match: 1 } }]
+        : []),
+      ...(l.colors.length > 0 ? [{ terms: { colors: l.colors } }] : []),
+    ],
+    mustNot: [
+      ...l.avoid.map(titleHas),
+      ...(l.plain
+        ? [
+            {
+              bool: {
+                filter: [{ prefix: { attributes: 'pattern:' } }],
+                must_not: [{ term: { attributes: 'pattern:SOLID' } }],
+              },
+            },
+          ]
+        : []),
+    ],
+    should: [
+      ...(marks.length > 0 && !(counted && l.pieces) ? [marked] : []),
+      ...(l.attribute ? [{ term: { attributes: `occasion:${l.attribute}` } }] : []),
+    ],
+  };
+}
+
 export interface SearchFilters {
   text: string;
   category: string | null;
@@ -98,6 +178,12 @@ export interface SearchFilters {
    */
   titleWord?: GarmentWord | null;
   titleWordOnly?: boolean;
+  /** ADR 0087: the garments of an occasion or a style. */
+  look?: LookFilter;
+  /** Any of these sizes, or a title that says so («سایز بزرگ»). */
+  largeSizes?: readonly string[];
+  /** Titles that start with one of these are left out. */
+  notStarts?: readonly string[];
   /** M3.1: any of these category prefixes (a stylist slot). */
   categories?: string[];
   /** M3.1: adult products only (the stylist never dresses a child). */
@@ -133,6 +219,20 @@ export function buildSearchBody(
   },
 ): Record<string, unknown> {
   const filter: unknown[] = [];
+  const look = f.look ? lookQuery(f.look) : null;
+  if (look) filter.push(...look.filter);
+  if (f.largeSizes) {
+    filter.push({
+      bool: {
+        should: [{ terms: { sizes: f.largeSizes } }, titleHas('سایز بزرگ')],
+        minimum_should_match: 1,
+      },
+    });
+  }
+  const mustNot: unknown[] = [
+    ...(look?.mustNot ?? []),
+    ...(f.notStarts ?? []).map((word) => titleStarts({ word, not: [] })),
+  ];
   if (f.category) {
     const inCategory = { term: { categoryPath: f.category } };
     if (!f.titleWord) filter.push(inCategory);
@@ -178,12 +278,17 @@ export function buildSearchBody(
         },
       ]
     : [{ match_all: {} }];
-  const should: unknown[] =
-    f.fit && !f.fitStrict ? [{ term: { attributes: { value: `fit:${f.fit}`, boost: 2 } } }] : [];
+  const should: unknown[] = [
+    ...(f.fit && !f.fitStrict
+      ? [{ term: { attributes: { value: `fit:${f.fit}`, boost: 2 } } }]
+      : []),
+    ...(look?.should ?? []),
+    ...(f.largeSizes ? [titleHas('سایز بزرگ')] : []),
+  ];
 
   const query = {
     script_score: {
-      query: { bool: { must, filter, should } },
+      query: { bool: { must, filter, should, must_not: mustNot } },
       script: {
         source: RANKING_SCRIPT,
         params: { origin: opts.now.toISOString(), scale: '60d', offset: '7d', decay: 0.5 },
