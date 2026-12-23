@@ -133,6 +133,7 @@ const NOT_SHOP_SCOPED = new Set([
   // seconds. Deletion of the recording is checked by voice-recording-deletion.test.ts.
   'GET /v1/public/voice-search',
   'POST /v1/public/voice-search',
+  'POST /v1/public/voice-search/partial',
   'POST /v1/public/voice-search/feedback',
   // M2.4 «با چی ست کنم؟»: a storefront read by shop slug (same tenant transaction as the product
   // page), and a feedback write with ids and codes only.

@@ -31,8 +31,8 @@ function wav(value: number): Buffer {
   return Buffer.concat([head, pcm]);
 }
 
-async function say(body: Buffer) {
-  const res = await fetch(`${api.baseUrl}/v1/public/voice-search`, {
+async function say(body: Buffer, path = '') {
+  const res = await fetch(`${api.baseUrl}/v1/public/voice-search${path}`, {
     method: 'POST',
     headers: { 'content-type': 'audio/wav' },
     body: new Uint8Array(body),
@@ -92,8 +92,24 @@ describe('recordings of voice search', () => {
     expect(await db.voiceSearch.count()).toBe(0);
   });
 
+  it('nothing is left of a recording read while the shopper still speaks', async () => {
+    const answer = say(wav(5000), '/partial');
+    await waiting();
+    const log = await worker();
+    expect(await answer).toEqual({ status: 200, json: { text: 'مانتو', language: 'fa' } });
+    expect(log).not.toContain('مانتو');
+    expect(await db.voiceSearch.count()).toBe(0);
+
+    const silence = say(wav(0), '/partial');
+    await waiting();
+    await worker();
+    expect(await silence).toEqual({ status: 200, json: { text: '', language: null } });
+    expect(await db.voiceSearch.count()).toBe(0);
+  });
+
   it('nothing is left when no worker answers', async () => {
     expect((await say(wav(5000))).status).toBe(503);
+    expect((await say(wav(5000), '/partial')).status).toBe(503);
     expect(await db.voiceSearch.count()).toBe(0);
   }, 20_000);
 

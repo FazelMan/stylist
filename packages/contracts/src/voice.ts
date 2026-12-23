@@ -25,6 +25,13 @@ export const voiceSearchSchema = z.object({
 });
 export type VoiceSearch = z.infer<typeof voiceSearchSchema>;
 
+/** The text so far, while the shopper is still speaking; '' = nothing heard yet. */
+export const voicePartialSchema = z.object({
+  text: z.string().max(200),
+  language: voiceLanguage.nullable(),
+});
+export type VoicePartial = z.infer<typeof voicePartialSchema>;
+
 /** Fixed reason codes of voice-search feedback (rule 11). */
 export const VOICE_FEEDBACK_REASONS = [
   'WORDS_WRONG',
@@ -57,6 +64,14 @@ export const voiceEndpoints = {
     path: '/v1/public/voice-search',
     request: noBody,
     response: voiceSearchSchema,
+    auth: false,
+  }),
+  /** The recording from its start until now, sent again and again while it goes on. */
+  partial: defineEndpoint({
+    method: 'POST',
+    path: '/v1/public/voice-search/partial',
+    request: noBody,
+    response: voicePartialSchema,
     auth: false,
   }),
   feedback: defineEndpoint({

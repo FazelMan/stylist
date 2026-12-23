@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { type APIRequestContext, expect } from '@playwright/test';
 import { allowFeatures, runCli } from './console';
 import { API, expectNoHorizontalScroll, test } from './helpers';
 import { seller } from './storefront-setup';
@@ -16,11 +16,7 @@ test.use({
   },
 });
 
-test('a shopper says a search, sees what was heard and gives feedback', async ({
-  page,
-  request,
-}) => {
-  test.setTimeout(180_000);
+async function voiceOn(request: APIRequestContext) {
   // The switch is global only; `allowFeatures` also makes this account a SUPER_ADMIN.
   const s = await seller(request);
   await allowFeatures(request, s, 'studio.dress');
@@ -40,22 +36,60 @@ test('a shopper says a search, sees what was heard and gives feedback', async ({
       { timeout: 90_000 }, // settings are cached for a minute
     )
     .toBe(true);
+}
 
+test('speech is typed as it is said, and only the search button searches', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  await voiceOn(request);
   await page.goto('/');
   const mic = page.getByTestId('voice-search');
-  await mic.click();
-  await expect(page.getByTestId('voice-status')).toContainText('بلافاصله پاک می‌شود');
-  await expectNoHorizontalScroll(page);
-  await expect(mic).toHaveAttribute('aria-pressed', 'true');
-  await page.waitForTimeout(1_500); // the shopper speaks
-  await mic.click();
+  const field = page.getByTestId('discovery-q');
+  const status = page.getByTestId('voice-status');
+  const submit = page.getByRole('button', { name: 'جستجو', exact: true });
 
-  await expect(page).toHaveURL(/\/search\?.*voice=fa/, { timeout: 20_000 });
-  await expect(page.getByTestId('discovery-q')).toHaveValue('مانتو');
+  await mic.click();
+  await expect(status).toContainText('بلافاصله پاک می‌شود');
+  await expectNoHorizontalScroll(page);
+  // The words come while the microphone is still on.
+  await expect(field).toHaveValue('مانتو');
+  await expect(mic).toHaveAttribute('aria-pressed', 'true');
+
+  // The end of the recording does not search.
+  await mic.click();
+  await expect(status).toContainText('دکمهٔ جستجو را بزنید');
+  await expectNoHorizontalScroll(page);
+  await page.waitForTimeout(1_000);
+  await expect(page).toHaveURL(/\/$/);
+
+  await field.fill('مانتو کتان');
+  await submit.click();
+  await expect(page).toHaveURL(/\/search\?.*voice=fa/);
+  await expect(field).toHaveValue('مانتو کتان');
   const heard = page.getByTestId('voice-heard');
-  await expect(heard).toContainText('این را شنیدیم: «مانتو»');
   await expectNoHorizontalScroll(page);
   await heard.getByRole('button', { name: 'نه' }).click();
   await heard.getByRole('button', { name: 'کلمه‌ها را اشتباه شنید' }).click();
   await expect(heard).toContainText('ممنون از بازخوردتان.');
+
+  // Typing takes over from the microphone; a text without speech is an ordinary search.
+  await mic.click();
+  await expect(mic).toHaveAttribute('aria-pressed', 'true');
+  await field.fill('');
+  await field.fill('شلوار');
+  await expect(mic).toHaveAttribute('aria-pressed', 'false');
+  await page.waitForTimeout(1_000);
+  await expect(field).toHaveValue('شلوار');
+  await submit.click();
+  await expect(page).toHaveURL(/\/search\?q=[^&]*$/);
+
+  // The search button during speech ends the recording and searches for what was said.
+  await mic.click();
+  await expect(mic).toHaveAttribute('aria-pressed', 'true');
+  await expect(field).toHaveValue('مانتو');
+  await submit.click();
+  await expect(page).toHaveURL(/\/search\?.*voice=fa/);
+  await expect(field).toHaveValue('مانتو');
 });

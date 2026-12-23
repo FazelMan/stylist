@@ -1,5 +1,10 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
-import { type VoiceFeedbackBody, type VoiceSearch, voiceFeedbackBody } from '@stylist/contracts';
+import {
+  type VoiceFeedbackBody,
+  type VoicePartial,
+  type VoiceSearch,
+  voiceFeedbackBody,
+} from '@stylist/contracts';
 import type { Request, Response } from 'express';
 import { ZodBodyPipe } from '../../common/zod-body.pipe';
 import { VoiceSearchService } from './voice-search.service';
@@ -25,6 +30,14 @@ export class VoiceSearchController {
   ): Promise<VoiceSearch> {
     res.setHeader('Cache-Control', 'no-store');
     return this.voice.search(req.body, req.ip ?? 'unknown', idempotencyKey?.slice(0, 200));
+  }
+
+  /** The text so far, for the search box to fill in while the shopper speaks. */
+  @Post('partial')
+  @HttpCode(200)
+  partial(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<VoicePartial> {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.voice.partial(req.body, req.ip ?? 'unknown');
   }
 
   @Post('feedback')

@@ -5,6 +5,7 @@ import {
   VOICE_MAX_BYTES,
   VOICE_SAMPLE_RATE,
   type VoiceFeedbackBody,
+  type VoicePartial,
   type VoiceSearch,
   voiceSearchSchema,
 } from '@stylist/contracts';
@@ -21,8 +22,12 @@ import { FeedbackService } from '../feedback';
 export const VOICE_MODEL_KEY = 'voice.model';
 // [پیکربندی] Searches per IP and hour; mobile carriers put many shoppers behind one address.
 const PER_IP_HOUR = 120;
+// [پیکربندی] Texts asked for while speaking: a sentence of a few seconds takes five to ten.
+const PARTIAL_PER_IP_HOUR = 1_800;
 // [پیکربندی] The worker answers in well under a second; the shopper waits at most this long.
 const ANSWER_MS = 10_000;
+// [پیکربندی] A text "so far" later than this is of no use; the worker then skips the recording.
+const PARTIAL_ANSWER_MS = 3_000;
 const POLL_MS = 80;
 /** A row nobody came back for: the worker's sweep deletes it after this. */
 const ROW_TTL_MS = 60_000;
@@ -86,34 +91,64 @@ export class VoiceSearchService {
     return createHmac('sha256', this.env.OTP_HMAC_SECRET).update(value).digest('hex');
   }
 
-  private async rateLimit(kind: 'search' | 'feedback', ip: string): Promise<void> {
+  private async rateLimit(
+    kind: 'search' | 'partial' | 'feedback',
+    ip: string,
+    perHour = PER_IP_HOUR,
+  ): Promise<void> {
     const key = `voice:${kind}:${this.hmac(`voice:${ip}`)}`;
     const n = await this.redis.incr(key);
     await this.redis.expire(key, 3600, 'NX');
-    if (n > PER_IP_HOUR) throw new DomainError('VOICE_RATE_LIMITED');
+    if (n > perHour) throw new DomainError('VOICE_RATE_LIMITED');
   }
 
   /** `idempotencyKey`: a repeat sent while the first is still running waits for the same answer. */
   async search(body: unknown, ip: string, idempotencyKey?: string): Promise<VoiceSearch> {
+    const wav = await this.accept(body);
+    await this.rateLimit('search', ip);
+    const id = idempotencyKey ? this.hmac(`voice:${ip}:${idempotencyKey}`) : randomUUID();
+    return this.transcribe(id, wav, ANSWER_MS);
+  }
+
+  /**
+   * The same for a recording still going on: what it says so far. Nothing heard yet is an answer,
+   * not an error, and the limit is its own, so speaking never uses up the searches themselves.
+   */
+  async partial(body: unknown, ip: string): Promise<VoicePartial> {
+    const wav = await this.accept(body);
+    await this.rateLimit('partial', ip, PARTIAL_PER_IP_HOUR);
+    try {
+      return await this.transcribe(randomUUID(), wav, PARTIAL_ANSWER_MS);
+    } catch (err) {
+      if (err instanceof DomainError && err.code === 'VOICE_NO_SPEECH') {
+        return { text: '', language: null };
+      }
+      throw err;
+    }
+  }
+
+  private async accept(body: unknown): Promise<Buffer> {
     await this.features.assertEnabled('voiceSearch');
     if (!(await this.available())) throw new DomainError('VOICE_SEARCH_UNAVAILABLE');
     if (!isVoiceWav(body)) throw new DomainError('VOICE_AUDIO_INVALID');
-    await this.rateLimit('search', ip);
-    const id = idempotencyKey ? this.hmac(`voice:${ip}:${idempotencyKey}`) : randomUUID();
+    return body;
+  }
+
+  private async transcribe(id: string, wav: Buffer, answerMs: number): Promise<VoiceSearch> {
     await this.db.voiceSearch.createMany({
-      data: [{ id, audio: new Uint8Array(body), expiresAt: new Date(Date.now() + ROW_TTL_MS) }],
+      data: [{ id, audio: new Uint8Array(wav), expiresAt: new Date(Date.now() + ROW_TTL_MS) }],
       skipDuplicates: true,
     });
     try {
       await this.db.$executeRaw`SELECT pg_notify('voice_search', '')`;
-      return await this.answer(id);
+      return await this.answer(id, answerMs);
     } finally {
       await this.db.voiceSearch.deleteMany({ where: { id } });
     }
   }
 
-  private async answer(id: string): Promise<VoiceSearch> {
-    const deadline = Date.now() + ANSWER_MS;
+  private async answer(id: string, answerMs: number): Promise<VoiceSearch> {
+    const deadline = Date.now() + answerMs;
     while (Date.now() < deadline) {
       const row = await this.db.voiceSearch.findUnique({
         where: { id },

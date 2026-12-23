@@ -5,10 +5,10 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 
 /**
- * Above the results of a spoken search (ADR 0086): what was heard, as an estimate the shopper can
- * correct, and feedback with coded reasons (CLAUDE.md rule 11). The text is never sent back.
+ * Above the results of a spoken search (ADR 0086): was it heard right, with coded reasons
+ * (CLAUDE.md rule 11). The shopper may have corrected the text first; it is never sent back.
  */
-export function VoiceHeard({ q, language }: { q: string; language: VoiceLanguage }) {
+export function VoiceHeard({ language }: { language: VoiceLanguage }) {
   const [state, setState] = useState<'ask' | 'why' | 'done'>('ask');
 
   async function send(helpful: boolean, reasons: (typeof VOICE_FEEDBACK_REASONS)[number][]) {
@@ -26,9 +26,7 @@ export function VoiceHeard({ q, language }: { q: string; language: VoiceLanguage
       className="mx-4 flex flex-col gap-2 rounded-xl bg-gray-50 p-3"
       data-testid="voice-heard"
     >
-      <p className="text-sm" dir="auto">
-        {t('discovery.voiceHeard', { q })}
-      </p>
+      <p className="text-sm">{t('discovery.voiceHeard')}</p>
       {state === 'done' ? (
         <p className="text-xs text-gray-600" role="status">
           {t('discovery.feedbackThanks')}

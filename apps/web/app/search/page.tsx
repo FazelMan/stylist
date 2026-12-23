@@ -27,7 +27,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function SearchPage({ searchParams }: Props) {
   const params = await searchParams;
   const query = readSearch(params);
-  // Set by the microphone (ADR 0086); filters and pages leave it out.
+  // Set by a text from the microphone (ADR 0086); filters and pages leave it out.
   const voice = voiceLanguage.safeParse(params.voice);
   const res = await getSearch(query);
   if (!res.ok && res.reason !== 'down') notFound();
@@ -38,7 +38,7 @@ export default async function SearchPage({ searchParams }: Props) {
         <h1 className="px-4 text-lg font-bold" dir="auto">
           {query.q ? t('discovery.resultsFor', { q: query.q }) : t('discovery.resultsAll')}
         </h1>
-        {voice.success && query.q && <VoiceHeard key={query.q} q={query.q} language={voice.data} />}
+        {voice.success && query.q && <VoiceHeard key={query.q} language={voice.data} />}
         {res.ok ? (
           <Results res={res.data} base="/search" query={query} />
         ) : (

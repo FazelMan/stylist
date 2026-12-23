@@ -32,6 +32,8 @@ export interface CallOptions {
   formData?: FormData;
   /** One file sent as the whole body, with its own content type. */
   file?: Blob;
+  /** Gives the request up; the call then throws an AbortError. */
+  signal?: AbortSignal;
 }
 
 export interface ApiClient {
@@ -90,6 +92,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         headers,
         credentials: 'include',
         ...(payload !== undefined ? { body: payload } : {}),
+        ...(callOptions.signal ? { signal: callOptions.signal } : {}),
       });
       const text = await res.text();
       const json: unknown = text ? JSON.parse(text) : undefined;
